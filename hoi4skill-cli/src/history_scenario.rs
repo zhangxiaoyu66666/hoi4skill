@@ -316,7 +316,7 @@ pub(crate) fn cmd_history_scenario_apply(args: &[String]) -> Result<(), String> 
         &rollback_blockers,
     );
     write_or_print(&report, value(&map, "output"))?;
-    if (map.flags.contains("require-passed") || !ok) && !ok {
+    if !ok {
         return Err(blockers.join("; "));
     }
     Ok(())
@@ -777,7 +777,7 @@ pub(crate) fn cmd_history_transaction_apply(args: &[String]) -> Result<(), Strin
         &rollback_blockers,
     );
     write_or_print(&report, value(&map, "output"))?;
-    if (map.flags.contains("require-passed") || !ok) && !ok {
+    if !ok {
         return Err(blockers.join("; "));
     }
     Ok(())

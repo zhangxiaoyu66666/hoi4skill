@@ -848,7 +848,7 @@ pub(crate) fn apply_generated_dynamic_modifier_change(
         .join("common")
         .join("scripted_effects")
         .join(format!("{prefix}_dynamic_modifier_effects.txt"));
-    let loc_path = target_localisation_path(mod_root, tag);
+    let loc_path = resolve_safe_localisation_path(mod_root, tag, Some(&prefix), None);
     let dynamic_block = render_generated_dynamic_modifier_block(spec);
     let scripted_blocks = spec
         .entries
@@ -2964,9 +2964,7 @@ pub(crate) fn author_intent_next_commands(
         )),
     }
     if !errors.is_empty() {
-        commands.push(format!(
-            "hoi4skill query-clausewitz-library --query <failed intent or symbol> --library <clausewitz-library> --max-results 6"
-        ));
+        commands.push("hoi4skill query-clausewitz-library --query <failed intent or symbol> --library <clausewitz-library> --max-results 6".to_string());
         commands.push(format!(
             "hoi4skill ai-repair-bundle {mod_root} --game-root {game_root} --request <literal user request> --output-dir .hoi4skill/repair_bundle"
         ));
@@ -3172,7 +3170,7 @@ pub(crate) fn apply_intent_suggestions_to_mod(
         .join("common")
         .join("ideas")
         .join(format!("{prefix}_ideas.txt"));
-    let loc_path = target_localisation_path(mod_root, generation_tag);
+    let loc_path = resolve_safe_localisation_path(mod_root, generation_tag, Some(&prefix), None);
     let mut idea_blocks = Vec::new();
     let mut loc_entries = BTreeMap::new();
     let mut effect_snippets = Vec::new();
@@ -4422,13 +4420,25 @@ pub(crate) fn suggest_common(
                     "",
                 ));
             }
+        } else if raw.contains("消费品预期")
+            || raw.contains("消费品基准")
+            || raw.contains("预期消费品")
+        {
+            if let Some(v) = percent {
+                out.push(Suggestion::new(
+                    "idea_modifier_candidate",
+                    &format!("consumer_goods_expected_value = {}", fmt_float(v)),
+                    raw,
+                    "HOI4 1.13+ additive expected consumer-goods percentage; verify against local game docs.",
+                ));
+            }
         } else if raw.contains("消费品") {
             if let Some(v) = percent {
                 out.push(Suggestion::new(
                     "idea_modifier_candidate",
                     &format!("consumer_goods_factor = {}", fmt_float(v)),
                     raw,
-                    "Verify modifier name against local game documentation or nearby mod code.",
+                    "HOI4 1.13+ AAT uses consumer_goods_factor as a multiplicative modifier (use consumer_goods_expected_value for additive percentage points).",
                 ));
             }
         } else if raw.contains("建造速度") || raw.contains("建设速度") {

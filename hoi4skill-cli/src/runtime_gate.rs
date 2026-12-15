@@ -579,11 +579,10 @@ fn json_string_array_field(text: &str, key: &str) -> Vec<String> {
         return Vec::new();
     };
     let mut values = Vec::new();
-    let mut chars = text[start + array_start_rel + 1..].chars().peekable();
     let mut in_string = false;
     let mut escaped = false;
     let mut current = String::new();
-    while let Some(ch) = chars.next() {
+    for ch in text[start + array_start_rel + 1..].chars() {
         if in_string {
             if escaped {
                 current.push(match ch {

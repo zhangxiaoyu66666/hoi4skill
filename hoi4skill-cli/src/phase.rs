@@ -54,9 +54,7 @@ pub(crate) fn cmd_core_capability_audit(args: &[String]) -> Result<(), String> {
     }
 
     if map.flags.contains("require-passed") && !all_selected_ready {
-        return Err(format!(
-            "selected phase set is not ready; rerun with a narrower completed phase such as --phase P0 or finish blockers first"
-        ));
+        return Err("selected phase set is not ready; rerun with a narrower completed phase such as --phase P0 or finish blockers first".to_string());
     }
 
     Ok(())

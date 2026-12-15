@@ -617,6 +617,7 @@ pub(crate) fn collect_game_index_file(
     } else if ext == "txt" && norm.contains("/common/scripted_effects/") {
         let text = read_utf8_lossy(file)?;
         collect_direct_child_entries(&text, &mut index.effects);
+        collect_generated_character_tokens(&text, &mut index.characters);
     } else if ext == "txt" && norm.contains("/common/scripted_triggers/") {
         let text = read_utf8_lossy(file)?;
         collect_direct_child_entries(&text, &mut index.triggers);
@@ -1996,6 +1997,18 @@ pub(crate) fn collect_observed_modifier_ids(text: &str, entries: &mut BTreeSet<S
             {
                 entries.insert(key);
             }
+        }
+    }
+}
+
+pub(crate) fn collect_generated_character_tokens(text: &str, entries: &mut BTreeSet<String>) {
+    let cleaned = strip_comments(text);
+    for block in blocks_named(&cleaned, "generate_character") {
+        let Some(token) = block_assignment(&block, "token_base") else {
+            continue;
+        };
+        if is_reference_identifier(&token) {
+            entries.insert(token);
         }
     }
 }

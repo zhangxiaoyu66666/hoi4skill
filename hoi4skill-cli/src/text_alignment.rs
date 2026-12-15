@@ -198,13 +198,12 @@ pub(crate) fn expected_texts_from_workflow_input(
 
 pub(crate) fn collect_option_text_expectations(card: &Card, out: &mut Vec<ExpectedText>) {
     for (key, value) in &card.fields {
-        if key.starts_with("选项")
+        if (key.starts_with("选项")
             && !key.contains("效果")
             && !key.to_ascii_lowercase().contains("ai")
-            && !is_event_option_non_visible_field_key(key)
+            && !is_event_option_non_visible_field_key(key))
+            || is_event_option_tooltip_field_key(key)
         {
-            add_expected_text(out, value, format!("field:{key}"));
-        } else if is_event_option_tooltip_field_key(key) {
             add_expected_text(out, value, format!("field:{key}"));
         }
     }

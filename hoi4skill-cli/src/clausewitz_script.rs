@@ -17,17 +17,26 @@ pub(crate) fn direct_block_ranges(text: &str) -> Vec<(String, NamedBlockRange)> 
     let mut depth = 0i32;
     let mut in_quote = false;
     let mut escape = false;
+    let mut in_comment = false;
     while i < bytes.len() {
         let ch = bytes[i] as char;
+        if in_comment {
+            if ch == '\n' || ch == '\r' {
+                in_comment = false;
+            }
+            i += 1;
+            continue;
+        }
         if in_quote {
             if ch == '"' && !escape {
                 in_quote = false;
             }
-            if escape {
-                escape = false;
-            } else {
-                escape = ch == '\\';
-            }
+            escape = ch == '\\' && !escape;
+            i += 1;
+            continue;
+        }
+        if ch == '#' {
+            in_comment = true;
             i += 1;
             continue;
         }
@@ -53,16 +62,12 @@ pub(crate) fn direct_block_ranges(text: &str) -> Vec<(String, NamedBlockRange)> 
                 i += 1;
             }
             let key = &text[start..i];
-            let mut j = i;
-            while j < bytes.len() && (bytes[j] as char).is_whitespace() {
-                j += 1;
-            }
-            if j < bytes.len() && bytes[j] == b'=' {
-                j += 1;
-                while j < bytes.len() && (bytes[j] as char).is_whitespace() {
-                    j += 1;
-                }
-            }
+            let j = skip_ws_and_comments(text, i);
+            let j = if j < bytes.len() && bytes[j] == b'=' {
+                skip_ws_and_comments(text, j + 1)
+            } else {
+                j
+            };
             if j < bytes.len() && bytes[j] == b'{' {
                 if let Some((content, close)) = braced_content_at(text, j) {
                     out.push((
@@ -86,71 +91,26 @@ pub(crate) fn direct_block_ranges(text: &str) -> Vec<(String, NamedBlockRange)> 
 }
 
 pub(crate) fn direct_child_blocks(text: &str) -> Vec<(String, String)> {
+    direct_block_ranges(text)
+        .into_iter()
+        .map(|(key, range)| (key, range.content))
+        .collect()
+}
+
+fn skip_ws_and_comments(text: &str, mut idx: usize) -> usize {
     let bytes = text.as_bytes();
-    let mut out = Vec::new();
-    let mut i = 0usize;
-    let mut depth = 0i32;
-    let mut in_quote = false;
-    let mut escape = false;
-    while i < bytes.len() {
-        let ch = bytes[i] as char;
-        if in_quote {
-            if ch == '"' && !escape {
-                in_quote = false;
+    while idx < bytes.len() {
+        if bytes[idx].is_ascii_whitespace() {
+            idx += 1;
+        } else if bytes[idx] == b'#' {
+            while idx < bytes.len() && bytes[idx] != b'\n' && bytes[idx] != b'\r' {
+                idx += 1;
             }
-            if escape {
-                escape = false;
-            } else {
-                escape = ch == '\\';
-            }
-            i += 1;
-            continue;
+        } else {
+            break;
         }
-        if ch == '"' {
-            in_quote = true;
-            escape = false;
-            i += 1;
-            continue;
-        }
-        if ch == '{' {
-            depth += 1;
-            i += 1;
-            continue;
-        }
-        if ch == '}' {
-            depth = (depth - 1).max(0);
-            i += 1;
-            continue;
-        }
-        if depth == 0 && is_identifier_byte(bytes[i]) {
-            let start = i;
-            while i < bytes.len() && is_identifier_byte(bytes[i]) {
-                i += 1;
-            }
-            let key = &text[start..i];
-            let mut j = i;
-            while j < bytes.len() && (bytes[j] as char).is_whitespace() {
-                j += 1;
-            }
-            if j < bytes.len() && bytes[j] == b'=' {
-                j += 1;
-                while j < bytes.len() && (bytes[j] as char).is_whitespace() {
-                    j += 1;
-                }
-            }
-            if j < bytes.len() && bytes[j] == b'{' {
-                if let Some((content, end)) = braced_content_at(text, j) {
-                    out.push((key.to_string(), content));
-                    i = end + 1;
-                    continue;
-                }
-                break;
-            }
-            continue;
-        }
-        i += 1;
     }
-    out
+    idx
 }
 
 pub(crate) fn braced_content_at(text: &str, open_byte: usize) -> Option<(String, usize)> {
@@ -161,16 +121,23 @@ pub(crate) fn braced_content_at(text: &str, open_byte: usize) -> Option<(String,
     let mut depth = 1i32;
     let mut in_quote = false;
     let mut escape = false;
+    let mut in_comment = false;
     for (offset, ch) in text[content_start..].char_indices() {
+        if in_comment {
+            if ch == '\n' || ch == '\r' {
+                in_comment = false;
+            }
+            continue;
+        }
         if in_quote {
             if ch == '"' && !escape {
                 in_quote = false;
             }
-            if escape {
-                escape = false;
-            } else {
-                escape = ch == '\\';
-            }
+            escape = ch == '\\' && !escape;
+            continue;
+        }
+        if ch == '#' {
+            in_comment = true;
             continue;
         }
         if ch == '"' {
@@ -229,11 +196,7 @@ pub(crate) fn blocks_named(text: &str, name: &str) -> Vec<String> {
             if ch == '"' && !escape {
                 in_quote = false;
             }
-            if escape {
-                escape = false;
-            } else {
-                escape = ch == '\\';
-            }
+            escape = ch == '\\' && !escape;
             i += 1;
             continue;
         }
@@ -260,16 +223,12 @@ pub(crate) fn blocks_named(text: &str, name: &str) -> Vec<String> {
         if &text[start..i] != name {
             continue;
         }
-        let mut open = i;
-        while open < bytes.len() && (bytes[open] as char).is_whitespace() {
-            open += 1;
-        }
-        if open < bytes.len() && bytes[open] == b'=' {
-            open += 1;
-            while open < bytes.len() && (bytes[open] as char).is_whitespace() {
-                open += 1;
-            }
-        }
+        let open = skip_ws_and_comments(text, i);
+        let open = if open < bytes.len() && bytes[open] == b'=' {
+            skip_ws_and_comments(text, open + 1)
+        } else {
+            open
+        };
         if open < bytes.len() && bytes[open] == b'{' {
             if let Some((content, close)) = braced_content_at(text, open) {
                 out.push(content);
@@ -287,8 +246,16 @@ pub(crate) fn direct_block_keys(block: &str) -> Vec<String> {
     let mut depth = 0i32;
     let mut in_quote = false;
     let mut escape = false;
+    let mut in_comment = false;
     while i < bytes.len() {
         let ch = bytes[i] as char;
+        if in_comment {
+            if ch == '\n' || ch == '\r' {
+                in_comment = false;
+            }
+            i += 1;
+            continue;
+        }
         if ch == '"' && !escape {
             in_quote = !in_quote;
             i += 1;
@@ -296,13 +263,15 @@ pub(crate) fn direct_block_keys(block: &str) -> Vec<String> {
         }
         if in_quote {
             escape = ch == '\\' && !escape;
-            if ch != '\\' {
-                escape = false;
-            }
             i += 1;
             continue;
         }
         escape = false;
+        if ch == '#' {
+            in_comment = true;
+            i += 1;
+            continue;
+        }
         if ch == '{' {
             depth += 1;
             i += 1;
@@ -319,10 +288,7 @@ pub(crate) fn direct_block_keys(block: &str) -> Vec<String> {
                 i += 1;
             }
             let key = &block[start..i];
-            let mut j = i;
-            while j < bytes.len() && (bytes[j] as char).is_whitespace() {
-                j += 1;
-            }
+            let j = skip_ws_and_comments(block, i);
             if j < bytes.len() && (bytes[j] == b'=' || bytes[j] == b'{') {
                 keys.push(key.to_string());
             }
@@ -342,49 +308,144 @@ pub(crate) fn block_assignment(block: &str, key: &str) -> Option<String> {
 }
 
 pub(crate) fn find_assignment_in_text<'a>(text: &'a str, key: &str) -> Option<&'a str> {
-    let mut rest = text;
-    while let Some(idx) = rest.find(key) {
-        let before_ok = idx == 0
-            || rest[..idx]
-                .chars()
-                .last()
-                .is_none_or(|c| !(c.is_alphanumeric() || c == '_'));
-        let after_key = &rest[idx + key.len()..];
-        let after_ok = after_key
-            .chars()
-            .next()
-            .is_some_and(|c| c.is_whitespace() || c == '=');
-        if before_ok && after_ok {
-            let value = after_key.trim_start().strip_prefix('=')?.trim_start();
-            return Some(read_assignment_value(value));
+    let bytes = text.as_bytes();
+    let mut i = 0usize;
+    let mut depth = 0i32;
+    let mut in_quote = false;
+    let mut escape = false;
+    let mut in_comment = false;
+    let mut nested_fallback: Option<&'a str> = None;
+    while i < bytes.len() {
+        let ch = bytes[i];
+        if in_comment {
+            if ch == b'\n' || ch == b'\r' {
+                in_comment = false;
+            }
+            i += 1;
+            continue;
         }
-        rest = &rest[idx + key.len()..];
+        if in_quote {
+            if ch == b'"' && !escape {
+                in_quote = false;
+            }
+            escape = ch == b'\\' && !escape;
+            i += 1;
+            continue;
+        }
+        if ch == b'#' {
+            in_comment = true;
+            i += 1;
+            continue;
+        }
+        if ch == b'"' {
+            in_quote = true;
+            escape = false;
+            i += 1;
+            continue;
+        }
+        if ch == b'{' {
+            depth += 1;
+            i += 1;
+            continue;
+        }
+        if ch == b'}' {
+            depth = (depth - 1).max(0);
+            i += 1;
+            continue;
+        }
+        if is_identifier_byte(ch) {
+            let start = i;
+            while i < bytes.len() && is_identifier_byte(bytes[i]) {
+                i += 1;
+            }
+            let ident = &text[start..i];
+            if ident == key {
+                let mut j = i;
+                while j < bytes.len() && bytes[j].is_ascii_whitespace() {
+                    j += 1;
+                }
+                if j < bytes.len() && bytes[j] == b'=' && bytes.get(j + 1) != Some(&b'=') {
+                    let mut v = j + 1;
+                    while v < bytes.len() && bytes[v].is_ascii_whitespace() {
+                        v += 1;
+                    }
+                    let val = read_assignment_value(&text[v..]);
+                    if depth == 0 {
+                        return Some(val);
+                    }
+                    if nested_fallback.is_none() {
+                        nested_fallback = Some(val);
+                    }
+                }
+            }
+            continue;
+        }
+        i += 1;
     }
-    None
+    nested_fallback
 }
 
 pub(crate) fn read_assignment_value(value: &str) -> &str {
     let value = value.trim_start();
     if let Some(quoted) = value.strip_prefix('"') {
-        if let Some(end) = quoted.find('"') {
-            return &quoted[..end];
+        let bytes = quoted.as_bytes();
+        let mut i = 0usize;
+        let mut escape = false;
+        while i < bytes.len() {
+            let b = bytes[i];
+            if b == b'"' && !escape {
+                return &quoted[..i];
+            }
+            escape = b == b'\\' && !escape;
+            i += 1;
         }
         return quoted;
     }
-    value
-        .split_whitespace()
-        .next()
-        .unwrap_or("")
-        .trim_matches('"')
+    let end = value
+        .find(|c: char| c.is_whitespace() || matches!(c, '#' | '{' | '}'))
+        .unwrap_or(value.len());
+    value[..end].trim_matches('"')
 }
 
 pub(crate) fn resolve_texture(root: &Path, texturefile: &str) -> Option<PathBuf> {
-    let rel = texturefile
-        .replace('/', "\\")
-        .trim_start_matches('\\')
-        .to_string();
-    let path = root.join(rel);
-    path.exists().then_some(path)
+    let mut direct = root.to_path_buf();
+    let mut segments = Vec::new();
+    for segment in texturefile
+        .trim()
+        .trim_matches('"')
+        .split(['/', '\\'])
+        .filter(|part| !part.is_empty() && *part != ".")
+    {
+        if segment == ".." {
+            continue;
+        }
+        direct.push(segment);
+        segments.push(segment);
+    }
+    if segments.is_empty() {
+        return None;
+    }
+    if direct.exists() {
+        return Some(direct);
+    }
+    let mut current = root.to_path_buf();
+    for segment in segments {
+        let exact = current.join(segment);
+        if exact.exists() {
+            current = exact;
+            continue;
+        }
+        let entries = fs::read_dir(&current).ok()?;
+        let matched = entries.flatten().find_map(|entry| {
+            let file_name = entry.file_name();
+            file_name
+                .to_str()
+                .is_some_and(|name| name.eq_ignore_ascii_case(segment))
+                .then(|| entry.path())
+        })?;
+        current = matched;
+    }
+    current.exists().then_some(current)
 }
 
 pub(crate) fn write_icon_preview(

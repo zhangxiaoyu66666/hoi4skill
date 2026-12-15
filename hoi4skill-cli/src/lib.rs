@@ -5,47 +5,20 @@
 //! the Clausewitz profile layer gives future games a place to plug in their own
 //! directory, event, and syntax conventions.
 
-#![allow(
-    clippy::if_same_then_else,
-    clippy::chars_last_cmp,
-    clippy::cloned_ref_to_slice_refs,
-    clippy::collapsible_else_if,
-    clippy::collapsible_if,
-    clippy::double_ended_iterator_last,
-    clippy::len_zero,
-    clippy::manual_contains,
-    clippy::manual_pattern_char_comparison,
-    clippy::manual_unwrap_or,
-    clippy::manual_unwrap_or_default,
-    clippy::needless_borrow,
-    clippy::needless_borrows_for_generic_args,
-    clippy::needless_character_iteration,
-    clippy::needless_option_as_deref,
-    clippy::overly_complex_bool_expr,
-    clippy::question_mark,
-    clippy::redundant_closure,
-    clippy::single_char_add_str,
-    clippy::too_many_arguments,
-    clippy::trim_split_whitespace,
-    clippy::type_complexity,
-    clippy::unnecessary_lazy_evaluations,
-    clippy::unnecessary_to_owned,
-    clippy::unnecessary_unwrap,
-    clippy::useless_conversion,
-    clippy::useless_format,
-    clippy::useless_vec,
-    clippy::while_let_on_iterator
-)]
+#![allow(clippy::too_many_arguments, clippy::type_complexity)]
 
 mod ai_behavior;
 mod ambiguity;
 mod args;
 mod author_compiler;
+pub mod author_ir;
 mod cards;
 mod character;
 mod clausewitz;
+pub mod clausewitz_ast;
 mod clausewitz_library;
 mod clausewitz_script;
+mod clausewitz_syntax;
 pub mod cli;
 mod common_coverage;
 mod common_writers;
@@ -120,11 +93,13 @@ pub(crate) use ai_behavior::*;
 pub(crate) use ambiguity::*;
 pub(crate) use args::*;
 pub(crate) use author_compiler::*;
+pub(crate) use author_ir::*;
 pub(crate) use cards::*;
 pub(crate) use character::*;
 pub(crate) use clausewitz::*;
 pub(crate) use clausewitz_library::*;
 pub(crate) use clausewitz_script::*;
+pub(crate) use clausewitz_syntax::*;
 pub(crate) use common_coverage::*;
 pub(crate) use common_writers::*;
 pub(crate) use copy_prompt::*;

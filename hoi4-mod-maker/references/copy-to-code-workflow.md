@@ -210,7 +210,8 @@ Do not create a file solely because it is common in a generic "full mod structur
 - Event files use top-level `add_namespace = prefix` before event bodies; one file may declare multiple namespaces.
 - Event IDs use `prefix.N` inside a declared namespace, with `N` in `1..200000`.
 - Localisation keys should mirror scripted IDs.
-- Chinese requests default to `localisation/simp_chinese`.
+- Chinese requests default to `localisation/simp_chinese` (or detect existing target-mod language folders automatically).
+- For standalone mods with no lower-layer filename collision, `<TAG>_l_<lang>.yml` is valid; for submods or layered mods, write `<prefix>_<TAG>_l_<lang>.yml` so HOI4's VFS loads keys additively instead of shadowing the parent mod's `<TAG>_l_<lang>.yml` outside `localisation/<lang>/replace/`.
 - Generate new localisation as `key:0 "文本"` with UTF-8 BOM.
 - Do not generate mod display-name localisation such as `<prefix>_mod_name:0 "..."` or `chinaprc_1979_mod_name:0 "..."`; mod names belong in `descriptor.mod` and the launcher-side `.mod` file.
 - National-spirit IDs must end with `_idea`; keep their localisation in the national-spirit section, not the focus-tree section.
@@ -264,7 +265,7 @@ feature:
       - "common/national_focus/<germany focus file>"
     create:
       - "events/<prefix>_events.txt"
-      - "localisation/simp_chinese/<TAG>_l_simp_chinese.yml"
+      - "localisation/simp_chinese/<TAG>_l_simp_chinese.yml (or <prefix>_<TAG>_l_simp_chinese.yml for submods/layered overrides)"
   ids:
     prefix: "my_mod"
     focus:

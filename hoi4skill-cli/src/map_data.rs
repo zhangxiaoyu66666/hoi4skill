@@ -1343,7 +1343,7 @@ struct ResolvedStateMention {
 }
 
 fn split_state_resource_segments(text: &str) -> Vec<String> {
-    text.split(|ch: char| matches!(ch, ',' | '，' | ';' | '；' | '\n' | '\r' | '、'))
+    text.split([',', '，', ';', '；', '\n', '\r', '、'])
         .map(str::trim)
         .filter(|part| !part.is_empty())
         .map(str::to_string)
@@ -1620,9 +1620,8 @@ fn normalize_state_resource_name(value: &str) -> String {
         .filter_map(|ch| {
             if ch.is_ascii_alphanumeric() || ch == '_' {
                 Some(ch.to_ascii_lowercase())
-            } else if matches!(ch, '省' | '市' | '州' | '地' | '区' | ' ' | '\t') {
-                None
-            } else if ch.is_ascii_punctuation()
+            } else if matches!(ch, '省' | '市' | '州' | '地' | '区' | ' ' | '\t')
+                || ch.is_ascii_punctuation()
                 || matches!(ch, '，' | '。' | '、' | '；' | '：' | '（' | '）')
             {
                 None
@@ -1781,13 +1780,15 @@ fn map_topology_plan_json(
                 "new province id `{id}` already exists in indexed map data"
             ));
         }
-        if rgb.is_none() {
+        if let Some(rgb_val) = rgb {
+            if map_rgb_exists(&roots, rgb_val)? {
+                blockers.push(format!(
+                    "new province rgb `{}` already exists in definition.csv",
+                    rgb_string(rgb_val)
+                ));
+            }
+        } else {
             blockers.push("new province requires --rgb R,G,B".to_string());
-        } else if map_rgb_exists(&roots, rgb.unwrap())? {
-            blockers.push(format!(
-                "new province rgb `{}` already exists in definition.csv",
-                rgb_string(rgb.unwrap())
-            ));
         }
         if state_id.is_none() {
             blockers.push("new province requires --state-id for state assignment".to_string());
@@ -3348,7 +3349,7 @@ fn state_transaction_building_op(
         (Some(index), Some(level)) => index
             .building_max_levels
             .get(building)
-            .is_none_or(|max| level <= i64::from(*max)),
+            .is_none_or(|max| level <= (*max)),
         _ => true,
     };
     let ok = building_ok && level_ok && max_ok;

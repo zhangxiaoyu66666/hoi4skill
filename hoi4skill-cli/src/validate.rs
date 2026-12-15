@@ -580,7 +580,7 @@ fn scan_validation_file(
             );
             return Ok(());
         }
-        check_braces_cleaned(file, &cleaned, &mut scan.reporter);
+        check_script_syntax_for_purpose(file, &text, &cleaned, purpose, &mut scan.reporter);
         collect_ids_and_namespaces(
             file,
             &text,
@@ -656,13 +656,13 @@ fn scan_validation_file(
                     || {
                         check_indexed_localisation_tokens(
                             file,
-                            &text,
+                            text,
                             game_index,
                             options,
                             &mut indexed_reporter,
                         );
                         if !definitions_already_indexed {
-                            collect_localisation_keys(&text, &mut scan.localisation_keys);
+                            collect_localisation_keys(text, &mut scan.localisation_keys);
                         }
                     },
                 );
@@ -678,13 +678,13 @@ fn scan_validation_file(
                 );
                 check_indexed_localisation_tokens(
                     file,
-                    &text,
+                    text,
                     game_index,
                     options,
                     &mut scan.reporter,
                 );
                 if !definitions_already_indexed {
-                    collect_localisation_keys(&text, &mut scan.localisation_keys);
+                    collect_localisation_keys(text, &mut scan.localisation_keys);
                 }
             }
         } else {
@@ -742,7 +742,7 @@ fn scan_large_script_file(
 
     rayon::scope(|scope| {
         scope.spawn(|_| {
-            check_braces_cleaned(file, cleaned, &mut structure_reporter);
+            check_script_syntax_for_purpose(file, text, cleaned, purpose, &mut structure_reporter);
             collect_ids_and_namespaces(file, text, ids, namespaces, &mut structure_reporter);
         });
         scope.spawn(|_| {
@@ -1017,6 +1017,7 @@ pub(crate) fn validate_mod_with_options_and_purpose(
         options,
     ));
     reporter.append(report_focus_refs(&focus_refs, &local_focus_ids, game_index));
+    reporter.append(report_localisation_vfs_shadowing(root, game_index));
     validation_profile_phase("cross_references", cross_reference_started.elapsed());
 
     if purpose.is_project_check() {
@@ -1024,6 +1025,56 @@ pub(crate) fn validate_mod_with_options_and_purpose(
     }
 
     Ok(reporter)
+}
+
+fn report_localisation_vfs_shadowing(root: &Path, game_index: Option<&GameIndex>) -> Reporter {
+    let mut reporter = Reporter::default();
+    let Some(index) = game_index else {
+        return reporter;
+    };
+    let loc_root = root.join("localisation");
+    if !loc_root.is_dir() {
+        return reporter;
+    }
+    let root_norm = slash_path(root).to_ascii_lowercase();
+    let lower_roots: Vec<&PathBuf> = index
+        .indexed_roots
+        .iter()
+        .filter(|candidate| slash_path(candidate).to_ascii_lowercase() != root_norm)
+        .collect();
+    if lower_roots.is_empty() {
+        return reporter;
+    }
+    let Ok(files) = collect_files(&loc_root) else {
+        return reporter;
+    };
+    for file in files {
+        let ext = file
+            .extension()
+            .and_then(OsStr::to_str)
+            .unwrap_or("")
+            .to_ascii_lowercase();
+        if !matches!(ext.as_str(), "yml" | "yaml") {
+            continue;
+        }
+        let rel = file.strip_prefix(root).unwrap_or(&file);
+        let rel_norm = slash_path(rel);
+        if rel_norm.to_ascii_lowercase().contains("/replace/") {
+            continue;
+        }
+        for lower in &lower_roots {
+            let candidate = lower.join(rel);
+            if candidate.is_file() {
+                reporter.warn(format!(
+                    "{}: localisation file shares relative path `{rel_norm}` with lower layer `{}` and will overwrite the entire lower-layer file in Clausewitz VFS; rename to `<prefix>_<name>` for additive keys or move overrides under `replace/`",
+                    file.display(),
+                    lower.display()
+                ));
+                break;
+            }
+        }
+    }
+    reporter
 }
 
 fn report_duplicate_ids(
@@ -1464,6 +1515,10 @@ fn validation_report_from_args(
             .retain(|warning| validation_message_mentions_changed(root, warning, &changed_files));
     }
 
+    if map.flags.contains("project-check") {
+        downgrade_non_blocking_project_diagnostics(&mut errors, &mut warnings);
+    }
+
     Ok(ValidationReport {
         mod_root: root.to_path_buf(),
         game_root: game_root.map(Path::to_path_buf),
@@ -1477,6 +1532,26 @@ fn validation_report_from_args(
         layered_scan: game_index.map(|index| index.layered_scan.clone()),
         effective_reporter: Reporter { errors, warnings },
     })
+}
+
+pub(crate) fn downgrade_non_blocking_project_diagnostics(
+    errors: &mut Vec<String>,
+    warnings: &mut Vec<String>,
+) {
+    let mut blocking = Vec::with_capacity(errors.len());
+    for message in errors.drain(..) {
+        let category = validation_diagnostic_category(&message);
+        let classification = validation_diagnostic_classification("error", category, &message);
+        if matches!(
+            classification,
+            "confirmed_missing" | "unresolved_reference" | "tooling_gap"
+        ) {
+            warnings.push(message);
+        } else {
+            blocking.push(message);
+        }
+    }
+    *errors = blocking;
 }
 
 fn validation_report_json(report: &ValidationReport) -> String {
@@ -1540,7 +1615,7 @@ fn validation_diagnostics_json(reporter: &Reporter) -> String {
     format!("[{}]", diagnostics.join(", "))
 }
 
-fn validation_diagnostic_json(severity: &str, raw: &str) -> String {
+pub(crate) fn validation_diagnostic_json(severity: &str, raw: &str) -> String {
     let category = validation_diagnostic_category(raw);
     let classification = validation_diagnostic_classification(severity, category, raw);
     let presentation_severity = if severity == "error"
@@ -1613,9 +1688,6 @@ fn validation_diagnostic_classification(
     if value.contains("[parser_gap]") {
         return "tooling_gap";
     }
-    if severity != "error" {
-        return "advisory";
-    }
     if value.contains("[confirmed_missing]") {
         return "confirmed_missing";
     }
@@ -1634,9 +1706,12 @@ fn validation_diagnostic_classification(
         || value.contains("not defined")
         || value.contains("unknown")
         || value.contains("missing")
+        || value.contains("unindexed")
         || value.contains("requires a registered"));
     if unresolved_reference {
         "unresolved_reference"
+    } else if severity != "error" {
+        "advisory"
     } else {
         "confirmed_error"
     }
@@ -2911,7 +2986,7 @@ pub(crate) fn check_indexed_localisation_tokens(
                 }
             } else if token.kind == "scripted_loc" {
                 if let Some(scope) = scripted_localisation_scope(&token.text) {
-                    if scope.chars().any(|ch| !ch.is_ascii()) {
+                    if !scope.is_ascii() {
                         reporter.error(format!(
                             "{}:{line_no}: localisation key `{key}` uses non-ASCII scripted localisation scope `{scope}` in `{}`; compile author placeholders to `[TAG.GetName]`/`[TAG.GetLeader]`/`[TAG.GetFlag]` before final localisation",
                             path.display(),
@@ -3202,6 +3277,29 @@ fn check_braces_cleaned(path: &Path, cleaned: &str, reporter: &mut Reporter) {
             "{}: unbalanced braces, final depth {depth}",
             path.display()
         ));
+    }
+}
+
+pub(crate) fn check_script_syntax_for_purpose(
+    path: &Path,
+    text: &str,
+    cleaned: &str,
+    purpose: ValidationPurpose,
+    reporter: &mut Reporter,
+) {
+    if !purpose.is_project_check() {
+        check_braces_cleaned(path, cleaned, reporter);
+        return;
+    }
+
+    let mut structural = Reporter::default();
+    check_braces_cleaned(path, cleaned, &mut structural);
+    if structural.errors.is_empty() {
+        return;
+    }
+
+    if !engine_accepts_clausewitz_text(text) {
+        reporter.append(structural);
     }
 }
 
@@ -3872,7 +3970,7 @@ fn collect_game_data_refs_cleaned(path: &Path, cleaned: &str, refs: &mut GameDat
         "add_country_leader_trait",
         "remove_country_leader_trait",
     ] {
-        for value in assignment_values_in_text(&cleaned, key) {
+        for value in assignment_values_in_text(cleaned, key) {
             if is_reference_identifier(&value) {
                 add_ref(&mut refs.traits, &value, path);
             }
@@ -3883,7 +3981,7 @@ fn collect_game_data_refs_cleaned(path: &Path, cleaned: &str, refs: &mut GameDat
         "create_equipment_variant",
         "add_equipment_production",
     ] {
-        for block in blocks_named(&cleaned, name) {
+        for block in blocks_named(cleaned, name) {
             if let Some(equipment) = block_assignment(&block, "type") {
                 if is_reference_identifier(&equipment) {
                     add_ref(&mut refs.equipment, &equipment, path);
@@ -3892,7 +3990,7 @@ fn collect_game_data_refs_cleaned(path: &Path, cleaned: &str, refs: &mut GameDat
         }
     }
     if !norm.contains("/common/units/equipment/") {
-        for block in blocks_named(&cleaned, "equipment") {
+        for block in blocks_named(cleaned, "equipment") {
             if let Some(equipment) = direct_assignment_value(&block, "type") {
                 if is_reference_identifier(equipment) {
                     add_ref(&mut refs.equipment, equipment, path);
@@ -3920,7 +4018,7 @@ fn collect_game_data_refs_cleaned(path: &Path, cleaned: &str, refs: &mut GameDat
             }
         }
     }
-    for block in blocks_named(&cleaned, "set_technology") {
+    for block in blocks_named(cleaned, "set_technology") {
         for key in direct_block_keys(&block) {
             if !is_set_technology_metadata_key(&key) && is_reference_identifier(&key) {
                 add_ref(&mut refs.technologies, &key, path);
@@ -3928,7 +4026,7 @@ fn collect_game_data_refs_cleaned(path: &Path, cleaned: &str, refs: &mut GameDat
         }
     }
     if norm.contains("/common/technologies/") {
-        for block in blocks_named(&cleaned, "categories") {
+        for block in blocks_named(cleaned, "categories") {
             for token in token_candidates(&block) {
                 if is_reference_identifier(token) {
                     add_ref(&mut refs.technology_categories, token, path);
@@ -3937,7 +4035,7 @@ fn collect_game_data_refs_cleaned(path: &Path, cleaned: &str, refs: &mut GameDat
         }
     }
     for name in ["regiments", "support"] {
-        for block in blocks_named(&cleaned, name) {
+        for block in blocks_named(cleaned, name) {
             for key in direct_block_keys(&block) {
                 if is_reference_identifier(&key) {
                     add_ref(&mut refs.sub_units, &key, path);
@@ -3945,14 +4043,14 @@ fn collect_game_data_refs_cleaned(path: &Path, cleaned: &str, refs: &mut GameDat
             }
         }
     }
-    for block in blocks_named(&cleaned, "create_wargoal") {
+    for block in blocks_named(cleaned, "create_wargoal") {
         if let Some(wargoal) = block_assignment(&block, "type") {
             if is_reference_identifier(&wargoal) {
                 add_ref(&mut refs.wargoal_types, &wargoal, path);
             }
         }
     }
-    for block in blocks_named(&cleaned, "modifier") {
+    for block in blocks_named(cleaned, "modifier") {
         let assignment_keys = direct_assignment_keys(&block);
         if assignment_keys
             .iter()
@@ -3978,7 +4076,7 @@ fn collect_game_data_refs_cleaned(path: &Path, cleaned: &str, refs: &mut GameDat
         }
     }
     for key in ["add_ideas", "remove_ideas", "has_idea"] {
-        for idea in assignment_values_in_text(&cleaned, key) {
+        for idea in assignment_values_in_text(cleaned, key) {
             if idea != "{"
                 && !matches!(idea.as_str(), "yes" | "no")
                 && is_reference_identifier(&idea)
@@ -3987,7 +4085,7 @@ fn collect_game_data_refs_cleaned(path: &Path, cleaned: &str, refs: &mut GameDat
             }
         }
     }
-    for block in blocks_named(&cleaned, "swap_ideas") {
+    for block in blocks_named(cleaned, "swap_ideas") {
         for key in ["remove_idea", "add_idea"] {
             if let Some(idea) = block_assignment(&block, key) {
                 if is_reference_identifier(&idea) {
@@ -4001,14 +4099,14 @@ fn collect_game_data_refs_cleaned(path: &Path, cleaned: &str, refs: &mut GameDat
         "remove_dynamic_modifier",
         "has_dynamic_modifier",
     ] {
-        for block in blocks_named(&cleaned, key) {
+        for block in blocks_named(cleaned, key) {
             if let Some(dynamic_modifier) = block_assignment(&block, "modifier") {
                 if is_reference_identifier(&dynamic_modifier) {
                     add_ref(&mut refs.dynamic_modifiers, &dynamic_modifier, path);
                 }
             }
         }
-        for dynamic_modifier in assignment_values_in_text(&cleaned, key) {
+        for dynamic_modifier in assignment_values_in_text(cleaned, key) {
             if dynamic_modifier != "{"
                 && !matches!(dynamic_modifier.as_str(), "yes" | "no")
                 && is_reference_identifier(&dynamic_modifier)
@@ -4018,10 +4116,10 @@ fn collect_game_data_refs_cleaned(path: &Path, cleaned: &str, refs: &mut GameDat
         }
     }
     if norm.contains("/common/dynamic_modifiers/") {
-        collect_dynamic_modifier_definition_refs(path, &cleaned, refs);
+        collect_dynamic_modifier_definition_refs(path, cleaned, refs);
     }
     if norm.contains("/common/scripted_effects/") {
-        collect_dynamic_modifier_change_effect_refs(path, &cleaned, refs);
+        collect_dynamic_modifier_change_effect_refs(path, cleaned, refs);
     }
 }
 
@@ -4521,6 +4619,8 @@ pub(crate) fn check_dynamic_modifier_definition_block(
         } else if is_modifier_ref_candidate(&key)
             && !index.modifiers.contains(&key)
             && !index.modifiers.contains(&key.to_ascii_lowercase())
+            && !index.observed_modifiers.contains(&key)
+            && !index.observed_modifiers.contains(&key.to_ascii_lowercase())
         {
             let related = related_code_symbols_text(index, &key, Some("modifier"));
             reporter.error(format!(
@@ -5128,9 +5228,7 @@ pub(crate) fn check_unknown_effect_keys(
         report_unknown_effect_key(path, context, &key, index, reporter);
     }
     for (scope, scoped_block) in direct_child_blocks(block) {
-        if is_effect_scope_key(&scope, index) {
-            check_unknown_effect_keys(path, context, &scoped_block, game_index, options, reporter);
-        } else if is_effect_control_block(&scope) {
+        if is_effect_scope_key(&scope, index) || is_effect_control_block(&scope) {
             check_unknown_effect_keys(path, context, &scoped_block, game_index, options, reporter);
         }
     }
@@ -5576,7 +5674,11 @@ pub(crate) fn direct_assignment_value<'a>(block: &'a str, key: &str) -> Option<&
 }
 
 pub(crate) fn looks_like_tag(value: &str) -> bool {
-    value.len() == 3 && value.chars().all(|c| c.is_ascii_uppercase())
+    value.len() == 3
+        && value
+            .chars()
+            .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit())
+        && value.chars().any(|c| c.is_ascii_uppercase())
 }
 
 pub(crate) fn assignment_key(line: &str) -> Option<&str> {

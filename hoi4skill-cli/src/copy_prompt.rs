@@ -684,7 +684,7 @@ pub(crate) fn render_focus_copy_prompt(
 - 不准只改标题不写描述；描述必须是完成态、可直接放进本地化文件的风格化国策文案。
 - 不准把国策描述写成纯机制说明或“完成后获得...”的效果列表。
 - 不准生成与已有国策重复的国策ID；如目标 mod 已有相同 focus id，必须改为安全后缀并同步更新 `{focus_id}_desc`。
-- 不准使用 `sov_nep_l_simp_chinese.yml` 这类 prefix 本地化文件名；国家内容必须写入 `<TAG>_l_simp_chinese.yml`。
+- 子 mod 新增国家本地化请使用 `<prefix>_<TAG>_l_<lang>.yml`，避免整文件覆盖父 mod 的 `<TAG>_l_<lang>.yml`；若确实要覆盖既有 key，请放入 `localisation/<lang>/replace/`。
 - 不准在 `l_simp_chinese:` 下生成 `<prefix>_mod_name`、`chinaprc_1979_mod_name` 或任何 `*_mod_name`；mod 名称只写在 `descriptor.mod` 和外层 `.mod` 文件。
 
 输入：
@@ -884,7 +884,7 @@ pub(crate) fn render_idea_copy_prompt(
 - 不准把民族精神写成国策行动、未来政策承诺、任务目标或“我们必须...”式推进口号。
 - 不准只写机制，不准直接罗列稳定度、战争支持、工厂、政治点等数值效果。
 - 民族精神ID必须以 `_idea` 结尾；若输入不是 `_idea`，输出时必须规范化。
-- 不准使用 `sov_nep_l_simp_chinese.yml` 这类 prefix 本地化文件名；国家内容必须写入 `<TAG>_l_simp_chinese.yml` 的“民族精神”分区。
+- 子 mod 新增民族精神本地化请使用 `<prefix>_<TAG>_l_<lang>.yml`，避免整文件覆盖父 mod 的 `<TAG>_l_<lang>.yml`；若确实要覆盖既有 key，请放入 `localisation/<lang>/replace/`。
 - 不准在 `l_simp_chinese:` 下生成 `<prefix>_mod_name`、`chinaprc_1979_mod_name` 或任何 `*_mod_name`；mod 名称只写在 `descriptor.mod` 和外层 `.mod` 文件。
 
 输入：

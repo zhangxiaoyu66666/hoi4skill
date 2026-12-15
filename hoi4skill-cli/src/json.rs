@@ -1,25 +1,9 @@
-//! Minimal JSON rendering helpers for the current zero-dependency CLI.
-//!
-//! Command reports still render JSON as strings. Keeping all escaping and small
-//! object helpers here gives the later serde migration a single boundary.
+//! JSON rendering helpers backed by `serde_json` for guaranteed escaping.
 
 use std::collections::BTreeMap;
 
 pub(crate) fn json_str(s: &str) -> String {
-    let mut out = String::from("\"");
-    for ch in s.chars() {
-        match ch {
-            '"' => out.push_str("\\\""),
-            '\\' => out.push_str("\\\\"),
-            '\n' => out.push_str("\\n"),
-            '\r' => out.push_str("\\r"),
-            '\t' => out.push_str("\\t"),
-            c if c.is_control() => out.push_str(&format!("\\u{:04x}", c as u32)),
-            c => out.push(c),
-        }
-    }
-    out.push('"');
-    out
+    serde_json::to_string(s).unwrap_or_else(|_| "\"\"".to_string())
 }
 
 pub(crate) fn json_array(values: &[String]) -> String {

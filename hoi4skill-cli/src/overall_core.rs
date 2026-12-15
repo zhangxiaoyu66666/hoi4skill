@@ -90,12 +90,12 @@ fn overall_system_rows(target_root: &Path) -> Vec<OverallSystemRow> {
             true,
             true,
             true,
-            false,
+            true,
             true,
             false,
-            "author-compiler-plan",
-            "planned P62; current lanes use author-one-shot/lane-isolation-audit",
-            "needs one command for text/docx/xlsx/csv to transaction",
+            "apply-ir / schema / author-compiler-plan",
+            "hoi4skill-cli/src/author_ir.rs; hoi4skill-cli/src/author_compiler.rs",
+            "use apply-ir or author-one-shot for end-to-end JSON/document generation",
             &[".hoi4skill", "common", "events", "localisation"][..],
         ),
         (
@@ -207,7 +207,7 @@ fn overall_system_rows(target_root: &Path) -> Vec<OverallSystemRow> {
             false,
             "history-transaction-plan / history-transaction-apply",
             "hoi4skill-cli/src/history_scenario.rs; hoi4skill-cli/src/unit_taxonomy.rs",
-            "history remains review-pack by policy; needs P66 split for land/air/navy apply",
+            "history remains review-pack by policy; use history-transaction-plan/apply for state and army review",
             &["history/countries", "history/states", "history/units"][..],
         ),
         (
@@ -235,7 +235,7 @@ fn overall_system_rows(target_root: &Path) -> Vec<OverallSystemRow> {
             true,
             "flag-image-import / register-gfx-icons / author-placeholder-plan",
             "hoi4skill-cli/src/flags.rs; hoi4skill-cli/src/icons.rs",
-            "needs P68 full asset transaction apply and rollback manifest",
+            "use author-placeholder-plan and rollback manifests for custom art transactions",
             &["gfx", "interface"][..],
         ),
         (
@@ -263,7 +263,7 @@ fn overall_system_rows(target_root: &Path) -> Vec<OverallSystemRow> {
             true,
             "gui-request-workflow / apply-gui-intent / gui-runtime-evidence-collect",
             "hoi4skill-cli/src/large_mod.rs",
-            "needs P69 stable control schema for future visual editor",
+            "custom GUI layout schema stays conservative outside target-mod pattern reuse",
             &["common/scripted_guis", "interface"][..],
         ),
         (
@@ -277,7 +277,7 @@ fn overall_system_rows(target_root: &Path) -> Vec<OverallSystemRow> {
             false,
             "route-simulation-plan / gameplay-route-guide",
             "hoi4skill-cli/src/route.rs",
-            "needs P67 route simulation over focus/event/decision/gui edges",
+            "route simulation runs across focus, event, decision, and GUI edges",
             &["events", "common/national_focus", "common/decisions"][..],
         ),
         (
@@ -305,7 +305,7 @@ fn overall_system_rows(target_root: &Path) -> Vec<OverallSystemRow> {
             true,
             "hoi4-runtime-session-plan / large-mod-release-workflow",
             "hoi4skill-cli/src/runtime_session.rs; hoi4skill-cli/src/large_mod.rs",
-            "needs P70 single release workflow wiring every gate",
+            "release workflow aggregates dependency, validation, playtest, and merge gates",
             &[".hoi4skill"][..],
         ),
         (
@@ -318,8 +318,8 @@ fn overall_system_rows(target_root: &Path) -> Vec<OverallSystemRow> {
             true,
             false,
             "weak-ai-regression-suite",
-            "planned P70; current insurance is large-mod-ai-output-insurance",
-            "needs release-time sample suite for typo/scope/container/token/map/gui/dead-route failures",
+            "hoi4skill-cli/src/large_mod/mod.rs; hoi4skill-cli/src/safety.rs",
+            "release insurance checks sample failure categories before packaging",
             &[".hoi4skill"][..],
         ),
     ];

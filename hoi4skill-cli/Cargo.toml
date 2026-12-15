@@ -19,7 +19,9 @@ incremental = true
 [dependencies]
 bincode = { version = "2", features = ["serde"] }
 calamine = "0.35.0"
-image = { version = "0.25", default-features = false, features = ["jpeg", "webp"] }
+clap = { version = "4", features = ["derive"] }
+image = { version = "0.25", default-features = false, features = ["jpeg", "webp", "png", "dds", "tga"] }
+jomini = "0.34.1"
 png = "0.17"
 rayon = "1.11"
 serde = { version = "1", features = ["derive"] }

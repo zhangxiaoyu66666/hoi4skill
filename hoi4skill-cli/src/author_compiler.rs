@@ -129,7 +129,7 @@ fn author_compiler_input(map: &ArgMap) -> Result<AuthorCompilerInput, String> {
         .chain(repeated_values(map, "file"))
         .collect::<Vec<_>>();
     for input_value in input_values {
-        let input = normalize_path(&input_value)?;
+        let input = normalize_path(input_value)?;
         let source_kind = author_compiler_source_kind(&input);
         let text = read_text_document(&input)?;
         source_items.push(AuthorCompilerSourceItem {
@@ -142,7 +142,7 @@ fn author_compiler_input(map: &ArgMap) -> Result<AuthorCompilerInput, String> {
     }
 
     for image_value in repeated_values(map, "image") {
-        let image = normalize_path(&image_value)?;
+        let image = normalize_path(image_value)?;
         let extension = image
             .extension()
             .and_then(OsStr::to_str)

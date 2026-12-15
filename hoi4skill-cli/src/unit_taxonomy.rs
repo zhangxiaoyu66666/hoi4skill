@@ -385,7 +385,7 @@ pub(crate) fn cmd_division_template_apply(args: &[String]) -> Result<(), String>
         json_str("Rust writer assembles division_template only after taxonomy class separation and final-check gate")
     );
     write_or_print(&json, value(&map, "output"))?;
-    if (map.flags.contains("require-passed") || !ok) && !ok {
+    if !ok {
         return Err(blockers.join("; "));
     }
     Ok(())
@@ -479,7 +479,7 @@ pub(crate) fn cmd_oob_kind_apply(args: &[String]) -> Result<(), String> {
         json_str("P26 apply writes a review pack only; do not paste air/naval OOB into land division files")
     );
     write_or_print(&json, value(&map, "output"))?;
-    if (map.flags.contains("require-passed") || !ok) && !ok {
+    if !ok {
         return Err(blockers.join("; "));
     }
     Ok(())
@@ -1235,7 +1235,7 @@ fn number_at_end_before_unit_marker(prefix: &str) -> Option<i64> {
             break;
         }
     }
-    if start == trimmed.len() || trimmed[..start].chars().last() == Some('第') {
+    if start == trimmed.len() || trimmed[..start].ends_with('第') {
         return None;
     }
     let value = &trimmed[start..];

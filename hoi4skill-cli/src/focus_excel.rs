@@ -535,6 +535,7 @@ pub(crate) fn focus_layout_from_excel_cells(
             row: cell.row - min_row,
             column: cell.column - min_col,
             prerequisite: Vec::new(),
+            prerequisite_groups: Vec::new(),
             mutually_exclusive: Vec::new(),
             available: Vec::new(),
             bypass: Vec::new(),
@@ -554,9 +555,9 @@ pub(crate) fn focus_layout_from_excel_cells(
     }
 
     ensure_focus_row_x_spacing(&mut focuses, 2);
-    infer_excel_focus_parents(&mut focuses);
-    anchor_focus_positions_to_start(&mut focuses);
     let mutuals = apply_excel_mutual_markers(&mut focuses, &mutual_markers, min_row, min_col);
+    infer_excel_focus_parents_with_mutuals(&mut focuses, &mutuals);
+    anchor_focus_positions_to_start(&mut focuses);
     let rows = excel_focus_rows(&focuses);
     Ok(FocusLayout {
         tree_id: format!(
@@ -601,13 +602,25 @@ pub(crate) fn apply_excel_mutual_markers(
     mutuals
 }
 
+#[allow(dead_code)]
 pub(crate) fn infer_excel_focus_parents(focuses: &mut [FocusNode]) {
+    infer_excel_focus_parents_with_mutuals(focuses, &[]);
+}
+
+pub(crate) fn infer_excel_focus_parents_with_mutuals(
+    focuses: &mut [FocusNode],
+    mutuals: &[(String, String, usize)],
+) {
+    let mut row_counts: BTreeMap<usize, usize> = BTreeMap::new();
+    for focus in focuses.iter() {
+        *row_counts.entry(focus.row).or_default() += 1;
+    }
     for idx in 0..focuses.len() {
         let current_row = focuses[idx].row;
         if current_row == 0 {
             continue;
         }
-        let parent = focuses
+        let Some(nearest_row) = focuses
             .iter()
             .enumerate()
             .filter(|(candidate_idx, candidate)| {
@@ -615,27 +628,68 @@ pub(crate) fn infer_excel_focus_parents(focuses: &mut [FocusNode]) {
             })
             .max_by_key(|(_, candidate)| candidate.row)
             .map(|(_, candidate)| candidate.row)
-            .and_then(|nearest_row| {
-                focuses
-                    .iter()
-                    .filter(|candidate| candidate.row == nearest_row)
-                    .min_by_key(|candidate| {
-                        (
-                            (candidate.x - focuses[idx].x).abs(),
-                            candidate.y,
-                            candidate.x,
-                        )
-                    })
-                    .map(|candidate| {
-                        (
-                            candidate.id.clone(),
-                            focuses[idx].x - candidate.x,
-                            focuses[idx].y - candidate.y,
-                        )
-                    })
+        else {
+            continue;
+        };
+        let current_count = row_counts.get(&current_row).copied().unwrap_or(1);
+        let prev_count = row_counts.get(&nearest_row).copied().unwrap_or(1);
+        let fx = focuses[idx].x;
+
+        let mut converged: Option<(String, String, i32, i32)> = None;
+        for (left_id, right_id, m_row) in mutuals {
+            if *m_row != nearest_row {
+                continue;
+            }
+            let Some(left) = focuses.iter().find(|f| f.id == *left_id) else {
+                continue;
+            };
+            let Some(right) = focuses.iter().find(|f| f.id == *right_id) else {
+                continue;
+            };
+            let (min_x, max_x) = (left.x.min(right.x), left.x.max(right.x));
+            let strictly_between = min_x < fx && fx < max_x;
+            let bracketed_convergence = current_count < prev_count && min_x <= fx && fx <= max_x;
+            if strictly_between || bracketed_convergence {
+                converged = Some((
+                    left_id.clone(),
+                    right_id.clone(),
+                    focuses[idx].x - left.x,
+                    focuses[idx].y - left.y,
+                ));
+                break;
+            }
+        }
+        if let Some((left_id, right_id, dx, dy)) = converged {
+            focuses[idx].prerequisite = vec![left_id.clone(), right_id.clone()];
+            focuses[idx].prerequisite_groups = vec![vec![left_id.clone(), right_id]];
+            focuses[idx].relative_position_id = Some(left_id);
+            focuses[idx].relative_x = Some(dx);
+            focuses[idx].relative_y = Some(dy);
+            continue;
+        }
+
+        let parent = focuses
+            .iter()
+            .filter(|candidate| candidate.row == nearest_row)
+            .min_by_key(|candidate| {
+                (
+                    (candidate.x - focuses[idx].x).abs(),
+                    candidate.y,
+                    candidate.x,
+                )
+            })
+            .map(|candidate| {
+                (
+                    candidate.id.clone(),
+                    focuses[idx].x - candidate.x,
+                    focuses[idx].y - candidate.y,
+                )
             });
         if let Some((parent_id, dx, dy)) = parent {
             focuses[idx].prerequisite.push(parent_id.clone());
+            focuses[idx]
+                .prerequisite_groups
+                .push(vec![parent_id.clone()]);
             focuses[idx].relative_position_id = Some(parent_id);
             focuses[idx].relative_x = Some(dx);
             focuses[idx].relative_y = Some(dy);

@@ -734,7 +734,7 @@ pub(crate) fn apply_feature_cards_to_mod_with_index(
         }
     }
     if !loc_entries.is_empty() {
-        let path = target_localisation_path(mod_root, tag);
+        let path = resolve_safe_localisation_path(mod_root, tag, Some(prefix), game_index);
         if append_localisation_entries(&path, &loc_entries)? {
             changed.push(path);
         }
@@ -2121,19 +2121,20 @@ pub(crate) fn append_localisation_entries(
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent).map_err(|e| format!("create {}: {e}", parent.display()))?;
     }
+    let header = localisation_language_header_for_path(path);
     let mut text = if path.exists() {
         let bytes = fs::read(path).map_err(|e| format!("read {}: {e}", path.display()))?;
         String::from_utf8_lossy(&bytes)
             .trim_start_matches('\u{feff}')
             .to_string()
     } else {
-        String::from("l_simp_chinese:\n")
+        format!("{header}\n")
     };
     if !text
         .lines()
-        .any(|line| line.trim_start_matches('\u{feff}').trim() == "l_simp_chinese:")
+        .any(|line| line.trim_start_matches('\u{feff}').trim() == header)
     {
-        text = format!("l_simp_chinese:\n{text}");
+        text = format!("{header}\n{text}");
     }
 
     let mut existing = BTreeSet::new();

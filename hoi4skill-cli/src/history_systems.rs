@@ -291,7 +291,7 @@ pub(crate) fn cmd_oob_relocation_apply(args: &[String]) -> Result<(), String> {
         json_str("OOB rewrite is performed by Rust after province and sub-unit validation; AI must not directly edit history/units")
     );
     write_or_print(&json, value(&map, "output"))?;
-    if (map.flags.contains("require-passed") || !ok) && !ok {
+    if !ok {
         return Err(blockers.join("; "));
     }
     Ok(())
@@ -735,7 +735,7 @@ fn number_at_end_before_oob_marker(prefix: &str) -> Option<i64> {
     if start == trimmed.len() {
         return None;
     }
-    if trimmed[..start].chars().last() == Some('第') {
+    if trimmed[..start].ends_with('第') {
         return None;
     }
     let value = &trimmed[start..];
@@ -831,10 +831,10 @@ fn apply_oob_relocation_file(
             "OOB file contains no location assignments eligible for rewrite".to_string()
         })?;
     if !oob_contains_division_template(&rewritten, division_name) {
-        rewritten.push_str("\n");
+        rewritten.push('\n');
         rewritten.push_str(&render_oob_division_template(division_name, regiments));
     }
-    rewritten.push_str("\n");
+    rewritten.push('\n');
     rewritten.push_str(&render_oob_divisions(
         division_name,
         division_count,

@@ -40,9 +40,26 @@ pub(crate) fn cmd_icon_preview(args: &[String]) -> Result<(), String> {
                 fs::copy(&local, &dest).map_err(|e| format!("copy {}: {e}", local.display()))?;
                 preview = format!("assets/{name}");
                 status = "preview ok".to_string();
-            } else if ext == "dds" {
-                status = "dds listed; build PNG thumbnails with a DDS-capable image tool if needed"
-                    .to_string();
+            } else if matches!(ext.as_str(), "dds" | "tga" | "jpg" | "jpeg" | "webp") {
+                let name = format!("{idx:04}_{}.png", slugify(&sprite.name, "icon"));
+                let dest = output.join("assets").join(&name);
+                match image::open(&local) {
+                    Ok(img) => {
+                        let thumb = img.thumbnail(128, 128);
+                        match thumb.save_with_format(&dest, image::ImageFormat::Png) {
+                            Ok(()) => {
+                                preview = format!("assets/{name}");
+                                status = format!("{ext} converted to png preview");
+                            }
+                            Err(err) => {
+                                status = format!("{ext} listed (png encode failed: {err})");
+                            }
+                        }
+                    }
+                    Err(err) => {
+                        status = format!("{ext} listed (decode unavailable: {err})");
+                    }
+                }
             } else {
                 status = "listed".to_string();
             }
@@ -69,11 +86,36 @@ pub(crate) fn cmd_register_gfx_icons(args: &[String]) -> Result<(), String> {
     let raw_prefix = require_value(&map, "prefix")?;
     let prefix = sanitize_identifier_part(&raw_prefix, "mod");
     let categories = parse_gfx_registration_categories(value(&map, "category"))?;
-    let report = register_gfx_icons(&root, &prefix, &categories)?;
+    let renames = parse_asset_rename_overrides(&map)?;
+    let report = register_gfx_icons_with_renames(&root, &prefix, &categories, &renames)?;
     write_or_print(
         &gfx_registration_report_json(&report),
         value(&map, "output"),
     )
+}
+
+pub(crate) fn parse_asset_rename_overrides(
+    map: &ArgMap,
+) -> Result<BTreeMap<String, String>, String> {
+    let mut renames = BTreeMap::new();
+    if let Some(map_path) = value(map, "rename-map") {
+        let path = normalize_path(map_path)?;
+        let raw = read_utf8_lossy(&path)?;
+        let parsed: BTreeMap<String, String> = serde_json::from_str(&raw)
+            .map_err(|e| format!("parse --rename-map {}: {e}", path.display()))?;
+        for (k, v) in parsed {
+            renames.insert(k.trim().to_string(), v.trim().to_string());
+        }
+    }
+    for pair in repeated_values(map, "rename") {
+        let Some((old, new_name)) = pair.split_once('=') else {
+            return Err(format!(
+                "--rename expects <old_stem>=<english_stem>, got `{pair}`"
+            ));
+        };
+        renames.insert(old.trim().to_string(), new_name.trim().to_string());
+    }
+    Ok(renames)
 }
 
 pub(crate) fn cmd_register_gui_asset(args: &[String]) -> Result<(), String> {
@@ -558,7 +600,7 @@ pub(crate) fn gui_asset_registration_report_json(report: &GuiAssetRegistrationRe
         gui_asset_dimension_check_status(report),
         json_bool(report.executed && report.ok),
         json_str(&report.code),
-        json_array(&vec![
+        json_array(&[
             "hoi4skill gfx-audit --mod-root <mod-root> --changed interface/generated_gui_assets.gfx --require-passed".to_string(),
             "hoi4skill validate <mod-root> --game-root <HOI4 root> --strict-code-index".to_string(),
             "hoi4skill apply-gui-intent --mod-root <mod-root> --input <gui intent> --game-root <HOI4 root> --execute --final-check --require-passed".to_string(),
@@ -883,12 +925,22 @@ pub(crate) fn parse_gfx_registration_categories(
     Ok(categories)
 }
 
+#[cfg_attr(not(test), allow(dead_code))]
 pub(crate) fn register_gfx_icons(
     root: &Path,
     prefix: &str,
     categories: &BTreeSet<GfxRegistrationCategory>,
 ) -> Result<GfxRegistrationReport, String> {
-    let scan = scan_gfx_interface_images(root, prefix)?;
+    register_gfx_icons_with_renames(root, prefix, categories, &BTreeMap::new())
+}
+
+pub(crate) fn register_gfx_icons_with_renames(
+    root: &Path,
+    prefix: &str,
+    categories: &BTreeSet<GfxRegistrationCategory>,
+    renames: &BTreeMap<String, String>,
+) -> Result<GfxRegistrationReport, String> {
+    let scan = scan_gfx_interface_images_with_renames(root, prefix, renames)?;
     let assets_scanned = scan.assets.len() + scan.skipped_assets.len();
     let skipped_assets = scan.skipped_assets;
     let assets = scan.assets;
@@ -994,7 +1046,16 @@ pub(crate) fn gfx_category_label(category: &GfxRegistrationCategory) -> String {
     }
 }
 
+#[allow(dead_code)]
 pub(crate) fn scan_gfx_interface_images(root: &Path, prefix: &str) -> Result<GfxImageScan, String> {
+    scan_gfx_interface_images_with_renames(root, prefix, &BTreeMap::new())
+}
+
+pub(crate) fn scan_gfx_interface_images_with_renames(
+    root: &Path,
+    prefix: &str,
+    renames: &BTreeMap<String, String>,
+) -> Result<GfxImageScan, String> {
     let image_root = root.join("gfx").join("interface");
     if !image_root.exists() {
         return Ok(GfxImageScan {
@@ -1020,13 +1081,14 @@ pub(crate) fn scan_gfx_interface_images(root: &Path, prefix: &str) -> Result<Gfx
         if !file.exists() {
             continue;
         }
-        let prepared = match prepare_gfx_image_asset(root, &image_root, &file)? {
-            GfxAssetPreparation::Ready(prepared) => prepared,
-            GfxAssetPreparation::Skipped(skipped) => {
-                skipped_assets.push(skipped);
-                continue;
-            }
-        };
+        let prepared =
+            match prepare_gfx_image_asset_with_renames(root, &image_root, &file, renames)? {
+                GfxAssetPreparation::Ready(prepared) => prepared,
+                GfxAssetPreparation::Skipped(skipped) => {
+                    skipped_assets.push(skipped);
+                    continue;
+                }
+            };
         changed_files.extend(prepared.changed_files);
         let file = prepared.path;
         let rel = file.strip_prefix(&image_root).unwrap_or(&file);
@@ -1086,14 +1148,24 @@ pub(crate) struct PreparedGfxAsset {
     pub(crate) changed_files: Vec<PathBuf>,
 }
 
+#[allow(dead_code)]
 pub(crate) fn prepare_gfx_image_asset(
     root: &Path,
     image_root: &Path,
     file: &Path,
 ) -> Result<GfxAssetPreparation, String> {
+    prepare_gfx_image_asset_with_renames(root, image_root, file, &BTreeMap::new())
+}
+
+pub(crate) fn prepare_gfx_image_asset_with_renames(
+    root: &Path,
+    image_root: &Path,
+    file: &Path,
+    renames: &BTreeMap<String, String>,
+) -> Result<GfxAssetPreparation, String> {
     let file_name = file.file_name().and_then(OsStr::to_str).unwrap_or("icon");
     let stem = file.file_stem().and_then(OsStr::to_str).unwrap_or("icon");
-    if stem.is_ascii() {
+    if stem.is_ascii() && !renames.contains_key(stem) && !renames.contains_key(file_name) {
         return Ok(GfxAssetPreparation::Ready(PreparedGfxAsset {
             path: file.to_path_buf(),
             original_texturefile: None,
@@ -1107,14 +1179,16 @@ pub(crate) fn prepare_gfx_image_asset(
     }
 
     let ext = file.extension().and_then(OsStr::to_str).unwrap_or("dds");
-    let english_stem = match translate_asset_stem_to_english(stem) {
+    let english_stem = match translate_asset_stem_to_english_with_overrides(
+        stem, file_name, renames,
+    ) {
         Ok(english_stem) => english_stem,
         Err(reason) => {
             return Ok(GfxAssetPreparation::Skipped(GfxSkippedAsset {
                 texturefile: slash_path(file.strip_prefix(root).unwrap_or(file)),
                 local_file_name: file_name.to_string(),
                 reason,
-                required_action: "给该图片补一个语义英文文件名，或扩展内置 HOI4 术语表后重跑；本次跳过该图片，未注册 sprite。不要使用随机数字名。"
+                required_action: "使用 `--rename <原文件名>=<英文名>` 或 `--rename-map` 显式提供英文名后重跑；本次跳过该图片，未注册 sprite。不要使用随机数字名。"
                     .to_string(),
             }));
         }
@@ -1200,10 +1274,26 @@ pub(crate) fn replace_interface_texturefile_refs(
     Ok(changed)
 }
 
+pub(crate) fn translate_asset_stem_to_english_with_overrides(
+    stem: &str,
+    file_name: &str,
+    overrides: &BTreeMap<String, String>,
+) -> Result<String, String> {
+    if let Some(explicit) = overrides.get(file_name).or_else(|| overrides.get(stem)) {
+        let slug = sanitize_identifier_part(explicit, "");
+        if !slug.is_empty() {
+            return Ok(slug);
+        }
+    }
+    translate_asset_stem_to_english(stem)
+}
+
 pub(crate) fn translate_asset_stem_to_english(stem: &str) -> Result<String, String> {
     let mut words = Vec::new();
     let mut unknown = BTreeSet::new();
     let mut rest = stem;
+    let mut sorted_terms: Vec<(&'static str, &'static str)> = chinese_asset_terms().to_vec();
+    sorted_terms.sort_by_key(|(cn, _)| std::cmp::Reverse(cn.chars().count()));
     while !rest.is_empty() {
         let Some(ch) = rest.chars().next() else {
             break;
@@ -1245,10 +1335,7 @@ pub(crate) fn translate_asset_stem_to_english(stem: &str) -> Result<String, Stri
             rest = &rest[ch.len_utf8()..];
             continue;
         }
-        if let Some((cn, en)) = chinese_asset_terms()
-            .iter()
-            .find(|(cn, _)| rest.starts_with(*cn))
-        {
+        if let Some((cn, en)) = sorted_terms.iter().find(|(cn, _)| rest.starts_with(*cn)) {
             words.push((*en).to_string());
             rest = &rest[cn.len()..];
             continue;

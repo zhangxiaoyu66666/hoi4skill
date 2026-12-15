@@ -79,6 +79,7 @@ pub(crate) struct FocusNode {
     pub(crate) row: usize,
     pub(crate) column: usize,
     pub(crate) prerequisite: Vec<String>,
+    pub(crate) prerequisite_groups: Vec<Vec<String>>,
     pub(crate) mutually_exclusive: Vec<String>,
     pub(crate) available: Vec<String>,
     pub(crate) bypass: Vec<String>,
@@ -165,6 +166,7 @@ pub(crate) fn parse_focus_layout(text: &str, tag: &str, prefix: &str) -> FocusLa
                 row: row_index,
                 column: col,
                 prerequisite: attrs.prerequisite,
+                prerequisite_groups: attrs.prerequisite_groups,
                 mutually_exclusive: Vec::new(),
                 available: attrs.available,
                 bypass: attrs.bypass,
@@ -201,24 +203,15 @@ pub(crate) fn parse_focus_layout(text: &str, tag: &str, prefix: &str) -> FocusLa
                 *prerequisite = mapped.clone();
             }
         }
-    }
-    for idx in 0..focuses.len() {
-        if focuses[idx].row == 0 {
-            continue;
-        }
-        if !focuses[idx].prerequisite.is_empty() {
-            continue;
-        }
-        let prev_row = focuses[idx].row - 1;
-        let parent_id = focuses
-            .iter()
-            .filter(|f| f.row == prev_row)
-            .min_by_key(|f| ((f.x - focuses[idx].x).abs(), f.x))
-            .map(|f| f.id.clone());
-        if let Some(parent_id) = parent_id {
-            focuses[idx].prerequisite.push(parent_id);
+        for group in &mut focus.prerequisite_groups {
+            for prerequisite in group {
+                if let Some(mapped) = id_aliases.get(prerequisite) {
+                    *prerequisite = mapped.clone();
+                }
+            }
         }
     }
+    infer_focus_prerequisites_with_mutuals(&mut focuses, &mutuals);
     anchor_focus_positions_to_start(&mut focuses);
 
     FocusLayout {
@@ -325,7 +318,6 @@ pub(crate) fn fallback_focus_description(focus: &FocusNode) -> String {
         || title.contains("市场")
         || title.contains("贸易")
         || title.contains("投资")
-        || title.contains("奈普曼")
     {
         (
             "经济恢复带来的活力与不安正在同时扩散。",
@@ -602,7 +594,7 @@ pub(crate) fn apply_focus_layout_to_mod_with_index(
             ]
         })
         .collect::<BTreeMap<_, _>>();
-    let loc_path = target_localisation_path(mod_root, tag);
+    let loc_path = resolve_safe_localisation_path(mod_root, tag, Some(prefix), game_index);
     let loc_changed = append_localisation_entries(&loc_path, &loc_entries)?;
 
     let mut changed = Vec::new();
@@ -954,6 +946,13 @@ pub(crate) fn dedupe_layout_focus_ids(layout: &mut FocusLayout, existing_ids: &B
                 *value = mapped.clone();
             }
         }
+        for group in &mut focus.prerequisite_groups {
+            for value in group {
+                if let Some(mapped) = id_map.get(value) {
+                    *value = mapped.clone();
+                }
+            }
+        }
     }
     for row in &mut layout.rows {
         for id in &mut row.focus_ids {
@@ -986,62 +985,150 @@ pub(crate) fn focus_tree_existing_ids(tree: &str) -> BTreeSet<String> {
 }
 
 pub(crate) fn focus_tree_max_y(tree: &str) -> i32 {
-    blocks_named(tree, "focus")
+    let nodes: Vec<(Option<String>, i32, Option<String>)> = blocks_named(tree, "focus")
         .into_iter()
-        .filter_map(|block| block_assignment(&block, "y"))
-        .filter_map(|value| value.parse::<i32>().ok())
-        .max()
-        .unwrap_or(-1)
+        .filter_map(|block| {
+            let y = block_assignment(&block, "y")?.parse::<i32>().ok()?;
+            let id = block_assignment(&block, "id");
+            let rel = block_assignment(&block, "relative_position_id");
+            Some((id, y, rel))
+        })
+        .collect();
+    if nodes.is_empty() {
+        return -1;
+    }
+    let mut by_id: HashMap<&str, (i32, Option<&str>)> = HashMap::new();
+    for (id, y, rel) in &nodes {
+        if let Some(id) = id.as_deref() {
+            by_id.insert(id, (*y, rel.as_deref()));
+        }
+    }
+    fn resolve_y(
+        id: &str,
+        by_id: &HashMap<&str, (i32, Option<&str>)>,
+        memo: &mut HashMap<String, i32>,
+        visiting: &mut BTreeSet<String>,
+    ) -> i32 {
+        if let Some(&cached) = memo.get(id) {
+            return cached;
+        }
+        let Some(&(local_y, rel)) = by_id.get(id) else {
+            return 0;
+        };
+        if !visiting.insert(id.to_string()) {
+            return local_y;
+        }
+        let resolved = match rel {
+            Some(parent_id) => local_y + resolve_y(parent_id, by_id, memo, visiting),
+            None => local_y,
+        };
+        visiting.remove(id);
+        memo.insert(id.to_string(), resolved);
+        resolved
+    }
+    let mut memo: HashMap<String, i32> = HashMap::new();
+    let mut visiting = BTreeSet::new();
+    let mut max_y = -1;
+    for (id, y, rel) in &nodes {
+        let abs_y = match id.as_deref() {
+            Some(id) => resolve_y(id, &by_id, &mut memo, &mut visiting),
+            None => match rel.as_deref() {
+                Some(parent_id) => y + resolve_y(parent_id, &by_id, &mut memo, &mut visiting),
+                None => *y,
+            },
+        };
+        if abs_y > max_y {
+            max_y = abs_y;
+        }
+    }
+    max_y
 }
 
 pub(crate) fn named_block_ranges(text: &str, name: &str) -> Vec<NamedBlockRange> {
+    let bytes = text.as_bytes();
     let mut out = Vec::new();
-    let mut rest = text;
-    let mut offset = 0usize;
-    while let Some(idx) = rest.find(name) {
-        let start = offset + idx;
-        let before_ok = start == 0
-            || text[..start]
-                .chars()
-                .last()
-                .is_none_or(|c| !(c.is_ascii_alphanumeric() || c == '_'));
-        let after_name_start = start + name.len();
-        let after_trimmed = text[after_name_start..].trim_start();
-        let after_ok = after_trimmed
-            .chars()
-            .next()
-            .is_some_and(|c| c == '=' || c == '{');
-        if !before_ok || !after_ok {
-            let next = idx + name.len();
-            rest = &rest[next..];
-            offset += next;
+    let mut i = 0usize;
+    let mut in_quote = false;
+    let mut escape = false;
+    let mut in_comment = false;
+    while i < bytes.len() {
+        let ch = bytes[i];
+        if in_comment {
+            if ch == b'\n' || ch == b'\r' {
+                in_comment = false;
+            }
+            i += 1;
             continue;
         }
-        let Some(open_rel) = text[after_name_start..].find('{') else {
+        if in_quote {
+            if ch == b'"' && !escape {
+                in_quote = false;
+            }
+            escape = ch == b'\\' && !escape;
+            i += 1;
+            continue;
+        }
+        if ch == b'#' {
+            in_comment = true;
+            i += 1;
+            continue;
+        }
+        if ch == b'"' {
+            in_quote = true;
+            escape = false;
+            i += 1;
+            continue;
+        }
+        if !is_identifier_byte(ch) {
+            i += 1;
+            continue;
+        }
+        let start = i;
+        while i < bytes.len() && is_identifier_byte(bytes[i]) {
+            i += 1;
+        }
+        if &text[start..i] != name {
+            continue;
+        }
+        let mut open = i;
+        while open < bytes.len() && bytes[open].is_ascii_whitespace() {
+            open += 1;
+        }
+        if open < bytes.len() && bytes[open] == b'=' {
+            open += 1;
+            while open < bytes.len() && bytes[open].is_ascii_whitespace() {
+                open += 1;
+            }
+        }
+        if open < bytes.len() && bytes[open] == b'{' {
+            if let Some((content, close)) = braced_content_at(text, open) {
+                out.push(NamedBlockRange {
+                    close,
+                    end: close + 1,
+                    content,
+                });
+                i = close + 1;
+                continue;
+            }
             break;
-        };
-        let open = after_name_start + open_rel;
-        let Some((content, close)) = braced_content_at(text, open) else {
-            break;
-        };
-        out.push(NamedBlockRange {
-            close,
-            end: close + 1,
-            content,
-        });
-        rest = &text[close + 1..];
-        offset = close + 1;
+        }
     }
     out
 }
 
 pub(crate) fn render_focus_tree(layout: &FocusLayout, tag: &str) -> String {
+    let max_y = layout.focuses.iter().map(|f| f.y).max().unwrap_or(0);
+    let continuous_y = ((max_y + 3).max(7) * 140).max(1200);
     let mut out = String::new();
     out.push_str("focus_tree = {\n");
     out.push_str(&format!("\tid = {}\n", layout.tree_id));
     out.push_str("\tcountry = {\n\t\tfactor = 0\n\t\tmodifier = {\n\t\t\tadd = 10\n");
     out.push_str(&format!("\t\t\ttag = {tag}\n"));
     out.push_str("\t\t}\n\t}\n");
+    out.push_str("\tdefault = no\n");
+    out.push_str(&format!(
+        "\tcontinuous_focus_position = {{ x = 50 y = {continuous_y} }}\n"
+    ));
     for focus in &layout.focuses {
         out.push('\n');
         out.push_str(&render_focus_block(focus));
@@ -1064,8 +1151,22 @@ pub(crate) fn render_focus_block(focus: &FocusNode) -> String {
         "\t\ty = {}\n",
         focus.relative_y.unwrap_or(focus.y)
     ));
-    for parent in &focus.prerequisite {
-        out.push_str(&format!("\t\tprerequisite = {{ focus = {parent} }}\n"));
+    if !focus.prerequisite_groups.is_empty() {
+        for group in &focus.prerequisite_groups {
+            if group.is_empty() {
+                continue;
+            }
+            let inner = group
+                .iter()
+                .map(|parent| format!("focus = {parent}"))
+                .collect::<Vec<_>>()
+                .join(" ");
+            out.push_str(&format!("\t\tprerequisite = {{ {inner} }}\n"));
+        }
+    } else {
+        for parent in &focus.prerequisite {
+            out.push_str(&format!("\t\tprerequisite = {{ focus = {parent} }}\n"));
+        }
     }
     for other in &focus.mutually_exclusive {
         out.push_str(&format!("\t\tmutually_exclusive = {{ focus = {other} }}\n"));
@@ -1203,8 +1304,62 @@ pub(crate) fn semantic_reference_score(
 }
 
 pub(crate) fn semantic_reference_country_match(title: &str, reference: &str) -> bool {
-    let _ = (title, reference);
+    let lower_ref = reference.to_ascii_lowercase();
+    let ref_tokens: Vec<&str> = lower_ref
+        .split(|c: char| !c.is_ascii_alphanumeric())
+        .filter(|t| !t.is_empty())
+        .collect();
+    let mut tags: Vec<String> = Vec::new();
+    for raw in title.split(|c: char| !c.is_ascii_alphanumeric()) {
+        if raw.len() == 3 && raw.chars().all(|c| c.is_ascii_uppercase()) {
+            tags.push(raw.to_ascii_lowercase());
+        }
+    }
+    for (terms, tag) in [
+        (&["苏联", "苏维埃", "俄国", "俄罗斯"][..], "sov"),
+        (&["德国", "德意志"][..], "ger"),
+        (&["美国"][..], "usa"),
+        (&["英国", "不列颠"][..], "eng"),
+        (&["法国", "法兰西"][..], "fra"),
+        (&["意大利"][..], "ita"),
+        (&["日本"][..], "jap"),
+        (&["中国", "中华"][..], "chi"),
+        (&["朝鲜", "韩国"][..], "kor"),
+        (&["波兰"][..], "pol"),
+        (&["西班牙"][..], "spa"),
+    ] {
+        if terms.iter().any(|term| title.contains(term)) {
+            tags.push(tag.to_string());
+        }
+    }
+    for tag_lower in tags {
+        if ref_tokens.iter().any(|t| *t == tag_lower) {
+            return true;
+        }
+        for alias in country_tag_sprite_aliases(&tag_lower) {
+            if ref_tokens.iter().any(|t| t == alias) {
+                return true;
+            }
+        }
+    }
     false
+}
+
+fn country_tag_sprite_aliases(tag_lower: &str) -> &'static [&'static str] {
+    match tag_lower {
+        "sov" => &["soviet", "russia", "russian", "ussr"],
+        "ger" => &["germany", "german", "reich"],
+        "usa" => &["american", "america"],
+        "eng" => &["britain", "british", "uk"],
+        "fra" => &["france", "french"],
+        "ita" => &["italy", "italian"],
+        "jap" => &["japan", "japanese"],
+        "chi" | "prc" => &["china", "chinese"],
+        "kor" => &["korea", "korean"],
+        "pol" => &["poland", "polish"],
+        "spa" | "spr" => &["spain", "spanish"],
+        _ => &[],
+    }
 }
 
 pub(crate) fn focus_icon_keywords(title: &str) -> Vec<&'static str> {
@@ -1588,6 +1743,97 @@ pub(crate) fn parse_focus_token(token: &str) -> (String, Option<String>) {
     (token.to_string(), None)
 }
 
+pub(crate) fn infer_focus_prerequisites_with_mutuals(
+    focuses: &mut [FocusNode],
+    mutuals: &[(String, String, usize)],
+) {
+    let mut row_counts: BTreeMap<usize, usize> = BTreeMap::new();
+    for focus in focuses.iter() {
+        *row_counts.entry(focus.row).or_default() += 1;
+    }
+    for idx in 0..focuses.len() {
+        if focuses[idx].row == 0 {
+            continue;
+        }
+        if !focuses[idx].prerequisite.is_empty() || !focuses[idx].prerequisite_groups.is_empty() {
+            continue;
+        }
+        let current_row = focuses[idx].row;
+        let Some(prev_row) = focuses
+            .iter()
+            .filter(|f| f.row < current_row)
+            .map(|f| f.row)
+            .max()
+        else {
+            continue;
+        };
+        let current_count = row_counts.get(&current_row).copied().unwrap_or(1);
+        let prev_count = row_counts.get(&prev_row).copied().unwrap_or(1);
+        let fx = focuses[idx].x;
+
+        let mut converged_pair: Option<(String, String)> = None;
+        for (left_id, right_id, m_row) in mutuals {
+            if *m_row != prev_row {
+                continue;
+            }
+            let Some(left_x) = focuses.iter().find(|f| f.id == *left_id).map(|f| f.x) else {
+                continue;
+            };
+            let Some(right_x) = focuses.iter().find(|f| f.id == *right_id).map(|f| f.x) else {
+                continue;
+            };
+            let (min_x, max_x) = (left_x.min(right_x), left_x.max(right_x));
+            let strictly_between = min_x < fx && fx < max_x;
+            let bracketed_convergence = current_count < prev_count && min_x <= fx && fx <= max_x;
+            if strictly_between || bracketed_convergence {
+                converged_pair = Some((left_id.clone(), right_id.clone()));
+                break;
+            }
+        }
+
+        if let Some((left_id, right_id)) = converged_pair {
+            focuses[idx].prerequisite = vec![left_id.clone(), right_id.clone()];
+            focuses[idx].prerequisite_groups = vec![vec![left_id, right_id]];
+            continue;
+        }
+
+        let parent_id = focuses
+            .iter()
+            .filter(|f| f.row == prev_row)
+            .min_by_key(|f| ((f.x - fx).abs(), f.y, f.x))
+            .map(|f| f.id.clone());
+        if let Some(parent_id) = parent_id {
+            focuses[idx].prerequisite.push(parent_id.clone());
+            focuses[idx].prerequisite_groups.push(vec![parent_id]);
+        }
+    }
+}
+
+pub(crate) fn parse_prerequisite_groups(value: &str) -> (Vec<String>, Vec<Vec<String>>) {
+    let mut flat = Vec::new();
+    let mut groups = Vec::new();
+    for and_part in value.split(['+', ';', '；']) {
+        let mut or_group = Vec::new();
+        for raw in and_part.split(['|', '/', '或']) {
+            for item in split_cn_list(raw) {
+                let item = item.trim();
+                if !item.is_empty() {
+                    if !flat.iter().any(|existing| existing == item) {
+                        flat.push(item.to_string());
+                    }
+                    if !or_group.iter().any(|existing| existing == item) {
+                        or_group.push(item.to_string());
+                    }
+                }
+            }
+        }
+        if !or_group.is_empty() {
+            groups.push(or_group);
+        }
+    }
+    (flat, groups)
+}
+
 pub(crate) struct FocusTokenAttributes {
     pub(crate) title: String,
     pub(crate) description: Option<String>,
@@ -1597,6 +1843,7 @@ pub(crate) struct FocusTokenAttributes {
     pub(crate) y: Option<i32>,
     pub(crate) cost: Option<String>,
     pub(crate) prerequisite: Vec<String>,
+    pub(crate) prerequisite_groups: Vec<Vec<String>>,
     pub(crate) available: Vec<String>,
     pub(crate) bypass: Vec<String>,
     pub(crate) allow_branch: Vec<String>,
@@ -1628,6 +1875,7 @@ pub(crate) fn parse_focus_token_attributes(token: &str) -> FocusTokenAttributes 
             y: None,
             cost: None,
             prerequisite: Vec::new(),
+            prerequisite_groups: Vec::new(),
             available: Vec::new(),
             bypass: Vec::new(),
             allow_branch: Vec::new(),
@@ -1650,6 +1898,7 @@ pub(crate) fn parse_focus_token_attributes(token: &str) -> FocusTokenAttributes 
         y: None,
         cost: None,
         prerequisite: Vec::new(),
+        prerequisite_groups: Vec::new(),
         available: Vec::new(),
         bypass: Vec::new(),
         allow_branch: Vec::new(),
@@ -1697,13 +1946,9 @@ pub(crate) fn parse_focus_token_attributes(token: &str) -> FocusTokenAttributes 
                 }
             }
             "prerequisite" | "prereq" | "parent" => {
-                attrs.prerequisite.extend(
-                    split_cn_list(value)
-                        .into_iter()
-                        .map(str::trim)
-                        .filter(|item| !item.is_empty())
-                        .map(str::to_string),
-                );
+                let (flat, groups) = parse_prerequisite_groups(value);
+                attrs.prerequisite.extend(flat);
+                attrs.prerequisite_groups.extend(groups);
             }
             "available" => attrs.available = focus_script_lines_from_attribute(value),
             "bypass" => attrs.bypass = focus_script_lines_from_attribute(value),
@@ -1726,13 +1971,9 @@ pub(crate) fn parse_focus_token_attributes(token: &str) -> FocusTokenAttributes 
                 }
             }
             _ if key == "前置" || key == "前置国策" => {
-                attrs.prerequisite.extend(
-                    split_cn_list(value)
-                        .into_iter()
-                        .map(str::trim)
-                        .filter(|item| !item.is_empty())
-                        .map(str::to_string),
-                );
+                let (flat, groups) = parse_prerequisite_groups(value);
+                attrs.prerequisite.extend(flat);
+                attrs.prerequisite_groups.extend(groups);
             }
             _ if key == "描述" => {
                 let desc = value.trim();

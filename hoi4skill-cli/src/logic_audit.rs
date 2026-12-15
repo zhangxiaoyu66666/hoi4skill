@@ -559,13 +559,12 @@ fn event_option_has_result(option: &str) -> bool {
         if !is_event_option_meta_key(&key) {
             return true;
         }
-        if matches!(key.as_str(), "hidden_effect" | "effect_tooltip" | "tooltip") {
-            if direct_blocks_named(option, &key)
+        if matches!(key.as_str(), "hidden_effect" | "effect_tooltip" | "tooltip")
+            && direct_blocks_named(option, &key)
                 .iter()
                 .any(|block| !block.trim().is_empty())
-            {
-                return true;
-            }
+        {
+            return true;
         }
     }
     direct_assignment_keys(option)

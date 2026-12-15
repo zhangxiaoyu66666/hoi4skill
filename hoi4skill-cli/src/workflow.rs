@@ -1394,6 +1394,106 @@ pub(crate) fn target_localisation_path(root: &Path, tag: &str) -> PathBuf {
         .join(target_localisation_file_name(tag))
 }
 
+pub(crate) fn infer_mod_localisation_language(mod_root: &Path) -> &'static str {
+    let loc_dir = mod_root.join("localisation");
+    if loc_dir.join("simp_chinese").is_dir() || !loc_dir.is_dir() {
+        return "simp_chinese";
+    }
+    for lang in [
+        "english", "japanese", "russian", "german", "french", "spanish", "braz_por", "polish",
+    ] {
+        if loc_dir.join(lang).is_dir() {
+            return lang;
+        }
+    }
+    "simp_chinese"
+}
+
+pub(crate) fn mod_declares_dependencies(mod_root: &Path) -> bool {
+    let descriptor = mod_root.join("descriptor.mod");
+    let Ok(text) = read_utf8_lossy(&descriptor) else {
+        return false;
+    };
+    !descriptor_list_values(&text, "dependencies").is_empty()
+}
+
+pub(crate) fn resolve_safe_localisation_path(
+    mod_root: &Path,
+    tag: &str,
+    prefix: Option<&str>,
+    game_index: Option<&GameIndex>,
+) -> PathBuf {
+    let lang = infer_mod_localisation_language(mod_root);
+    let tag_upper = sanitize_identifier_part(tag, "TAG").to_ascii_uppercase();
+    let base_name = format!("{tag_upper}_l_{lang}.yml");
+    let clean_prefix = prefix
+        .map(|p| sanitize_identifier_part(p, ""))
+        .filter(|p| !p.is_empty());
+    let lang_dir = mod_root.join("localisation").join(lang);
+
+    if let Some(ref pfx) = clean_prefix {
+        let prefixed = lang_dir.join(format!("{pfx}_{base_name}"));
+        if prefixed.is_file() {
+            return prefixed;
+        }
+    }
+
+    let direct_target = lang_dir.join(&base_name);
+    if direct_target.is_file() {
+        return direct_target;
+    }
+
+    let mod_root_norm = slash_path(mod_root).to_ascii_lowercase();
+    let lower_layer_has_same_file = game_index.is_some_and(|index| {
+        index.indexed_roots.iter().any(|root| {
+            let root_norm = slash_path(root).to_ascii_lowercase();
+            if root_norm == mod_root_norm {
+                return false;
+            }
+            let candidate_dir = root.join("localisation").join(lang);
+            if candidate_dir.join(&base_name).is_file() {
+                return true;
+            }
+            fs::read_dir(&candidate_dir)
+                .ok()
+                .into_iter()
+                .flatten()
+                .flatten()
+                .any(|entry| {
+                    entry
+                        .file_name()
+                        .to_str()
+                        .is_some_and(|name| name.eq_ignore_ascii_case(&base_name))
+                })
+        })
+    });
+
+    if mod_declares_dependencies(mod_root) || lower_layer_has_same_file {
+        let safe_prefix = clean_prefix.unwrap_or_else(|| {
+            mod_root
+                .file_name()
+                .and_then(OsStr::to_str)
+                .map(|name| sanitize_identifier_part(name, "submod"))
+                .unwrap_or_else(|| "submod".to_string())
+        });
+        return lang_dir.join(format!("{safe_prefix}_{base_name}"));
+    }
+
+    direct_target
+}
+
+pub(crate) fn localisation_language_header_for_path(path: &Path) -> String {
+    let norm = slash_path(path);
+    if let Some(after) = norm.split("/localisation/").nth(1) {
+        if let Some(lang) = after.split('/').next() {
+            if !lang.is_empty() && lang != "replace" {
+                return format!("l_{lang}:");
+            }
+        }
+    }
+    "l_simp_chinese:".to_string()
+}
+
 pub(crate) fn infer_country_from_text(text: &str) -> Option<CountryGuess> {
     text.split(|ch: char| !(ch.is_ascii_alphanumeric() || ch == '_'))
         .find(|token| looks_like_tag(token))
@@ -1435,9 +1535,7 @@ pub(crate) fn one_sentence_requires_idea(text: &str, effects: &str) -> bool {
 }
 
 pub(crate) fn infer_one_sentence_idea_title(text: &str, focus_title: &str) -> String {
-    if text.contains("新经济政策") || text.contains("奈普") {
-        "新经济政策复兴".to_string()
-    } else if text.contains("工业")
+    if text.contains("工业")
         || text.contains("建造速度")
         || text.contains("建设速度")
         || text.contains("工厂")

@@ -350,7 +350,7 @@ pub(crate) fn enforce_strict_event_card_gate_with_options_and_chain(
                     ));
                 }
             }
-            let suggestions = event_option_effect_suggestions(&option.effects, Some(&chain_index));
+            let suggestions = event_option_effect_suggestions(&option.effects, Some(chain_index));
             errors.extend(unresolved_suggestion_errors_with_index(
                 &format!("事件 `{}` option {}", card.title, option.key),
                 &suggestions,
@@ -398,7 +398,7 @@ pub(crate) fn enforce_strict_event_card_gate_with_options_and_chain(
                 ));
             }
             let hidden_suggestions =
-                event_option_effect_suggestions(&option.hidden_effects, Some(&chain_index));
+                event_option_effect_suggestions(&option.hidden_effects, Some(chain_index));
             errors.extend(unresolved_suggestion_errors_with_index(
                 &format!("事件 `{}` hidden option {}", card.title, option.key),
                 &hidden_suggestions,
@@ -574,7 +574,7 @@ pub(crate) fn apply_event_cards_to_mod_with_index(
         }
     }
     if !loc_entries.is_empty() {
-        let path = target_localisation_path(mod_root, tag);
+        let path = resolve_safe_localisation_path(mod_root, tag, Some(prefix), game_index);
         if upsert_event_localisation_entries(&path, &loc_entries)? {
             changed.push(path);
         }
@@ -1738,7 +1738,7 @@ pub(crate) fn event_chain_scope_assignment_value(scope: &str) -> String {
 pub(crate) fn event_chain_scope_segments(scope: &str) -> Option<Vec<String>> {
     let normalized = normalize_event_chain_scope(Some(scope))?;
     let segments = normalized
-        .split(|ch: char| matches!(ch, '.' | '>' | '/' | '\\'))
+        .split(['.', '>', '/', '\\'])
         .map(str::trim)
         .filter(|segment| !segment.is_empty())
         .map(str::to_string)
@@ -1786,7 +1786,7 @@ pub(crate) fn event_chain_scope_errors_for_text(
             continue;
         };
         if let Some(scope) = reference.scope.as_deref() {
-            errors.extend(event_chain_scope_errors(context, &raw, scope, index));
+            errors.extend(event_chain_scope_errors(context, raw, scope, index));
         }
     }
     errors
@@ -3155,19 +3155,20 @@ pub(crate) fn upsert_event_localisation_entries(
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent).map_err(|e| format!("create {}: {e}", parent.display()))?;
     }
+    let header = localisation_language_header_for_path(path);
     let mut text = if path.exists() {
         let bytes = fs::read(path).map_err(|e| format!("read {}: {e}", path.display()))?;
         String::from_utf8_lossy(&bytes)
             .trim_start_matches('\u{feff}')
             .to_string()
     } else {
-        String::from("l_simp_chinese:\n")
+        format!("{header}\n")
     };
     if !text
         .lines()
-        .any(|line| line.trim_start_matches('\u{feff}').trim() == "l_simp_chinese:")
+        .any(|line| line.trim_start_matches('\u{feff}').trim() == header)
     {
-        text = format!("l_simp_chinese:\n{text}");
+        text = format!("{header}\n{text}");
     }
 
     let mut changed = false;
@@ -3299,16 +3300,16 @@ pub(crate) fn parse_event_cards_json_with_chain(
     let chain_index = if let Some(chain_index) = external_chain_index {
         chain_index
     } else {
-        fallback_chain_index = build_event_chain_index(&cards, &planned_ids);
+        fallback_chain_index = build_event_chain_index(&cards, planned_ids);
         &fallback_chain_index
     };
-    let chain_cycles = event_chain_cycles(&cards, planned_ids, &chain_index);
-    let unsafe_chain_cycles = event_chain_unsafe_cycles(&cards, planned_ids, &chain_index);
-    let chain_summary = event_chain_graph_summary(&cards, planned_ids, &chain_index);
+    let chain_cycles = event_chain_cycles(&cards, planned_ids, chain_index);
+    let unsafe_chain_cycles = event_chain_unsafe_cycles(&cards, planned_ids, chain_index);
+    let chain_summary = event_chain_graph_summary(&cards, planned_ids, chain_index);
     let chain_review_items = event_chain_review_items(
         &cards,
         planned_ids,
-        &chain_index,
+        chain_index,
         &chain_summary,
         &unsafe_chain_cycles,
     );
@@ -3316,7 +3317,7 @@ pub(crate) fn parse_event_cards_json_with_chain(
         .iter()
         .filter(|item| item.severity == "error")
         .count();
-    let safety_suggestions = event_cards_safety_suggestions_with_chain(&cards, Some(&chain_index));
+    let safety_suggestions = event_cards_safety_suggestions_with_chain(&cards, Some(chain_index));
     let mut out = String::new();
     out.push_str("{\n");
     out.push_str("  \"schema\": \"hoi4skill.event_cards.v1\",\n");
@@ -3328,7 +3329,7 @@ pub(crate) fn parse_event_cards_json_with_chain(
     ));
     out.push_str(&format!(
         "  \"event_chain\": {},\n",
-        event_chain_edges_json(&cards, &planned_ids, &chain_index)
+        event_chain_edges_json(&cards, planned_ids, chain_index)
     ));
     out.push_str(&format!(
         "  \"event_chain_edge_count\": {},\n",
@@ -3492,16 +3493,16 @@ pub(crate) fn parse_event_cards_json_with_chain(
         if let Some(immediate) = event_immediate_effect_text(card) {
             suggestions.extend(event_option_effect_suggestions(
                 immediate,
-                Some(&chain_index),
+                Some(chain_index),
             ));
         }
         if let Some(after) = event_after_effect_text(card) {
-            suggestions.extend(event_option_effect_suggestions(after, Some(&chain_index)));
+            suggestions.extend(event_option_effect_suggestions(after, Some(chain_index)));
         }
         if let Some(after_hidden) = event_after_hidden_effect_text(card) {
             suggestions.extend(event_option_effect_suggestions(
                 after_hidden,
-                Some(&chain_index),
+                Some(chain_index),
             ));
         }
 
@@ -3517,19 +3518,19 @@ pub(crate) fn parse_event_cards_json_with_chain(
             };
             option_suggestions.extend(event_option_effect_suggestions(
                 &option.effects,
-                Some(&chain_index),
+                Some(chain_index),
             ));
             option_suggestions.extend(event_option_effect_suggestions(
                 &option.effect_tooltip_effects,
-                Some(&chain_index),
+                Some(chain_index),
             ));
             option_suggestions.extend(event_option_effect_suggestions(
                 &option.hidden_effects,
-                Some(&chain_index),
+                Some(chain_index),
             ));
             option_suggestions.extend(event_option_next_event_suggestions(
                 &option,
-                Some(&chain_index),
+                Some(chain_index),
             ));
             options.insert(
                 option.key.clone(),

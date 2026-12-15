@@ -772,7 +772,7 @@ fn dependency_command_args_from_roots(dependency_roots: &[PathBuf]) -> String {
     let mut out = String::new();
     for root in dependency_roots {
         out.push_str(" --mod-path ");
-        out.push_str(&command_path_arg(&root));
+        out.push_str(&command_path_arg(root));
     }
     out
 }
@@ -939,28 +939,10 @@ fn failed_output_context_with_source(
         if out.changed_files.is_empty() {
             out.changed_files = json_string_array_field(text, "changed_files");
         }
-    } else if source_kind == "error_log_report" {
-        if out.mod_root.is_none() {
-            out.mod_root = json_string_field(text, "mod_root").map(PathBuf::from);
-        }
-        if out.changed_files.is_empty() {
-            out.changed_files = json_string_array_field(text, "changed_files");
-        }
-    } else if source_kind == "logic_audit_report" {
-        if out.mod_root.is_none() {
-            out.mod_root = json_string_field(text, "mod_root").map(PathBuf::from);
-        }
-        if out.changed_files.is_empty() {
-            out.changed_files = json_string_array_field(text, "changed_files");
-        }
-    } else if source_kind == "loc_audit_report" {
-        if out.mod_root.is_none() {
-            out.mod_root = json_string_field(text, "mod_root").map(PathBuf::from);
-        }
-        if out.changed_files.is_empty() {
-            out.changed_files = json_string_array_field(text, "changed_files");
-        }
-    } else if source_kind == "gfx_audit_report" {
+    } else if matches!(
+        source_kind,
+        "error_log_report" | "logic_audit_report" | "loc_audit_report" | "gfx_audit_report"
+    ) {
         if out.mod_root.is_none() {
             out.mod_root = json_string_field(text, "mod_root").map(PathBuf::from);
         }
@@ -2825,9 +2807,7 @@ fn find_json_field(json: &str, key: &str, mut search_from: usize) -> Option<(usi
     while let Some(relative) = json[search_from..].find(key) {
         let field_start = search_from + relative;
         let after_key = field_start + key.len();
-        let Some(after_ws) = skip_json_whitespace(json, after_key) else {
-            return None;
-        };
+        let after_ws = skip_json_whitespace(json, after_key)?;
         if json[after_ws..].starts_with(':') {
             return Some((field_start, after_ws + 1));
         }

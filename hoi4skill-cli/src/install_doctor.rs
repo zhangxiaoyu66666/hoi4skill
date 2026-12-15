@@ -22,7 +22,15 @@ pub(crate) fn cmd_doctor_skill_install(args: &[String]) -> Result<(), String> {
         .transpose()?
         .or_else(infer_running_skill_root);
     let fix = map.flags.contains("fix");
-    let report = repair_installed_skill_copies(&candidates, keep.as_deref(), fix)?;
+    let allow_cross_tool = map.flags.contains("all-tools");
+    let allow_repo_removal = map.flags.contains("force-remove-repo");
+    let report = repair_installed_skill_copies_with_options(
+        &candidates,
+        keep.as_deref(),
+        fix,
+        allow_cross_tool,
+        allow_repo_removal,
+    )?;
 
     println!("HOI4 skill install doctor");
     println!("  found: {}", report.found.len());
@@ -33,16 +41,47 @@ pub(crate) fn cmd_doctor_skill_install(args: &[String]) -> Result<(), String> {
         println!("  removed: {}", path.display());
     }
     for path in &report.duplicates {
-        println!("  duplicate: {}", path.display());
+        println!("  duplicate (same tool): {}", path.display());
+    }
+    for path in &report.cross_tool_installs {
+        println!("  other tool install (preserved): {}", path.display());
     }
 
     if !report.duplicates.is_empty() {
         return Err(
-            "duplicate hoi4-mod-maker skills found; rerun the bundled command with --fix"
+            "duplicate hoi4-mod-maker skills found in the active tool root; rerun with --fix to clean up"
                 .to_string(),
         );
     }
     Ok(())
+}
+
+#[derive(Clone, Debug, Eq, PartialEq, Ord, PartialOrd)]
+pub(crate) enum SkillEcosystem {
+    Codex,
+    Claude,
+    OpenCode,
+    Agents,
+    Custom(PathBuf),
+}
+
+pub(crate) fn classify_skill_ecosystem(path: &Path) -> SkillEcosystem {
+    let norm = slash_path(path).to_ascii_lowercase();
+    if norm.contains("/.codex/skills/") || norm.ends_with("/.codex/skills") {
+        SkillEcosystem::Codex
+    } else if norm.contains("/.claude/skills/") || norm.ends_with("/.claude/skills") {
+        SkillEcosystem::Claude
+    } else if norm.contains("/.config/opencode/skills/")
+        || norm.ends_with("/.config/opencode/skills")
+        || norm.contains("/.opencode/skills/")
+        || norm.ends_with("/.opencode/skills")
+    {
+        SkillEcosystem::OpenCode
+    } else if norm.contains("/.agents/skills/") || norm.ends_with("/.agents/skills") {
+        SkillEcosystem::Agents
+    } else {
+        SkillEcosystem::Custom(path.parent().map(Path::to_path_buf).unwrap_or_default())
+    }
 }
 
 #[derive(Debug)]
@@ -51,12 +90,24 @@ pub(crate) struct SkillInstallRepair {
     pub(crate) kept: Option<PathBuf>,
     pub(crate) removed: Vec<PathBuf>,
     pub(crate) duplicates: Vec<PathBuf>,
+    pub(crate) cross_tool_installs: Vec<PathBuf>,
 }
 
+#[cfg_attr(not(test), allow(dead_code))]
 pub(crate) fn repair_installed_skill_copies(
     candidates: &[PathBuf],
     keep: Option<&Path>,
     fix: bool,
+) -> Result<SkillInstallRepair, String> {
+    repair_installed_skill_copies_with_options(candidates, keep, fix, false, false)
+}
+
+pub(crate) fn repair_installed_skill_copies_with_options(
+    candidates: &[PathBuf],
+    keep: Option<&Path>,
+    fix: bool,
+    allow_cross_tool: bool,
+    allow_repo_removal: bool,
 ) -> Result<SkillInstallRepair, String> {
     let mut found = dedup_paths(candidates);
     found.sort();
@@ -66,6 +117,7 @@ pub(crate) fn repair_installed_skill_copies(
             found,
             removed: Vec::new(),
             duplicates: Vec::new(),
+            cross_tool_installs: Vec::new(),
         });
     }
 
@@ -84,24 +136,35 @@ pub(crate) fn repair_installed_skill_copies(
             keep.display()
         ));
     };
-    let duplicates = found
-        .iter()
-        .filter(|candidate| !paths_equal(candidate, &keep))
-        .cloned()
-        .collect::<Vec<_>>();
+    let keep_ecosystem = classify_skill_ecosystem(&keep);
+    let mut duplicates = Vec::new();
+    let mut cross_tool_installs = Vec::new();
+    for candidate in &found {
+        if paths_equal(candidate, &keep) {
+            continue;
+        }
+        if allow_cross_tool || classify_skill_ecosystem(candidate) == keep_ecosystem {
+            duplicates.push(candidate.clone());
+        } else {
+            cross_tool_installs.push(candidate.clone());
+        }
+    }
 
-    if !fix {
+    if !fix || duplicates.is_empty() {
         return Ok(SkillInstallRepair {
             found,
             kept: Some(keep),
             removed: Vec::new(),
             duplicates,
+            cross_tool_installs,
         });
     }
 
+    for duplicate in &duplicates {
+        verify_removable_skill_copy_with_options(duplicate, &keep, allow_repo_removal)?;
+    }
     let mut removed = Vec::new();
     for duplicate in duplicates {
-        verify_removable_skill_copy(&duplicate, &keep)?;
         fs::remove_dir_all(&duplicate)
             .map_err(|e| format!("remove duplicate skill {}: {e}", duplicate.display()))?;
         removed.push(duplicate);
@@ -111,6 +174,7 @@ pub(crate) fn repair_installed_skill_copies(
         kept: Some(keep),
         removed,
         duplicates: Vec::new(),
+        cross_tool_installs,
     })
 }
 
@@ -211,12 +275,22 @@ fn infer_running_skill_root() -> Option<PathBuf> {
     })
 }
 
-fn verify_removable_skill_copy(path: &Path, keep: &Path) -> Result<(), String> {
+fn verify_removable_skill_copy_with_options(
+    path: &Path,
+    keep: &Path,
+    allow_repo_removal: bool,
+) -> Result<(), String> {
     let path = canonical_or_absolute(path)?;
     let keep = canonical_or_absolute(keep)?;
     if paths_equal(&path, &keep) || keep.starts_with(&path) || path.starts_with(&keep) {
         return Err(format!(
             "refusing to remove overlapping keep path {}",
+            path.display()
+        ));
+    }
+    if !allow_repo_removal && skill_directory_is_source_checkout(&path) {
+        return Err(format!(
+            "refusing to remove {} because it appears to be inside a git/cargo source repository; pass --force-remove-repo if intentional",
             path.display()
         ));
     }
@@ -228,6 +302,21 @@ fn verify_removable_skill_copy(path: &Path, keep: &Path) -> Result<(), String> {
         ));
     }
     Ok(())
+}
+
+fn skill_directory_is_source_checkout(path: &Path) -> bool {
+    if path.join(".git").exists() || path.join("Cargo.toml").is_file() {
+        return true;
+    }
+    if let Some(parent) = path.parent() {
+        if parent.join(".git").exists()
+            || parent.join("Cargo.toml").is_file()
+            || parent.join("hoi4skill-cli").join("Cargo.toml").is_file()
+        {
+            return true;
+        }
+    }
+    false
 }
 
 fn canonical_or_absolute(path: &Path) -> Result<PathBuf, String> {
@@ -252,10 +341,13 @@ fn dedup_paths(paths: &[PathBuf]) -> Vec<PathBuf> {
 }
 
 fn paths_equal(left: &Path, right: &Path) -> bool {
+    let left_norm = slash_path(left);
+    let right_norm = slash_path(right);
     if cfg!(windows) {
-        left.to_string_lossy()
-            .eq_ignore_ascii_case(&right.to_string_lossy())
+        let l = left_norm.strip_prefix("//?/").unwrap_or(&left_norm);
+        let r = right_norm.strip_prefix("//?/").unwrap_or(&right_norm);
+        l.eq_ignore_ascii_case(r)
     } else {
-        left == right
+        left_norm == right_norm
     }
 }
