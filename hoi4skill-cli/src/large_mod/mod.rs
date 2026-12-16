@@ -11,6 +11,8 @@ use std::thread;
 #[allow(unused_imports)]
 use std::time::{Duration, Instant};
 
+pub(crate) use hoi4skill_core::large_mod::*;
+
 mod blueprint_packages;
 mod gates_json_status;
 mod gui_runtime_probes;
@@ -19,17 +21,10 @@ mod gui_workflows;
 mod smoke_audits;
 mod work_package_ops;
 
-#[allow(unused_imports)]
 pub(crate) use blueprint_packages::*;
-#[allow(unused_imports)]
 pub(crate) use gates_json_status::*;
-#[allow(unused_imports)]
 pub(crate) use gui_runtime_probes::*;
-#[allow(unused_imports)]
 pub(crate) use gui_style_intent::*;
-#[allow(unused_imports)]
-pub(crate) use gui_workflows::*;
-#[allow(unused_imports)]
-pub(crate) use smoke_audits::*;
-#[allow(unused_imports)]
+use gui_workflows::*;
+use smoke_audits::*;
 pub(crate) use work_package_ops::*;

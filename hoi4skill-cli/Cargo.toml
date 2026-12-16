@@ -1,29 +1,22 @@
 [package]
-name = "hoi4skill"
-version = "0.30.7"
-edition = "2021"
-license = "GPL-3.0-only"
+name = "hoi4skill-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
 description = "Rust CLI backend for the hoi4-mod-maker Codex skill."
 
-[profile.release]
-strip = true
-lto = true
-codegen-units = 1
+[lib]
+name = "hoi4skill"
 
-[profile.release-fast]
-inherits = "release"
-lto = "thin"
-codegen-units = 8
-incremental = true
+[[bin]]
+name = "hoi4skill"
+path = "src/main.rs"
 
 [dependencies]
-bincode = { version = "2", features = ["serde"] }
-calamine = "0.35.0"
+hoi4skill-core = { path = "../crates/hoi4skill-core", features = ["excel"] }
 clap = { version = "4", features = ["derive"] }
 image = { version = "0.25", default-features = false, features = ["jpeg", "webp", "png", "dds", "tga"] }
-jomini = "0.34.1"
-png = "0.17"
-rayon = "1.11"
-serde = { version = "1", features = ["derive"] }
-serde_json = "1"
-zip = { version = "7.2.0", default-features = false, features = ["deflate"] }
+png = "0.18"
+serde.workspace = true
+serde_json.workspace = true
+zip.workspace = true

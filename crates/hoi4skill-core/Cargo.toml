@@ -1,0 +1,19 @@
+[package]
+name = "hoi4skill-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "In-process HOI4 parsing, indexing, validation and authoring engine."
+
+[features]
+default = []
+excel = ["dep:calamine", "dep:zip"]
+
+[dependencies]
+calamine = { version = "0.35.0", optional = true }
+zip = { workspace = true, optional = true }
+bincode = { version = "2", features = ["serde"] }
+jomini = "0.34.1"
+rayon.workspace = true
+serde.workspace = true
+serde_json.workspace = true

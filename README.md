@@ -10,10 +10,11 @@
 
 ## 1. 功能
 
-本仓库目前主要包含两个部分：
+仓库由 Skill 和两个 Rust 工作区成员组成。
 
 - `hoi4-mod-maker/`：可安装的 Skill 包与参考文档。
-- `hoi4skill-cli/`：Rust 编写的 CLI 后端，不依赖 Python 或 PowerShell 运行环境。
+- [`crates/hoi4skill-core/`](crates/hoi4skill-core/README.md) 提供 Rust 进程内调用、有效文件清单与草稿、可取消的校验和增量索引。
+- `hoi4skill-cli/` 负责命令行选项、磁盘输入输出、文档和图像适配，保留 `hoi4skill` 可执行文件名。
 
 ### 当前已支持
 
@@ -33,8 +34,9 @@
 ### 构建方式
 
 ```text
-cd hoi4skill-cli
-cargo build --release
+cargo check --workspace --all-targets
+cargo test --workspace
+cargo build --release -p hoi4skill-cli
 ```
 
 编译后的二进制文件通常位于：

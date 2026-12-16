@@ -15,11 +15,11 @@ Thanks for helping improve hoi4skill.
 Run these before sending a patch:
 
 ```text
-cd hoi4skill-cli
-cargo fmt
-cargo test --release
-cargo clippy --release -- -D warnings
-cargo build --release
+cargo fmt --all --check
+cargo check --workspace --all-targets
+cargo test --workspace --release
+cargo clippy --workspace --release -- -D warnings
+cargo build --release -p hoi4skill-cli
 ```
 
 ## License Of Contributions

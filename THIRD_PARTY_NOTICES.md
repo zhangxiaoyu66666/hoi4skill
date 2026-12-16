@@ -16,10 +16,18 @@ If future work directly copies, translates, or adapts third-party code, document
 
 ## Rust Dependencies
 
-The Rust CLI depends on open-source crates resolved by Cargo and does not vendor their source code in this repository.
+Cargo resolves the workspace dependencies in the root `Cargo.lock`. The source archive does not vendor them.
 
-- `calamine` by the calamine contributors, MIT license, used to read `.xlsx`, `.xls`, `.xlsm`, `.xlsb`, and `.ods` worksheet values for Excel-drawn focus trees.
-- `zip` by the zip-rs contributors, MIT license, used only as a dev-dependency for synthetic `.xlsx` test fixtures.
+| Package | Direct dependencies | License declared in the locked crates |
+| --- | --- | --- |
+| Engine | `bincode`, `jomini` | MIT |
+| Engine | `rayon` | MIT OR Apache-2.0 |
+| Both | `serde`, `serde_json` | MIT OR Apache-2.0 |
+| Engine with `excel` | `calamine`, `zip` | MIT |
+| CLI | `zip` | MIT |
+| CLI | `clap`, `image`, `png` | MIT OR Apache-2.0 |
+
+The CLI enables the engine’s `excel` feature for workbook import. The engine uses calamine for worksheets and zip for drawing labels. The CLI also uses zip for Word documents and test fixtures.
 
 ## Game And Mod Assets
 

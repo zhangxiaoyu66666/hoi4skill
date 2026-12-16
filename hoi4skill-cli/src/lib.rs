@@ -1,11 +1,16 @@
-//! Public library surface for the hoi4skill CLI.
-//!
-//! The binary is intentionally thin. Domain code is split into modules so HOI4
-//! authoring can keep growing without returning to a single-file executable, and
-//! the Clausewitz profile layer gives future games a place to plug in their own
-//! directory, event, and syntax conventions.
+//! Command line adapters for the hoi4skill engine.
 
 #![allow(clippy::too_many_arguments, clippy::type_complexity)]
+
+pub use hoi4skill_core::clausewitz_ast;
+pub(crate) use hoi4skill_core::*;
+pub(crate) use std::collections::{BTreeMap, BTreeSet, HashMap};
+pub(crate) use std::{
+    env,
+    ffi::OsStr,
+    fs,
+    path::{Path, PathBuf},
+};
 
 mod ai_behavior;
 mod ambiguity;
@@ -14,11 +19,7 @@ mod author_compiler;
 pub mod author_ir;
 mod cards;
 mod character;
-mod clausewitz;
-pub mod clausewitz_ast;
 mod clausewitz_library;
-mod clausewitz_script;
-mod clausewitz_syntax;
 pub mod cli;
 mod common_coverage;
 mod common_writers;
@@ -37,9 +38,7 @@ mod flags;
 mod focus_excel;
 mod focus_layout;
 mod game_index;
-mod game_index_cache;
 mod gfx_audit;
-mod gfx_manifest;
 mod gui_layout_audit;
 mod history_plan;
 mod history_scenario;
@@ -51,7 +50,6 @@ mod ideology;
 mod import_ir;
 mod install_doctor;
 mod io_util;
-mod json;
 mod knowledge;
 mod large_mod;
 mod layered_sources;
@@ -64,17 +62,14 @@ mod map_data;
 mod mod_index;
 mod mod_scan;
 mod overall_core;
-mod parallel_work;
 mod parent_mod;
 mod phase;
-mod prelude;
 mod reference_table;
 mod route;
 mod runtime_gate;
 mod runtime_session;
 mod safety;
 mod scaffold;
-mod scan;
 mod scope_contract;
 mod scope_systems;
 mod stale_plan;
@@ -84,7 +79,6 @@ mod transaction;
 mod ui_cosmetic;
 mod unit_taxonomy;
 mod usage;
-mod util;
 mod validate;
 mod workflow;
 mod writer_readiness;
@@ -96,10 +90,7 @@ pub(crate) use author_compiler::*;
 pub(crate) use author_ir::*;
 pub(crate) use cards::*;
 pub(crate) use character::*;
-pub(crate) use clausewitz::*;
 pub(crate) use clausewitz_library::*;
-pub(crate) use clausewitz_script::*;
-pub(crate) use clausewitz_syntax::*;
 pub(crate) use common_coverage::*;
 pub(crate) use common_writers::*;
 pub(crate) use copy_prompt::*;
@@ -116,9 +107,7 @@ pub(crate) use flags::*;
 pub(crate) use focus_excel::*;
 pub(crate) use focus_layout::*;
 pub(crate) use game_index::*;
-pub(crate) use game_index_cache::*;
 pub(crate) use gfx_audit::*;
-pub(crate) use gfx_manifest::*;
 pub(crate) use gui_layout_audit::*;
 pub(crate) use history_plan::*;
 pub(crate) use history_scenario::*;
@@ -130,7 +119,6 @@ pub(crate) use ideology::*;
 pub(crate) use import_ir::*;
 pub(crate) use install_doctor::*;
 pub(crate) use io_util::*;
-pub(crate) use json::*;
 pub(crate) use knowledge::*;
 pub(crate) use large_mod::*;
 pub(crate) use layered_sources::*;
@@ -143,17 +131,14 @@ pub(crate) use map_data::*;
 pub(crate) use mod_index::*;
 pub(crate) use mod_scan::*;
 pub(crate) use overall_core::*;
-pub(crate) use parallel_work::*;
 pub(crate) use parent_mod::*;
 pub(crate) use phase::*;
-pub(crate) use prelude::*;
 pub(crate) use reference_table::*;
 pub(crate) use route::*;
 pub(crate) use runtime_gate::*;
 pub(crate) use runtime_session::*;
 pub(crate) use safety::*;
 pub(crate) use scaffold::*;
-pub(crate) use scan::*;
 pub(crate) use scope_contract::*;
 pub(crate) use scope_systems::*;
 pub(crate) use stale_plan::*;
@@ -163,7 +148,6 @@ pub(crate) use transaction::*;
 pub(crate) use ui_cosmetic::*;
 pub(crate) use unit_taxonomy::*;
 pub(crate) use usage::*;
-pub(crate) use util::*;
 pub(crate) use validate::*;
 pub(crate) use workflow::*;
 pub(crate) use writer_readiness::*;

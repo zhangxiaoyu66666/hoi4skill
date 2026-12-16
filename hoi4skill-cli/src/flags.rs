@@ -211,12 +211,12 @@ fn decode_common_image_rgba(path: &Path) -> Result<FlagImage, String> {
 
 fn decode_png_rgba(path: &Path) -> Result<FlagImage, String> {
     let file = fs::File::open(path).map_err(|e| format!("open PNG {}: {e}", path.display()))?;
-    let mut decoder = png::Decoder::new(file);
+    let mut decoder = png::Decoder::new(std::io::BufReader::new(file));
     decoder.set_transformations(png::Transformations::EXPAND | png::Transformations::STRIP_16);
     let mut reader = decoder
         .read_info()
         .map_err(|e| format!("decode PNG {}: {e}", path.display()))?;
-    let mut buffer = vec![0; reader.output_buffer_size()];
+    let mut buffer = vec![0; reader.output_buffer_size().ok_or("PNG output too large")?];
     let info = reader
         .next_frame(&mut buffer)
         .map_err(|e| format!("read PNG frame {}: {e}", path.display()))?;

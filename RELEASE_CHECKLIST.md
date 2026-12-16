@@ -5,7 +5,7 @@ Use this before publishing a public source archive or GitHub repository.
 ## License
 
 - `LICENSE` contains GNU GPL v3 text.
-- `hoi4skill-cli/Cargo.toml` uses `license = "GPL-3.0-only"`.
+- Both Rust packages inherit `license = "GPL-3.0-only"` from the workspace manifest.
 - `README.md` states GPL-3.0-only.
 - Third-party notices are listed in `THIRD_PARTY_NOTICES.md`.
 
@@ -20,11 +20,12 @@ Use this before publishing a public source archive or GitHub repository.
 ## Validation
 
 ```text
+cargo fmt --all --check
+cargo check --workspace --all-targets
+cargo test --workspace --release
+cargo clippy --workspace --release -- -D warnings
+cargo build --release -p hoi4skill-cli
 cd hoi4skill-cli
-cargo fmt
-cargo test --release
-cargo clippy --release -- -D warnings
-cargo build --release
 ```
 
 ## Smoke Test
