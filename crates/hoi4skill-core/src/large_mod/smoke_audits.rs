@@ -1,8 +1,14 @@
 use super::*;
 
 pub fn read_optional_existing_report(path: Option<&Path>) -> EngineResult<String> {
+    read_supplied_report(path.filter(|path| path.is_file()))
+}
+
+// An omitted input is optional. If the caller supplied a path, preserve the
+// typed read failure so strict consumers can distinguish it from an empty file.
+pub(super) fn read_supplied_report(path: Option<&Path>) -> EngineResult<String> {
     match path {
-        Some(path) if path.is_file() => try_read_utf8_lossy(path),
+        Some(path) => try_read_utf8_lossy(path),
         _ => Ok(String::new()),
     }
 }

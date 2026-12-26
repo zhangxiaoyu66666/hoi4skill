@@ -261,3 +261,79 @@ fn feature_markdown_titles_stay_on_one_line_and_keep_json_escapes() {
         symbol.title.unwrap()
     );
 }
+
+#[test]
+fn explicit_gui_inputs_preserve_the_failed_path() {
+    use hoi4skill_core::EngineError;
+    let root = Path::new("no-such-workflow-fixture");
+    let missing = root.join("缺少的报告.json");
+    for index in 0..3 {
+        let mut files = [None; 3];
+        files[index] = Some(missing.as_path());
+        let err =
+            gui_objective_audit_report_for_paths(root, files[0], files[1], files[2], false, false)
+                .unwrap_err();
+        assert!(matches!(err, EngineError::Read { path, message }
+            if path == missing && !message.is_empty()));
+    }
+    // Probes can be run before a capture exists.
+    assert!(read_optional_existing_report(Some(&missing))
+        .unwrap()
+        .is_empty());
+    let report = decode(gui_runtime_launch_plan_json(
+        root,
+        root,
+        Some(&missing),
+        None,
+    ));
+    assert_eq!(report.get("code_passed"), Some(&Value::Null));
+}
+
+#[test]
+fn gui_probes_share_log_comparison_without_losing_case_sensitive_evidence() {
+    let dir = std::env::temp_dir().join(format!("hoi4skill-log-comparison-{}", std::process::id()));
+    std::fs::create_dir(&dir).unwrap();
+    let log = dir.join("after.log");
+    std::fs::write(&log, "窗口 OpenUI\nUnKnOwN WiNdOw TyPe\n").unwrap();
+    let state = decode(gui_runtime_state_probe_report_json(
+        &dir,
+        None,
+        Some("OpenUI"),
+        Some(&log),
+        Some(&log),
+        None,
+        None,
+        &["OpenUI".into(), "openui".into()],
+        false,
+    ));
+    let click = decode(gui_runtime_click_probe_report_json(
+        &dir,
+        Some("OpenUI"),
+        None,
+        false,
+        "OpenUI",
+        None,
+        Some(&log),
+        true,
+    ));
+    let probe = decode(gui_runtime_log_probe_report_json(
+        &dir,
+        &log,
+        Some(&log),
+        Some("窗口 openui"),
+        true,
+    ));
+    std::fs::remove_file(&log).unwrap();
+    std::fs::remove_dir(&dir).unwrap();
+    assert_eq!(state["expected_token_hits"], json!(["OpenUI"]));
+    assert_eq!(state["log_pair_ready"], true);
+    assert_eq!(state["log_changed"], false);
+    assert_eq!(state["after_log_gui_error_free"], false);
+    assert_eq!(click["log_change_ok"], true);
+    assert_eq!(click["after_log_gui_error_free"], false);
+    assert_eq!(probe["window_evidence"], true);
+    assert_eq!(
+        probe["matched_gui_error_keywords"],
+        json!(["unknown window type"])
+    );
+}

@@ -926,18 +926,9 @@ pub fn gui_objective_audit_report_for_paths(
     require_generated: bool,
     require_playable: bool,
 ) -> EngineResult<String> {
-    let one_shot_text = one_shot
-        .map(read_utf8_lossy)
-        .transpose()?
-        .unwrap_or_default();
-    let workflow_text = workflow_report
-        .map(read_utf8_lossy)
-        .transpose()?
-        .unwrap_or_default();
-    let goal_text = goal_gate
-        .map(read_utf8_lossy)
-        .transpose()?
-        .unwrap_or_default();
+    let one_shot_text = read_supplied_report(one_shot)?;
+    let workflow_text = read_supplied_report(workflow_report)?;
+    let goal_text = read_supplied_report(goal_gate)?;
     Ok(gui_objective_audit_report_json(
         workflow_dir,
         one_shot,

@@ -134,6 +134,13 @@ fn io_errors_keep_the_path_until_the_host_boundary() {
     #[cfg(feature = "excel")]
     {
         let _workbook: fn(&Path) -> Result<String, String> = read_spreadsheet_text;
+        let missing = missing.with_extension("xlsx");
+        let typed = try_read_spreadsheet_text(&missing).unwrap_err();
+        assert!(typed.to_string().contains(&missing.display().to_string()));
+        assert_eq!(
+            read_spreadsheet_text(&missing).unwrap_err(),
+            typed.to_string()
+        );
         let result = try_parse_focus_excel(b"bad", None, "TST", "demo");
         assert!(matches!(result, Err(EngineError::Analysis(_))));
         let legacy: Result<_, String> = parse_focus_excel(b"bad", None, "TST", "demo");

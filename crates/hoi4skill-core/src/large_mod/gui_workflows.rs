@@ -1,4 +1,6 @@
 use super::*;
+mod logs;
+use logs::{state_log_evidence, StateLogEvidence};
 
 pub fn gui_runtime_session_plan_ready(require_session_plan: bool, session_text: &str) -> bool {
     !require_session_plan
@@ -657,10 +659,7 @@ pub fn gui_runtime_launch_plan_json(
     let descriptor = mod_root.join("descriptor.mod");
     let exe_ok = hoi4_exe.is_file();
     let descriptor_ok = descriptor.is_file();
-    let apply_text = apply_report
-        .map(read_utf8_lossy)
-        .transpose()
-        .unwrap_or_default();
+    let apply_text = apply_report.and_then(|path| try_read_utf8_lossy(path).ok());
     let code_passed = apply_text.as_deref().map(|text| {
         status_json_top_level_bool_field_has_value(text, "ok", true)
             && status_json_top_level_bool_field_has_value(text, "final_check_ok", true)
@@ -3508,36 +3507,27 @@ pub fn gui_runtime_log_probe_report_json(
     require_window: bool,
 ) -> String {
     let error_log_exists = error_log.is_file();
-    let error_text = try_read_utf8_lossy(error_log).unwrap_or_default();
-    let game_log_exists = game_log.is_some_and(|path| path.is_file());
-    let game_text = game_log
-        .map(read_utf8_lossy)
-        .transpose()
-        .unwrap_or_default()
-        .unwrap_or_default();
-    let combined_lower = format!("{error_text}\n{game_text}").to_lowercase();
+    let mut combined = try_read_utf8_lossy(error_log).unwrap_or_default();
+    let game_log_exists = game_log.is_some_and(Path::is_file);
+    combined.push('\n');
+    if let Some(path) = game_log {
+        if path == error_log {
+            combined.extend_from_within(..combined.len() - 1);
+        } else if let Ok(text) = try_read_utf8_lossy(path) {
+            combined.push_str(&text);
+        }
+    }
+    let combined_lower = logs::lowercase_log(combined);
     let window_evidence = window_name
         .map(|window| {
             let needle = window.to_lowercase();
             !needle.trim().is_empty() && combined_lower.contains(needle.trim())
         })
         .unwrap_or(!require_window);
-    let gui_error_keywords = [
-        "could not find spritetype",
-        "unknown window type",
-        "failed to create window",
-        "could not find gui",
-        "invalid scripted gui",
-        "unknown trigger",
-        "unknown effect",
-        "missing localisation",
-    ];
-    let mut matched_errors = Vec::new();
-    for keyword in gui_error_keywords {
-        if combined_lower.contains(keyword) {
-            matched_errors.push(keyword.to_string());
-        }
-    }
+    let matched_errors = logs::GUI_ERROR_KEYWORDS
+        .into_iter()
+        .filter(|keyword| combined_lower.contains(keyword))
+        .collect::<Vec<_>>();
     let gui_error_free = matched_errors.is_empty();
     let log_probe_ready = error_log_exists && window_evidence && gui_error_free;
     let status = if log_probe_ready {
@@ -3914,12 +3904,7 @@ pub fn gui_runtime_style_match_report_json(
 ) -> EngineResult<String> {
     let package = read_gui_style_template_package(style_template_package)?;
     let style_tokens_text = try_read_utf8_lossy(&package.style_tokens)?;
-    let visual_template_text = package
-        .visual_template_examples
-        .as_ref()
-        .map(|path| try_read_utf8_lossy(path))
-        .transpose()?
-        .unwrap_or_default();
+    let visual_template_text = read_supplied_report(package.visual_template_examples.as_deref())?;
     let style_visual_tokens = gui_runtime_style_token_union(
         &style_tokens_text,
         &[
@@ -4949,11 +4934,7 @@ pub fn gui_runtime_click_probe_report_json(
                     .contains(&target.to_lowercase())
             })
             .unwrap_or(false);
-    let click_plan_text = click_plan
-        .map(read_utf8_lossy)
-        .transpose()
-        .unwrap_or_default()
-        .unwrap_or_default();
+    let click_plan_text = read_supplied_report(click_plan).unwrap_or_default();
     let click_plan_schema_ok = click_plan_text.is_empty()
         || status_json_string_field(&click_plan_text, "schema").as_deref()
             == Some("hoi4skill.gui_runtime_click_plan.v1");
@@ -4975,25 +4956,15 @@ pub fn gui_runtime_click_probe_report_json(
             && click_plan_ready
             && click_plan_executed
             && click_plan_target_matches;
-    let before_text = before_log
-        .map(read_utf8_lossy)
-        .transpose()
-        .unwrap_or_default()
-        .unwrap_or_default();
-    let after_text = after_log
-        .map(read_utf8_lossy)
-        .transpose()
-        .unwrap_or_default()
-        .unwrap_or_default();
-    let after_log_exists = after_log.is_some_and(|path| path.is_file());
+    let after_log_exists = after_log.is_some_and(Path::is_file);
+    let baseline = before_log.filter(|_| require_log_change && after_log_exists);
+    let (after_text, changed) = logs::compare_logs(baseline, after_log);
     let log_change_ok = if require_log_change {
-        after_log_exists && before_text != after_text
+        after_log_exists && changed
     } else {
-        after_log.map(|path| path.is_file()).unwrap_or(true)
+        after_log.is_none() || after_log_exists
     };
-    let after_lower = after_text.to_lowercase();
-    let after_log_gui_error_free =
-        after_text.is_empty() || !gui_runtime_text_contains_gui_error_keyword(&after_lower);
+    let after_log_gui_error_free = logs::gui_error_free(&logs::lowercase_log(after_text));
     let click_probe_ready = target_ready
         && evidence_ready
         && executed_click_ready
@@ -5107,27 +5078,14 @@ pub fn gui_runtime_state_probe_report_json(
 ) -> String {
     let session_text = read_optional_existing_report(runtime_session_plan).unwrap_or_default();
     let session_plan_ready = gui_runtime_session_plan_ready(require_session_plan, &session_text);
-    let before_log_text = before_log
-        .map(read_utf8_lossy)
-        .transpose()
-        .unwrap_or_default()
-        .unwrap_or_default();
-    let after_log_text = after_log
-        .map(read_utf8_lossy)
-        .transpose()
-        .unwrap_or_default()
-        .unwrap_or_default();
-    let before_log_exists = before_log.is_some_and(|path| path.is_file());
-    let after_log_exists = after_log.is_some_and(|path| path.is_file());
-    let log_pair_ready = before_log_exists && after_log_exists;
-    let log_changed = log_pair_ready && before_log_text != after_log_text;
-    let after_lower = after_log_text.to_ascii_lowercase();
-    let after_log_gui_error_free = !gui_runtime_text_contains_gui_error_keyword(&after_lower);
-    let expected_token_hits = expected_tokens
-        .iter()
-        .filter(|token| !token.trim().is_empty() && after_log_text.contains(token.as_str()))
-        .cloned()
-        .collect::<Vec<_>>();
+    let StateLogEvidence {
+        before_log_exists,
+        after_log_exists,
+        log_pair_ready,
+        log_changed,
+        expected_token_hits,
+        after_log_gui_error_free,
+    } = state_log_evidence(before_log, after_log, expected_tokens);
     let expected_tokens_ready =
         expected_tokens.is_empty() || expected_token_hits.len() == expected_tokens.len();
     let before_screenshot_hash = before_screenshot.and_then(gui_file_hash_hex);
@@ -5155,7 +5113,7 @@ pub fn gui_runtime_state_probe_report_json(
     }
     if !expected_tokens_ready {
         for token in expected_tokens {
-            if !expected_token_hits.iter().any(|hit| hit == token) {
+            if !expected_token_hits.contains(&token) {
                 blockers.push(format!("expected_state_token_missing:{token}"));
             }
         }
@@ -5372,22 +5330,18 @@ pub fn gui_runtime_evidence_bundle_report_json(
     for token in parse_json_string_array_field(&state_probe_text, "expected_tokens") {
         push_capped_unique(&mut resolved_tokens, token, 24);
     }
-    let before_log_text = resolved_before_log
-        .as_deref()
-        .map(read_utf8_lossy)
-        .transpose()
-        .unwrap_or_default()
-        .unwrap_or_default();
-    let after_log_text = resolved_after_log
-        .as_deref()
-        .map(read_utf8_lossy)
-        .transpose()
-        .unwrap_or_default()
-        .unwrap_or_default();
-    let before_log_exists = resolved_before_log.as_deref().is_some_and(Path::is_file);
-    let after_log_exists = resolved_after_log.as_deref().is_some_and(Path::is_file);
-    let log_pair_ready = before_log_exists && after_log_exists;
-    let log_changed = log_pair_ready && before_log_text != after_log_text;
+    let StateLogEvidence {
+        before_log_exists,
+        after_log_exists,
+        log_pair_ready,
+        log_changed,
+        expected_token_hits,
+        after_log_gui_error_free,
+    } = state_log_evidence(
+        resolved_before_log.as_deref(),
+        resolved_after_log.as_deref(),
+        &resolved_tokens,
+    );
     let before_screenshot_hash = resolved_before_screenshot
         .as_deref()
         .and_then(gui_file_hash_hex);
@@ -5397,11 +5351,6 @@ pub fn gui_runtime_evidence_bundle_report_json(
     let screenshot_pair_ready = before_screenshot_hash.is_some() && after_screenshot_hash.is_some();
     let screenshot_changed =
         screenshot_pair_ready && before_screenshot_hash != after_screenshot_hash;
-    let expected_token_hits = resolved_tokens
-        .iter()
-        .filter(|token| !token.trim().is_empty() && after_log_text.contains(token.as_str()))
-        .cloned()
-        .collect::<Vec<_>>();
     let expected_tokens_ready =
         resolved_tokens.is_empty() || expected_token_hits.len() == resolved_tokens.len();
     let state_probe_machine_change = status_json_top_level_bool_field_has_value(
@@ -5421,9 +5370,6 @@ pub fn gui_runtime_evidence_bundle_report_json(
             "after_log_gui_error_free",
             true,
         );
-    let after_lower = after_log_text.to_ascii_lowercase();
-    let after_log_gui_error_free =
-        after_log_text.is_empty() || !gui_runtime_text_contains_gui_error_keyword(&after_lower);
     let machine_change_observed = log_changed
         || screenshot_changed
         || !expected_token_hits.is_empty()
@@ -6296,21 +6242,6 @@ pub fn parse_gui_resolution(value: &str) -> Option<(u32, u32)> {
     let width = width.trim().parse::<u32>().ok()?;
     let height = height.trim().parse::<u32>().ok()?;
     Some((width, height))
-}
-
-pub(super) fn gui_runtime_text_contains_gui_error_keyword(lower_text: &str) -> bool {
-    [
-        "could not find spritetype",
-        "unknown window type",
-        "failed to create window",
-        "could not find gui",
-        "invalid scripted gui",
-        "unknown trigger",
-        "unknown effect",
-        "missing localisation",
-    ]
-    .iter()
-    .any(|keyword| lower_text.contains(keyword))
 }
 
 pub fn gui_runtime_evidence_contract_json(
