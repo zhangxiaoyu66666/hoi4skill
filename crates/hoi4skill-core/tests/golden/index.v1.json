@@ -1,0 +1,443 @@
+{
+  "catalog": {
+    "anti_hallucination_rules": [
+      "Treat missing category entries as unknown; do not invent Clausewitz keys or resource IDs.",
+      "LLM output should state intent or structured cards; Rust writers assemble final Clausewitz code.",
+      "Use effects only in effect contexts, triggers only in trigger contexts, modifiers inside verified modifier blocks, and dynamic modifier IDs only through add_dynamic_modifier/remove_dynamic_modifier/has_dynamic_modifier.",
+      "For variable-driven dynamic modifiers, prefer a verified scripted_effect such as change_<dynamic_modifier><slot> = yes after setting temp_<dynamic_modifier>; do not invent change_* helpers or variable names.",
+      "Unresolved mapping comments, TODO generated code markers, and placeholder IDs are strict validation errors.",
+      "Run validate --game-root <HOI4 root> --strict-code-index or --final-check before accepting generated code."
+    ],
+    "categories": [
+      {
+        "count": 2,
+        "description": "Commands allowed in effect contexts such as completion_reward, option, immediate, and complete_effect.",
+        "id": "effects",
+        "items": [
+          "add_example"
+        ],
+        "kind": "script_command",
+        "truncated": true
+      },
+      {
+        "count": 0,
+        "description": "Conditions allowed in trigger contexts such as available, visible, trigger, and limit.",
+        "id": "triggers",
+        "items": [],
+        "kind": "script_condition",
+        "truncated": false
+      },
+      {
+        "count": 0,
+        "description": "Modifier keys for national spirits, static modifiers, dynamic modifiers, and other verified modifier blocks.",
+        "id": "modifiers",
+        "items": [],
+        "kind": "modifier",
+        "truncated": false
+      },
+      {
+        "count": 0,
+        "description": "National spirit and idea IDs from common/ideas; use these in add_ideas, remove_ideas, has_idea, and swap_ideas.",
+        "id": "ideas",
+        "items": [],
+        "kind": "idea",
+        "truncated": false
+      },
+      {
+        "count": 0,
+        "description": "Dynamic modifier definition IDs from common/dynamic_modifiers; use these in add_dynamic_modifier, remove_dynamic_modifier, and has_dynamic_modifier.",
+        "id": "dynamic_modifiers",
+        "items": [],
+        "kind": "dynamic_modifier",
+        "truncated": false
+      },
+      {
+        "count": 0,
+        "description": "Variables read by dynamic modifiers; update them through verified scripted effects or set_variable/add_to_variable before forcing a dynamic modifier refresh.",
+        "id": "dynamic_modifier_variables",
+        "items": [],
+        "kind": "dynamic_modifier_variable",
+        "truncated": false
+      },
+      {
+        "count": 0,
+        "description": "Building IDs for state-scoped construction effects.",
+        "id": "buildings",
+        "items": [],
+        "kind": "game_data_id",
+        "truncated": false
+      },
+      {
+        "count": 0,
+        "description": "Resource IDs for state resource effects.",
+        "id": "resources",
+        "items": [],
+        "kind": "game_data_id",
+        "truncated": false
+      },
+      {
+        "count": 0,
+        "description": "Equipment IDs for stockpile, production, and technology effects.",
+        "id": "equipment_types",
+        "items": [],
+        "kind": "game_data_id",
+        "truncated": false
+      },
+      {
+        "count": 0,
+        "description": "Technology IDs for set_technology and prerequisite checks.",
+        "id": "technologies",
+        "items": [],
+        "kind": "game_data_id",
+        "truncated": false
+      },
+      {
+        "count": 0,
+        "description": "Technology category IDs for technology definitions and bonuses.",
+        "id": "technology_categories",
+        "items": [],
+        "kind": "game_data_id",
+        "truncated": false
+      },
+      {
+        "count": 0,
+        "description": "Sub-unit IDs for division templates and unit effects.",
+        "id": "sub_units",
+        "items": [],
+        "kind": "game_data_id",
+        "truncated": false
+      },
+      {
+        "count": 0,
+        "description": "Wargoal type IDs for create_wargoal.",
+        "id": "wargoal_types",
+        "items": [],
+        "kind": "game_data_id",
+        "truncated": false
+      },
+      {
+        "count": 2,
+        "description": "Country tags found in indexed country tag files.",
+        "id": "country_tags",
+        "items": [
+          "AAA"
+        ],
+        "kind": "resource_id",
+        "truncated": true
+      },
+      {
+        "count": 0,
+        "description": "National focus IDs already defined in indexed roots.",
+        "id": "focus_ids",
+        "items": [],
+        "kind": "resource_id",
+        "truncated": false
+      },
+      {
+        "count": 0,
+        "description": "All named GFX *Type resource IDs, including tiled, animated, progress, shield, text, and ordinary sprite blocks.",
+        "id": "sprites",
+        "items": [],
+        "kind": "resource_id",
+        "truncated": false
+      },
+      {
+        "count": 0,
+        "description": "Registered focus goal sprite IDs.",
+        "id": "focus_goal_sprites",
+        "items": [],
+        "kind": "resource_id",
+        "truncated": false
+      },
+      {
+        "count": 0,
+        "description": "Bare idea picture names derived from registered GFX_idea_* sprites.",
+        "id": "idea_pictures",
+        "items": [],
+        "kind": "resource_id",
+        "truncated": false
+      },
+      {
+        "count": 0,
+        "description": "Registered event picture sprite IDs.",
+        "id": "event_pictures",
+        "items": [],
+        "kind": "resource_id",
+        "truncated": false
+      },
+      {
+        "count": 0,
+        "description": "Bare decision icon names derived from registered GFX_decision_* sprites.",
+        "id": "decision_icons",
+        "items": [],
+        "kind": "resource_id",
+        "truncated": false
+      },
+      {
+        "count": 0,
+        "description": "Decision category IDs defined under common/decisions/categories; reuse these when adding decisions to dependency categories.",
+        "id": "decision_categories",
+        "items": [],
+        "kind": "decision_category",
+        "truncated": false
+      },
+      {
+        "count": 0,
+        "description": "Registered decision category picture sprite IDs.",
+        "id": "decision_category_pictures",
+        "items": [],
+        "kind": "resource_id",
+        "truncated": false
+      },
+      {
+        "count": 0,
+        "description": "Registered leader portrait sprite IDs.",
+        "id": "leader_portraits",
+        "items": [],
+        "kind": "resource_id",
+        "truncated": false
+      },
+      {
+        "count": 3,
+        "description": "Indexed state IDs; use plan-history-edit before writing history/state files.",
+        "id": "state_ids",
+        "items": [
+          "2"
+        ],
+        "kind": "map_id",
+        "truncated": true
+      },
+      {
+        "count": 1,
+        "description": "Indexed province IDs; use plan-history-edit before writing capitals, VP, or unit locations.",
+        "id": "province_ids",
+        "items": [
+          "7"
+        ],
+        "kind": "map_id",
+        "truncated": false
+      }
+    ],
+    "counts": {
+      "categories": 25,
+      "dynamic_modifier_variables": 0,
+      "dynamic_modifiers": 0,
+      "effects": 2,
+      "map_ids": 4,
+      "modifiers": 0,
+      "resource_ids": 2,
+      "resources": 0,
+      "triggers": 0
+    },
+    "game": {
+      "display_name": "Hearts of Iron IV",
+      "id": "hoi4"
+    },
+    "game_root": "游戏",
+    "indexed_roots": [
+      "游戏",
+      "子模块"
+    ],
+    "layered_scan": {
+      "declarations": [],
+      "diagnostic_bytes_total": 0,
+      "diagnostic_files": [],
+      "diagnostic_files_total": 0,
+      "effective_index_includes_replaced_files": false,
+      "mode": "",
+      "pruned_subtrees": 0
+    },
+    "max_items_per_category": 1,
+    "schema": "hoi4skill.code_catalog.v1"
+  },
+  "characters": [
+    {
+      "file": "a.txt",
+      "has_country_leader": true,
+      "id": "x",
+      "roles": [
+        "country_leader"
+      ],
+      "traits": [
+        "a",
+        "a"
+      ]
+    }
+  ],
+  "dependencies": {
+    "dependencies": [
+      {
+        "candidates": [
+          {
+            "exists": false,
+            "launcher_file": "a.mod",
+            "match_kind": "name",
+            "metadata": {},
+            "root": null
+          }
+        ],
+        "name": "名称",
+        "status": "missing"
+      }
+    ],
+    "dependency_names": [
+      "名称"
+    ],
+    "descriptor": "test.mod",
+    "mod_root": "root",
+    "recommended_mod_path_args": [],
+    "schema": "hoi4skill.mod_dependencies.v1",
+    "searched_dirs": []
+  },
+  "index": {
+    "building_max_levels": {},
+    "buildings": [],
+    "country_name_tags": {
+      "混合\"名称": [
+        "AAA",
+        "BBB"
+      ]
+    },
+    "country_tags": [
+      "AAA",
+      "BBB"
+    ],
+    "counts": {
+      "building_max_levels": 0,
+      "buildings": 0,
+      "country_name_tags": 1,
+      "country_tags": 2,
+      "decision_categories": 0,
+      "decision_category_pictures": 0,
+      "decision_icons": 0,
+      "dynamic_modifier_variables": 0,
+      "dynamic_modifiers": 0,
+      "effects": 2,
+      "equipment_types": 0,
+      "event_pictures": 0,
+      "focus_goal_sprites": 0,
+      "idea_names": 0,
+      "idea_pictures": 0,
+      "ideas": 0,
+      "ideologies": 0,
+      "indexed_roots": 2,
+      "leader_portraits": 0,
+      "localisation_icon_names": 0,
+      "modifiers": 0,
+      "province_ids": 1,
+      "resources": 0,
+      "sprites": 0,
+      "state_ids": 3,
+      "state_names": 0,
+      "sub_units": 0,
+      "technologies": 0,
+      "technology_categories": 0,
+      "traits": 0,
+      "triggers": 0,
+      "wargoal_types": 0
+    },
+    "decision_categories": [],
+    "decision_category_pictures": [],
+    "decision_icons": [],
+    "dynamic_modifier_variables": [],
+    "dynamic_modifiers": [],
+    "effects": [
+      "add_example",
+      "add_other"
+    ],
+    "equipment_types": [],
+    "event_pictures": [],
+    "focus_goal_sprites": [],
+    "game": {
+      "display_name": "Hearts of Iron IV",
+      "id": "hoi4"
+    },
+    "game_root": "游戏",
+    "idea_names": {},
+    "idea_pictures": [],
+    "ideas": [],
+    "ideologies": [],
+    "indexed_roots": [
+      "游戏",
+      "子模块"
+    ],
+    "layered_scan": {
+      "declarations": [],
+      "diagnostic_bytes_total": 0,
+      "diagnostic_files": [],
+      "diagnostic_files_total": 0,
+      "effective_index_includes_replaced_files": false,
+      "mode": "",
+      "pruned_subtrees": 0
+    },
+    "leader_portraits": [],
+    "localisation_icon_names": {},
+    "modifiers": [],
+    "province_ids": [
+      7
+    ],
+    "resources": [],
+    "sprites": [],
+    "state_ids": [
+      2,
+      10,
+      100
+    ],
+    "state_names": {},
+    "sub_units": [],
+    "technologies": [],
+    "technology_categories": [],
+    "traits": [],
+    "triggers": [],
+    "wargoal_types": []
+  },
+  "namespaces": [
+    {
+      "country_event": 2,
+      "files": [],
+      "max_id": null,
+      "namespace": "ns",
+      "news_event": 0,
+      "state_event": 0
+    }
+  ],
+  "states": [
+    {
+      "buildings": [],
+      "controller": null,
+      "cores": [],
+      "file": "state.txt",
+      "id": 7,
+      "manpower": -1,
+      "name": null,
+      "owner": "AAA",
+      "province_count": 2,
+      "province_sample": [
+        2,
+        7
+      ],
+      "resources": [],
+      "state_category": null,
+      "victory_point_provinces": []
+    }
+  ],
+  "symbol": {
+    "anti_hallucination_rule": "If ok is false, fail generation instead of inventing syntax or resources.",
+    "matches": [
+      {
+        "category": "effects",
+        "kind": "effect",
+        "symbol": "add_example"
+      }
+    ],
+    "message": "`add_example` is indexed as effects/effect.",
+    "normalized_candidates": [
+      "add_example"
+    ],
+    "ok": true,
+    "requested_kind": null,
+    "schema": "hoi4skill.code_symbol_check.v1",
+    "semantic_candidates": [],
+    "symbol": "add_example"
+  }
+}

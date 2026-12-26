@@ -6,7 +6,7 @@ use std::io::{Read, Seek, SeekFrom, Write};
 const LIBRARY_VERSION: &str = "1";
 const MAX_SNIPPET_CHARS: usize = 24_000;
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize)]
 pub struct ClausewitzExample {
     pub system: String,
     pub symbol: String,
@@ -41,6 +41,30 @@ pub fn default_clausewitz_library_path() -> EngineResult<PathBuf> {
         .join("clausewitz-library"))
 }
 
+#[derive(serde::Deserialize)]
+struct LibraryHeader {
+    source_fingerprint: String,
+    #[serde(default)]
+    official_code_output_disabled: bool,
+}
+
+fn library_is_current(path: &Path, fingerprint: &str, official: bool) -> EngineResult<bool> {
+    if !["manifest.json", "index.tsv", "snippets.dat"]
+        .iter()
+        .all(|name| path.join(name).is_file())
+    {
+        return Ok(false);
+    }
+    let text = try_read_utf8_lossy(&path.join("manifest.json"))?;
+    // Corrupt cache metadata must cause a rebuild, including the official-code guard.
+    Ok(
+        serde_json::from_str::<LibraryHeader>(&text).is_ok_and(|header| {
+            header.source_fingerprint == fingerprint
+                && (!official || header.official_code_output_disabled)
+        }),
+    )
+}
+
 pub fn ensure_clausewitz_libraries(
     game_root: &Path,
     code_mod_roots: &[PathBuf],
@@ -51,17 +75,7 @@ pub fn ensure_clausewitz_libraries(
         .unwrap_or(default_clausewitz_library_path()?);
     let roots = vec![game_root.to_path_buf()];
     let fingerprint = clausewitz_library_fingerprint(&roots);
-    if path.join("manifest.json").is_file()
-        && path.join("index.tsv").is_file()
-        && path.join("snippets.dat").is_file()
-        && {
-            let manifest = try_read_utf8_lossy(&path.join("manifest.json"))?;
-            manifest.contains(&format!(
-                "\"source_fingerprint\": {}",
-                json_str(&fingerprint)
-            )) && manifest.contains("\"official_code_output_disabled\": true")
-        }
-    {
+    if library_is_current(&path, &fingerprint, true)? {
         let mut libraries = Vec::new();
         if !code_mod_roots.is_empty() {
             let overlay = mod_overlay_library_path(&path, code_mod_roots);
@@ -84,14 +98,7 @@ pub fn ensure_clausewitz_libraries(
 
 fn ensure_library_at(roots: &[PathBuf], path: &Path) -> EngineResult<()> {
     let fingerprint = clausewitz_library_fingerprint(roots);
-    if path.join("manifest.json").is_file()
-        && path.join("index.tsv").is_file()
-        && path.join("snippets.dat").is_file()
-        && try_read_utf8_lossy(&path.join("manifest.json"))?.contains(&format!(
-            "\"source_fingerprint\": {}",
-            json_str(&fingerprint)
-        ))
-    {
+    if library_is_current(path, &fingerprint, false)? {
         return Ok(());
     }
     build_clausewitz_library(roots, path)?;
@@ -219,21 +226,19 @@ pub fn build_clausewitz_library_with_options(
     }
     fs::write(output.join("index.tsv"), index)
         .map_err(|e| format!("write Clausewitz library index: {e}"))?;
-    let roots_json = roots
+    let root_names = roots
         .iter()
-        .map(|root| json_str(&root.display().to_string()))
-        .collect::<Vec<_>>()
-        .join(", ");
+        .map(|root| root.to_string_lossy())
+        .collect::<Vec<_>>();
     fs::write(
         output.join("manifest.json"),
-        format!(
-            "{{\n  \"format_version\": {},\n  \"source_fingerprint\": {},\n  \"example_count\": {},\n  \"layered_scan\": {},\n  \"roots\": [{}]\n}}\n",
-            json_str(LIBRARY_VERSION),
-            json_str(&clausewitz_library_fingerprint(roots)),
-            examples.len(),
-            layered_scan_report_json(&layered_scan),
-            roots_json
-        ),
+        json::with_newline(json::report_object! {
+            "format_version" => LIBRARY_VERSION,
+            "source_fingerprint" => clausewitz_library_fingerprint(roots),
+            "example_count" => examples.len(),
+            "layered_scan" => layered_scan.view(),
+            "roots" => root_names,
+        }),
     )
     .map_err(|e| format!("write Clausewitz library manifest: {e}"))?;
     Ok(examples.len())
@@ -266,19 +271,19 @@ pub fn build_empty_clausewitz_library(roots: &[PathBuf], output: &Path) -> Engin
         "id\tsystem\tsymbol\tsource\toffset\tlength\tsearch\n",
     )
     .map_err(|e| format!("write empty Clausewitz library index: {e}"))?;
-    let roots_json = roots
+    let root_names = roots
         .iter()
-        .map(|root| json_str(&root.display().to_string()))
-        .collect::<Vec<_>>()
-        .join(", ");
+        .map(|root| root.to_string_lossy())
+        .collect::<Vec<_>>();
     fs::write(
         output.join("manifest.json"),
-        format!(
-            "{{\n  \"format_version\": {},\n  \"source_fingerprint\": {},\n  \"example_count\": 0,\n  \"official_code_output_disabled\": true,\n  \"roots\": [{}]\n}}\n",
-            json_str(LIBRARY_VERSION),
-            json_str(&clausewitz_library_fingerprint(roots)),
-            roots_json
-        ),
+        json::with_newline(json::report_object! {
+            "format_version" => LIBRARY_VERSION,
+            "source_fingerprint" => clausewitz_library_fingerprint(roots),
+            "example_count" => 0,
+            "official_code_output_disabled" => true,
+            "roots" => root_names,
+        }),
     )
     .map_err(|e| format!("write empty Clausewitz library manifest: {e}"))?;
     Ok(0)

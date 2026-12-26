@@ -1979,7 +1979,7 @@ pub struct EventOption {
     pub ai_chance: String,
 }
 
-#[derive(Clone)]
+#[derive(Clone, serde::Serialize)]
 pub struct EventOptionNextEvent {
     pub field: String,
     pub target: String,
@@ -2367,29 +2367,7 @@ pub fn event_option_random_next_event_condition(card: &Card, suffix: &str) -> St
 }
 
 pub fn event_option_next_events_json(entries: &[EventOptionNextEvent]) -> String {
-    format!(
-        "[{}]",
-        entries
-            .iter()
-            .map(|entry| {
-                format!(
-                    "{{\"field\": {}, \"target\": {}, \"event_type\": {}, \"days\": {}, \"hours\": {}, \"random_days\": {}, \"random_hours\": {}, \"trigger_for\": {}, \"scope\": {}, \"weight\": {}, \"condition\": {}}}",
-                    json_str(&entry.field),
-                    json_str(&entry.target),
-                    json_str(&entry.event_type),
-                    json_str(&entry.days),
-                    json_str(&entry.hours),
-                    json_str(&entry.random_days),
-                    json_str(&entry.random_hours),
-                    json_str(&entry.trigger_for),
-                    json_str(&entry.scope),
-                    json_str(&entry.weight),
-                    json_str(&entry.condition)
-                )
-            })
-            .collect::<Vec<_>>()
-            .join(", ")
-    )
+    json::report_json(entries)
 }
 
 pub fn numbered_next_event_suffixes(card: &Card, option_suffix: &str) -> Vec<String> {
@@ -3078,47 +3056,44 @@ pub fn event_trigger_report_json(
         .zip(planned_ids.iter())
         .map(|(card, planned)| {
             let namespace = event_card_namespace(card, prefix);
-            format!(
-                "{{\"title\": {}, \"event_id\": {}, \"namespace\": {}, \"source_key\": {}, \"event_type\": {}, \"target\": {}, \"trigger\": {}, \"options\": {}}}",
-                json_str(&card.title),
-                json_str(&planned.event_id),
-                json_str(&planned.namespace),
-                json_str(&event_card_source_key(card, &namespace)),
-                json_str(normalize_event_type(card.fields.get("类型").map(String::as_str))),
-                json_str(card.fields.get("目标").map(String::as_str).unwrap_or(tag)),
-                json_optional_str(event_trigger_text(card)),
-                event_trigger_report_options_json(&event_options(card))
-            )
+            json::record!({
+                "title": card.title,
+                "event_id": planned.event_id,
+                "namespace": planned.namespace,
+                "source_key": event_card_source_key(card, &namespace),
+                "event_type": normalize_event_type(card.fields.get("类型").map(String::as_str)),
+                "target": card.fields.get("目标").map(String::as_str).unwrap_or(tag),
+                "trigger": event_trigger_text(card),
+                "options": trigger_options(&event_options(card)),
+            })
         })
-        .collect::<Vec<_>>()
-        .join(",\n    ");
-    format!(
-        "{{\n  \"schema\": \"hoi4skill.event_trigger_report.v1\",\n  \"tag\": {},\n  \"prefix\": {},\n  \"event_count\": {},\n  \"events\": [\n    {}\n  ]\n}}\n",
-        json_str(tag),
-        json_str(prefix),
-        cards.len(),
-        events
-    )
+        .collect::<Vec<_>>();
+    json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.event_trigger_report.v1",
+        "tag" => tag,
+        "prefix" => prefix,
+        "event_count" => cards.len(),
+        "events" => events,
+    })
+}
+
+fn trigger_options(options: &[EventOption]) -> Vec<json::Record> {
+    options
+        .iter()
+        .map(|option| {
+            json::record!({
+                "key": option.key,
+                "text": option.text,
+                "trigger": option.trigger,
+                "next_events": option.next_events,
+                "random_next_events": option.random_next_events,
+            })
+        })
+        .collect()
 }
 
 pub fn event_trigger_report_options_json(options: &[EventOption]) -> String {
-    format!(
-        "[{}]",
-        options
-            .iter()
-            .map(|option| {
-                format!(
-                    "{{\"key\": {}, \"text\": {}, \"trigger\": {}, \"next_events\": {}, \"random_next_events\": {}}}",
-                    json_str(&option.key),
-                    json_str(&option.text),
-                    json_str(&option.trigger),
-                    event_option_next_events_json(&option.next_events),
-                    event_option_next_events_json(&option.random_next_events)
-                )
-            })
-            .collect::<Vec<_>>()
-            .join(", ")
-    )
+    json::report_json(&trigger_options(options))
 }
 
 pub fn parse_event_cards_json_with_chain(
@@ -3166,132 +3141,8 @@ pub fn parse_event_cards_json_with_chain(
         .filter(|item| item.severity == "error")
         .count();
     let safety_suggestions = event_cards_safety_suggestions_with_chain(&cards, Some(chain_index));
-    let mut out = String::new();
-    out.push_str("{\n");
-    out.push_str("  \"schema\": \"hoi4skill.event_cards.v1\",\n");
-    out.push_str(&format!("  \"prefix\": {},\n", json_str(prefix)));
-    out.push_str(&format!("  \"tag\": {},\n", json_str(tag)));
-    out.push_str(&format!(
-        "  \"safety\": {},\n",
-        suggestions_safety_json_with_extra_blockers(&safety_suggestions, &parse_blockers)
-    ));
-    out.push_str(&format!(
-        "  \"event_chain\": {},\n",
-        event_chain_edges_json(&cards, planned_ids, chain_index)
-    ));
-    out.push_str(&format!(
-        "  \"event_chain_edge_count\": {},\n",
-        chain_summary.edge_count
-    ));
-    out.push_str(&format!(
-        "  \"event_chain_resolved_edge_count\": {},\n",
-        chain_summary.resolved_edge_count
-    ));
-    out.push_str(&format!(
-        "  \"event_chain_unresolved_edge_count\": {},\n",
-        chain_summary.unresolved_edge_count
-    ));
-    out.push_str(&format!(
-        "  \"event_chain_ambiguous_edge_count\": {},\n",
-        chain_summary.ambiguous_edge_count
-    ));
-    out.push_str(&format!(
-        "  \"event_chain_entry_count\": {},\n",
-        chain_summary.entry_events.len()
-    ));
-    out.push_str(&format!(
-        "  \"event_chain_entry_events\": {},\n",
-        json_array(&chain_summary.entry_events)
-    ));
-    out.push_str(&format!(
-        "  \"event_chain_terminal_count\": {},\n",
-        chain_summary.terminal_events.len()
-    ));
-    out.push_str(&format!(
-        "  \"event_chain_terminal_events\": {},\n",
-        json_array(&chain_summary.terminal_events)
-    ));
-    out.push_str(&format!(
-        "  \"event_chain_isolated_count\": {},\n",
-        chain_summary.isolated_events.len()
-    ));
-    out.push_str(&format!(
-        "  \"event_chain_isolated_events\": {},\n",
-        json_array(&chain_summary.isolated_events)
-    ));
-    out.push_str(&format!(
-        "  \"event_chain_layer_count\": {},\n",
-        chain_summary.layers.len()
-    ));
-    out.push_str(&format!(
-        "  \"event_chain_layers\": {},\n",
-        event_chain_layers_json(&chain_summary.layers)
-    ));
-    out.push_str(&format!(
-        "  \"event_chain_unlayered_count\": {},\n",
-        chain_summary.unlayered_events.len()
-    ));
-    out.push_str(&format!(
-        "  \"event_chain_unlayered_events\": {},\n",
-        json_array(&chain_summary.unlayered_events)
-    ));
-    out.push_str(&format!(
-        "  \"event_chain_branching_count\": {},\n",
-        chain_summary.branching_events.len()
-    ));
-    out.push_str(&format!(
-        "  \"event_chain_branching_events\": {},\n",
-        json_array(&chain_summary.branching_events)
-    ));
-    out.push_str(&format!(
-        "  \"event_chain_merging_count\": {},\n",
-        chain_summary.merging_events.len()
-    ));
-    out.push_str(&format!(
-        "  \"event_chain_merging_events\": {},\n",
-        json_array(&chain_summary.merging_events)
-    ));
-    out.push_str(&format!(
-        "  \"event_chain_review_count\": {},\n",
-        chain_review_items.len()
-    ));
-    out.push_str(&format!(
-        "  \"event_chain_blocking_review_count\": {},\n",
-        chain_blocking_review_count
-    ));
-    out.push_str(&format!(
-        "  \"event_chain_review_items\": {},\n",
-        event_chain_review_items_json(&chain_review_items)
-    ));
-    out.push_str(&format!(
-        "  \"event_chain_cycle_count\": {},\n",
-        chain_cycles.len()
-    ));
-    out.push_str(&format!(
-        "  \"event_chain_cycles\": {},\n",
-        event_chain_cycles_json(&chain_cycles)
-    ));
-    out.push_str(&format!(
-        "  \"event_chain_unsafe_cycle_count\": {},\n",
-        unsafe_chain_cycles.len()
-    ));
-    out.push_str(&format!(
-        "  \"event_chain_unsafe_cycles\": {},\n",
-        event_chain_cycles_json(&unsafe_chain_cycles)
-    ));
-    out.push_str(&format!(
-        "  \"duplicate_chain_titles\": {},\n",
-        json_array(
-            &chain_index
-                .duplicate_titles
-                .iter()
-                .cloned()
-                .collect::<Vec<_>>()
-        )
-    ));
-    out.push_str("  \"features\": [\n");
-    for (idx, (card, planned)) in cards.iter().zip(planned_ids.iter()).enumerate() {
-        comma(&mut out, idx, "    ");
+    let mut features = Vec::with_capacity(cards.len());
+    for (card, planned) in cards.iter().zip(planned_ids.iter()) {
         let ns = &planned.namespace;
         let event_id = &planned.event_id;
         let source_label = event_card_explicit_source_label(card).unwrap_or_default();
@@ -3355,7 +3206,8 @@ pub fn parse_event_cards_json_with_chain(
         }
 
         let mut options = BTreeMap::new();
-        for option in event_options(card) {
+        let card_options = event_options(card);
+        for option in &card_options {
             let mut option_suggestions = if option.trigger.trim().is_empty() {
                 Vec::new()
             } else {
@@ -3377,40 +3229,39 @@ pub fn parse_event_cards_json_with_chain(
                 Some(chain_index),
             ));
             option_suggestions.extend(event_option_next_event_suggestions(
-                &option,
+                option,
                 Some(chain_index),
             ));
             options.insert(
                 option.key.clone(),
-                format!(
-                    "{{\"key\": {}, \"text\": {}, \"tooltip\": {}, \"trigger\": {}, \"effects\": {}, \"effect_tooltip_effects\": {}, \"hidden_effects\": {}, \"next_event\": {}, \"next_event_type\": {}, \"next_event_days\": {}, \"next_event_hours\": {}, \"next_event_random_days\": {}, \"next_event_random_hours\": {}, \"next_event_trigger_for\": {}, \"next_event_scope\": {}, \"next_events\": {}, \"random_next_events\": {}, \"ai_chance\": {}, \"suggestions\": {}, \"safety\": {}}}",
-                    json_str(&option.key),
-                    json_str(&option.text),
-                    json_str(&option.tooltip),
-                    json_str(&option.trigger),
-                    json_str(&option.effects),
-                    json_str(&option.effect_tooltip_effects),
-                    json_str(&option.hidden_effects),
-                    json_str(&option.next_event),
-                    json_str(&option.next_event_type),
-                    json_str(&option.next_event_days),
-                    json_str(&option.next_event_hours),
-                    json_str(&option.next_event_random_days),
-                    json_str(&option.next_event_random_hours),
-                    json_str(&option.next_event_trigger_for),
-                    json_str(&option.next_event_scope),
-                    event_option_next_events_json(&option.next_events),
-                    event_option_next_events_json(&option.random_next_events),
-                    json_str(&option.ai_chance),
-                    suggestions_json(&option_suggestions),
-                    suggestions_safety_json(&option_suggestions)
-                ),
+                json::record!({
+                    "key": option.key,
+                    "text": option.text,
+                    "tooltip": option.tooltip,
+                    "trigger": option.trigger,
+                    "effects": option.effects,
+                    "effect_tooltip_effects": option.effect_tooltip_effects,
+                    "hidden_effects": option.hidden_effects,
+                    "next_event": option.next_event,
+                    "next_event_type": option.next_event_type,
+                    "next_event_days": option.next_event_days,
+                    "next_event_hours": option.next_event_hours,
+                    "next_event_random_days": option.next_event_random_days,
+                    "next_event_random_hours": option.next_event_random_hours,
+                    "next_event_trigger_for": option.next_event_trigger_for,
+                    "next_event_scope": option.next_event_scope,
+                    "next_events": option.next_events,
+                    "random_next_events": option.random_next_events,
+                    "ai_chance": option.ai_chance,
+                    "suggestions": suggestion_views(&option_suggestions),
+                    "safety": suggestion_safety(&option_suggestions, &[]),
+                }),
             );
         }
 
         let loc_keys: Vec<String> = std::iter::once(format!("{event_id}.t"))
             .chain(std::iter::once(format!("{event_id}.d")))
-            .chain(event_options(card).into_iter().flat_map(|option| {
+            .chain(card_options.into_iter().flat_map(|option| {
                 let mut keys = vec![format!("{event_id}.{}", option.key)];
                 if !option.tooltip.trim().is_empty() {
                     keys.push(format!("{event_id}.{}.tt", option.key));
@@ -3422,25 +3273,57 @@ pub fn parse_event_cards_json_with_chain(
             format!("events/{prefix}_events.txt"),
             target_localisation_relative_path(target),
         ];
-        out.push_str(&format!(
-            "{{\"type\": \"event\", \"title\": {}, \"source_label\": {}, \"source_key\": {}, \"target\": {}, \"namespace\": {}, \"event_type\": {}, \"event_id\": {}, \"fields\": {}, \"options\": {}, \"files\": {}, \"localisation_keys\": {}, \"suggestions\": {}, \"safety\": {}}}",
-            json_str(&card.title),
-            json_str(&source_label),
-            json_str(&source_key),
-            json_str(target),
-            json_str(ns),
-            json_str(event_type),
-            json_str(event_id),
-            json_object(&card.fields),
-            json_raw_object(&options),
-            json_array(&files),
-            json_array(&loc_keys),
-            suggestions_json(&suggestions),
-            suggestions_safety_json(&suggestions)
-        ));
+        features.push(json::record!({
+            "type": "event",
+            "title": card.title,
+            "source_label": source_label,
+            "source_key": source_key,
+            "target": target,
+            "namespace": ns,
+            "event_type": event_type,
+            "event_id": event_id,
+            "fields": card.fields,
+            "options": options,
+            "files": files,
+            "localisation_keys": loc_keys,
+            "suggestions": suggestion_views(&suggestions),
+            "safety": suggestion_safety(&suggestions, &[]),
+        }));
     }
-    out.push_str("\n  ]\n}\n");
-    out
+    json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.event_cards.v1",
+        "prefix" => prefix,
+        "tag" => tag,
+        "safety" => suggestion_safety(&safety_suggestions, &parse_blockers),
+        "event_chain" => chain_edges(&cards, planned_ids, chain_index),
+        "event_chain_edge_count" => chain_summary.edge_count,
+        "event_chain_resolved_edge_count" => chain_summary.resolved_edge_count,
+        "event_chain_unresolved_edge_count" => chain_summary.unresolved_edge_count,
+        "event_chain_ambiguous_edge_count" => chain_summary.ambiguous_edge_count,
+        "event_chain_entry_count" => chain_summary.entry_events.len(),
+        "event_chain_entry_events" => chain_summary.entry_events,
+        "event_chain_terminal_count" => chain_summary.terminal_events.len(),
+        "event_chain_terminal_events" => chain_summary.terminal_events,
+        "event_chain_isolated_count" => chain_summary.isolated_events.len(),
+        "event_chain_isolated_events" => chain_summary.isolated_events,
+        "event_chain_layer_count" => chain_summary.layers.len(),
+        "event_chain_layers" => chain_summary.layers,
+        "event_chain_unlayered_count" => chain_summary.unlayered_events.len(),
+        "event_chain_unlayered_events" => chain_summary.unlayered_events,
+        "event_chain_branching_count" => chain_summary.branching_events.len(),
+        "event_chain_branching_events" => chain_summary.branching_events,
+        "event_chain_merging_count" => chain_summary.merging_events.len(),
+        "event_chain_merging_events" => chain_summary.merging_events,
+        "event_chain_review_count" => chain_review_items.len(),
+        "event_chain_blocking_review_count" => chain_blocking_review_count,
+        "event_chain_review_items" => chain_review_items,
+        "event_chain_cycle_count" => chain_cycles.len(),
+        "event_chain_cycles" => cycle_descriptions(&chain_cycles),
+        "event_chain_unsafe_cycle_count" => unsafe_chain_cycles.len(),
+        "event_chain_unsafe_cycles" => cycle_descriptions(&unsafe_chain_cycles),
+        "duplicate_chain_titles" => chain_index.duplicate_titles,
+        "features" => json::multiline_rows(&features),
+    })
 }
 
 pub fn event_card_parse_blockers(text: &str, cards: &[Card]) -> Vec<String> {
@@ -3891,6 +3774,7 @@ pub fn collect_event_chain_edge_status_counts_from_text(
     }
 }
 
+#[derive(serde::Serialize)]
 pub struct EventChainReviewItem {
     pub kind: &'static str,
     pub severity: &'static str,
@@ -4045,29 +3929,11 @@ pub fn collect_event_chain_edge_review_items_from_text(
 }
 
 pub fn event_chain_review_items_json(items: &[EventChainReviewItem]) -> String {
-    format!(
-        "[{}]",
-        items
-            .iter()
-            .map(event_chain_review_item_json)
-            .collect::<Vec<_>>()
-            .join(", ")
-    )
+    json::report_json(items)
 }
 
 pub fn event_chain_review_item_json(item: &EventChainReviewItem) -> String {
-    format!(
-        "{{\"kind\": {}, \"severity\": {}, \"source_event_id\": {}, \"source_event\": {}, \"option\": {}, \"field\": {}, \"target\": {}, \"message\": {}, \"fix\": {}}}",
-        json_str(item.kind),
-        json_str(item.severity),
-        optional_json_str(item.source_event_id.as_deref()),
-        optional_json_str(item.source_event.as_deref()),
-        optional_json_str(item.option.as_deref()),
-        optional_json_str(item.field.as_deref()),
-        optional_json_str(item.target.as_deref()),
-        json_str(&item.message),
-        json_str(&item.fix)
-    )
+    json::report_json(item)
 }
 
 pub fn event_chain_resolved_adjacency(
@@ -4370,26 +4236,16 @@ pub fn canonical_event_chain_cycle_key(cycle: &[String]) -> String {
     rotations.into_iter().min().unwrap_or_default()
 }
 
+fn cycle_descriptions(cycles: &[Vec<String>]) -> Vec<String> {
+    cycles.iter().map(|cycle| cycle.join(" -> ")).collect()
+}
+
 pub fn event_chain_cycles_json(cycles: &[Vec<String>]) -> String {
-    format!(
-        "[{}]",
-        cycles
-            .iter()
-            .map(|cycle| json_str(&cycle.join(" -> ")))
-            .collect::<Vec<_>>()
-            .join(", ")
-    )
+    json::report_json(&cycle_descriptions(cycles))
 }
 
 pub fn event_chain_layers_json(layers: &[Vec<String>]) -> String {
-    format!(
-        "[{}]",
-        layers
-            .iter()
-            .map(|layer| json_array(layer))
-            .collect::<Vec<_>>()
-            .join(", ")
-    )
+    json::report_json(layers)
 }
 
 pub fn event_chain_edges_json(
@@ -4397,10 +4253,18 @@ pub fn event_chain_edges_json(
     planned_ids: &[PlannedEventId],
     chain_index: &EventChainIndex,
 ) -> String {
+    json::report_json(&chain_edges(cards, planned_ids, chain_index))
+}
+
+fn chain_edges(
+    cards: &[Card],
+    planned_ids: &[PlannedEventId],
+    chain_index: &EventChainIndex,
+) -> Vec<json::Record> {
     let mut edges = Vec::new();
     for (card, planned) in cards.iter().zip(planned_ids.iter()) {
         for option in event_options(card) {
-            collect_event_chain_edges_from_text(
+            collect_chain_edges(
                 &mut edges,
                 card,
                 planned,
@@ -4410,7 +4274,7 @@ pub fn event_chain_edges_json(
                 None,
                 chain_index,
             );
-            collect_event_chain_edges_from_text(
+            collect_chain_edges(
                 &mut edges,
                 card,
                 planned,
@@ -4424,7 +4288,7 @@ pub fn event_chain_edges_json(
                 let Some(next_event) = event_option_next_event_entry_reference_text(entry) else {
                     continue;
                 };
-                collect_event_chain_edges_from_text(
+                collect_chain_edges(
                     &mut edges,
                     card,
                     planned,
@@ -4439,7 +4303,7 @@ pub fn event_chain_edges_json(
                 let Some(next_event) = event_option_next_event_entry_reference_text(entry) else {
                     continue;
                 };
-                collect_event_chain_edges_from_text(
+                collect_chain_edges(
                     &mut edges,
                     card,
                     planned,
@@ -4452,7 +4316,7 @@ pub fn event_chain_edges_json(
             }
         }
     }
-    format!("[{}]", edges.join(", "))
+    edges
 }
 
 pub fn collect_event_chain_edges_from_text(
@@ -4465,11 +4329,35 @@ pub fn collect_event_chain_edges_from_text(
     condition: Option<&str>,
     chain_index: &EventChainIndex,
 ) {
+    let mut values = Vec::new();
+    collect_chain_edges(
+        &mut values,
+        card,
+        planned,
+        option,
+        field,
+        text,
+        condition,
+        chain_index,
+    );
+    edges.extend(values.iter().map(json::report_json));
+}
+
+fn collect_chain_edges(
+    edges: &mut Vec<json::Record>,
+    card: &Card,
+    planned: &PlannedEventId,
+    option: &EventOption,
+    field: &str,
+    text: &str,
+    condition: Option<&str>,
+    chain_index: &EventChainIndex,
+) {
     for raw in split_cn_list(text) {
         let Some(reference) = parse_event_chain_reference(raw) else {
             continue;
         };
-        edges.push(event_chain_edge_json(
+        edges.push(chain_edge(
             card,
             planned,
             option,
@@ -4492,29 +4380,50 @@ pub fn event_chain_edge_json(
     condition: Option<&str>,
     chain_index: &EventChainIndex,
 ) -> String {
+    json::report_json(&chain_edge(
+        card,
+        planned,
+        option,
+        field,
+        raw,
+        reference,
+        condition,
+        chain_index,
+    ))
+}
+
+fn chain_edge(
+    card: &Card,
+    planned: &PlannedEventId,
+    option: &EventOption,
+    field: &str,
+    raw: &str,
+    reference: &EventChainReference,
+    condition: Option<&str>,
+    chain_index: &EventChainIndex,
+) -> json::Record {
     let suggestion = resolve_event_chain_reference(raw, reference, Some(chain_index));
     let (status, target_id, blocker) = event_chain_edge_status(reference, chain_index);
     let event_type =
         event_chain_reference_effect_type(reference, chain_index, target_id.as_deref());
-    format!(
-        "{{\"source_event\": {}, \"source_event_id\": {}, \"option\": {}, \"field\": {}, \"target\": {}, \"target_event_id\": {}, \"event_type\": {}, \"scope\": {}, \"condition\": {}, \"days\": {}, \"hours\": {}, \"random_days\": {}, \"random_hours\": {}, \"status\": {}, \"code\": {}, \"blocker\": {}}}",
-        json_str(&card.title),
-        json_str(&planned.event_id),
-        json_str(&option.key),
-        json_str(field),
-        json_str(&reference.title),
-        optional_json_str(target_id.as_deref()),
-        json_str(&event_type),
-        optional_json_str(reference.scope.as_deref()),
-        optional_json_str(condition.filter(|value| !value.trim().is_empty())),
-        optional_i64_json(reference.days),
-        optional_i64_json(reference.hours),
-        optional_i64_json(reference.random_days),
-        optional_i64_json(reference.random_hours),
-        json_str(status),
-        json_str(&suggestion.code),
-        optional_json_str(blocker)
-    )
+    json::record!({
+        "source_event": card.title,
+        "source_event_id": planned.event_id,
+        "option": option.key,
+        "field": field,
+        "target": reference.title,
+        "target_event_id": target_id.as_deref(),
+        "event_type": event_type,
+        "scope": reference.scope.as_deref(),
+        "condition": condition.filter(|value| !value.trim().is_empty()),
+        "days": reference.days,
+        "hours": reference.hours,
+        "random_days": reference.random_days,
+        "random_hours": reference.random_hours,
+        "status": status,
+        "code": suggestion.code,
+        "blocker": blocker,
+    })
 }
 
 pub fn event_chain_edge_status<'a>(
@@ -4549,13 +4458,11 @@ pub fn event_chain_edge_status<'a>(
 }
 
 pub fn optional_json_str(value: Option<&str>) -> String {
-    value.map(json_str).unwrap_or_else(|| "null".to_string())
+    json_optional_str(value)
 }
 
 pub fn optional_i64_json(value: Option<i64>) -> String {
-    value
-        .map(|value| value.to_string())
-        .unwrap_or_else(|| "null".to_string())
+    json_optional_i64(value)
 }
 
 pub fn event_cards_safety_suggestions(cards: &[Card]) -> Vec<Suggestion> {

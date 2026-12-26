@@ -1433,28 +1433,23 @@ pub fn compile_intent_json(
         .into_iter()
         .map(str::to_string)
         .collect::<Vec<_>>();
-    format!(
-        "{{\n  \"schema\": \"hoi4skill.intent_compile.v1\",\n  \"input\": {},\n  \"intent\": {},\n  \"context\": {},\n  \"allowed_kinds\": {},\n  \"strict_code_index\": {},\n  \"code_index_checked\": {},\n  \"ok\": {},\n  \"safety\": {},\n  \"effect_strategies\": {},\n  \"suggestions\": {},\n  \"patch_plan\": {},\n  \"index_checks\": {},\n  \"errors\": {},\n  \"anti_hallucination_rule\": {}\n}}\n",
-        json_str(input),
-        json_str(intent),
-        json_str(context),
-        json_array(&allowed_kinds),
-        json_bool(strict_code_index),
-        json_bool(indexed),
-        json_bool(errors.is_empty()),
-        suggestions_safety_json_with_extra_blockers(suggestions, &final_blockers),
-        json_array(&suggestion_effect_strategies(suggestions)),
-        suggestions_json(suggestions),
-        compile_intent_patch_plan_json(
-            suggestions,
-            generation_prefix,
-            generation_tag,
-            &final_blockers
-        ),
-        compile_intent_index_checks_json(suggestions, index),
-        json_array(errors),
-        json_str("AI may provide intent only; final Clausewitz code must come from mapped suggestions and must fail if safety or code-index checks report blockers.")
-    )
+    json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.intent_compile.v1",
+        "input" => input,
+        "intent" => intent,
+        "context" => context,
+        "allowed_kinds" => allowed_kinds,
+        "strict_code_index" => strict_code_index,
+        "code_index_checked" => indexed,
+        "ok" => errors.is_empty(),
+        "safety" => suggestion_safety(suggestions, &final_blockers),
+        "effect_strategies" => suggestion_effect_strategies(suggestions),
+        "suggestions" => suggestion_views(suggestions),
+        "patch_plan" => intent_patch_plan(suggestions, generation_prefix, generation_tag, &final_blockers),
+        "index_checks" => intent_index_checks(suggestions, index),
+        "errors" => errors,
+        "anti_hallucination_rule" => "AI may provide intent only; final Clausewitz code must come from mapped suggestions and must fail if safety or code-index checks report blockers.",
+    })
 }
 
 pub fn compile_intent_final_blockers(
@@ -1483,6 +1478,20 @@ pub fn compile_intent_patch_plan_json(
     generation_tag: Option<&str>,
     errors: &[String],
 ) -> String {
+    json::report_json(&intent_patch_plan(
+        suggestions,
+        generation_prefix,
+        generation_tag,
+        errors,
+    ))
+}
+
+fn intent_patch_plan(
+    suggestions: &[Suggestion],
+    generation_prefix: &str,
+    generation_tag: Option<&str>,
+    errors: &[String],
+) -> json::Record {
     let prefix = sanitize_identifier_part(generation_prefix, "mod");
     let idea_path = format!("common/ideas/{prefix}_ideas.txt");
     let localisation_file = generation_tag
@@ -1547,45 +1556,43 @@ pub fn compile_intent_patch_plan_json(
                 Vec::new(),
             ),
         };
-        items.push(format!(
-            "{{\"kind\": {}, \"source\": {}, \"destination\": {}, \"target\": {}, \"requires_parent_context\": {}, \"effect_strategy\": {}, \"symbols\": {}, \"code\": {}, \"note\": {}}}",
-            json_str(&suggestion.kind),
-            json_str(&suggestion.source),
-            json_str(&destination),
-            json_str(&target),
-            json_bool(requires_parent_context),
-            json_str(suggestion_effect_strategy(suggestion)),
-            json_array(&symbols),
-            json_str(&suggestion.code),
-            json_str(&suggestion.note)
-        ));
+        items.push(json::record!({
+            "kind": suggestion.kind,
+            "source": suggestion.source,
+            "destination": destination,
+            "target": target,
+            "requires_parent_context": requires_parent_context,
+            "effect_strategy": suggestion_effect_strategy(suggestion),
+            "symbols": symbols,
+            "code": suggestion.code,
+            "note": suggestion.note,
+        }));
     }
 
-    let generated_symbols_json = generated_symbols
+    let generated_symbols = generated_symbols
         .iter()
         .map(|symbol| {
-            format!(
-                "{{\"kind\": {}, \"symbol\": {}, \"source\": {}}}",
-                json_str("idea"),
-                json_str(symbol),
-                json_str("idea_definition")
-            )
+            json::record!({
+                "kind": "idea",
+                "symbol": symbol,
+                "source": "idea_definition",
+            })
         })
-        .collect::<Vec<_>>()
-        .join(", ");
+        .collect::<Vec<_>>();
     let planned_file_values = planned_files.into_iter().collect::<Vec<_>>();
-    format!(
-        "{{\"schema\": \"hoi4skill.intent_patch_plan.v1\", \"mode\": \"dry_run\", \"prefix\": {}, \"tag\": {}, \"can_apply\": {}, \"effect_strategies\": {}, \"planned_files\": {}, \"generated_symbols\": [{}], \"items\": [{}], \"blockers\": {}, \"rule\": {}}}",
-        json_str(&prefix),
-        generation_tag.map(json_str).unwrap_or_else(|| "null".to_string()),
-        json_bool(errors.is_empty()),
-        json_array(&suggestion_effect_strategies(suggestions)),
-        json_array(&planned_file_values),
-        generated_symbols_json,
-        items.join(", "),
-        json_array(errors),
-        json_str("Patch plans are declarative: write operations must follow these destinations and must not invent files, symbols, or parent contexts.")
-    )
+    json::record!({
+        "schema": "hoi4skill.intent_patch_plan.v1",
+        "mode": "dry_run",
+        "prefix": prefix,
+        "tag": generation_tag,
+        "can_apply": errors.is_empty(),
+        "effect_strategies": suggestion_effect_strategies(suggestions),
+        "planned_files": planned_file_values,
+        "generated_symbols": generated_symbols,
+        "items": items,
+        "blockers": errors,
+        "rule": "Patch plans are declarative: write operations must follow these destinations and must not invent files, symbols, or parent contexts.",
+    })
 }
 
 pub fn author_intent_systems(
@@ -1846,41 +1853,34 @@ pub fn author_intent_parent_templates_json(
     if contains_any(input, &["国策", "焦点"]) || input.to_ascii_lowercase().contains("focus") {
         let title =
             author_intent_title(input, "focus").unwrap_or_else(|| "<focus-title>".to_string());
-        templates.push(format!(
-            "{{\"system\": {}, \"path\": {}, \"content\": {}}}",
-            json_str("focus"),
-            json_str("<focus_layout.txt>"),
-            json_str(&format!("{title}\n"))
-        ));
+        templates.push(json::record!({
+            "system": "focus",
+            "path": "<focus_layout.txt>",
+            "content": format!("{title}\n"),
+        }));
     }
     if input.contains("决议") || input.to_ascii_lowercase().contains("decision") {
         let title = author_intent_title(input, "decision")
             .unwrap_or_else(|| "<decision-title>".to_string());
         let tag = generation_tag.unwrap_or("<tag>");
-        templates.push(format!(
-            "{{\"system\": {}, \"path\": {}, \"content\": {}}}",
-            json_str("decision"),
-            json_str("<decision_cards.txt>"),
-            json_str(&format!(
-                "决议：{title}\n目标：{tag}\n分类：<decision-category>\n效果：\n描述：<description>\n"
-            ))
-        ));
+        templates.push(json::record!({
+                "system": "decision",
+                "path": "<decision_cards.txt>",
+                "content": format!( "决议：{title}\n目标：{tag}\n分类：<decision-category>\n效果：\n描述：<description>\n" ),
+            }));
     }
     if contains_any(input, &["事件", "新闻"]) || input.to_ascii_lowercase().contains("event") {
         let title =
             author_intent_title(input, "event").unwrap_or_else(|| "<event-title>".to_string());
         let tag = generation_tag.unwrap_or("<tag>");
         let namespace = sanitize_identifier_part(generation_prefix, "mod");
-        templates.push(format!(
-            "{{\"system\": {}, \"path\": {}, \"content\": {}}}",
-            json_str("event"),
-            json_str("<event_cards.txt>"),
-            json_str(&format!(
-                "事件：{title}\n目标：{tag}\n命名空间：{namespace}\n标题：{title}\n描述：<description>\n图片：GFX_report_event_generic\n选项A：好的。\n效果A：\n"
-            ))
-        ));
+        templates.push(json::record!({
+                "system": "event",
+                "path": "<event_cards.txt>",
+                "content": format!( "事件：{title}\n目标：{tag}\n命名空间：{namespace}\n标题：{title}\n描述：<description>\n图片：GFX_report_event_generic\n选项A：好的。\n效果A：\n" ),
+            }));
     }
-    format!("[{}]", templates.join(", "))
+    json::report_json(&templates)
 }
 
 pub fn author_intent_title(input: &str, system: &str) -> Option<String> {
@@ -1943,25 +1943,23 @@ pub fn dynamic_modifier_change_plan_json(
     let generated_symbols = apply_result
         .map(|result| result.generated_symbols.clone())
         .unwrap_or_default();
-    format!(
-        "{{\n  \"schema\": \"hoi4skill.dynamic_modifier_change_plan.v1\",\n  \"input\": {},\n  \"intent\": {},\n  \"dynamic_modifier\": {},\n  \"can_apply\": {},\n  \"executed\": {},\n  \"changed_files\": {},\n  \"generated_symbols\": {},\n  \"effect_strategies\": {},\n  \"effect_snippets\": {},\n  \"verified_scripted_effects\": {},\n  \"temp_variables\": {},\n  \"suggestions\": {},\n  \"blockers\": {},\n  \"anti_hallucination_rules\": {}\n}}\n",
-        json_str(input),
-        json_str(intent),
-        dynamic_modifier
-            .map(json_str)
-            .unwrap_or_else(|| "null".to_string()),
-        json_bool(errors.is_empty()),
-        json_bool(apply_result.is_some()),
-        json_array(&changed_files),
-        json_array(&generated_symbols),
-        json_array(&suggestion_effect_strategies(suggestions)),
-        json_array(&effect_snippets),
-        json_array(&scripted_effects),
-        json_array(&temp_variables),
-        suggestions_json(suggestions),
-        json_array(errors),
-        json_array(&rules)
-    )
+    json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.dynamic_modifier_change_plan.v1",
+        "input" => input,
+        "intent" => intent,
+        "dynamic_modifier" => dynamic_modifier,
+        "can_apply" => errors.is_empty(),
+        "executed" => apply_result.is_some(),
+        "changed_files" => changed_files,
+        "generated_symbols" => generated_symbols,
+        "effect_strategies" => suggestion_effect_strategies(suggestions),
+        "effect_snippets" => effect_snippets,
+        "verified_scripted_effects" => scripted_effects,
+        "temp_variables" => temp_variables,
+        "suggestions" => suggestion_views(suggestions),
+        "blockers" => errors,
+        "anti_hallucination_rules" => rules,
+    })
 }
 
 pub fn dynamic_modifier_plan_scripted_effects(code: &str) -> Vec<String> {
@@ -2089,19 +2087,20 @@ pub fn apply_intent_patch_report_json(
         .iter()
         .map(|path| path.display().to_string())
         .collect::<Vec<_>>();
-    format!(
-        "{{\n  \"schema\": \"hoi4skill.intent_patch_apply.v1\",\n  \"input\": {},\n  \"intent\": {},\n  \"context\": {},\n  \"ok\": true,\n  \"prefix\": {},\n  \"tag\": {},\n  \"changed_files\": {},\n  \"effect_snippets\": {},\n  \"generated_symbols\": {},\n  \"patch_plan\": {},\n  \"rule\": {}\n}}\n",
-        json_str(input),
-        json_str(intent),
-        json_str(context),
-        json_str(&sanitize_identifier_part(generation_prefix, "mod")),
-        json_str(generation_tag),
-        json_array(&changed),
-        json_array(&result.effect_snippets),
-        json_array(&result.generated_symbols),
-        compile_intent_patch_plan_json(suggestions, generation_prefix, Some(generation_tag), &[]),
-        json_str("Only file_append items were written. effect_snippets still require an explicit parent focus, decision, or event context.")
-    )
+    json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.intent_patch_apply.v1",
+        "input" => input,
+        "intent" => intent,
+        "context" => context,
+        "ok" => true,
+        "prefix" => sanitize_identifier_part(generation_prefix, "mod"),
+        "tag" => generation_tag,
+        "changed_files" => changed,
+        "effect_snippets" => result.effect_snippets,
+        "generated_symbols" => result.generated_symbols,
+        "patch_plan" => intent_patch_plan(suggestions, generation_prefix, Some(generation_tag), &[]),
+        "rule" => "Only file_append items were written. effect_snippets still require an explicit parent focus, decision, or event context.",
+    })
 }
 
 pub fn inject_intent_effects_into_focus_layout(
@@ -2184,19 +2183,20 @@ pub fn apply_focus_intent_report_json(
         .filter(|suggestion| suggestion.kind == "country_effect")
         .map(|suggestion| suggestion.code.clone())
         .collect::<Vec<_>>();
-    format!(
-        "{{\n  \"schema\": \"hoi4skill.focus_intent_apply.v1\",\n  \"layout_input\": {},\n  \"intent_input\": {},\n  \"context\": {},\n  \"ok\": true,\n  \"tag\": {},\n  \"prefix\": {},\n  \"focus_id\": {},\n  \"changed_files\": {},\n  \"effect_snippets\": {},\n  \"patch_plan\": {},\n  \"rule\": {}\n}}\n",
-        json_str(layout_text),
-        json_str(intent_text),
-        json_str(context),
-        json_str(tag),
-        json_str(prefix),
-        json_str(focus_id),
-        json_array(&changed),
-        json_array(&effect_snippets),
-        compile_intent_patch_plan_json(suggestions, prefix, Some(tag), &[]),
-        json_str("The compiled country_effect snippets were attached to the selected focus completion_reward after code-index checks and before final validation.")
-    )
+    json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.focus_intent_apply.v1",
+        "layout_input" => layout_text,
+        "intent_input" => intent_text,
+        "context" => context,
+        "ok" => true,
+        "tag" => tag,
+        "prefix" => prefix,
+        "focus_id" => focus_id,
+        "changed_files" => changed,
+        "effect_snippets" => effect_snippets,
+        "patch_plan" => intent_patch_plan(suggestions, prefix, Some(tag), &[]),
+        "rule" => "The compiled country_effect snippets were attached to the selected focus completion_reward after code-index checks and before final validation.",
+    })
 }
 
 pub fn inject_intent_effects_into_decision_cards(
@@ -2277,19 +2277,20 @@ pub fn apply_decision_intent_report_json(
         .filter(|suggestion| suggestion.kind == "country_effect")
         .map(|suggestion| suggestion.code.clone())
         .collect::<Vec<_>>();
-    format!(
-        "{{\n  \"schema\": \"hoi4skill.decision_intent_apply.v1\",\n  \"card_input\": {},\n  \"intent_input\": {},\n  \"context\": {},\n  \"ok\": true,\n  \"tag\": {},\n  \"prefix\": {},\n  \"decision_title\": {},\n  \"changed_files\": {},\n  \"effect_snippets\": {},\n  \"patch_plan\": {},\n  \"rule\": {}\n}}\n",
-        json_str(card_text),
-        json_str(intent_text),
-        json_str(context),
-        json_str(tag),
-        json_str(prefix),
-        json_str(decision_title),
-        json_array(&changed),
-        json_array(&effect_snippets),
-        compile_intent_patch_plan_json(suggestions, prefix, Some(tag), &[]),
-        json_str("The compiled country_effect snippets were attached to the selected decision complete_effect after code-index checks and before final validation.")
-    )
+    json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.decision_intent_apply.v1",
+        "card_input" => card_text,
+        "intent_input" => intent_text,
+        "context" => context,
+        "ok" => true,
+        "tag" => tag,
+        "prefix" => prefix,
+        "decision_title" => decision_title,
+        "changed_files" => changed,
+        "effect_snippets" => effect_snippets,
+        "patch_plan" => intent_patch_plan(suggestions, prefix, Some(tag), &[]),
+        "rule" => "The compiled country_effect snippets were attached to the selected decision complete_effect after code-index checks and before final validation.",
+    })
 }
 
 pub struct EventIntentTarget {
@@ -2418,21 +2419,22 @@ pub fn apply_event_intent_report_json(
         .filter(|suggestion| suggestion.kind == "country_effect")
         .map(|suggestion| suggestion.code.clone())
         .collect::<Vec<_>>();
-    format!(
-        "{{\n  \"schema\": \"hoi4skill.event_intent_apply.v1\",\n  \"card_input\": {},\n  \"intent_input\": {},\n  \"context\": {},\n  \"ok\": true,\n  \"tag\": {},\n  \"prefix\": {},\n  \"event_title\": {},\n  \"option\": {},\n  \"field\": {},\n  \"changed_files\": {},\n  \"effect_snippets\": {},\n  \"patch_plan\": {},\n  \"rule\": {}\n}}\n",
-        json_str(card_text),
-        json_str(intent_text),
-        json_str(context),
-        json_str(tag),
-        json_str(prefix),
-        json_str(&target.event_title),
-        json_str(&target.option_suffix),
-        json_str(&target.field),
-        json_array(&changed),
-        json_array(&effect_snippets),
-        compile_intent_patch_plan_json(suggestions, prefix, Some(tag), &[]),
-        json_str("The compiled country_effect snippets were attached to the selected event option field after code-index checks and before final validation.")
-    )
+    json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.event_intent_apply.v1",
+        "card_input" => card_text,
+        "intent_input" => intent_text,
+        "context" => context,
+        "ok" => true,
+        "tag" => tag,
+        "prefix" => prefix,
+        "event_title" => target.event_title,
+        "option" => target.option_suffix,
+        "field" => target.field,
+        "changed_files" => changed,
+        "effect_snippets" => effect_snippets,
+        "patch_plan" => intent_patch_plan(suggestions, prefix, Some(tag), &[]),
+        "rule" => "The compiled country_effect snippets were attached to the selected event option field after code-index checks and before final validation.",
+    })
 }
 
 pub fn context_allowed_suggestion_kinds(context: &str) -> Vec<&'static str> {
@@ -2597,45 +2599,50 @@ pub fn compile_intent_index_checks_json(
     suggestions: &[Suggestion],
     index: Option<&GameIndex>,
 ) -> String {
+    json::report_json(&intent_index_checks(suggestions, index))
+}
+
+fn intent_index_checks(suggestions: &[Suggestion], index: Option<&GameIndex>) -> Vec<json::Record> {
     let Some(index) = index else {
-        return "[]".to_string();
+        return Vec::new();
     };
-    format!(
-        "[{}]",
-        suggestions
-            .iter()
-            .flat_map(|suggestion| compile_intent_index_checks_for_suggestion(suggestion, index))
-            .collect::<Vec<_>>()
-            .join(", ")
-    )
+    suggestions
+        .iter()
+        .flat_map(|suggestion| index_checks_for_suggestion(suggestion, index))
+        .collect()
 }
 
 pub fn compile_intent_index_checks_for_suggestion(
     suggestion: &Suggestion,
     index: &GameIndex,
 ) -> Vec<String> {
+    index_checks_for_suggestion(suggestion, index)
+        .iter()
+        .map(json::report_json)
+        .collect()
+}
+
+fn index_checks_for_suggestion(suggestion: &Suggestion, index: &GameIndex) -> Vec<json::Record> {
     let mut checks = Vec::new();
     if let Some((symbol, kind)) = suggestion_primary_symbol(suggestion) {
         let ok = !code_symbol_matches(index, &symbol, Some(kind)).is_empty();
-        checks.push(format!(
-            "{{\"source\": {}, \"code\": {}, \"symbol\": {}, \"kind\": {}, \"ok\": {}}}",
-            json_str(&suggestion.source),
-            json_str(&suggestion.code),
-            json_str(&symbol),
-            json_str(kind),
-            json_bool(ok)
-        ));
+        checks.push(json::record!({
+            "source": suggestion.source,
+            "code": suggestion.code,
+            "symbol": symbol,
+            "kind": kind,
+            "ok": ok,
+        }));
     }
     if let Some(resource) = suggestion_resource_symbol(suggestion) {
         let ok = !code_symbol_matches(index, resource, Some("resource_id")).is_empty();
-        checks.push(format!(
-            "{{\"source\": {}, \"code\": {}, \"symbol\": {}, \"kind\": {}, \"ok\": {}}}",
-            json_str(&suggestion.source),
-            json_str(&suggestion.code),
-            json_str(resource),
-            json_str("resource_id"),
-            json_bool(ok)
-        ));
+        checks.push(json::record!({
+            "source": suggestion.source,
+            "code": suggestion.code,
+            "symbol": resource,
+            "kind": "resource_id",
+            "ok": ok,
+        }));
     }
     checks
 }

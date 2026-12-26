@@ -18,4 +18,4 @@ bincode = { version = "2", features = ["serde"] }
 jomini = "0.34.1"
 rayon.workspace = true
 serde.workspace = true
-serde_json.workspace = true
+serde_json = { workspace = true, features = ["raw_value"] }

@@ -40,7 +40,7 @@ fn localisation_glossary_schema() -> String {
     LOCALISATION_GLOSSARY_SCHEMA.to_string()
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct LocalisationGlossaryViolation {
     pub key: String,
     pub source_file: String,
@@ -188,25 +188,31 @@ fn localisation_glossary_term_applies(
 }
 
 pub fn localisation_glossary_violation_json(violation: &LocalisationGlossaryViolation) -> String {
-    format!(
-        "{{\"key\": {}, \"source_file\": {}, \"source_term\": {}, \"required_target\": {}, \"actual_target\": {}}}",
-        json_str(&violation.key),
-        json_str(&violation.source_file),
-        json_str(&violation.source_term),
-        json_str(&violation.required_target),
-        json_str(&violation.actual_target)
-    )
+    json::report_json(violation)
 }
 
 pub fn localisation_glossary_entry_json(entry: &LocalisationGlossaryEntry) -> String {
-    format!(
-        "{{\"from\": {}, \"to\": {}, \"source\": {}, \"target\": {}, \"note\": {}}}",
-        json_str(&entry.from),
-        json_str(&entry.to),
-        json_str(&entry.source),
-        json_str(&entry.target),
-        json_str(&entry.note)
-    )
+    json::report_json(&glossary_term(entry))
+}
+
+// The disk glossary omits empty notes. The translation report always includes them.
+#[derive(serde::Serialize)]
+pub(crate) struct GlossaryTerm<'a> {
+    from: &'a str,
+    to: &'a str,
+    source: &'a str,
+    target: &'a str,
+    note: &'a str,
+}
+
+pub(crate) fn glossary_term(entry: &LocalisationGlossaryEntry) -> GlossaryTerm<'_> {
+    GlossaryTerm {
+        from: &entry.from,
+        to: &entry.to,
+        source: &entry.source,
+        target: &entry.target,
+        note: &entry.note,
+    }
 }
 
 pub fn collect_localisation_values(root: &Path) -> EngineResult<BTreeMap<String, String>> {

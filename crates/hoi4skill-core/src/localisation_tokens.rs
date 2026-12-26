@@ -315,11 +315,11 @@ pub fn author_placeholder_plan_json(text: &str, index: &GameIndex) -> AuthorPlac
     let mut blockers = Vec::new();
     let mut resolved_count = 0usize;
     for placeholder in &placeholders {
-        let resolution = author_placeholder_resolution_json(placeholder, index);
-        if resolution.resolved {
+        let (item, resolved, question, blocker) = placeholder_resolution(placeholder, index);
+        if resolved {
             resolved_count += 1;
         }
-        if let Some(question) = resolution.question {
+        if let Some(question) = question {
             if is_author_icon_placeholder_name(&placeholder.name) {
                 asset_questions.push(question.clone());
             } else if is_author_country_placeholder_name(&placeholder.name, index) {
@@ -327,10 +327,10 @@ pub fn author_placeholder_plan_json(text: &str, index: &GameIndex) -> AuthorPlac
             }
             questions.push(question);
         }
-        if let Some(blocker) = resolution.blocker {
+        if let Some(blocker) = blocker {
             blockers.push(blocker);
         }
-        items.push(resolution.json);
+        items.push(item);
     }
     let compiled_text = if blockers.is_empty() {
         compile_author_localisation_placeholders_with_index(text, index).ok()
@@ -370,33 +370,30 @@ pub fn author_placeholder_plan_json(text: &str, index: &GameIndex) -> AuthorPlac
         .as_deref()
         .map(|value| extract_localisation_tokens(value).0)
         .unwrap_or_default();
-    let alias_graph = author_placeholder_alias_graph_json(&placeholders, index);
-    let json = format!(
-        "{{\n  \"schema\": \"hoi4skill.author_placeholder_plan.v1\",\n  \"ok\": {},\n  \"status\": {},\n  \"input\": {},\n  \"compiled_text\": {},\n  \"placeholder_count\": {},\n  \"resolved_count\": {},\n  \"question_count\": {},\n  \"asset_question_count\": {},\n  \"country_question_count\": {},\n  \"blocker_count\": {},\n  \"placeholders\": [{}],\n  \"questions\": {},\n  \"asset_questions\": {},\n  \"country_questions\": {},\n  \"blockers\": {},\n  \"cosmetic_alias_graph\": {},\n  \"input_token_inventory\": {},\n  \"compiled_token_inventory\": {},\n  \"token_preservation_rules\": {},\n  \"anti_hallucination_rules\": {}\n}}\n",
-        json_bool(ok),
-        json_str(if ok { "ok" } else { "questions_required" }),
-        json_str(text),
-        compiled_text
-            .as_deref()
-            .map(json_str)
-            .unwrap_or_else(|| "null".to_string()),
-        placeholders.len(),
-        resolved_count,
-        questions.len(),
-        asset_questions.len(),
-        country_questions.len(),
-        blockers.len(),
-        items.join(", "),
-        json_array(&questions),
-        json_array(&asset_questions),
-        json_array(&country_questions),
-        json_array(&blockers),
-        alias_graph,
-        localisation_tokens_json(&input_tokens),
-        localisation_tokens_json(&compiled_tokens),
-        json_array(&token_rules),
-        json_array(&rules)
-    );
+    let alias_graph = placeholder_alias_graph(&placeholders, index);
+    let json = json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.author_placeholder_plan.v1",
+        "ok" => ok,
+        "status" => if ok { "ok" } else { "questions_required" },
+        "input" => text,
+        "compiled_text" => compiled_text.as_deref(),
+        "placeholder_count" => placeholders.len(),
+        "resolved_count" => resolved_count,
+        "question_count" => questions.len(),
+        "asset_question_count" => asset_questions.len(),
+        "country_question_count" => country_questions.len(),
+        "blocker_count" => blockers.len(),
+        "placeholders" => items,
+        "questions" => questions,
+        "asset_questions" => asset_questions,
+        "country_questions" => country_questions,
+        "blockers" => blockers,
+        "cosmetic_alias_graph" => alias_graph,
+        "input_token_inventory" => input_tokens,
+        "compiled_token_inventory" => compiled_tokens,
+        "token_preservation_rules" => token_rules,
+        "anti_hallucination_rules" => rules,
+    });
     AuthorPlaceholderPlanReport { json, ok }
 }
 
@@ -467,6 +464,19 @@ pub fn author_placeholder_resolution_json(
     placeholder: &AuthorPlaceholder,
     index: &GameIndex,
 ) -> AuthorPlaceholderResolution {
+    let (item, resolved, question, blocker) = placeholder_resolution(placeholder, index);
+    AuthorPlaceholderResolution {
+        json: json::report_json(&item),
+        resolved,
+        question,
+        blocker,
+    }
+}
+
+fn placeholder_resolution(
+    placeholder: &AuthorPlaceholder,
+    index: &GameIndex,
+) -> (json::Record, bool, Option<String>, Option<String>) {
     let name = placeholder.name.trim();
     let kind = author_placeholder_kind(name, index);
     let mut status = "resolved".to_string();
@@ -514,32 +524,17 @@ pub fn author_placeholder_resolution_json(
     }
 
     let candidates = author_placeholder_candidates(name, index);
-    let json = format!(
-        "{{\"placeholder\": {}, \"name\": {}, \"kind\": {}, \"status\": {}, \"replacement\": {}, \"candidates\": {}, \"question\": {}, \"blocker\": {}}}",
-        json_str(&placeholder.text),
-        json_str(name),
-        json_str(&kind),
-        json_str(&status),
-        replacement
-            .as_deref()
-            .map(json_str)
-            .unwrap_or_else(|| "null".to_string()),
-        json_array(&candidates),
-        question
-            .as_deref()
-            .map(json_str)
-            .unwrap_or_else(|| "null".to_string()),
-        blocker
-            .as_deref()
-            .map(json_str)
-            .unwrap_or_else(|| "null".to_string())
-    );
-    AuthorPlaceholderResolution {
-        json,
-        resolved: status == "resolved",
-        question,
-        blocker,
-    }
+    let json = json::record!({
+        "placeholder": placeholder.text,
+        "name": name,
+        "kind": kind,
+        "status": status,
+        "replacement": replacement.as_deref(),
+        "candidates": candidates,
+        "question": question.as_deref(),
+        "blocker": blocker.as_deref(),
+    });
+    (json, status == "resolved", question, blocker)
 }
 
 pub fn author_placeholder_kind(name: &str, index: &GameIndex) -> String {
@@ -573,6 +568,13 @@ pub fn author_placeholder_alias_graph_json(
     placeholders: &[AuthorPlaceholder],
     index: &GameIndex,
 ) -> String {
+    json::report_json(&placeholder_alias_graph(placeholders, index))
+}
+
+fn placeholder_alias_graph(
+    placeholders: &[AuthorPlaceholder],
+    index: &GameIndex,
+) -> Vec<json::Record> {
     let mut rows = Vec::new();
     let mut seen = BTreeSet::new();
     for placeholder in placeholders {
@@ -597,14 +599,13 @@ pub fn author_placeholder_alias_graph_json(
             1 => "unique",
             _ => "ambiguous",
         };
-        rows.push(format!(
-            "{{\"alias\": {}, \"status\": {}, \"tag_candidates\": {}}}",
-            json_str(&alias),
-            json_str(status),
-            json_array(&tags)
-        ));
+        rows.push(json::record!({
+            "alias": alias,
+            "status": status,
+            "tag_candidates": tags,
+        }));
     }
-    format!("[{}]", rows.join(", "))
+    rows
 }
 
 pub fn author_placeholder_country_name(name: &str) -> String {
@@ -727,13 +728,12 @@ pub fn localisation_token_check_json(
         };
         let comparison = compare_localisation_tokens(&source_entry.value, &translated_entry.value);
         if !comparison.ok() {
-            mismatches.push(format!(
-                "{{\"key\": {}, \"source\": {}, \"translated\": {}, \"comparison\": {}}}",
-                json_str(key),
-                localisation_token_entry_json(source_entry),
-                localisation_token_entry_json(translated_entry),
-                localisation_token_comparison_json(&comparison)
-            ));
+            mismatches.push(json::record!({
+                "key": key,
+                "source": source_entry,
+                "translated": translated_entry,
+                "comparison": comparison,
+            }));
         }
     }
     for key in translated_entries.keys() {
@@ -745,37 +745,20 @@ pub fn localisation_token_check_json(
     let missing_translation_count = missing_translation.len();
     let extra_translation_count = extra_translation.len();
     let ok = mismatch_count == 0 && missing_translation_count == 0;
-    let json = format!(
-        "{{\n  \"schema\": \"hoi4skill.localisation_token_check.v1\",\n  \"source\": {},\n  \"translated\": {},\n  \"status\": {},\n  \"source_keys_total\": {},\n  \"translated_keys_total\": {},\n  \"mismatch_count\": {},\n  \"missing_translation_count\": {},\n  \"extra_translation_count\": {},\n  \"mismatches\": [{}],\n  \"missing_translation\": {},\n  \"extra_translation\": {}\n}}\n",
-        json_str(&source.display().to_string()),
-        json_str(&translated.display().to_string()),
-        json_str(if ok { "ok" } else { "blocked" }),
-        source_entries.len(),
-        translated_entries.len(),
-        mismatch_count,
-        missing_translation_count,
-        extra_translation_count,
-        mismatches
-            .iter()
-            .take(max_items)
-            .cloned()
-            .collect::<Vec<_>>()
-            .join(", "),
-        json_array(
-            &missing_translation
-                .iter()
-                .take(max_items)
-                .cloned()
-                .collect::<Vec<_>>()
-        ),
-        json_array(
-            &extra_translation
-                .iter()
-                .take(max_items)
-                .cloned()
-                .collect::<Vec<_>>()
-        )
-    );
+    let json = json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.localisation_token_check.v1",
+        "source" => source.to_string_lossy(),
+        "translated" => translated.to_string_lossy(),
+        "status" => if ok { "ok" } else { "blocked" },
+        "source_keys_total" => source_entries.len(),
+        "translated_keys_total" => translated_entries.len(),
+        "mismatch_count" => mismatch_count,
+        "missing_translation_count" => missing_translation_count,
+        "extra_translation_count" => extra_translation_count,
+        "mismatches" => json::page(&mismatches, max_items),
+        "missing_translation" => json::page(&missing_translation, max_items),
+        "extra_translation" => json::page(&extra_translation, max_items),
+    });
     Ok(LocalisationTokenCheckReport {
         json,
         ok,
@@ -803,27 +786,26 @@ pub fn localisation_token_report_json(
             token_count += tokens.len();
             issue_count += issues.len();
             if entries.len() < max_items {
-                entries.push(format!(
-                    "{{\"file\": {}, \"line\": {}, \"key\": {}, \"value\": {}, \"tokens\": {}, \"issues\": {}}}",
-                    json_str(&slash_path(file)),
-                    line_no + 1,
-                    json_str(&key),
-                    json_str(&value),
-                    localisation_tokens_json(&tokens),
-                    localisation_token_issues_json(&issues)
-                ));
+                entries.push(json::record!({
+                    "file": slash_path(file),
+                    "line": line_no + 1,
+                    "key": key,
+                    "value": value,
+                    "tokens": tokens,
+                    "issues": issues,
+                }));
             }
         }
     }
-    Ok(format!(
-        "{{\n  \"schema\": \"hoi4skill.localisation_tokens.v1\",\n  \"input\": {},\n  \"files_total\": {},\n  \"entries_reported\": {},\n  \"tokens_total\": {},\n  \"issues_total\": {},\n  \"entries\": [\n    {}\n  ]\n}}\n",
-        json_str(&input.display().to_string()),
-        files.len(),
-        entries.len(),
-        token_count,
-        issue_count,
-        entries.join(",\n    ")
-    ))
+    Ok(json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.localisation_tokens.v1",
+        "input" => input.to_string_lossy(),
+        "files_total" => files.len(),
+        "entries_reported" => entries.len(),
+        "tokens_total" => token_count,
+        "issues_total" => issue_count,
+        "entries" => entries,
+    }))
 }
 
 pub fn localisation_token_entry_json(entry: &LocalisationTokenEntry) -> String {

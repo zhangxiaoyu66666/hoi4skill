@@ -926,220 +926,95 @@ pub fn scan_non_ascii_paths(root: &Path, files: &[PathBuf], limit: usize) -> Vec
 }
 
 pub fn focus_trees_json(values: &[FocusTreeStyle]) -> String {
-    format!(
-        "[{}]",
-        values
-            .iter()
-            .map(|tree| {
-                format!(
-                    "{{\"file\": {}, \"tree_id\": {}, \"country_tag\": {}, \"focus_count\": {}}}",
-                    json_str(&tree.file),
-                    json_str(&tree.tree_id),
-                    json_str(&tree.country_tag),
-                    tree.focus_count
-                )
-            })
-            .collect::<Vec<_>>()
-            .join(", ")
-    )
+    json::report_json(values)
 }
 
 pub fn country_tag_mappings_json(values: &[CountryTagMapping]) -> String {
-    format!(
-        "[{}]",
-        values
-            .iter()
-            .map(|mapping| {
-                format!(
-                    "{{\"file\": {}, \"tag\": {}, \"country_file\": {}}}",
-                    json_str(&mapping.file),
-                    json_str(&mapping.tag),
-                    json_str(&mapping.country_file)
-                )
-            })
-            .collect::<Vec<_>>()
-            .join(", ")
-    )
+    json::report_json(values)
+}
+
+#[derive(serde::Serialize)]
+pub(crate) struct CharacterReport<'a> {
+    file: &'a str,
+    id: &'a str,
+    roles: &'a [String],
+    has_country_leader: bool,
+    traits: &'a [String],
+}
+
+pub(crate) fn character_reports(values: &[CharacterStyle]) -> Vec<CharacterReport<'_>> {
+    values
+        .iter()
+        .map(|character| CharacterReport {
+            file: &character.file,
+            id: &character.id,
+            roles: &character.roles,
+            has_country_leader: character.roles.iter().any(|role| role == "country_leader"),
+            traits: &character.traits,
+        })
+        .collect()
 }
 
 pub fn character_styles_json(values: &[CharacterStyle]) -> String {
-    format!(
-        "[{}]",
-        values
-            .iter()
-            .map(|character| {
-                format!(
-                    "{{\"file\": {}, \"id\": {}, \"roles\": {}, \"has_country_leader\": {}, \"traits\": {}}}",
-                    json_str(&character.file),
-                    json_str(&character.id),
-                    json_array(&character.roles),
-                    json_bool(character.roles.iter().any(|role| role == "country_leader")),
-                    json_array(&character.traits)
-                )
-            })
-            .collect::<Vec<_>>()
-            .join(", ")
-    )
+    json::report_json(&character_reports(values))
 }
 
 pub fn history_character_uses_json(values: &[HistoryCharacterUse]) -> String {
-    format!(
-        "[{}]",
-        values
-            .iter()
-            .map(|history| {
-                format!(
-                    "{{\"file\": {}, \"tag\": {}, \"recruited_characters\": {}, \"legacy_country_leaders\": {}}}",
-                    json_str(&history.file),
-                    json_str(&history.tag),
-                    json_array(&history.recruited_characters),
-                    history.legacy_country_leaders
-                )
-            })
-            .collect::<Vec<_>>()
-            .join(", ")
-    )
+    json::report_json(values)
 }
 
 pub fn legacy_country_leaders_json(values: &[LegacyCountryLeaderStyle]) -> String {
-    format!(
-        "[{}]",
-        values
-            .iter()
-            .map(|leader| {
-                format!(
-                    "{{\"file\": {}, \"name\": {}, \"ideology\": {}, \"picture\": {}, \"traits\": {}}}",
-                    json_str(&leader.file),
-                    json_optional_str(leader.name.as_deref()),
-                    json_optional_str(leader.ideology.as_deref()),
-                    json_optional_str(leader.picture.as_deref()),
-                    json_array(&leader.traits)
-                )
-            })
-            .collect::<Vec<_>>()
-            .join(", ")
-    )
+    json::report_json(values)
 }
 
 pub fn history_states_json(values: &[HistoryStateStyle]) -> String {
-    format!(
-        "[{}]",
-        values
-            .iter()
-            .map(|state| {
-                format!(
-                    "{{\"file\": {}, \"id\": {}, \"name\": {}, \"manpower\": {}, \"state_category\": {}, \"owner\": {}, \"controller\": {}, \"cores\": {}, \"province_count\": {}, \"province_sample\": {}, \"victory_point_provinces\": {}, \"buildings\": {}, \"resources\": {}}}",
-                    json_str(&state.file),
-                    json_optional_i64(state.id),
-                    json_optional_str(state.name.as_deref()),
-                    json_optional_i64(state.manpower),
-                    json_optional_str(state.state_category.as_deref()),
-                    json_optional_str(state.owner.as_deref()),
-                    json_optional_str(state.controller.as_deref()),
-                    json_array(&state.cores),
-                    state.province_count,
-                    json_i64_array(&state.province_sample),
-                    json_i64_array(&state.victory_point_provinces),
-                    json_array(&state.buildings),
-                    json_array(&state.resources)
-                )
-            })
-            .collect::<Vec<_>>()
-            .join(", ")
-    )
+    json::report_json(values)
 }
 
 pub fn province_definitions_json(values: &[ProvinceDefinitionSummary]) -> String {
-    format!(
-        "[{}]",
-        values
-            .iter()
-            .map(|definition| {
-                format!(
-                    "{{\"file\": {}, \"province_count\": {}, \"land_count\": {}, \"sea_count\": {}, \"lake_count\": {}, \"unknown_type_count\": {}, \"sample_ids\": {}}}",
-                    json_str(&definition.file),
-                    definition.province_count,
-                    definition.land_count,
-                    definition.sea_count,
-                    definition.lake_count,
-                    definition.unknown_type_count,
-                    json_i64_array(&definition.sample_ids)
-                )
-            })
-            .collect::<Vec<_>>()
-            .join(", ")
-    )
+    json::report_json(values)
 }
 
 pub fn country_creation_syntax_json(summary: &CountryCreationSyntaxSummary) -> String {
-    format!(
-        "{{\"root\": {}, \"leader_style\": {}, \"country_tag_mappings\": {}, \"country_definition_files\": {}, \"country_leader_traits\": {}, \"characters\": {}, \"history_character_files\": {}, \"legacy_country_leaders\": {}}}",
-        json_str(&summary.root),
-        json_str(&summary.leader_style),
-        summary.country_tag_mappings,
-        summary.country_definition_files,
-        summary.country_leader_traits,
-        summary.characters,
-        summary.history_character_files,
-        summary.legacy_country_leaders
-    )
+    json::report_json(summary)
 }
 
 pub fn country_creation_syntax_array_json(values: &[CountryCreationSyntaxSummary]) -> String {
-    format!(
-        "[{}]",
-        values
-            .iter()
-            .map(country_creation_syntax_json)
-            .collect::<Vec<_>>()
-            .join(", ")
-    )
+    json::report_json(values)
+}
+
+#[derive(serde::Serialize)]
+pub(crate) struct NamespaceReport<'a> {
+    namespace: &'a str,
+    max_id: Option<i64>,
+    files: &'a BTreeSet<String>,
+    country_event: i64,
+    news_event: i64,
+    state_event: i64,
+}
+
+pub(crate) fn namespace_reports(
+    values: &BTreeMap<String, EventNamespaceStats>,
+) -> Vec<NamespaceReport<'_>> {
+    values
+        .iter()
+        .map(|(namespace, stats)| NamespaceReport {
+            namespace,
+            max_id: stats.max_id,
+            files: &stats.files,
+            country_event: stats.country_events,
+            news_event: stats.news_events,
+            state_event: stats.state_events,
+        })
+        .collect()
 }
 
 pub fn event_namespace_stats_json(values: &BTreeMap<String, EventNamespaceStats>) -> String {
-    format!(
-        "[{}]",
-        values
-            .iter()
-            .map(|(namespace, stats)| {
-                let files = stats.files.iter().cloned().collect::<Vec<_>>();
-                format!(
-                    "{{\"namespace\": {}, \"max_id\": {}, \"files\": {}, \"country_event\": {}, \"news_event\": {}, \"state_event\": {}}}",
-                    json_str(namespace),
-                    stats
-                        .max_id
-                        .map(|value| value.to_string())
-                        .unwrap_or_else(|| "null".to_string()),
-                    json_array(&files),
-                    stats.country_events,
-                    stats.news_events,
-                    stats.state_events
-                )
-            })
-            .collect::<Vec<_>>()
-            .join(", ")
-    )
+    json::report_json(&namespace_reports(values))
 }
 
 pub fn localisation_files_json(values: &[LocalisationFileStyle]) -> String {
-    format!(
-        "[{}]",
-        values
-            .iter()
-            .map(|file| {
-                format!(
-                    "{{\"file\": {}, \"header\": {}, \"bom\": {}, \"key_count\": {}, \"colon_zero_count\": {}, \"loose_count\": {}}}",
-                    json_str(&file.file),
-                    json_str(&file.header),
-                    json_bool(file.bom),
-                    file.key_count,
-                    file.colon_zero_count,
-                    file.loose_count
-                )
-            })
-            .collect::<Vec<_>>()
-            .join(", ")
-    )
+    json::report_json(values)
 }
 
 pub fn rel_slash(root: &Path, path: &Path) -> String {

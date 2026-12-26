@@ -1112,72 +1112,78 @@ pub fn event_style_profile_json(
     let event_types = event_type_counts
         .iter()
         .map(|(event_type, count)| {
-            format!(
-                "{{\"event_type\": {}, \"count\": {}}}",
-                json_str(event_type),
-                count
-            )
+            json::record!({
+                "event_type": event_type,
+                "count": count,
+            })
         })
-        .collect::<Vec<_>>()
-        .join(", ");
+        .collect::<Vec<_>>();
     let scene_cues = profile
         .scene_cues
         .iter()
-        .map(|(cue, count)| format!("{{\"cue\": {}, \"count\": {}}}", json_str(cue), count))
-        .collect::<Vec<_>>()
-        .join(", ");
-    let mod_stats_json = mod_stats
+        .map(|(cue, count)| {
+            json::record!({
+                "cue": cue,
+                "count": count,
+            })
+        })
+        .collect::<Vec<_>>();
+    let mod_stat_rows = mod_stats
         .iter()
         .map(|stat| {
-            format!(
-                "{{\"mod_name\": {}, \"matched\": {}, \"with_desc\": {}, \"avg_desc_len\": {:.1}}}",
-                json_str(&stat.mod_name),
-                stat.matched,
-                stat.with_desc,
-                stat.avg_desc_len
-            )
+            json::record!({
+                "mod_name": stat.mod_name,
+                "matched": stat.matched,
+                "with_desc": stat.with_desc,
+                "avg_desc_len": format!("{:.1}", stat.avg_desc_len).parse::<f64>().expect("formatted number"),
+            })
         })
-        .collect::<Vec<_>>()
-        .join(", ");
+        .collect::<Vec<_>>();
     let templates = event_copy_template_specs()
         .iter()
         .filter(|spec| template == "auto" || spec.id == template)
         .map(|spec| {
-            format!(
-                "{{\"id\": {}, \"use_when\": {}, \"structure\": {}}}",
-                json_str(spec.id),
-                json_str(spec.use_when),
-                json_str(spec.structure)
-            )
+            json::record!({
+                "id": spec.id,
+                "use_when": spec.use_when,
+                "structure": spec.structure,
+            })
         })
-        .collect::<Vec<_>>()
-        .join(", ");
-    format!(
-        "{{\n  \"schema\": \"hoi4skill.event_style_profile.v1\",\n  \"language\": {},\n  \"selected_template\": {},\n  \"source_mods\": {},\n  \"matched_events\": {},\n  \"description_lengths\": {{\"short_0_120\": {}, \"standard_121_260\": {}, \"long_261_plus\": {}}},\n  \"title_shape\": {{\"matched\": {}, \"avg_chars\": {:.1}}},\n  \"option_shape\": {{\"matched\": {}, \"avg_chars\": {:.1}, \"median_chars\": {}, \"avg_options_per_event\": {:.1}, \"median_options_per_event\": {}}},\n  \"voice_markers\": {{\"quoted_descs\": {}, \"paragraph_descs\": {}, \"strong_punctuation_descs\": {}}},\n  \"event_types\": [{}],\n  \"scene_cues\": [{}],\n  \"mod_stats\": [{}],\n  \"built_in_templates\": [{}],\n  \"rules\": {},\n  \"anti_copy_rule\": {}\n}}\n",
-        json_str(language),
-        json_str(template),
-        json_array(&roots_json),
-        entries.len(),
-        profile.short_desc,
-        profile.standard_desc,
-        profile.long_desc,
-        profile.title_count,
-        profile.avg_title_len,
-        profile.option_count,
-        profile.avg_option_len,
-        profile.median_option_len.unwrap_or(0),
-        profile.avg_options_per_event,
-        profile.median_options_per_event.unwrap_or(0),
-        profile.quoted_desc,
-        profile.paragraph_desc,
-        profile.strong_punctuation_desc,
-        event_types,
-        scene_cues,
-        mod_stats_json,
-        templates,
-        json_array(&event_style_profile_rules()),
-        json_str("This profile is for structural style transfer only; do not copy localised source prose, titles, option text, or worldbuilding unless the user explicitly asks for that content.")
-    )
+        .collect::<Vec<_>>();
+    json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.event_style_profile.v1",
+        "language" => language,
+        "selected_template" => template,
+        "source_mods" => roots_json,
+        "matched_events" => entries.len(),
+        "description_lengths" => json::record!({
+            "short_0_120": profile.short_desc,
+            "standard_121_260": profile.standard_desc,
+            "long_261_plus": profile.long_desc,
+        }),
+        "title_shape" => json::record!({
+            "matched": profile.title_count,
+            "avg_chars": format!("{:.1}", profile.avg_title_len).parse::<f64>().expect("formatted number"),
+        }),
+        "option_shape" => json::record!({
+            "matched": profile.option_count,
+            "avg_chars": format!("{:.1}", profile.avg_option_len).parse::<f64>().expect("formatted number"),
+            "median_chars": profile.median_option_len.unwrap_or(0),
+            "avg_options_per_event": format!("{:.1}", profile.avg_options_per_event).parse::<f64>().expect("formatted number"),
+            "median_options_per_event": profile.median_options_per_event.unwrap_or(0),
+        }),
+        "voice_markers" => json::record!({
+            "quoted_descs": profile.quoted_desc,
+            "paragraph_descs": profile.paragraph_desc,
+            "strong_punctuation_descs": profile.strong_punctuation_desc,
+        }),
+        "event_types" => event_types,
+        "scene_cues" => scene_cues,
+        "mod_stats" => mod_stat_rows,
+        "built_in_templates" => templates,
+        "rules" => event_style_profile_rules(),
+        "anti_copy_rule" => "This profile is for structural style transfer only; do not copy localised source prose, titles, option text, or worldbuilding unless the user explicitly asks for that content.",
+    })
 }
 
 pub fn event_style_profile_rules() -> Vec<String> {

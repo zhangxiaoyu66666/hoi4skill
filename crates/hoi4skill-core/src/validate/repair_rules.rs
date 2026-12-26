@@ -169,24 +169,6 @@ fn extract_word_after(message: &str, marker: &str) -> Option<String> {
     }
 }
 
-pub(super) fn validation_code_matches_json(matches: &[CodeSymbolMatch]) -> String {
-    format!(
-        "[{}]",
-        matches
-            .iter()
-            .map(|item| {
-                format!(
-                    "{{\"category\": {}, \"kind\": {}, \"symbol\": {}}}",
-                    json_str(item.category),
-                    json_str(item.kind),
-                    json_str(&item.symbol)
-                )
-            })
-            .collect::<Vec<_>>()
-            .join(", ")
-    )
-}
-
 pub(super) fn validation_repair_queries(
     message: &str,
     symbol: Option<&str>,
@@ -244,25 +226,6 @@ pub(super) fn validation_repair_code_examples(
         }
     }
     examples
-}
-
-pub(super) fn validation_clausewitz_examples_json(examples: &[ClausewitzExample]) -> String {
-    format!(
-        "[{}]",
-        examples
-            .iter()
-            .map(|example| {
-                format!(
-                    "{{\"system\": {}, \"symbol\": {}, \"source\": {}, \"code\": {}}}",
-                    json_str(&example.system),
-                    json_str(&example.symbol),
-                    json_str(&example.source),
-                    json_str(&truncate_chars(&example.code, 4_000))
-                )
-            })
-            .collect::<Vec<_>>()
-            .join(", ")
-    )
 }
 
 pub(super) fn validation_repair_category(message: &str, kind: Option<&str>) -> String {

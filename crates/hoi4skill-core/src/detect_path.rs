@@ -9,8 +9,9 @@ pub fn detect_selected_hoi4_path(explicit_paths: &[PathBuf]) -> Option<PathBuf> 
         .map(|candidate| candidate.path)
 }
 
-#[derive(Clone)]
+#[derive(Clone, serde::Serialize)]
 pub struct Hoi4PathCandidate {
+    #[serde(serialize_with = "json::display_path")]
     pub path: PathBuf,
     pub sources: Vec<String>,
     pub exists: bool,
@@ -173,31 +174,14 @@ pub fn classify_hoi4_path_candidate(path: PathBuf, sources: Vec<String>) -> Hoi4
 }
 
 pub fn detect_hoi4_path_json(candidates: &[Hoi4PathCandidate]) -> String {
-    let selected = candidates.iter().find(|candidate| candidate.valid);
-    let mut out = String::new();
-    out.push_str("{\n");
-    out.push_str(&format!(
-        "  \"selected\": {},\n",
-        selected
-            .map(|candidate| json_str(&candidate.path.display().to_string()))
-            .unwrap_or_else(|| "null".to_string())
-    ));
-    out.push_str("  \"candidates\": [\n");
-    for (idx, candidate) in candidates.iter().enumerate() {
-        comma(&mut out, idx, "    ");
-        out.push_str(&format!(
-            "{{\"path\": {}, \"sources\": {}, \"exists\": {}, \"valid\": {}, \"has_exe\": {}, \"has_common\": {}, \"has_localisation\": {}}}",
-            json_str(&candidate.path.display().to_string()),
-            json_array(&candidate.sources),
-            json_bool(candidate.exists),
-            json_bool(candidate.valid),
-            json_bool(candidate.has_exe),
-            json_bool(candidate.has_common),
-            json_bool(candidate.has_localisation)
-        ));
-    }
-    out.push_str("\n  ]\n}\n");
-    out
+    let selected = candidates
+        .iter()
+        .find(|c| c.valid)
+        .map(|c| c.path.to_string_lossy());
+    json::with_newline(json::report_object! {
+        "selected" => selected,
+        "candidates" => candidates,
+    })
 }
 
 pub fn dedupe_paths(paths: Vec<PathBuf>) -> Vec<PathBuf> {

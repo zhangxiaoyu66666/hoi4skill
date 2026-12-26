@@ -22,7 +22,7 @@ pub struct GuiAssetRegistrationReport {
     pub code: String,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize)]
 pub struct GuiImageProbe {
     pub format: String,
     pub width: u32,
@@ -222,67 +222,39 @@ pub fn asset_import_plan_json(
     questions: &[String],
     blockers: &[String],
 ) -> String {
-    let mut map = BTreeMap::new();
-    map.insert(
-        "schema".to_string(),
-        json_str("hoi4skill.asset_import_plan.v1"),
-    );
-    map.insert("ok".to_string(), json_bool(ok).to_string());
-    map.insert(
-        "status".to_string(),
-        json_str(if ok {
-            "asset_import_plan_ready"
-        } else {
-            "blocked"
-        }),
-    );
-    map.insert("direct_write".to_string(), json_bool(false).to_string());
-    map.insert(
-        "mod_root".to_string(),
-        json_str(&root.display().to_string()),
-    );
-    map.insert(
-        "source_file".to_string(),
-        json_optional_str(file.map(|path| path.display().to_string()).as_deref()),
-    );
-    map.insert("kind".to_string(), json_str(kind));
-    map.insert("input_extension".to_string(), json_str(extension));
-    map.insert(
-        "supported_input".to_string(),
-        json_bool(supported).to_string(),
-    );
-    map.insert("tag".to_string(), json_optional_str(tag));
-    map.insert("sprite".to_string(), json_optional_str(sprite));
-    map.insert(
-        "planned_outputs".to_string(),
-        asset_import_planned_outputs_json(root, kind, tag, sprite),
-    );
-    map.insert(
-        "next_commands".to_string(),
-        json_array(&asset_import_next_commands(kind, tag, sprite)),
-    );
-    map.insert("questions".to_string(), json_array(questions));
-    map.insert("blocker_count".to_string(), blockers.len().to_string());
-    map.insert("blockers".to_string(), json_array(blockers));
-    map.insert(
-        "rules".to_string(),
-        json_array(&[
-            "asset-import-plan is plan-only and never writes image or GFX files".to_string(),
-            "flag assets must become normal/medium/small TGA triplets before tag/cosmetic references use them".to_string(),
-            "sprite assets must be registered before focus/idea/event/decision/GUI code references them".to_string(),
-            "missing assets require user choice: provide file, generate placeholder, or reuse indexed parent asset".to_string(),
-        ]),
-    );
-    json_raw_object(&map)
+    json::report_object! {
+        "schema" => "hoi4skill.asset_import_plan.v1",
+        "ok" => ok,
+        "status" => if ok { "asset_import_plan_ready" } else { "blocked" },
+        "direct_write" => false,
+        "mod_root" => root.to_string_lossy(),
+        "source_file" => file.map(|path| path.to_string_lossy()).as_deref(),
+        "kind" => kind,
+        "input_extension" => extension,
+        "supported_input" => supported,
+        "tag" => tag,
+        "sprite" => sprite,
+        "planned_outputs" => asset_import_planned_outputs(root, kind, tag, sprite),
+        "next_commands" => asset_import_next_commands(kind, tag, sprite),
+        "questions" => questions,
+        "blocker_count" => blockers.len(),
+        "blockers" => blockers,
+        "rules" => [
+            "asset-import-plan is plan-only and never writes image or GFX files",
+            "flag assets must become normal/medium/small TGA triplets before tag/cosmetic references use them",
+            "sprite assets must be registered before focus/idea/event/decision/GUI code references them",
+            "missing assets require user choice: provide file, generate placeholder, or reuse indexed parent asset",
+        ],
+    }
 }
 
-fn asset_import_planned_outputs_json(
+fn asset_import_planned_outputs(
     root: &Path,
     kind: &str,
     tag: Option<&str>,
     sprite: Option<&str>,
-) -> String {
-    let outputs = if kind == "flag" || kind == "country_flag" {
+) -> Vec<String> {
+    if kind == "flag" || kind == "country_flag" {
         let id = tag.unwrap_or("<TAG>");
         vec![
             format!(
@@ -317,8 +289,7 @@ fn asset_import_planned_outputs_json(
             format!("{sprite}:{texture}"),
             "interface/generated_assets.gfx".to_string(),
         ]
-    };
-    json_array(&outputs)
+    }
 }
 
 fn asset_import_next_commands(kind: &str, tag: Option<&str>, sprite: Option<&str>) -> Vec<String> {
@@ -344,42 +315,37 @@ pub fn gui_asset_registration_report_json(report: &GuiAssetRegistrationReport) -
         .iter()
         .map(|path| path.display().to_string())
         .collect::<Vec<_>>();
-    format!(
-        "{{\n  \"schema\": \"hoi4skill.gui_asset_registration.v1\",\n  \"status\": {},\n  \"ok\": {},\n  \"executed\": {},\n  \"approved\": {},\n  \"mod_root\": {},\n  \"sprite\": {},\n  \"texturefile\": {},\n  \"local_texture_path\": {},\n  \"gfx_file\": {},\n  \"changed_files\": {},\n  \"blocking_count\": {},\n  \"blockers\": {},\n  \"questions\": {},\n  \"image_probe\": {},\n  \"expected_dimensions\": {},\n  \"dimension_check\": {},\n  \"transparent_background_required\": true,\n  \"written_to_mod\": {},\n  \"code\": {},\n  \"next_commands\": {}\n}}\n",
-        json_str(&report.status),
-        json_bool(report.ok),
-        json_bool(report.executed),
-        json_bool(report.approved),
-        json_str(&report.mod_root.display().to_string()),
-        json_str(&report.sprite),
-        json_str(&report.texturefile),
-        json_str(&report.local_texture_path.display().to_string()),
-        json_str(&report.gfx_file.display().to_string()),
-        json_array(&changed_files),
-        report.blockers.len(),
-        json_array(&report.blockers),
-        json_array(&report.questions),
-        gui_image_probe_json(report.image_probe.as_ref()),
-        gui_expected_dimensions_json(report.expected_dimensions),
-        gui_asset_dimension_check_status(report),
-        json_bool(report.executed && report.ok),
-        json_str(&report.code),
-        json_array(&[
-            "hoi4skill gfx-audit --mod-root <mod-root> --changed interface/generated_gui_assets.gfx --require-passed".to_string(),
-            "hoi4skill validate <mod-root> --game-root <HOI4 root> --strict-code-index".to_string(),
-            "hoi4skill apply-gui-intent --mod-root <mod-root> --input <gui intent> --game-root <HOI4 root> --execute --final-check --require-passed".to_string(),
-        ]),
-    )
+    json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.gui_asset_registration.v1",
+        "status" => report.status,
+        "ok" => report.ok,
+        "executed" => report.executed,
+        "approved" => report.approved,
+        "mod_root" => report.mod_root.to_string_lossy(),
+        "sprite" => report.sprite,
+        "texturefile" => report.texturefile,
+        "local_texture_path" => report.local_texture_path.to_string_lossy(),
+        "gfx_file" => report.gfx_file.to_string_lossy(),
+        "changed_files" => changed_files,
+        "blocking_count" => report.blockers.len(),
+        "blockers" => report.blockers,
+        "questions" => report.questions,
+        "image_probe" => report.image_probe,
+        "expected_dimensions" => report.expected_dimensions.map(|(width, height)| json::record!({ "width": width, "height": height })),
+        "dimension_check" => gui_asset_dimension_check_status(report),
+        "transparent_background_required" => true,
+        "written_to_mod" => report.executed && report.ok,
+        "code" => report.code,
+        "next_commands" => [
+            "hoi4skill gfx-audit --mod-root <mod-root> --changed interface/generated_gui_assets.gfx --require-passed",
+            "hoi4skill validate <mod-root> --game-root <HOI4 root> --strict-code-index",
+            "hoi4skill apply-gui-intent --mod-root <mod-root> --input <gui intent> --game-root <HOI4 root> --execute --final-check --require-passed",
+        ],
+    })
 }
 
-fn gui_expected_dimensions_json(value: Option<(u32, u32)>) -> String {
-    value
-        .map(|(width, height)| format!("{{\"width\": {width}, \"height\": {height}}}"))
-        .unwrap_or_else(|| "null".to_string())
-}
-
-fn gui_asset_dimension_check_status(report: &GuiAssetRegistrationReport) -> String {
-    let status = match (report.image_probe.as_ref(), report.expected_dimensions) {
+fn gui_asset_dimension_check_status(report: &GuiAssetRegistrationReport) -> &'static str {
+    match (report.image_probe.as_ref(), report.expected_dimensions) {
         (Some(probe), Some((width, height))) if probe.width == width && probe.height == height => {
             "passed_expected_dimensions"
         }
@@ -388,22 +354,7 @@ fn gui_asset_dimension_check_status(report: &GuiAssetRegistrationReport) -> Stri
             "passed_header_probe; still compare against parent-mod visual sample before release"
         }
         (None, _) => "failed_or_missing_header_probe",
-    };
-    json_str(status)
-}
-
-fn gui_image_probe_json(probe: Option<&GuiImageProbe>) -> String {
-    probe
-        .map(|probe| {
-            format!(
-                "{{\"format\": {}, \"width\": {}, \"height\": {}, \"alpha_capable\": {}}}",
-                json_str(&probe.format),
-                probe.width,
-                probe.height,
-                json_bool(probe.alpha_capable),
-            )
-        })
-        .unwrap_or_else(|| "null".to_string())
+    }
 }
 
 pub fn probe_gui_image_asset(path: &Path) -> EngineResult<GuiImageProbe> {
@@ -521,7 +472,7 @@ pub struct GfxImageScan {
     pub skipped_assets: Vec<GfxSkippedAsset>,
 }
 
-#[derive(Clone)]
+#[derive(Clone, serde::Serialize)]
 pub struct GfxSkippedAsset {
     pub texturefile: String,
     pub local_file_name: String,
@@ -535,6 +486,7 @@ pub struct SpriteLookup {
     pub texture_to_names: BTreeMap<String, Vec<String>>,
 }
 
+#[derive(serde::Serialize)]
 pub struct GfxRegistrationEntry {
     pub category: String,
     pub sprite_name: String,
@@ -542,10 +494,12 @@ pub struct GfxRegistrationEntry {
     pub original_texturefile: Option<String>,
     pub local_file_name: String,
     pub english_file_name: String,
+    #[serde(serialize_with = "json::display_path")]
     pub file: PathBuf,
     pub status: String,
     pub english_name_instruction: String,
     pub remark: String,
+    #[serde(rename = "existing_names_for_texture")]
     pub existing_names: Vec<String>,
     pub conflict: Option<String>,
 }
@@ -1535,121 +1489,26 @@ pub fn gfx_registration_report_json(report: &GfxRegistrationReport) -> String {
         .map(|entry| entry.texturefile.as_str())
         .collect::<BTreeSet<_>>()
         .len();
-    let mut out = String::new();
-    out.push_str("{\n");
-    out.push_str("  \"schema\": \"hoi4skill.gfx_registration.v1\",\n");
-    out.push_str(&format!(
-        "  \"mod_root\": {},\n",
-        json_str(&report.mod_root.display().to_string())
-    ));
-    out.push_str(&format!("  \"prefix\": {},\n", json_str(&report.prefix)));
-    out.push_str(&format!(
-        "  \"categories\": {},\n",
-        json_array(&report.categories)
-    ));
-    out.push_str(&format!(
-        "  \"assets_scanned\": {},\n",
-        report.assets_scanned
-    ));
-    out.push_str(&format!("  \"sprites_added\": {},\n", added + renamed));
-    out.push_str(&format!("  \"sprites_existing\": {},\n", existing));
-    out.push_str(&format!("  \"name_conflicts_avoided\": {},\n", renamed));
-    out.push_str(&format!(
-        "  \"assets_renamed_to_english\": {},\n",
-        assets_renamed
-    ));
-    out.push_str(&format!(
-        "  \"assets_skipped\": {},\n",
-        report.skipped_assets.len()
-    ));
-    out.push_str("  \"changed_files\": [");
-    for (idx, file) in report.changed_files.iter().enumerate() {
-        if idx > 0 {
-            out.push_str(", ");
-        }
-        out.push_str(&json_str(&file.display().to_string()));
-    }
-    out.push_str("],\n");
-    out.push_str("  \"skipped_assets\": [\n");
-    for (idx, skipped) in report.skipped_assets.iter().enumerate() {
-        out.push_str("    {\n");
-        out.push_str(&format!(
-            "      \"texturefile\": {},\n",
-            json_str(&skipped.texturefile)
-        ));
-        out.push_str(&format!(
-            "      \"local_file_name\": {},\n",
-            json_str(&skipped.local_file_name)
-        ));
-        out.push_str(&format!(
-            "      \"reason\": {},\n",
-            json_str(&skipped.reason)
-        ));
-        out.push_str(&format!(
-            "      \"required_action\": {}\n",
-            json_str(&skipped.required_action)
-        ));
-        out.push_str("    }");
-        if idx + 1 < report.skipped_assets.len() {
-            out.push(',');
-        }
-        out.push('\n');
-    }
-    out.push_str("  ],\n");
-    out.push_str("  \"entries\": [\n");
-    for (idx, entry) in report.entries.iter().enumerate() {
-        out.push_str("    {\n");
-        out.push_str(&format!(
-            "      \"category\": {},\n",
-            json_str(&entry.category)
-        ));
-        out.push_str(&format!(
-            "      \"sprite_name\": {},\n",
-            json_str(&entry.sprite_name)
-        ));
-        out.push_str(&format!(
-            "      \"texturefile\": {},\n",
-            json_str(&entry.texturefile)
-        ));
-        out.push_str(&format!(
-            "      \"original_texturefile\": {},\n",
-            json_optional_str(entry.original_texturefile.as_deref())
-        ));
-        out.push_str(&format!(
-            "      \"local_file_name\": {},\n",
-            json_str(&entry.local_file_name)
-        ));
-        out.push_str(&format!(
-            "      \"english_file_name\": {},\n",
-            json_str(&entry.english_file_name)
-        ));
-        out.push_str(&format!(
-            "      \"file\": {},\n",
-            json_str(&entry.file.display().to_string())
-        ));
-        out.push_str(&format!("      \"status\": {},\n", json_str(&entry.status)));
-        out.push_str(&format!(
-            "      \"english_name_instruction\": {},\n",
-            json_str(&entry.english_name_instruction)
-        ));
-        out.push_str(&format!("      \"remark\": {},\n", json_str(&entry.remark)));
-        out.push_str(&format!(
-            "      \"existing_names_for_texture\": {},\n",
-            json_array(&entry.existing_names)
-        ));
-        out.push_str(&format!(
-            "      \"conflict\": {}\n",
-            json_optional_str(entry.conflict.as_deref())
-        ));
-        out.push_str("    }");
-        if idx + 1 < report.entries.len() {
-            out.push(',');
-        }
-        out.push('\n');
-    }
-    out.push_str("  ]\n");
-    out.push_str("}\n");
-    out
+    let changed_files = report
+        .changed_files
+        .iter()
+        .map(|path| path.to_string_lossy())
+        .collect::<Vec<_>>();
+    json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.gfx_registration.v1",
+        "mod_root" => report.mod_root.to_string_lossy(),
+        "prefix" => report.prefix,
+        "categories" => report.categories,
+        "assets_scanned" => report.assets_scanned,
+        "sprites_added" => added,
+        "sprites_existing" => existing,
+        "name_conflicts_avoided" => renamed,
+        "assets_renamed_to_english" => assets_renamed,
+        "assets_skipped" => report.skipped_assets.len(),
+        "changed_files" => changed_files,
+        "skipped_assets" => report.skipped_assets,
+        "entries" => report.entries,
+    })
 }
 
 pub fn scan_sprites(root: &Path) -> EngineResult<Vec<Sprite>> {

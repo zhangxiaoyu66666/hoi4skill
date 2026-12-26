@@ -86,12 +86,8 @@ pub fn apply_localisation_translations_with_glossary(
     }
     if !glossary_violations.is_empty() {
         return Err(EngineError::Analysis(format!(
-            "localisation glossary mismatch blocked translation apply; use every required target term exactly or explicitly revise the glossary with `localisation-glossary --set`:\n[{}]",
-            glossary_violations
-                .iter()
-                .map(localisation_glossary_violation_json)
-                .collect::<Vec<_>>()
-                .join(", ")
+            "localisation glossary mismatch blocked translation apply; use every required target term exactly or explicitly revise the glossary with `localisation-glossary --set`:\n{}",
+            json::report_json(&glossary_violations)
         )));
     }
 
@@ -119,12 +115,11 @@ pub fn apply_localisation_translations_with_glossary(
         }
         let token_comparison = compare_localisation_tokens(&entry.value, translated_value);
         if !token_comparison.ok() {
-            token_mismatches.push(format!(
-                "{{\"key\": {}, \"source_file\": {}, \"comparison\": {}}}",
-                json_str(&entry.key),
-                json_str(&entry.source_file),
-                localisation_token_comparison_json(&token_comparison)
-            ));
+            token_mismatches.push(json::record!({
+                "key": entry.key,
+                "source_file": entry.source_file,
+                "comparison": token_comparison,
+            }));
             if !allow_token_mismatch {
                 continue;
             }
@@ -138,8 +133,8 @@ pub fn apply_localisation_translations_with_glossary(
     }
     if !allow_token_mismatch && !token_mismatches.is_empty() {
         return Err(EngineError::Analysis(format!(
-            "localisation token mismatch blocked translation apply; preserve every `$...$`, `[... ]`, `§...`, `£...`, `\\n`, `%`, and `^` token or rerun with --allow-token-mismatch after manual review:\n[{}]",
-            token_mismatches.join(", ")
+            "localisation token mismatch blocked translation apply; preserve every `$...$`, `[... ]`, `§...`, `£...`, `\\n`, `%`, and `^` token or rerun with --allow-token-mismatch after manual review:\n{}",
+            json::report_json(&token_mismatches)
         )));
     }
 
@@ -167,34 +162,26 @@ pub fn apply_localisation_translations_with_glossary(
         .cloned()
         .collect::<Vec<_>>();
 
-    Ok(format!(
-        concat!(
-            "{{\"schema\": \"hoi4skill.localisation_translate.apply.v1\", ",
-            "\"from\": {}, \"to\": {}, \"source_keys_total\": {}, \"translated_keys_total\": {}, ",
-            "\"written_files\": {}, \"written_keys\": {}, \"appended_keys\": {}, \"updated_keys\": {}, ",
-            "\"existing_keys\": {}, \"missing_keys\": {}, \"missing_after_apply\": {}, ",
-            "\"translated_unused_keys\": {}, \"suspicious_same_as_source\": {}, \"token_mismatches\": {}, ",
-            "\"glossary_path\": {}, \"glossary_terms_applied\": {}, \"glossary_violations\": []}}\n"
-        ),
-        json_str(from),
-        json_str(to),
-        source_keys.len(),
-        translations.len(),
-        json_array(&written_files),
-        json_array(&written_keys),
-        json_array(&appended_keys),
-        json_array(&updated_keys),
-        json_array(&existing_keys),
-        json_array(&missing_keys),
-        json_array(&missing_after_apply),
-        json_array(&translated_unused_keys),
-        json_array(&suspicious_same_as_source),
-        format!("[{}]", token_mismatches.join(", ")),
-        glossary_path
-            .map(|path| json_str(&slash_path(path)))
-            .unwrap_or_else(|| "null".to_string()),
-        glossary_terms.len()
-    ))
+    Ok(json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.localisation_translate.apply.v1",
+        "from" => from,
+        "to" => to,
+        "source_keys_total" => source_keys.len(),
+        "translated_keys_total" => translations.len(),
+        "written_files" => written_files,
+        "written_keys" => written_keys,
+        "appended_keys" => appended_keys,
+        "updated_keys" => updated_keys,
+        "existing_keys" => existing_keys,
+        "missing_keys" => missing_keys,
+        "missing_after_apply" => missing_after_apply,
+        "translated_unused_keys" => translated_unused_keys,
+        "suspicious_same_as_source" => suspicious_same_as_source,
+        "token_mismatches" => token_mismatches,
+        "glossary_path" => glossary_path.map(slash_path),
+        "glossary_terms_applied" => glossary_terms.len(),
+        "glossary_violations" => [] as [(); 0],
+    }))
 }
 
 pub fn target_file_name_for_source(
@@ -538,11 +525,11 @@ pub fn write_translation_yml_files(
         written.push(slash_path(&target));
     }
 
-    Ok(format!(
-        "{{\"schema\": \"hoi4skill.localisation_translate.write.v1\", \"written_files\": {}, \"skipped_existing_files\": {}}}\n",
-        json_array(&written),
-        json_array(&skipped)
-    ))
+    Ok(json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.localisation_translate.write.v1",
+        "written_files" => written,
+        "skipped_existing_files" => skipped,
+    }))
 }
 
 pub fn target_localisation_output_name(name: &str, from: &str, to: &str) -> String {
@@ -567,43 +554,35 @@ pub fn localisation_translation_json_with_glossary(
     let files = source_files
         .iter()
         .map(|file| {
-            format!(
-                "{{\"path\": {}, \"entries\": {}}}",
-                json_str(&file.relative),
-                file.entries.len()
-            )
-        })
-        .collect::<Vec<_>>();
-    let entries = all_translation_entries(source_files)
-        .into_iter()
-        .map(|entry| {
-            format!(
-                "{{\"key\": {}, \"source_file\": {}, \"source_value\": {}}}",
-                json_str(&entry.key),
-                json_str(&entry.source_file),
-                json_str(&entry.value)
-            )
+            json::record!({
+                "path": file.relative,
+                "entries": file.entries.len(),
+            })
         })
         .collect::<Vec<_>>();
     let source_entries = all_translation_entries(source_files);
+    let entries = source_entries
+        .iter()
+        .map(|entry| {
+            json::record!({
+                "key": entry.key,
+                "source_file": entry.source_file,
+                "source_value": entry.value,
+            })
+        })
+        .collect::<Vec<_>>();
     let glossary_terms =
         applicable_localisation_glossary_entries(glossary, from, to, &source_entries);
-    format!(
-        "{{\"schema\": \"hoi4skill.localisation_translate.v1\", \"from\": {}, \"to\": {}, \"source_files\": [{}], \"entries_total\": {}, \"entries\": [{}], \"glossary_path\": {}, \"glossary_terms\": [{}]}}\n",
-        json_str(from),
-        json_str(to),
-        files.join(", "),
-        entries_total,
-        entries.join(", "),
-        glossary_path
-            .map(|path| json_str(&slash_path(path)))
-            .unwrap_or_else(|| "null".to_string()),
-        glossary_terms
-            .iter()
-            .map(localisation_glossary_entry_json)
-            .collect::<Vec<_>>()
-            .join(", ")
-    )
+    json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.localisation_translate.v1",
+        "from" => from,
+        "to" => to,
+        "source_files" => files,
+        "entries_total" => entries_total,
+        "entries" => entries,
+        "glossary_path" => glossary_path.map(slash_path),
+        "glossary_terms" => glossary_terms.iter().map(glossary_term).collect::<Vec<_>>(),
+    })
 }
 
 fn markdown_table_cell(value: &str) -> String {

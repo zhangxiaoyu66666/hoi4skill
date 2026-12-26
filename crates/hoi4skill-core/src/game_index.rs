@@ -823,14 +823,18 @@ pub struct ModDependencyReport {
     pub recommended_roots: Vec<PathBuf>,
 }
 
+#[derive(serde::Serialize)]
 pub struct ResolvedModDependency {
     pub name: String,
     pub status: String,
     pub candidates: Vec<LauncherDependencyCandidate>,
 }
 
+#[derive(serde::Serialize)]
 pub struct LauncherDependencyCandidate {
+    #[serde(serialize_with = "json::display_path")]
     pub launcher_file: PathBuf,
+    #[serde(serialize_with = "json::display_optional_path")]
     pub root: Option<PathBuf>,
     pub exists: bool,
     pub match_kind: String,
@@ -993,57 +997,15 @@ pub fn mod_dependency_report_json(report: &ModDependencyReport) -> String {
         .iter()
         .map(|path| path.display().to_string())
         .collect::<Vec<_>>();
-    format!(
-        "{{\n  \"schema\": \"hoi4skill.mod_dependencies.v1\",\n  \"mod_root\": {},\n  \"descriptor\": {},\n  \"dependency_names\": {},\n  \"searched_dirs\": {},\n  \"recommended_mod_path_args\": {},\n  \"dependencies\": {}\n}}\n",
-        json_str(&report.mod_root.display().to_string()),
-        json_str(&report.descriptor.display().to_string()),
-        json_array(&report.dependency_names),
-        json_array(&searched_dirs),
-        json_array(&recommended_roots),
-        resolved_dependencies_json(&report.dependencies)
-    )
-}
-
-fn resolved_dependencies_json(values: &[ResolvedModDependency]) -> String {
-    format!(
-        "[{}]",
-        values
-            .iter()
-            .map(|dependency| {
-                format!(
-                    "{{\"name\": {}, \"status\": {}, \"candidates\": {}}}",
-                    json_str(&dependency.name),
-                    json_str(&dependency.status),
-                    launcher_dependency_candidates_json(&dependency.candidates)
-                )
-            })
-            .collect::<Vec<_>>()
-            .join(", ")
-    )
-}
-
-fn launcher_dependency_candidates_json(values: &[LauncherDependencyCandidate]) -> String {
-    format!(
-        "[{}]",
-        values
-            .iter()
-            .map(|candidate| {
-                format!(
-                    "{{\"launcher_file\": {}, \"root\": {}, \"exists\": {}, \"match_kind\": {}, \"metadata\": {}}}",
-                    json_str(&candidate.launcher_file.display().to_string()),
-                    candidate
-                        .root
-                        .as_ref()
-                        .map(|path| json_str(&path.display().to_string()))
-                        .unwrap_or_else(|| "null".to_string()),
-                    json_bool(candidate.exists),
-                    json_str(&candidate.match_kind),
-                    json_object(&candidate.metadata)
-                )
-            })
-            .collect::<Vec<_>>()
-            .join(", ")
-    )
+    json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.mod_dependencies.v1",
+        "mod_root" => report.mod_root.to_string_lossy(),
+        "descriptor" => report.descriptor.to_string_lossy(),
+        "dependency_names" => report.dependency_names,
+        "searched_dirs" => searched_dirs,
+        "recommended_mod_path_args" => recommended_roots,
+        "dependencies" => report.dependencies,
+    })
 }
 
 pub fn split_path_option(raw: &str) -> Vec<&str> {
@@ -2016,133 +1978,84 @@ pub fn game_index_json(index: &GameIndex) -> String {
         .iter()
         .map(|path| path.display().to_string())
         .collect::<Vec<_>>();
-    let tags = index.country_tags.iter().cloned().collect::<Vec<_>>();
-    let sprites = index.sprites.iter().cloned().collect::<Vec<_>>();
-    let focus_goal_sprites = index.focus_goal_sprites.iter().cloned().collect::<Vec<_>>();
-    let idea_pictures = index.idea_pictures.iter().cloned().collect::<Vec<_>>();
-    let event_pictures = index.event_pictures.iter().cloned().collect::<Vec<_>>();
-    let decision_icons = index.decision_icons.iter().cloned().collect::<Vec<_>>();
-    let decision_categories = index
-        .decision_categories
-        .iter()
-        .cloned()
-        .collect::<Vec<_>>();
-    let decision_category_pictures = index
-        .decision_category_pictures
-        .iter()
-        .cloned()
-        .collect::<Vec<_>>();
-    let leader_portraits = index.leader_portraits.iter().cloned().collect::<Vec<_>>();
-    let buildings = index.buildings.iter().cloned().collect::<Vec<_>>();
-    let resources = index.resources.iter().cloned().collect::<Vec<_>>();
-    let ideologies = index.ideologies.iter().cloned().collect::<Vec<_>>();
-    let traits = index.traits.iter().cloned().collect::<Vec<_>>();
-    let equipment_types = index.equipment_types.iter().cloned().collect::<Vec<_>>();
-    let technologies = index.technologies.iter().cloned().collect::<Vec<_>>();
-    let technology_categories = index
-        .technology_categories
-        .iter()
-        .cloned()
-        .collect::<Vec<_>>();
-    let sub_units = index.sub_units.iter().cloned().collect::<Vec<_>>();
-    let wargoal_types = index.wargoal_types.iter().cloned().collect::<Vec<_>>();
-    let effects = index.effects.iter().cloned().collect::<Vec<_>>();
-    let triggers = index.triggers.iter().cloned().collect::<Vec<_>>();
-    let modifiers = index.modifiers.iter().cloned().collect::<Vec<_>>();
-    let ideas = index.ideas.iter().cloned().collect::<Vec<_>>();
-    let dynamic_modifiers = index.dynamic_modifiers.iter().cloned().collect::<Vec<_>>();
-    let dynamic_modifier_variables = index
-        .dynamic_modifier_variables
-        .iter()
-        .cloned()
-        .collect::<Vec<_>>();
-    let state_ids = index.state_ids.iter().copied().collect::<Vec<_>>();
-    let province_ids = index.province_ids.iter().copied().collect::<Vec<_>>();
-    format!(
-        "{{\n  \"game\": {{\"id\": {}, \"display_name\": {}}},\n  \"game_root\": {},\n  \"indexed_roots\": {},\n  \"layered_scan\": {},\n  \"country_tags\": {},\n  \"country_name_tags\": {},\n  \"localisation_icon_names\": {},\n  \"state_ids\": {},\n  \"state_names\": {},\n  \"province_ids\": {},\n  \"sprites\": {},\n  \"focus_goal_sprites\": {},\n  \"idea_pictures\": {},\n  \"event_pictures\": {},\n  \"decision_icons\": {},\n  \"decision_categories\": {},\n  \"decision_category_pictures\": {},\n  \"leader_portraits\": {},\n  \"buildings\": {},\n  \"building_max_levels\": {},\n  \"resources\": {},\n  \"ideologies\": {},\n  \"traits\": {},\n  \"equipment_types\": {},\n  \"technologies\": {},\n  \"technology_categories\": {},\n  \"sub_units\": {},\n  \"wargoal_types\": {},\n  \"effects\": {},\n  \"triggers\": {},\n  \"modifiers\": {},\n  \"ideas\": {},\n  \"idea_names\": {},\n  \"dynamic_modifiers\": {},\n  \"dynamic_modifier_variables\": {},\n  \"counts\": {{\"indexed_roots\": {}, \"country_tags\": {}, \"country_name_tags\": {}, \"localisation_icon_names\": {}, \"state_ids\": {}, \"state_names\": {}, \"province_ids\": {}, \"sprites\": {}, \"focus_goal_sprites\": {}, \"idea_pictures\": {}, \"event_pictures\": {}, \"decision_icons\": {}, \"decision_categories\": {}, \"decision_category_pictures\": {}, \"leader_portraits\": {}, \"buildings\": {}, \"building_max_levels\": {}, \"resources\": {}, \"ideologies\": {}, \"traits\": {}, \"equipment_types\": {}, \"technologies\": {}, \"technology_categories\": {}, \"sub_units\": {}, \"wargoal_types\": {}, \"effects\": {}, \"triggers\": {}, \"modifiers\": {}, \"ideas\": {}, \"idea_names\": {}, \"dynamic_modifiers\": {}, \"dynamic_modifier_variables\": {}}}\n}}\n",
-        json_str(HOI4_PROFILE.id),
-        json_str(HOI4_PROFILE.display_name),
-        json_str(&index.game_root.display().to_string()),
-        json_array(&indexed_roots),
-        layered_scan_report_json(&index.layered_scan),
-        json_array(&tags),
-        country_name_tags_json(&index.country_name_tags),
-        country_name_tags_json(&index.localisation_icon_names),
-        json_i64_array(&state_ids),
-        json_i64_object(&index.state_names),
-        json_i64_array(&province_ids),
-        json_array(&sprites),
-        json_array(&focus_goal_sprites),
-        json_array(&idea_pictures),
-        json_array(&event_pictures),
-        json_array(&decision_icons),
-        json_array(&decision_categories),
-        json_array(&decision_category_pictures),
-        json_array(&leader_portraits),
-        json_array(&buildings),
-        json_i64_object(&index.building_max_levels),
-        json_array(&resources),
-        json_array(&ideologies),
-        json_array(&traits),
-        json_array(&equipment_types),
-        json_array(&technologies),
-        json_array(&technology_categories),
-        json_array(&sub_units),
-        json_array(&wargoal_types),
-        json_array(&effects),
-        json_array(&triggers),
-        json_array(&modifiers),
-        json_array(&ideas),
-        country_name_tags_json(&index.idea_names),
-        json_array(&dynamic_modifiers),
-        json_array(&dynamic_modifier_variables),
-        index.indexed_roots.len(),
-        index.country_tags.len(),
-        index.country_name_tags.len(),
-        index.localisation_icon_names.len(),
-        index.state_ids.len(),
-        index.state_names.len(),
-        index.province_ids.len(),
-        index.sprites.len(),
-        index.focus_goal_sprites.len(),
-        index.idea_pictures.len(),
-        index.event_pictures.len(),
-        index.decision_icons.len(),
-        index.decision_categories.len(),
-        index.decision_category_pictures.len(),
-        index.leader_portraits.len(),
-        index.buildings.len(),
-        index.building_max_levels.len(),
-        index.resources.len(),
-        index.ideologies.len(),
-        index.traits.len(),
-        index.equipment_types.len(),
-        index.technologies.len(),
-        index.technology_categories.len(),
-        index.sub_units.len(),
-        index.wargoal_types.len(),
-        index.effects.len(),
-        index.triggers.len(),
-        index.modifiers.len(),
-        index.ideas.len(),
-        index.idea_names.len(),
-        index.dynamic_modifiers.len(),
-        index.dynamic_modifier_variables.len()
-    )
+    json::with_newline(json::report_object! {
+        "game" => json::record!({
+            "id": HOI4_PROFILE.id,
+            "display_name": HOI4_PROFILE.display_name,
+        }),
+        "game_root" => index.game_root.to_string_lossy(),
+        "indexed_roots" => indexed_roots,
+        "layered_scan" => index.layered_scan.view(),
+        "country_tags" => index.country_tags,
+        "country_name_tags" => index.country_name_tags,
+        "localisation_icon_names" => index.localisation_icon_names,
+        "state_ids" => index.state_ids,
+        "state_names" => index.state_names,
+        "province_ids" => index.province_ids,
+        "sprites" => index.sprites,
+        "focus_goal_sprites" => index.focus_goal_sprites,
+        "idea_pictures" => index.idea_pictures,
+        "event_pictures" => index.event_pictures,
+        "decision_icons" => index.decision_icons,
+        "decision_categories" => index.decision_categories,
+        "decision_category_pictures" => index.decision_category_pictures,
+        "leader_portraits" => index.leader_portraits,
+        "buildings" => index.buildings,
+        "building_max_levels" => index.building_max_levels,
+        "resources" => index.resources,
+        "ideologies" => index.ideologies,
+        "traits" => index.traits,
+        "equipment_types" => index.equipment_types,
+        "technologies" => index.technologies,
+        "technology_categories" => index.technology_categories,
+        "sub_units" => index.sub_units,
+        "wargoal_types" => index.wargoal_types,
+        "effects" => index.effects,
+        "triggers" => index.triggers,
+        "modifiers" => index.modifiers,
+        "ideas" => index.ideas,
+        "idea_names" => index.idea_names,
+        "dynamic_modifiers" => index.dynamic_modifiers,
+        "dynamic_modifier_variables" => index.dynamic_modifier_variables,
+        "counts" => json::record!({
+            "indexed_roots": index.indexed_roots.len(),
+            "country_tags": index.country_tags.len(),
+            "country_name_tags": index.country_name_tags.len(),
+            "localisation_icon_names": index.localisation_icon_names.len(),
+            "state_ids": index.state_ids.len(),
+            "state_names": index.state_names.len(),
+            "province_ids": index.province_ids.len(),
+            "sprites": index.sprites.len(),
+            "focus_goal_sprites": index.focus_goal_sprites.len(),
+            "idea_pictures": index.idea_pictures.len(),
+            "event_pictures": index.event_pictures.len(),
+            "decision_icons": index.decision_icons.len(),
+            "decision_categories": index.decision_categories.len(),
+            "decision_category_pictures": index.decision_category_pictures.len(),
+            "leader_portraits": index.leader_portraits.len(),
+            "buildings": index.buildings.len(),
+            "building_max_levels": index.building_max_levels.len(),
+            "resources": index.resources.len(),
+            "ideologies": index.ideologies.len(),
+            "traits": index.traits.len(),
+            "equipment_types": index.equipment_types.len(),
+            "technologies": index.technologies.len(),
+            "technology_categories": index.technology_categories.len(),
+            "sub_units": index.sub_units.len(),
+            "wargoal_types": index.wargoal_types.len(),
+            "effects": index.effects.len(),
+            "triggers": index.triggers.len(),
+            "modifiers": index.modifiers.len(),
+            "ideas": index.ideas.len(),
+            "idea_names": index.idea_names.len(),
+            "dynamic_modifiers": index.dynamic_modifiers.len(),
+            "dynamic_modifier_variables": index.dynamic_modifier_variables.len(),
+        }),
+    })
 }
 
 pub fn country_name_tags_json(values: &BTreeMap<String, BTreeSet<String>>) -> String {
-    format!(
-        "{{{}}}",
-        values
-            .iter()
-            .map(|(name, tags)| {
-                let tags = tags.iter().cloned().collect::<Vec<_>>();
-                format!("{}: {}", json_str(name), json_array(&tags))
-            })
-            .collect::<Vec<_>>()
-            .join(", ")
-    )
+    json::report_json(values)
 }
 
 pub fn code_catalog_json(index: &GameIndex, max_items: usize) -> String {
@@ -2313,14 +2226,14 @@ pub fn code_catalog_json(index: &GameIndex, max_items: usize) -> String {
             &index.leader_portraits,
             max_items,
         ),
-        code_catalog_i64_category(
+        code_catalog_category(
             "state_ids",
             "map_id",
             "Indexed state IDs; use plan-history-edit before writing history/state files.",
             &index.state_ids,
             max_items,
         ),
-        code_catalog_i64_category(
+        code_catalog_category(
             "province_ids",
             "map_id",
             "Indexed province IDs; use plan-history-edit before writing capitals, VP, or unit locations.",
@@ -2339,86 +2252,81 @@ pub fn code_catalog_json(index: &GameIndex, max_items: usize) -> String {
     .into_iter()
     .map(str::to_string)
     .collect::<Vec<_>>();
-    format!(
-        "{{\n  \"schema\": \"hoi4skill.code_catalog.v1\",\n  \"game\": {{\"id\": {}, \"display_name\": {}}},\n  \"game_root\": {},\n  \"indexed_roots\": {},\n  \"layered_scan\": {},\n  \"max_items_per_category\": {},\n  \"anti_hallucination_rules\": {},\n  \"categories\": [\n    {}\n  ],\n  \"counts\": {{\"categories\": {}, \"effects\": {}, \"triggers\": {}, \"modifiers\": {}, \"dynamic_modifiers\": {}, \"dynamic_modifier_variables\": {}, \"resources\": {}, \"resource_ids\": {}, \"map_ids\": {}}}\n}}\n",
-        json_str(HOI4_PROFILE.id),
-        json_str(HOI4_PROFILE.display_name),
-        json_str(&index.game_root.display().to_string()),
-        json_array(&indexed_roots),
-        layered_scan_report_json(&index.layered_scan),
-        max_items,
-        json_array(&rules),
-        categories.join(",\n    "),
-        categories.len(),
-        index.effects.len(),
-        index.triggers.len(),
-        index.modifiers.len(),
-        index.dynamic_modifiers.len(),
-        index.dynamic_modifier_variables.len(),
-        index.buildings.len()
-            + index.resources.len()
-            + index.equipment_types.len()
-            + index.technologies.len()
-            + index.technology_categories.len()
-            + index.sub_units.len()
-            + index.wargoal_types.len(),
-        index.country_tags.len()
-            + index.focus_ids.len()
-            + index.sprites.len()
-            + index.focus_goal_sprites.len()
-            + index.idea_pictures.len()
-            + index.event_pictures.len()
-            + index.decision_icons.len()
-            + index.decision_categories.len()
-            + index.decision_category_pictures.len()
-            + index.leader_portraits.len(),
-        index.state_ids.len() + index.province_ids.len()
-    )
+    json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.code_catalog.v1",
+        "game" => json::record!({
+            "id": HOI4_PROFILE.id,
+            "display_name": HOI4_PROFILE.display_name,
+        }),
+        "game_root" => index.game_root.to_string_lossy(),
+        "indexed_roots" => indexed_roots,
+        "layered_scan" => index.layered_scan.view(),
+        "max_items_per_category" => max_items,
+        "anti_hallucination_rules" => rules,
+        "categories" => categories,
+        "counts" => json::record!({
+            "categories": categories.len(),
+            "effects": index.effects.len(),
+            "triggers": index.triggers.len(),
+            "modifiers": index.modifiers.len(),
+            "dynamic_modifiers": index.dynamic_modifiers.len(),
+            "dynamic_modifier_variables": index.dynamic_modifier_variables.len(),
+            "resources": index.buildings.len()
+                + index.resources.len()
+                + index.equipment_types.len()
+                + index.technologies.len()
+                + index.technology_categories.len()
+                + index.sub_units.len()
+                + index.wargoal_types.len(),
+            "resource_ids": index.country_tags.len()
+                + index.focus_ids.len()
+                + index.sprites.len()
+                + index.focus_goal_sprites.len()
+                + index.idea_pictures.len()
+                + index.event_pictures.len()
+                + index.decision_icons.len()
+                + index.decision_categories.len()
+                + index.decision_category_pictures.len()
+                + index.leader_portraits.len(),
+            "map_ids": index.state_ids.len()
+                + index.province_ids.len(),
+        }),
+    })
 }
 
-fn code_catalog_category(
-    id: &str,
-    kind: &str,
-    description: &str,
-    values: &BTreeSet<String>,
+#[derive(serde::Serialize)]
+struct CatalogCategory<'a> {
+    id: &'a str,
+    kind: &'a str,
+    description: &'a str,
+    count: usize,
+    truncated: bool,
+    items: Vec<String>,
+}
+
+// v1 lists every symbol as text, including numeric province and state IDs.
+fn code_catalog_category<'a, T: std::fmt::Display>(
+    id: &'a str,
+    kind: &'a str,
+    description: &'a str,
+    values: &BTreeSet<T>,
     max_items: usize,
-) -> String {
-    let items = values.iter().take(max_items).cloned().collect::<Vec<_>>();
-    format!(
-        "{{\"id\": {}, \"kind\": {}, \"description\": {}, \"count\": {}, \"truncated\": {}, \"items\": {}}}",
-        json_str(id),
-        json_str(kind),
-        json_str(description),
-        values.len(),
-        json_bool(values.len() > items.len()),
-        json_array(&items)
-    )
+) -> CatalogCategory<'a> {
+    CatalogCategory {
+        id,
+        kind,
+        description,
+        count: values.len(),
+        truncated: values.len() > max_items,
+        items: values
+            .iter()
+            .take(max_items)
+            .map(ToString::to_string)
+            .collect(),
+    }
 }
 
-fn code_catalog_i64_category(
-    id: &str,
-    kind: &str,
-    description: &str,
-    values: &BTreeSet<i64>,
-    max_items: usize,
-) -> String {
-    let items = values
-        .iter()
-        .take(max_items)
-        .map(ToString::to_string)
-        .collect::<Vec<_>>();
-    format!(
-        "{{\"id\": {}, \"kind\": {}, \"description\": {}, \"count\": {}, \"truncated\": {}, \"items\": {}}}",
-        json_str(id),
-        json_str(kind),
-        json_str(description),
-        values.len(),
-        json_bool(values.len() > items.len()),
-        json_array(&items)
-    )
-}
-
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize)]
 pub struct CodeSymbolMatch {
     pub category: &'static str,
     pub kind: &'static str,
@@ -2440,14 +2348,6 @@ pub fn check_code_symbol_json(
     let candidates = code_symbol_candidates(symbol)
         .into_iter()
         .collect::<Vec<_>>();
-    let match_json = matches
-        .iter()
-        .map(code_symbol_match_json)
-        .collect::<Vec<_>>();
-    let semantic_candidate_json = semantic_candidates
-        .iter()
-        .map(code_symbol_match_json)
-        .collect::<Vec<_>>();
     let message = if ok {
         format!(
             "`{}` is indexed as {}.",
@@ -2468,17 +2368,17 @@ pub fn check_code_symbol_json(
         )
     };
     (
-        format!(
-            "{{\n  \"schema\": \"hoi4skill.code_symbol_check.v1\",\n  \"ok\": {},\n  \"symbol\": {},\n  \"requested_kind\": {},\n  \"normalized_candidates\": {},\n  \"matches\": {},\n  \"semantic_candidates\": {},\n  \"message\": {},\n  \"anti_hallucination_rule\": {}\n}}\n",
-            json_bool(ok),
-            json_str(symbol),
-            requested_kind.map(json_str).unwrap_or_else(|| "null".to_string()),
-            json_array(&candidates),
-            format_args!("[{}]", match_json.join(", ")),
-            format_args!("[{}]", semantic_candidate_json.join(", ")),
-            json_str(&message),
-            json_str("If ok is false, fail generation instead of inventing syntax or resources.")
-        ),
+        json::with_newline(json::report_object! {
+            "schema" => "hoi4skill.code_symbol_check.v1",
+            "ok" => ok,
+            "symbol" => symbol,
+            "requested_kind" => requested_kind,
+            "normalized_candidates" => candidates,
+            "matches" => matches,
+            "semantic_candidates" => semantic_candidates,
+            "message" => message,
+            "anti_hallucination_rule" => "If ok is false, fail generation instead of inventing syntax or resources.",
+        }),
         ok,
     )
 }
@@ -3262,14 +3162,5 @@ fn code_symbol_kind_allowed(requested_kind: Option<&str>, category: &str, kind: 
             | ("gfx", "sprites", "resource_id")
             | ("map", _, "map_id")
             | ("map_id", _, "map_id")
-    )
-}
-
-fn code_symbol_match_json(item: &CodeSymbolMatch) -> String {
-    format!(
-        "{{\"category\": {}, \"kind\": {}, \"symbol\": {}}}",
-        json_str(item.category),
-        json_str(item.kind),
-        json_str(&item.symbol)
     )
 }

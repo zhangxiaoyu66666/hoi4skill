@@ -2,13 +2,13 @@
 
 use crate::*;
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct ExpectedText {
     pub text: String,
     pub source: String,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct TextHit {
     pub value: String,
     pub source: String,
@@ -477,58 +477,47 @@ fn is_alignment_colour_label(value: &str) -> bool {
     )
 }
 
+#[derive(serde::Serialize)]
+struct AlignmentItem<'a> {
+    text: &'a str,
+    source: &'a str,
+    matched: bool,
+    matches: &'a [TextHit],
+}
+
+fn alignment_item(item: &TextAlignmentItem) -> AlignmentItem<'_> {
+    AlignmentItem {
+        text: &item.expected.text,
+        source: &item.expected.source,
+        matched: !item.matches.is_empty(),
+        matches: &item.matches,
+    }
+}
+
 pub fn text_alignment_report_json(report: &TextAlignmentReport) -> String {
-    let mut out = String::new();
-    let missing = report.missing();
-    out.push_str("{\n");
-    out.push_str("  \"schema\": \"hoi4skill.text_alignment.v1\",\n");
-    out.push_str(&format!(
-        "  \"mod_root\": {},\n",
-        json_str(&report.mod_root.display().to_string())
-    ));
-    out.push_str(&format!("  \"ok\": {},\n", json_bool(missing.is_empty())));
-    out.push_str(&format!(
-        "  \"expected_count\": {},\n  \"matched_count\": {},\n  \"missing_count\": {},\n",
-        report.expected.len(),
-        report.matched_count(),
-        missing.len()
-    ));
-    out.push_str("  \"expected\": [\n");
-    for (index, item) in report.expected.iter().enumerate() {
-        comma(&mut out, index, "    ");
-        out.push_str(&text_alignment_item_json(item));
-    }
-    out.push_str("\n  ],\n  \"missing\": [\n");
-    for (index, item) in missing.iter().enumerate() {
-        comma(&mut out, index, "    ");
-        out.push_str(&format!(
-            "{{\"text\": {}, \"source\": {}}}",
-            json_str(&item.expected.text),
-            json_str(&item.expected.source)
-        ));
-    }
-    out.push_str("\n  ]\n}\n");
-    out
+    let expected = report
+        .expected
+        .iter()
+        .map(alignment_item)
+        .collect::<Vec<_>>();
+    let missing = report
+        .expected
+        .iter()
+        .filter(|item| item.matches.is_empty())
+        .map(|item| &item.expected)
+        .collect::<Vec<_>>();
+    json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.text_alignment.v1",
+        "mod_root" => report.mod_root.to_string_lossy(),
+        "ok" => missing.is_empty(),
+        "expected_count" => expected.len(),
+        "matched_count" => expected.len() - missing.len(),
+        "missing_count" => missing.len(),
+        "expected" => expected,
+        "missing" => missing,
+    })
 }
 
 pub fn text_alignment_item_json(item: &TextAlignmentItem) -> String {
-    let mut out = String::new();
-    out.push_str(&format!(
-        "{{\"text\": {}, \"source\": {}, \"matched\": {}, \"matches\": [",
-        json_str(&item.expected.text),
-        json_str(&item.expected.source),
-        json_bool(!item.matches.is_empty())
-    ));
-    for (index, hit) in item.matches.iter().enumerate() {
-        if index > 0 {
-            out.push_str(", ");
-        }
-        out.push_str(&format!(
-            "{{\"value\": {}, \"source\": {}}}",
-            json_str(&hit.value),
-            json_str(&hit.source)
-        ));
-    }
-    out.push_str("]}");
-    out
+    json::report_json(&alignment_item(item))
 }

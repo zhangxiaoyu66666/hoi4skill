@@ -22,6 +22,7 @@ pub struct EventNamespaceStats {
     pub state_events: i64,
 }
 
+#[derive(serde::Serialize)]
 pub struct FocusTreeStyle {
     pub file: String,
     pub tree_id: String,
@@ -29,6 +30,7 @@ pub struct FocusTreeStyle {
     pub focus_count: usize,
 }
 
+#[derive(serde::Serialize)]
 pub struct LocalisationFileStyle {
     pub file: String,
     pub header: String,
@@ -141,103 +143,38 @@ pub fn scan_mod_style_json(
     let history_countries = scan_history_country_styles(root)?;
     let non_ascii_paths = scan_non_ascii_paths(root, &files, options.max_non_ascii_paths);
 
-    let mut out = String::new();
-    out.push_str("{\n");
-    out.push_str(&format!(
-        "  \"mod_root\": {},\n",
-        json_str(&root.display().to_string())
-    ));
-    out.push_str(&format!(
-        "  \"input\": {},\n",
-        json_str(&resolved.input.display().to_string())
-    ));
-    out.push_str(&format!(
-        "  \"input_kind\": {},\n",
-        json_str(&resolved.input_kind)
-    ));
-    out.push_str(&format!(
-        "  \"descriptor\": {},\n",
-        json_str(&descriptor_path.display().to_string())
-    ));
-    out.push_str(&format!(
-        "  \"launcher_mod_files\": {},\n",
-        json_array(&launcher_files)
-    ));
-    out.push_str(&format!("  \"metadata\": {},\n", json_object(&metadata)));
-    out.push_str(&format!(
-        "  \"dependencies\": {},\n",
-        json_array(&dependencies)
-    ));
-    out.push_str(&format!("  \"tags\": {},\n", json_array(&tags)));
-    out.push_str(&format!(
-        "  \"top_level_entries\": {},\n",
-        json_object(&top_level_entries)
-    ));
-    out.push_str(&format!(
-        "  \"file_extensions\": {},\n",
-        json_i64_entries(&extension_counts)
-    ));
-    out.push_str(&format!(
-        "  \"common_modules\": {},\n",
-        json_i64_entries(&common_modules)
-    ));
-    out.push_str(&format!(
-        "  \"focus_trees\": {},\n",
-        focus_trees_json(&focus_trees)
-    ));
-    out.push_str(&format!(
-        "  \"focus_id_prefixes\": {},\n",
-        json_i64_entries(&focus_prefixes)
-    ));
-    out.push_str(&format!(
-        "  \"focus_icons\": {},\n",
-        json_i64_entries(&focus_icons)
-    ));
-    out.push_str(&format!(
-        "  \"event_namespaces\": {},\n",
-        event_namespace_stats_json(&event_namespaces)
-    ));
-    out.push_str(&format!(
-        "  \"localisation_languages\": {},\n",
-        json_i64_entries(&localisation_languages)
-    ));
-    out.push_str(&format!(
-        "  \"localisation_files\": {},\n",
-        localisation_files_json(&localisation_files)
-    ));
-    out.push_str(&format!("  \"gfx_sprite_count\": {},\n", sprite_total));
-    out.push_str(&format!(
-        "  \"gfx_sprites_truncated\": {},\n",
-        json_bool(sprite_total > options.max_sprites)
-    ));
-    out.push_str(&format!(
-        "  \"gfx_sprites\": {},\n",
-        json_string_entries(&sprites)
-    ));
-    out.push_str(&format!(
-        "  \"idea_pictures\": {},\n",
-        json_i64_entries(&idea_pictures)
-    ));
-    out.push_str(&format!(
-        "  \"decision_categories\": {},\n",
-        json_array(&decision_categories)
-    ));
-    out.push_str(&format!(
-        "  \"country_tags\": {},\n",
-        json_array(&country_tags)
-    ));
-    out.push_str(&format!(
-        "  \"history_countries\": {},\n",
-        json_array(&history_countries)
-    ));
-    out.push_str(&format!(
-        "  \"non_ascii_paths\": {}\n",
-        json_array(&non_ascii_paths)
-    ));
-    out.push_str("}\n");
+    let mut out = json::report_object! {
+        "mod_root" => root.to_string_lossy(),
+        "input" => resolved.input.to_string_lossy(),
+        "input_kind" => resolved.input_kind,
+        "descriptor" => descriptor_path.to_string_lossy(),
+        "launcher_mod_files" => launcher_files,
+        "metadata" => metadata,
+        "dependencies" => dependencies,
+        "tags" => tags,
+        "top_level_entries" => top_level_entries,
+        "file_extensions" => json::entries(&extension_counts),
+        "common_modules" => json::entries(&common_modules),
+        "focus_trees" => focus_trees,
+        "focus_id_prefixes" => json::entries(&focus_prefixes),
+        "focus_icons" => json::entries(&focus_icons),
+        "event_namespaces" => namespace_reports(&event_namespaces),
+        "localisation_languages" => json::entries(&localisation_languages),
+        "localisation_files" => localisation_files,
+        "gfx_sprite_count" => sprite_total,
+        "gfx_sprites_truncated" => sprite_total > options.max_sprites,
+        "gfx_sprites" => json::entries(&sprites),
+        "idea_pictures" => json::entries(&idea_pictures),
+        "decision_categories" => decision_categories,
+        "country_tags" => country_tags,
+        "history_countries" => history_countries,
+        "non_ascii_paths" => non_ascii_paths,
+    };
+    out.push('\n');
     Ok(out)
 }
 
+#[derive(serde::Serialize)]
 pub struct LauncherModSummary {
     pub file: String,
     pub metadata: BTreeMap<String, String>,
@@ -245,12 +182,14 @@ pub struct LauncherModSummary {
     pub tags: Vec<String>,
 }
 
+#[derive(serde::Serialize)]
 pub struct ModKindSummary {
     pub kind: String,
     pub confidence: String,
     pub reasons: Vec<String>,
 }
 
+#[derive(serde::Serialize)]
 pub struct CountryTagMapping {
     pub file: String,
     pub tag: String,
@@ -264,6 +203,7 @@ pub struct CharacterStyle {
     pub traits: Vec<String>,
 }
 
+#[derive(serde::Serialize)]
 pub struct HistoryCharacterUse {
     pub file: String,
     pub tag: String,
@@ -271,6 +211,7 @@ pub struct HistoryCharacterUse {
     pub legacy_country_leaders: usize,
 }
 
+#[derive(serde::Serialize)]
 pub struct LegacyCountryLeaderStyle {
     pub file: String,
     pub name: Option<String>,
@@ -279,6 +220,7 @@ pub struct LegacyCountryLeaderStyle {
     pub traits: Vec<String>,
 }
 
+#[derive(serde::Serialize)]
 pub struct CountryCreationSyntaxSummary {
     pub root: String,
     pub leader_style: String,
@@ -290,7 +232,7 @@ pub struct CountryCreationSyntaxSummary {
     pub legacy_country_leaders: usize,
 }
 
-#[derive(Clone)]
+#[derive(Clone, serde::Serialize)]
 pub struct HistoryStateStyle {
     pub file: String,
     pub id: Option<i64>,
@@ -307,7 +249,7 @@ pub struct HistoryStateStyle {
     pub resources: Vec<String>,
 }
 
-#[derive(Clone)]
+#[derive(Clone, serde::Serialize)]
 pub struct ProvinceDefinitionSummary {
     pub file: String,
     pub province_count: usize,
@@ -442,31 +384,30 @@ pub fn mod_knowledge_json(
     decision_categories_imported.truncate(max_items);
     decisions.truncate(max_items);
 
-    let counts_json = format!(
-        "{{\"files_total\": {}, \"focus_trees\": {}, \"focuses_total\": {}, \"events_total\": {}, \"ideas_total\": {}, \"decision_categories_total\": {}, \"decisions_total\": {}, \"localisation_keys_total\": {}, \"gfx_sprite_count\": {}, \"dependency_mod_roots\": {}, \"country_tag_mappings\": {}, \"country_definition_files\": {}, \"country_leader_traits\": {}, \"characters_returned\": {}, \"history_character_files_returned\": {}, \"legacy_country_leaders_returned\": {}, \"history_state_files\": {}, \"history_states_total\": {}, \"history_states_returned\": {}, \"history_state_province_refs_total\": {}, \"province_definition_files\": {}, \"province_ids_from_definition_total\": {}}}",
-        files.len(),
-        focus_trees.len(),
-        focuses_total,
-        events_total,
-        ideas_total,
-        decision_categories_total,
-        decisions_total,
-        localisation_total,
-        sprite_total,
-        dependency_roots.len(),
-        country_tag_mappings.len(),
-        country_definition_files.len(),
-        country_leader_traits.len(),
-        characters.len(),
-        history_character_uses.len(),
-        legacy_country_leaders.len(),
-        history_state_files.len(),
-        history_states_total,
-        history_states.len(),
-        history_state_province_refs_total,
-        province_definitions.len(),
-        province_definition_ids_total
-    );
+    let counts = json::record!({
+        "files_total": files.len(),
+        "focus_trees": focus_trees.len(),
+        "focuses_total": focuses_total,
+        "events_total": events_total,
+        "ideas_total": ideas_total,
+        "decision_categories_total": decision_categories_total,
+        "decisions_total": decisions_total,
+        "localisation_keys_total": localisation_total,
+        "gfx_sprite_count": sprite_total,
+        "dependency_mod_roots": dependency_roots.len(),
+        "country_tag_mappings": country_tag_mappings.len(),
+        "country_definition_files": country_definition_files.len(),
+        "country_leader_traits": country_leader_traits.len(),
+        "characters_returned": characters.len(),
+        "history_character_files_returned": history_character_uses.len(),
+        "legacy_country_leaders_returned": legacy_country_leaders.len(),
+        "history_state_files": history_state_files.len(),
+        "history_states_total": history_states_total,
+        "history_states_returned": history_states.len(),
+        "history_state_province_refs_total": history_state_province_refs_total,
+        "province_definition_files": province_definitions.len(),
+        "province_ids_from_definition_total": province_definition_ids_total,
+    });
     let markdown_summary = render_mod_knowledge_markdown(ModKnowledgeMarkdownInput {
         root,
         metadata: &metadata,
@@ -497,171 +438,62 @@ pub fn mod_knowledge_json(
         content_files_sample: &content_files_sample,
     });
 
-    let mut out = String::new();
-    out.push_str("{\n");
-    out.push_str("  \"schema\": \"hoi4skill.mod_knowledge.v1\",\n");
-    out.push_str(&format!(
-        "  \"mod_root\": {},\n",
-        json_str(&root.display().to_string())
-    ));
-    out.push_str(&format!(
-        "  \"input\": {},\n",
-        json_str(&resolved.input.display().to_string())
-    ));
-    out.push_str(&format!(
-        "  \"input_kind\": {},\n",
-        json_str(&resolved.input_kind)
-    ));
-    out.push_str(&format!(
-        "  \"descriptor\": {{\"path\": {}, \"exists\": {}, \"metadata\": {}, \"dependencies\": {}, \"tags\": {}}},\n",
-        json_str(&descriptor_path.display().to_string()),
-        json_bool(descriptor_exists),
-        json_object(&metadata),
-        json_array(&descriptor_dependencies),
-        json_array(&descriptor_tags)
-    ));
-    out.push_str(&format!(
-        "  \"launcher_mod_files\": {},\n",
-        launcher_mod_summaries_json(&launcher_mod_files)
-    ));
-    out.push_str(&format!(
-        "  \"mod_kind\": {{\"kind\": {}, \"confidence\": {}, \"reasons\": {}}},\n",
-        json_str(&mod_kind.kind),
-        json_str(&mod_kind.confidence),
-        json_array(&mod_kind.reasons)
-    ));
-    out.push_str(&format!(
-        "  \"dependency_names\": {},\n",
-        json_array(&dependencies)
-    ));
-    out.push_str(&format!(
-        "  \"dependency_mod_roots\": {},\n",
-        json_array(&dependency_root_strings)
-    ));
-    out.push_str(&format!("  \"counts\": {},\n", counts_json));
-    out.push_str(&format!(
-        "  \"top_level_entries\": {},\n",
-        json_object(&top_level_entries)
-    ));
-    out.push_str(&format!(
-        "  \"file_extensions\": {},\n",
-        json_i64_entries(&extension_counts)
-    ));
-    out.push_str(&format!(
-        "  \"common_modules\": {},\n",
-        json_i64_entries(&common_modules)
-    ));
-    out.push_str("  \"knowledge_base\": {");
-    out.push_str(&format!(
-        "\"content_files_sample\": {}, ",
-        json_array(&content_files_sample)
-    ));
-    out.push_str(&format!(
-        "\"country_tags\": {}, ",
-        json_array(&country_tags)
-    ));
-    out.push_str(&format!(
-        "\"history_countries\": {}, ",
-        json_array(&history_countries)
-    ));
-    out.push_str(&format!(
-        "\"history_state_files\": {}, ",
-        json_array(&history_state_files)
-    ));
-    out.push_str(&format!(
-        "\"history_states\": {}, ",
-        history_states_json(&history_states)
-    ));
-    out.push_str(&format!(
-        "\"province_definitions\": {}, ",
-        province_definitions_json(&province_definitions)
-    ));
-    out.push_str(&format!(
-        "\"country_creation_syntax\": {}, ",
-        country_creation_syntax_json(&country_creation_syntax)
-    ));
-    out.push_str(&format!(
-        "\"dependency_country_creation_styles\": {}, ",
-        country_creation_syntax_array_json(&dependency_country_creation_styles)
-    ));
-    out.push_str(&format!(
-        "\"country_tag_mappings\": {}, ",
-        country_tag_mappings_json(&country_tag_mappings)
-    ));
-    out.push_str(&format!(
-        "\"country_definition_files\": {}, ",
-        json_array(&country_definition_files)
-    ));
-    out.push_str(&format!(
-        "\"country_leader_traits\": {}, ",
-        json_array(&country_leader_traits)
-    ));
-    out.push_str(&format!(
-        "\"characters\": {}, ",
-        character_styles_json(&characters)
-    ));
-    out.push_str(&format!(
-        "\"history_character_uses\": {}, ",
-        history_character_uses_json(&history_character_uses)
-    ));
-    out.push_str(&format!(
-        "\"legacy_country_leaders\": {}, ",
-        legacy_country_leaders_json(&legacy_country_leaders)
-    ));
-    out.push_str(&format!(
-        "\"focus_trees\": {}, ",
-        focus_trees_json(&focus_trees)
-    ));
-    out.push_str(&format!(
-        "\"focus_id_prefixes\": {}, ",
-        json_i64_entries(&focus_prefixes)
-    ));
-    out.push_str(&format!(
-        "\"focus_icons\": {}, ",
-        json_i64_entries(&focus_icons)
-    ));
-    out.push_str(&format!(
-        "\"event_namespaces\": {}, ",
-        event_namespace_stats_json(&event_namespaces)
-    ));
-    out.push_str(&format!(
-        "\"decision_categories\": {}, ",
-        json_array(&decision_categories)
-    ));
-    out.push_str(&format!(
-        "\"idea_pictures\": {}, ",
-        json_i64_entries(&idea_pictures)
-    ));
-    out.push_str(&format!(
-        "\"localisation_languages\": {}, ",
-        json_i64_entries(&localisation_languages)
-    ));
-    out.push_str(&format!(
-        "\"gfx_sprites_truncated\": {}, ",
-        json_bool(sprite_total > max_sprites)
-    ));
-    out.push_str(&format!(
-        "\"gfx_sprites\": {}, ",
-        json_string_entries(&sprites)
-    ));
-    out.push_str(&format!(
-        "\"content_samples\": {{\"focuses\": {}, \"events\": {}, \"ideas\": {}, \"decision_categories\": {}, \"decisions\": {}}}",
-        imported_focuses_json(&focuses),
-        imported_events_json(&events),
-        imported_ideas_json(&ideas),
-        imported_decision_categories_json(&decision_categories_imported),
-        imported_decisions_json(&decisions)
-    ));
-    out.push_str("},\n");
-    out.push_str(&format!(
-        "  \"anti_hallucination_rules\": {},\n",
-        json_array(&mod_knowledge_rules(&mod_kind, &dependencies))
-    ));
-    out.push_str(&format!(
-        "  \"markdown_summary\": {}\n",
-        json_str(&markdown_summary)
-    ));
-    out.push_str("}\n");
+    let mut out = json::report_object! {
+        "schema" => "hoi4skill.mod_knowledge.v1",
+        "mod_root" => root.to_string_lossy(),
+        "input" => resolved.input.to_string_lossy(),
+        "input_kind" => resolved.input_kind,
+        "descriptor" => json::record!({
+            "path": descriptor_path.to_string_lossy(),
+            "exists": descriptor_exists,
+            "metadata": metadata,
+            "dependencies": descriptor_dependencies,
+            "tags": descriptor_tags,
+        }),
+        "launcher_mod_files" => launcher_mod_files,
+        "mod_kind" => mod_kind,
+        "dependency_names" => dependencies,
+        "dependency_mod_roots" => dependency_root_strings,
+        "counts" => counts,
+        "top_level_entries" => top_level_entries,
+        "file_extensions" => json::entries(&extension_counts),
+        "common_modules" => json::entries(&common_modules),
+        "knowledge_base" => json::record!({
+            "content_files_sample": content_files_sample,
+            "country_tags": country_tags,
+            "history_countries": history_countries,
+            "history_state_files": history_state_files,
+            "history_states": history_states,
+            "province_definitions": province_definitions,
+            "country_creation_syntax": country_creation_syntax,
+            "dependency_country_creation_styles": dependency_country_creation_styles,
+            "country_tag_mappings": country_tag_mappings,
+            "country_definition_files": country_definition_files,
+            "country_leader_traits": country_leader_traits,
+            "characters": character_reports(&characters),
+            "history_character_uses": history_character_uses,
+            "legacy_country_leaders": legacy_country_leaders,
+            "focus_trees": focus_trees,
+            "focus_id_prefixes": json::entries(&focus_prefixes),
+            "focus_icons": json::entries(&focus_icons),
+            "event_namespaces": namespace_reports(&event_namespaces),
+            "decision_categories": decision_categories,
+            "idea_pictures": json::entries(&idea_pictures),
+            "localisation_languages": json::entries(&localisation_languages),
+            "gfx_sprites_truncated": sprite_total > max_sprites,
+            "gfx_sprites": json::entries(&sprites),
+            "content_samples": json::record!({
+                "focuses": focuses,
+                "events": events,
+                "ideas": ideas,
+                "decision_categories": decision_categories_imported,
+                "decisions": decisions,
+            }),
+        }),
+        "anti_hallucination_rules" => mod_knowledge_rules(&mod_kind, &dependencies),
+        "markdown_summary" => markdown_summary,
+    };
+    out.push('\n');
     Ok(out)
 }
 
@@ -684,22 +516,7 @@ pub fn launcher_mod_summaries(root: &Path) -> EngineResult<Vec<LauncherModSummar
 }
 
 pub fn launcher_mod_summaries_json(values: &[LauncherModSummary]) -> String {
-    format!(
-        "[{}]",
-        values
-            .iter()
-            .map(|launcher| {
-                format!(
-                    "{{\"file\": {}, \"metadata\": {}, \"dependencies\": {}, \"tags\": {}}}",
-                    json_str(&launcher.file),
-                    json_object(&launcher.metadata),
-                    json_array(&launcher.dependencies),
-                    json_array(&launcher.tags)
-                )
-            })
-            .collect::<Vec<_>>()
-            .join(", ")
-    )
+    json::report_json(values)
 }
 
 pub fn classify_mod_kind(

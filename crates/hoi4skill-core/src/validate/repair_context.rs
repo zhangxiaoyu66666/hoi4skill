@@ -18,7 +18,7 @@ pub fn validation_repair_context_json(
         .take(max_items)
         .enumerate()
         .map(|(idx, message)| {
-            validation_repair_item_json_with_context(
+            validation_repair_item(
                 idx + 1,
                 message,
                 index,
@@ -29,8 +29,7 @@ pub fn validation_repair_context_json(
                 max_examples,
             )
         })
-        .collect::<Vec<_>>()
-        .join(",\n");
+        .collect::<Vec<_>>();
     let dependency_strings = dependency_mods
         .iter()
         .map(|path| path.display().to_string())
@@ -67,29 +66,28 @@ pub fn validation_repair_context_json(
     } else {
         "ok"
     };
-    format!(
-        "{{\n  \"schema\": \"hoi4skill.validation_repair_context.v1\",\n  \"ok\": {},\n  \"status\": {},\n  \"mod_root\": {},\n  \"game_root\": {},\n  \"dependency_mods\": {},\n  \"changed_files\": {},\n  \"strict_code_index\": true,\n  \"code_example_retrieval\": {{\"status\": {}, \"library_count\": {}, \"error\": {}}},\n  \"effective_errors\": {},\n  \"effective_warnings\": {},\n  \"included_repair_items\": {},\n  \"repair_items\": [\n{}\n  ],\n  \"ai_rules\": {},\n  \"next_commands\": {},\n  \"anti_hallucination_rule\": {}\n}}\n",
-        json_bool(report.effective_reporter.errors.is_empty()),
-        if report.effective_reporter.errors.is_empty() {
-            json_str("ok")
-        } else {
-            json_str("needs_repair")
-        },
-        json_str(&root.display().to_string()),
-        json_str(&game_root.display().to_string()),
-        json_array(&dependency_strings),
-        json_array(&report.changed_files),
-        json_str(retrieval_status),
-        libraries.len(),
-        json_optional_str(retrieval_error),
-        report.effective_reporter.errors.len(),
-        report.effective_reporter.warnings.len(),
-        report.effective_reporter.errors.len().min(max_items),
-        items,
-        json_array(&ai_rules),
-        json_array(&next_commands),
-        json_str("If a symbol, syntax, scope, picture, idea, or modifier is absent from this context and strict code index, fail or ask instead of inventing Clausewitz code.")
-    )
+    json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.validation_repair_context.v1",
+        "ok" => report.effective_reporter.errors.is_empty(),
+        "status" => if report.effective_reporter.errors.is_empty() { "ok" } else { "needs_repair" },
+        "mod_root" => root.to_string_lossy(),
+        "game_root" => game_root.to_string_lossy(),
+        "dependency_mods" => dependency_strings,
+        "changed_files" => report.changed_files,
+        "strict_code_index" => true,
+        "code_example_retrieval" => json::record!({
+            "status": retrieval_status,
+            "library_count": libraries.len(),
+            "error": retrieval_error,
+        }),
+        "effective_errors" => report.effective_reporter.errors.len(),
+        "effective_warnings" => report.effective_reporter.warnings.len(),
+        "included_repair_items" => report.effective_reporter.errors.len().min(max_items),
+        "repair_items" => items,
+        "ai_rules" => ai_rules,
+        "next_commands" => next_commands,
+        "anti_hallucination_rule" => "If a symbol, syntax, scope, picture, idea, or modifier is absent from this context and strict code index, fail or ask instead of inventing Clausewitz code.",
+    })
 }
 
 pub fn validation_repair_context_markdown(
@@ -324,19 +322,46 @@ pub(super) fn validation_command_path_arg(path: &Path) -> String {
 }
 
 pub fn validation_repair_item_json(priority: usize, message: &str, index: &GameIndex) -> String {
-    validation_repair_item_json_with_context(priority, message, index, None, None, &[], &[], 0)
+    json::report_json(&validation_repair_item(
+        priority,
+        message,
+        index,
+        None,
+        None,
+        &[],
+        &[],
+        0,
+    ))
 }
 
-fn validation_repair_item_json_with_context(
+#[derive(serde::Serialize)]
+struct RepairItem<'a> {
     priority: usize,
-    message: &str,
+    blocking: bool,
+    category: String,
+    file: Option<String>,
+    kind: Option<String>,
+    symbol: Option<String>,
+    message: &'a str,
+    related_indexed_code: Vec<CodeSymbolMatch>,
+    repair_queries: Vec<String>,
+    retrieved_code_examples: Vec<ClausewitzExample>,
+    required_action: String,
+    questions: Vec<String>,
+    do_not_fix_by: Vec<String>,
+    suggested_commands: Vec<String>,
+}
+
+fn validation_repair_item<'a>(
+    priority: usize,
+    message: &'a str,
     index: &GameIndex,
     mod_root: Option<&Path>,
     game_root: Option<&Path>,
     dependency_mods: &[PathBuf],
     libraries: &[PathBuf],
     max_examples: usize,
-) -> String {
+) -> RepairItem<'a> {
     let file = validation_repair_file(message);
     let (kind, symbol) = validation_repair_kind_symbol(message);
     let query = symbol.as_deref().unwrap_or(message);
@@ -352,20 +377,26 @@ fn validation_repair_item_json_with_context(
     );
     let do_not_fix_by = validation_repair_do_not_fix_by(message, kind.as_deref());
     let questions = validation_repair_questions(message, symbol.as_deref());
-    format!(
-        "    {{\n      \"priority\": {},\n      \"blocking\": true,\n      \"category\": {},\n      \"file\": {},\n      \"kind\": {},\n      \"symbol\": {},\n      \"message\": {},\n      \"related_indexed_code\": {},\n      \"repair_queries\": {},\n      \"retrieved_code_examples\": {},\n      \"required_action\": {},\n      \"questions\": {},\n      \"do_not_fix_by\": {},\n      \"suggested_commands\": {}\n    }}",
+    RepairItem {
         priority,
-        json_str(&validation_repair_category(message, kind.as_deref())),
-        file.map(|value| json_str(&value)).unwrap_or_else(|| "null".to_string()),
-        kind.map(|value| json_str(&value)).unwrap_or_else(|| "null".to_string()),
-        symbol.map(|value| json_str(&value)).unwrap_or_else(|| "null".to_string()),
-        json_str(message),
-        validation_code_matches_json(&candidates),
-        json_array(&repair_queries),
-        validation_clausewitz_examples_json(&examples),
-        json_str(&validation_repair_required_action(message)),
-        json_array(&questions),
-        json_array(&do_not_fix_by),
-        json_array(&commands)
-    )
+        blocking: true,
+        category: validation_repair_category(message, kind.as_deref()),
+        file,
+        kind,
+        symbol,
+        message,
+        related_indexed_code: candidates,
+        repair_queries,
+        retrieved_code_examples: examples
+            .into_iter()
+            .map(|mut example| {
+                example.code = truncate_chars(&example.code, 4_000);
+                example
+            })
+            .collect(),
+        required_action: validation_repair_required_action(message),
+        questions,
+        do_not_fix_by,
+        suggested_commands: commands,
+    }
 }

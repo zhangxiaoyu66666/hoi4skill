@@ -38,22 +38,21 @@ pub fn json_i64_object(values: &BTreeMap<String, i64>) -> String {
     report_json(values)
 }
 
-fn entries<T: serde::Serialize>(values: &BTreeMap<String, T>) -> String {
-    #[derive(serde::Serialize)]
-    struct Entry<'a, T> {
-        key: &'a str,
-        value: &'a T,
-    }
-    report_json(
-        &values
-            .iter()
-            .map(|(key, value)| Entry { key, value })
-            .collect::<Vec<_>>(),
-    )
+#[derive(serde::Serialize)]
+pub(crate) struct Entry<'a, T> {
+    key: &'a str,
+    value: &'a T,
+}
+
+pub(crate) fn entries<T>(values: &BTreeMap<String, T>) -> Vec<Entry<'_, T>> {
+    values
+        .iter()
+        .map(|(key, value)| Entry { key, value })
+        .collect()
 }
 
 pub fn json_i64_entries(values: &BTreeMap<String, i64>) -> String {
-    entries(values)
+    report_json(&entries(values))
 }
 
 pub fn json_object(values: &BTreeMap<String, String>) -> String {
@@ -61,7 +60,7 @@ pub fn json_object(values: &BTreeMap<String, String>) -> String {
 }
 
 pub fn json_string_entries(values: &BTreeMap<String, String>) -> String {
-    entries(values)
+    report_json(&entries(values))
 }
 
 pub fn json_raw_object(values: &BTreeMap<String, String>) -> String {
@@ -128,7 +127,11 @@ pub fn json_string_array_field(text: &str, key: &str) -> Vec<String> {
 }
 
 // Keep v1 inline separators consumed by older workflow evidence readers.
-pub(crate) struct ReportFormatter;
+#[derive(Default)]
+pub(crate) struct ReportFormatter {
+    multiline_rows: bool,
+    array_depth: usize,
+}
 impl serde_json::ser::Formatter for ReportFormatter {
     fn begin_object_key<W: std::io::Write + ?Sized>(
         &mut self,
@@ -144,12 +147,30 @@ impl serde_json::ser::Formatter for ReportFormatter {
     fn begin_object_value<W: std::io::Write + ?Sized>(&mut self, w: &mut W) -> std::io::Result<()> {
         w.write_all(b": ")
     }
+    fn begin_array<W: std::io::Write + ?Sized>(&mut self, w: &mut W) -> std::io::Result<()> {
+        self.array_depth += 1;
+        if self.multiline_rows && self.array_depth == 1 {
+            w.write_all(b"[\n")
+        } else {
+            w.write_all(b"[")
+        }
+    }
+    fn end_array<W: std::io::Write + ?Sized>(&mut self, w: &mut W) -> std::io::Result<()> {
+        self.array_depth -= 1;
+        if self.multiline_rows && self.array_depth == 0 {
+            w.write_all(b"\n  ]")
+        } else {
+            w.write_all(b"]")
+        }
+    }
     fn begin_array_value<W: std::io::Write + ?Sized>(
         &mut self,
         w: &mut W,
         first: bool,
     ) -> std::io::Result<()> {
-        if first {
+        if self.multiline_rows && self.array_depth == 1 {
+            w.write_all(if first { b"    " } else { b",\n    " })
+        } else if first {
             Ok(())
         } else {
             w.write_all(b", ")
@@ -171,6 +192,32 @@ macro_rules! report_object {
 }
 pub(crate) use report_object;
 
+// A complete subreport stays ordered even if a downstream crate uses a
+// different map implementation for serde_json::Value. Only internal output
+// from our own serializer is accepted here.
+pub(crate) type Record = Box<serde_json::value::RawValue>;
+
+pub(crate) fn encoded_record(text: String) -> Record {
+    serde_json::value::RawValue::from_string(text).expect("serialized report is valid JSON")
+}
+
+macro_rules! record {
+    ({ $($key:literal : $value:expr),* $(,)? }) => {
+        $crate::json::encoded_record($crate::json::report_object! { $($key => $value),* })
+    };
+}
+pub(crate) use record;
+
+pub(crate) fn multiline_rows<T: serde::Serialize>(rows: &[T]) -> Record {
+    let format = ReportFormatter {
+        multiline_rows: true,
+        ..Default::default()
+    };
+    encoded_record(encode_with(format, |serializer| {
+        serde::Serialize::serialize(rows, serializer)
+    }))
+}
+
 pub(crate) fn report_json<T: serde::Serialize + ?Sized>(value: &T) -> String {
     encode_report(|serializer| value.serialize(serializer))
 }
@@ -180,10 +227,41 @@ pub(crate) fn encode_report(
         &mut serde_json::Serializer<&mut Vec<u8>, ReportFormatter>,
     ) -> serde_json::Result<()>,
 ) -> String {
+    encode_with(ReportFormatter::default(), encode)
+}
+
+fn encode_with(
+    formatter: ReportFormatter,
+    encode: impl FnOnce(
+        &mut serde_json::Serializer<&mut Vec<u8>, ReportFormatter>,
+    ) -> serde_json::Result<()>,
+) -> String {
     let mut bytes = Vec::new();
-    let mut serializer = serde_json::Serializer::with_formatter(&mut bytes, ReportFormatter);
+    let mut serializer = serde_json::Serializer::with_formatter(&mut bytes, formatter);
     encode(&mut serializer).expect("report has string keys and a memory buffer");
     String::from_utf8(bytes).expect("serde_json writes UTF-8")
+}
+
+pub(crate) fn display_path<S: serde::Serializer>(
+    value: &std::path::Path,
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    serializer.serialize_str(&value.to_string_lossy())
+}
+
+pub(crate) fn display_optional_path<S: serde::Serializer>(
+    value: &Option<std::path::PathBuf>,
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    match value {
+        Some(path) => display_path(path, serializer),
+        None => serializer.serialize_none(),
+    }
+}
+
+pub(crate) fn with_newline(mut text: String) -> String {
+    text.push('\n');
+    text
 }
 
 pub(crate) fn page<T>(items: &[T], max: usize) -> &[T] {
