@@ -343,32 +343,49 @@ pub fn collect_mod_alignment_texts(
 fn alignment_texts(view: &SourceView<'_>) -> EngineResult<BTreeMap<String, Vec<TextHit>>> {
     let mut out = BTreeMap::new();
     let mod_root = view.root;
-    for item in &view.files {
-        view.cancel.check()?;
-        if item.layer != SourceLayer::ProjectMod {
-            continue;
-        }
-        let file = mod_root.join(&item.path);
-        let ext = file
-            .extension()
-            .and_then(OsStr::to_str)
-            .unwrap_or("")
-            .to_ascii_lowercase();
-        let rel = relative_slash_path(mod_root, &file);
-        if matches!(ext.as_str(), "yml" | "yaml") && slash_path(&file).contains("/localisation/") {
-            for (key, value) in localisation_entries_with_values(&view.text(&file)?) {
+    view.chunks(
+        |chunk| {
+            let mut out = BTreeMap::new();
+            for item in chunk {
                 view.cancel.check()?;
-                add_actual_hit(&mut out, &value, format!("{rel}:{key}"));
-            }
-        } else if matches!(ext.as_str(), "txt" | "gui" | "gfx" | "asset" | "mod") {
-            let text = strip_comments_checked(&view.text(&file)?, view.cancel)?;
-            for key in ["id", "name"] {
-                for value in assignment_values_in_text(&text, key) {
-                    add_actual_hit(&mut out, &value, format!("{rel}:{key}"));
+                if item.layer != SourceLayer::ProjectMod {
+                    continue;
+                }
+                let file = mod_root.join(&item.path);
+                let ext = file
+                    .extension()
+                    .and_then(OsStr::to_str)
+                    .unwrap_or("")
+                    .to_ascii_lowercase();
+                let rel = relative_slash_path(mod_root, &file);
+                if matches!(ext.as_str(), "yml" | "yaml")
+                    && slash_path(&file).contains("/localisation/")
+                {
+                    for (key, value) in localisation_entries_with_values(&view.text(&file)?) {
+                        view.cancel.check()?;
+                        add_actual_hit(&mut out, &value, format!("{rel}:{key}"));
+                    }
+                } else if matches!(ext.as_str(), "txt" | "gui" | "gfx" | "asset" | "mod") {
+                    let text = strip_comments_checked(&view.text(&file)?, view.cancel)?;
+                    for key in ["id", "name"] {
+                        for value in assignment_values_in_text(&text, key) {
+                            view.cancel.check()?;
+                            add_actual_hit(&mut out, &value, format!("{rel}:{key}"));
+                        }
+                    }
                 }
             }
-        }
-    }
+
+            Ok(out)
+        },
+        |part| {
+            for (key, mut values) in part {
+                view.cancel.check()?;
+                out.entry(key).or_insert_with(Vec::new).append(&mut values);
+            }
+            Ok(())
+        },
+    )?;
     Ok(out)
 }
 

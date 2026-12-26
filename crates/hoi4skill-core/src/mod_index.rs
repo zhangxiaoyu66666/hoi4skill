@@ -56,13 +56,79 @@ pub fn build_mod_index_overlay(
 
 fn build_mod_index_from(view: &SourceView<'_>) -> EngineResult<ModIndex> {
     let files_total = view.files.len();
-    let localisation = collect_focus_localisation_from(view)?;
+    let mut titles = BTreeMap::new();
     let mut symbols = Vec::new();
-    collect_imported_content_symbols(view, &localisation, &mut symbols)?;
-    collect_localisation_symbols(view, &mut symbols)?;
-    collect_gfx_symbols(view, &mut symbols)?;
-    collect_country_tag_symbols(view, &mut symbols)?;
-    collect_scripted_symbols(view, &mut symbols)?;
+    view.chunks(
+        |chunk| {
+            let mut imports = ImportPaths::default();
+            let mut out = Vec::new();
+            let mut titles = BTreeMap::new();
+            for entry in chunk {
+                view.cancel.check()?;
+                let p = &entry.path;
+                if imports.add(view.root, p) {
+                    continue;
+                }
+                let path = view.root.join(p);
+                if p.starts_with("localisation") {
+                    collect_localisation_symbols(view, &path, &mut titles, &mut out)?;
+                } else if p.starts_with("interface") {
+                    collect_gfx_symbols(view, &path, &mut out)?;
+                } else if p.extension().is_some_and(|e| e.eq_ignore_ascii_case("txt")) {
+                    if p.starts_with("common/country_tags") {
+                        collect_country_tag_symbols(view, &path, &mut out)?;
+                    } else if p.starts_with("common/scripted_effects") {
+                        collect_direct_definition_symbols(
+                            view,
+                            "scripted_effect",
+                            &path,
+                            &mut out,
+                        )?;
+                    } else if p.starts_with("common/scripted_triggers") {
+                        collect_direct_definition_symbols(
+                            view,
+                            "scripted_trigger",
+                            &path,
+                            &mut out,
+                        )?;
+                    } else if p.starts_with("common/on_actions") {
+                        collect_direct_definition_symbols(view, "on_action", &path, &mut out)?;
+                    }
+                }
+            }
+            collect_imported_content_symbols(
+                view,
+                imports.parse(view, &BTreeMap::new())?,
+                &mut out,
+            )?;
+            Ok((titles, out))
+        },
+        |(part, out)| {
+            for (k, v) in part {
+                view.cancel.check()?;
+                titles.insert(k, v);
+            }
+            symbols.extend(out);
+            Ok(())
+        },
+    )?;
+    // A localisation file may occur after its consumers in another layer.
+    // Event titles use their explicit key, all other imported kinds use ID.
+    for symbol in &mut symbols {
+        view.cancel.check()?;
+        match symbol.kind.as_str() {
+            "event" => {
+                symbol.title = symbol
+                    .title
+                    .take()
+                    .and_then(|key| titles.get(&key).cloned())
+            }
+            "focus" | "idea" | "decision_category" | "decision" => {
+                symbol.title = titles.get(&symbol.id).cloned()
+            }
+            _ => {}
+        }
+    }
     view.cancel.check()?;
     symbols.sort_by(|a, b| {
         a.kind
@@ -746,40 +812,74 @@ fn collect_references_from(
         return Ok(Vec::new());
     }
     let mut references = Vec::new();
-    for entry in &view.files {
-        view.cancel.check()?;
-        let file = view.root.join(&entry.path);
-        if !is_text_index_file(&file) {
-            continue;
-        }
-        let text = view.text(&file)?;
-        let rel = rel_slash(view.root, &file);
-        for symbol in symbols {
-            view.cancel.check()?;
-            let matches = text.matches(symbol).count();
-            if matches == 0 {
-                continue;
+
+    // Only commit errors before the first N matches in file order. A
+    // speculative read from a later chunk must not change a limited query.
+    let limit = max_references.max(1);
+    let done = std::sync::atomic::AtomicBool::new(false);
+    view.chunks(
+        |chunk| {
+            let mut references = Vec::new();
+            if done.load(std::sync::atomic::Ordering::Relaxed) {
+                return Ok((references, None));
             }
-            references.push(ImpactReference {
-                symbol: symbol.clone(),
-                file: rel.clone(),
-                matches,
-                relation: "text_reference".to_string(),
-            });
-            if references.len() >= max_references {
-                return Ok(references);
+            for entry in chunk {
+                view.cancel.check()?;
+                let file = view.root.join(&entry.path);
+                if !is_text_index_file(&file) {
+                    continue;
+                }
+
+                let text = match view.text(&file) {
+                    Ok(text) => text,
+                    Err(e) => return Ok((references, Some(e))),
+                };
+                let rel = rel_slash(view.root, &file);
+                for symbol in symbols {
+                    view.cancel.check()?;
+                    let mut matches = 0;
+                    for _ in text.matches(symbol) {
+                        if matches % 1024 == 0 {
+                            view.cancel.check()?;
+                        }
+                        matches += 1;
+                    }
+                    if matches == 0 {
+                        continue;
+                    }
+                    references.push(ImpactReference {
+                        symbol: symbol.clone(),
+                        file: rel.clone(),
+                        matches,
+                        relation: "text_reference".to_string(),
+                    });
+                    if references.len() >= limit {
+                        return Ok((references, None));
+                    }
+                }
             }
-        }
-    }
+
+            Ok((references, None))
+        },
+        |(part, error)| {
+            references.extend(part.into_iter().take(limit - references.len()));
+            if references.len() >= limit {
+                done.store(true, std::sync::atomic::Ordering::Relaxed);
+            } else if let Some(err) = error {
+                return Err(err);
+            }
+            view.cancel.check()
+        },
+    )?;
     Ok(references)
 }
 
 fn collect_imported_content_symbols(
     view: &SourceView<'_>,
-    localisation: &BTreeMap<String, String>,
+    imports: Imports,
     out: &mut Vec<ModSymbol>,
 ) -> EngineResult<()> {
-    for focus in import_focuses_from(view, view.txt("common/national_focus")?, localisation)? {
+    for focus in imports.focuses {
         view.cancel.check()?;
         let mut extra = BTreeMap::new();
         if let Some(icon) = focus.icon {
@@ -798,7 +898,7 @@ fn collect_imported_content_symbols(
             extra,
         });
     }
-    for event in import_events_from(view, view.txt("events")?, localisation)? {
+    for event in imports.events {
         view.cancel.check()?;
         let mut extra = BTreeMap::new();
         extra.insert("event_type".to_string(), event.event_type);
@@ -814,11 +914,11 @@ fn collect_imported_content_symbols(
             file: event.file,
             owner: event.namespace.clone(),
             parent: event.namespace,
-            title: event.title,
+            title: event.title_key,
             extra,
         });
     }
-    for idea in import_ideas_from(view, view.txt("common/ideas")?, localisation)? {
+    for idea in imports.ideas {
         view.cancel.check()?;
         let mut extra = BTreeMap::new();
         if let Some(picture) = idea.picture {
@@ -834,11 +934,7 @@ fn collect_imported_content_symbols(
             extra,
         });
     }
-    for category in import_decision_categories_from(
-        view,
-        view.txt("common/decisions/categories")?,
-        localisation,
-    )? {
+    for category in imports.decision_categories {
         view.cancel.check()?;
         let mut extra = BTreeMap::new();
         if let Some(icon) = category.icon {
@@ -854,7 +950,7 @@ fn collect_imported_content_symbols(
             extra,
         });
     }
-    for decision in import_decisions_from(view, view.txt("common/decisions")?, localisation)? {
+    for decision in imports.decisions {
         view.cancel.check()?;
         let mut extra = BTreeMap::new();
         if let Some(icon) = decision.icon {
@@ -878,127 +974,128 @@ fn collect_imported_content_symbols(
 
 fn collect_localisation_symbols(
     view: &SourceView<'_>,
+    file: &Path,
+    titles: &mut BTreeMap<String, String>,
     out: &mut Vec<ModSymbol>,
 ) -> EngineResult<()> {
-    for file in view.under("localisation")? {
+    view.cancel.check()?;
+    let ext = file
+        .extension()
+        .and_then(OsStr::to_str)
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    if ext != "yml" && ext != "yaml" {
+        return Ok(());
+    }
+    let text = view.text(file)?;
+    let mut keys = BTreeSet::new();
+    let translated = file.to_string_lossy().ends_with("simp_chinese.yml");
+    for line in text.lines() {
         view.cancel.check()?;
-        let ext = file
-            .extension()
-            .and_then(OsStr::to_str)
-            .unwrap_or("")
-            .to_ascii_lowercase();
-        if ext != "yml" && ext != "yaml" {
-            continue;
+        collect_localisation_keys(line, &mut keys);
+        if translated {
+            if let Some((k, v)) = parse_localisation_line(line) {
+                titles.insert(k, v);
+            }
         }
-        let text = view.text(&file)?;
-        let mut keys = BTreeSet::new();
-        collect_localisation_keys(&text, &mut keys);
-        let rel = rel_slash(view.root, &file);
-        let language = localisation_language_from_path(&rel);
-        for key in keys {
-            view.cancel.check()?;
-            out.push(ModSymbol {
-                kind: "localisation".to_string(),
-                id: key,
-                file: rel.clone(),
-                owner: language.clone(),
-                parent: language.clone(),
-                title: None,
-                extra: BTreeMap::new(),
-            });
-        }
+    }
+    let rel = rel_slash(view.root, file);
+    let language = localisation_language_from_path(&rel);
+    for key in keys {
+        view.cancel.check()?;
+        out.push(ModSymbol {
+            kind: "localisation".to_string(),
+            id: key,
+            file: rel.clone(),
+            owner: language.clone(),
+            parent: language.clone(),
+            title: None,
+            extra: BTreeMap::new(),
+        });
     }
     Ok(())
 }
 
-fn collect_gfx_symbols(view: &SourceView<'_>, out: &mut Vec<ModSymbol>) -> EngineResult<()> {
-    for file in view.under("interface")? {
+fn collect_gfx_symbols(
+    view: &SourceView<'_>,
+    file: &Path,
+    out: &mut Vec<ModSymbol>,
+) -> EngineResult<()> {
+    view.cancel.check()?;
+    if file.extension().and_then(OsStr::to_str).unwrap_or("") != "gfx" {
+        return Ok(());
+    }
+    let text = view.text(file)?;
+    let mut sprites = BTreeSet::new();
+    collect_sprite_names(&text, &mut sprites);
+    let rel = rel_slash(view.root, file);
+    for sprite in sprites {
         view.cancel.check()?;
-        if file.extension().and_then(OsStr::to_str).unwrap_or("") != "gfx" {
-            continue;
-        }
-        let text = view.text(&file)?;
-        let mut sprites = BTreeSet::new();
-        collect_sprite_names(&text, &mut sprites);
-        let rel = rel_slash(view.root, &file);
-        for sprite in sprites {
-            view.cancel.check()?;
-            out.push(ModSymbol {
-                kind: "sprite".to_string(),
-                id: sprite,
-                file: rel.clone(),
-                owner: None,
-                parent: None,
-                title: None,
-                extra: BTreeMap::new(),
-            });
-        }
+        out.push(ModSymbol {
+            kind: "sprite".to_string(),
+            id: sprite,
+            file: rel.clone(),
+            owner: None,
+            parent: None,
+            title: None,
+            extra: BTreeMap::new(),
+        });
     }
     Ok(())
 }
 
 fn collect_country_tag_symbols(
     view: &SourceView<'_>,
+    file: &Path,
     out: &mut Vec<ModSymbol>,
 ) -> EngineResult<()> {
-    for file in view.txt("common/country_tags")? {
+    view.cancel.check()?;
+    let text = strip_comments_checked(&view.text(file)?, view.cancel)?;
+    let rel = rel_slash(view.root, file);
+    for line in text.lines() {
         view.cancel.check()?;
-        let text = strip_comments(&view.text(&file)?);
-        let rel = rel_slash(view.root, &file);
-        for line in text.lines() {
-            view.cancel.check()?;
-            let Some(tag) = assignment_key(line) else {
-                continue;
-            };
-            if !looks_like_tag(tag) {
-                continue;
-            }
-            out.push(ModSymbol {
-                kind: "country_tag".to_string(),
-                id: tag.to_string(),
-                file: rel.clone(),
-                owner: None,
-                parent: None,
-                title: None,
-                extra: BTreeMap::new(),
-            });
+        let Some(tag) = assignment_key(line) else {
+            continue;
+        };
+        if !looks_like_tag(tag) {
+            continue;
         }
+        out.push(ModSymbol {
+            kind: "country_tag".to_string(),
+            id: tag.to_string(),
+            file: rel.clone(),
+            owner: None,
+            parent: None,
+            title: None,
+            extra: BTreeMap::new(),
+        });
     }
-    Ok(())
-}
-
-fn collect_scripted_symbols(view: &SourceView<'_>, out: &mut Vec<ModSymbol>) -> EngineResult<()> {
-    collect_direct_definition_symbols(view, "common/scripted_effects", "scripted_effect", out)?;
-    collect_direct_definition_symbols(view, "common/scripted_triggers", "scripted_trigger", out)?;
-    collect_direct_definition_symbols(view, "common/on_actions", "on_action", out)?;
     Ok(())
 }
 
 fn collect_direct_definition_symbols(
     view: &SourceView<'_>,
-    rel_dir: &str,
     kind: &str,
+    file: &Path,
     out: &mut Vec<ModSymbol>,
 ) -> EngineResult<()> {
-    for file in view.txt(rel_dir)? {
+    view.cancel.check()?;
+    let text = strip_comments_checked(&view.text(file)?, view.cancel)?;
+    let rel = rel_slash(view.root, file);
+    for (id, _) in direct_child_blocks(&text) {
         view.cancel.check()?;
-        let text = strip_comments(&view.text(&file)?);
-        let rel = rel_slash(view.root, &file);
-        for (id, _) in direct_child_blocks(&text) {
-            view.cancel.check()?;
-            if !is_identifier_like(&id) || is_import_definition_field(&id) {
-                continue;
-            }
-            out.push(ModSymbol {
-                kind: kind.to_string(),
-                id,
-                file: rel.clone(),
-                owner: None,
-                parent: None,
-                title: None,
-                extra: BTreeMap::new(),
-            });
+        if !is_identifier_like(&id) || is_import_definition_field(&id) {
+            continue;
         }
+        out.push(ModSymbol {
+            kind: kind.to_string(),
+            id,
+            file: rel.clone(),
+            owner: None,
+            parent: None,
+            title: None,
+            extra: BTreeMap::new(),
+        });
     }
     Ok(())
 }

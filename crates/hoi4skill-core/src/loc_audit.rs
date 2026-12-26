@@ -97,53 +97,69 @@ pub fn loc_audit_overlay(
     cancel.check()?;
     let filter = AuditFilter::new(changed_only, changed)?;
     let view = SourceView::new(Path::new("."), source, cancel)?;
-    let mut defined: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
-    let mut all_locations: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    // Share paths across keys. Most keys occur once, so render path:line
+    // strings only for duplicate reports.
+    let mut defined = BTreeMap::<String, Vec<(usize, usize)>>::new();
+    let mut paths = Vec::new();
     let mut languages = BTreeMap::<String, i64>::new();
-    let mut files_total = 0;
     let mut token_issues = Vec::new();
-    for file in view.under("localisation")? {
-        if !is_localisation_yml(&file) {
-            continue;
-        }
-        files_total += 1;
-        let rel = rel_slash(view.root, &file);
-        if let Some(language) = loc_language_from_rel(&rel) {
-            *languages.entry(language).or_default() += 1;
-        }
-        let text = view.text(&file)?;
-        let include_tokens = filter.matches(&rel);
-        for (line_no, line) in text.lines().enumerate() {
-            cancel.check()?;
-            let Some(key) = localisation_key(line) else {
-                continue;
-            };
-            defined
-                .entry(key.to_string())
-                .or_default()
-                .insert(rel.clone());
-            all_locations
-                .entry(key.to_string())
-                .or_default()
-                .push(format!("{rel}:{}", line_no + 1));
-            if !include_tokens {
-                continue;
+    view.chunks(
+        |chunk| {
+            let mut part = Vec::new();
+            for entry in chunk {
+                cancel.check()?;
+                if !entry.path.starts_with("localisation") || !is_localisation_yml(&entry.path) {
+                    continue;
+                }
+                let rel = slash_path(&entry.path);
+                let text = view.text(&view.root.join(&entry.path))?;
+                let include_tokens = filter.matches(&rel);
+                let mut keys = Vec::new();
+                let mut issues = Vec::new();
+                for (n, line) in text.lines().enumerate() {
+                    cancel.check()?;
+                    let Some(key) = localisation_key(line) else {
+                        continue;
+                    };
+                    keys.push((key.to_owned(), n + 1));
+                    if !include_tokens {
+                        continue;
+                    }
+                    let Some((key, value)) = parse_localisation_line(line) else {
+                        continue;
+                    };
+                    let (_, tokens) = extract_localisation_tokens(&value);
+                    if !tokens.is_empty() {
+                        issues.push(LocTokenIssue {
+                            key,
+                            file: rel.clone(),
+                            line: n + 1,
+                            issues: tokens,
+                        });
+                    }
+                }
+                part.push((rel, keys, issues));
             }
-            let Some((key, value)) = parse_localisation_line(line) else {
-                continue;
-            };
-            let (_, issues) = extract_localisation_tokens(&value);
-            if !issues.is_empty() {
-                token_issues.push(LocTokenIssue {
-                    key,
-                    file: rel.clone(),
-                    line: line_no + 1,
-                    issues,
-                });
+            Ok(part)
+        },
+        |part| {
+            for (rel, keys, issues) in part {
+                cancel.check()?;
+                if let Some(language) = loc_language_from_rel(&rel) {
+                    *languages.entry(language).or_default() += 1;
+                }
+                let id = paths.len();
+                paths.push(rel);
+                for (key, line) in keys {
+                    cancel.check()?;
+                    defined.entry(key).or_default().push((id, line));
+                }
+                token_issues.extend(issues);
             }
-        }
-    }
-
+            Ok(())
+        },
+    )?;
+    let files_total = paths.len();
     let refs = collect_project_localisation_refs(&view)?;
     let mut missing = Vec::new();
     for (key, files) in &refs {
@@ -158,22 +174,31 @@ pub fn loc_audit_overlay(
     let keys_total = defined.len();
     let mut orphan = Vec::new();
     let mut duplicate = Vec::new();
-    for (key, files) in defined {
+    for (key, hits) in defined {
         cancel.check()?;
-        if !files.iter().any(|f| filter.matches(f)) {
+        if !hits.iter().any(|&(id, _)| filter.matches(&paths[id])) {
             continue;
         }
-        if let Some(locations) = all_locations.remove(&key).filter(|v| v.len() > 1) {
+        if hits.len() > 1 {
+            let mut files = Vec::with_capacity(hits.len());
+            for &(id, line) in &hits {
+                cancel.check()?;
+                files.push(format!("{}:{line}", paths[id]));
+            }
             duplicate.push(LocIssue {
                 key: key.clone(),
-                files: locations,
+                files,
             });
         }
         if !refs.contains_key(&key) {
-            orphan.push(LocIssue {
-                key,
-                files: files.into_iter().collect(),
-            });
+            let files = hits
+                .into_iter()
+                .map(|(id, _)| &paths[id])
+                .collect::<BTreeSet<_>>()
+                .into_iter()
+                .cloned()
+                .collect();
+            orphan.push(LocIssue { key, files });
         }
     }
     cancel.check()?;
@@ -369,57 +394,75 @@ fn collect_project_localisation_refs(
     view: &SourceView<'_>,
 ) -> EngineResult<BTreeMap<String, BTreeSet<String>>> {
     let mut refs: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
-    let mut reporter = Reporter::default();
-    for entry in &view.files {
-        view.cancel.check()?;
-        let file = view.root.join(&entry.path);
-        let ext = file
-            .extension()
-            .and_then(OsStr::to_str)
-            .unwrap_or("")
-            .to_ascii_lowercase();
-        if !matches!(ext.as_str(), "txt" | "gui" | "gfx" | "asset") {
-            continue;
-        }
-        let text = strip_comments_checked(&view.text(&file)?, view.cancel)?;
-        let mut path_refs = BTreeMap::<String, BTreeSet<PathBuf>>::new();
-        collect_localisation_refs_for_purpose(
-            &file,
-            &text,
-            ValidationPurpose::Authoring,
-            &mut path_refs,
-            &mut BTreeMap::new(),
-            &mut reporter,
-        );
-        for (key, paths) in path_refs {
-            for path in paths {
-                refs.entry(key.clone())
-                    .or_default()
-                    .insert(rel_slash(view.root, &path));
+    view.chunks(
+        |chunk| {
+            let mut refs = BTreeMap::<String, BTreeSet<String>>::new();
+            let mut paths = ImportPaths::default();
+            for entry in chunk {
+                view.cancel.check()?;
+                let file = view.root.join(&entry.path);
+                let ext = file
+                    .extension()
+                    .and_then(OsStr::to_str)
+                    .unwrap_or("")
+                    .to_ascii_lowercase();
+                if !matches!(ext.as_str(), "txt" | "gui" | "gfx" | "asset") {
+                    continue;
+                }
+                if entry.path.starts_with("common/ideas")
+                    || entry.path.starts_with("common/decisions")
+                {
+                    paths.add(view.root, &entry.path);
+                }
+                let norm = slash_path(&file);
+                if !norm.contains("/common/national_focus/") && !norm.contains("/events/") {
+                    continue;
+                }
+                let text = strip_comments_checked(&view.text(&file)?, view.cancel)?;
+                let mut path_refs = BTreeMap::<String, BTreeSet<PathBuf>>::new();
+                collect_localisation_refs_for_purpose(
+                    &file,
+                    &text,
+                    ValidationPurpose::Authoring,
+                    &mut path_refs,
+                    &mut BTreeMap::new(),
+                    &mut Reporter::default(),
+                );
+                for (key, paths) in path_refs {
+                    for path in paths {
+                        refs.entry(key.clone())
+                            .or_default()
+                            .insert(rel_slash(view.root, &path));
+                    }
+                }
             }
-        }
-    }
 
-    let localisation = BTreeMap::new();
-    for idea in import_ideas_from(view, view.txt("common/ideas")?, &localisation)? {
-        view.cancel.check()?;
-        add_loc_audit_ref(&mut refs, &idea.id, &idea.file);
-        add_loc_audit_ref(&mut refs, &format!("{}_desc", idea.id), &idea.file);
-    }
-    for category in import_decision_categories_from(
-        view,
-        view.txt("common/decisions/categories")?,
-        &localisation,
-    )? {
-        view.cancel.check()?;
-        add_loc_audit_ref(&mut refs, &category.id, &category.file);
-        add_loc_audit_ref(&mut refs, &format!("{}_desc", category.id), &category.file);
-    }
-    for decision in import_decisions_from(view, view.txt("common/decisions")?, &localisation)? {
-        view.cancel.check()?;
-        add_loc_audit_ref(&mut refs, &decision.id, &decision.file);
-        add_loc_audit_ref(&mut refs, &format!("{}_desc", decision.id), &decision.file);
-    }
+            let imports = paths.parse(view, &BTreeMap::new())?;
+            for idea in imports.ideas {
+                view.cancel.check()?;
+                add_loc_audit_ref(&mut refs, &idea.id, &idea.file);
+                add_loc_audit_ref(&mut refs, &format!("{}_desc", idea.id), &idea.file);
+            }
+            for category in imports.decision_categories {
+                view.cancel.check()?;
+                add_loc_audit_ref(&mut refs, &category.id, &category.file);
+                add_loc_audit_ref(&mut refs, &format!("{}_desc", category.id), &category.file);
+            }
+            for decision in imports.decisions {
+                view.cancel.check()?;
+                add_loc_audit_ref(&mut refs, &decision.id, &decision.file);
+                add_loc_audit_ref(&mut refs, &format!("{}_desc", decision.id), &decision.file);
+            }
+            Ok(refs)
+        },
+        |part| {
+            for (key, files) in part {
+                view.cancel.check()?;
+                refs.entry(key).or_default().extend(files);
+            }
+            Ok(())
+        },
+    )?;
     Ok(refs)
 }
 

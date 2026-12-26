@@ -391,3 +391,93 @@ fn parser_errors_remain_analysis_errors() {
         matches!(result, Err(EngineError::Analysis(message)) if message.starts_with("Clausewitz parse error:"))
     );
 }
+
+#[test]
+fn overlay_reducers_keep_manifest_order_across_thread_counts() -> EngineResult<()> {
+    let mut source = MemorySourceOverlay::new();
+    for n in 0..40 {
+        source.insert_text(ProjectMod,format!("events/e{n:02}.txt"),format!("add_namespace = e\ncountry_event = {{ id = e.{n} title = event_title option = {{ name = opt_{n} }} }}"))?;
+        source.insert_text(
+            ProjectMod,
+            format!("localisation/l{n:02}_l_simp_chinese.yml"),
+            format!("l_simp_chinese:\n event_title:0 \"title {n}\"\n opt_{n}:0 \"opt\""),
+        )?;
+        source.insert_text(ProjectMod,format!("interface/s{n:02}.gfx"),format!("spriteTypes = {{ spriteType = {{ name = GFX_n{n} texturefile = \"gfx/{n}.dds\" }} }}"))?;
+        source.insert_text(ProjectMod, format!("gfx/{n}.dds"), "short")?;
+    }
+    let run = |threads| {
+        rayon::ThreadPoolBuilder::new()
+            .num_threads(threads)
+            .build()
+            .unwrap()
+            .install(|| -> EngineResult<_> {
+                let c = &NeverCancel;
+                let root = ModRootResolution {
+                    input: ".".into(),
+                    root: ".".into(),
+                    input_kind: "mod_root".into(),
+                };
+                let index = build_mod_index_overlay(&source, c)?;
+                assert!(index
+                    .symbols
+                    .iter()
+                    .any(|s| s.kind == "event" && s.title.as_deref() == Some("title 39")));
+                let ir = import_mod_ir_overlay(&source, 8, true, c)?;
+                assert_eq!(ir.events_total, 40);
+                let game = GameIndex::from_overlay(&source, GameIndexProfile::Full, c)?;
+                let report = validate_overlay(
+                    &source,
+                    &game,
+                    ValidationOptions::default(),
+                    ValidationPurpose::ProjectCheck,
+                    c,
+                )?;
+                Ok((
+                    serde_json::to_string(&index.symbols).unwrap(),
+                    serde_json::to_string(&ir.events).unwrap(),
+                    serde_json::to_string(&knowledge_base_refresh_overlay(
+                        &source,
+                        &BTreeMap::new(),
+                        62,
+                        c,
+                    )?)
+                    .unwrap(),
+                    serde_json::to_string(&event_chain_graph_overlay(&source, 10, c)?.nodes)
+                        .unwrap(),
+                    loc_audit_json(&root, &loc_audit_overlay(&source, false, &[], c)?, &[], 500),
+                    gfx_audit_json(&root, &gfx_audit_overlay(&source, false, &[], c)?, &[], 500),
+                    logic_audit_json(&root, &audit_logic_overlay(&source, c)?, &[], 500),
+                    serde_json::to_string(&report.effective_diagnostics()).unwrap(),
+                ))
+            })
+    };
+    assert_eq!(run(1)?, run(4)?);
+    Ok(())
+}
+
+#[test]
+fn mod_index_reads_each_winner_once() -> EngineResult<()> {
+    let mut source = observed();
+    source.inner.insert_text(
+        ProjectMod,
+        "localisation/l_simp_chinese.yml",
+        "l_simp_chinese:\n foo:0 \"名字\"",
+    )?;
+    source.inner.insert_text(
+        ProjectMod,
+        "common/national_focus/foo.txt",
+        "focus = { id = foo }",
+    )?;
+    source.inner.insert_text(
+        ProjectMod,
+        "common/decisions/categories/c.txt",
+        "category = { }",
+    )?;
+    let index = build_mod_index_overlay(&source, &NeverCancel)?;
+    assert_eq!(source.reads.load(Ordering::Relaxed), 7);
+    assert!(index
+        .symbols
+        .iter()
+        .any(|s| s.kind == "focus" && s.title.as_deref() == Some("名字")));
+    Ok(())
+}

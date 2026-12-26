@@ -94,62 +94,87 @@ fn gfx_audit_from(
     let mut invalid_textures = Vec::new();
     let mut sprites_total = 0;
     let mut refs = BTreeMap::<String, BTreeSet<String>>::new();
-    for entry in &view.files {
-        cancel.check()?;
-        let path = &entry.path;
-        let key = path_key(path);
-        if !is_gfx_fragment_source(path, &key) {
-            continue;
-        }
-        let rel = slash_path(path);
-        let fragment = if let Some(fragments) = cached.as_mut() {
-            let Some(fragment) = fragments.remove(&rel) else {
-                continue;
-            };
-            fragment
-        } else {
-            let text = view.text(&view.root.join(path))?;
-            parse_gfx_fragment(path, &key, &text, cancel)?
-        };
-        raw_sprite_defs.extend(fragment.raw_names);
-        for sprite in fragment.refs {
-            if filter.changed_only() || !sprite.ends_with('_') {
-                refs.entry(sprite).or_default().insert(rel.clone());
-            }
-        }
-        for (name, texture) in fragment.sprites {
-            cancel.check()?;
-            sprites_total += 1;
-            if !name.is_empty() {
-                sprite_defs
-                    .entry(name.clone())
-                    .or_default()
-                    .push(rel.clone());
-            }
-            if texture.is_empty() {
-                continue;
-            }
-            let normalized = normalize_texture_path(&texture);
-            let key = normalized.to_ascii_lowercase();
-            registered_textures.insert(key.clone());
-            if !filter.matches(&rel) && !filter.matches(&normalized) {
-                continue;
-            }
-            let Some(path) = paths.get(&key) else {
-                missing_textures.push(GfxIssue {
-                    classification: "confirmed_missing",
-                    id: name,
-                    files: vec![rel.clone()],
-                    detail: Some(normalized),
-                });
-                continue;
-            };
-            if checked.insert(key) {
-                let bytes = view.source.read_prefix(path, 128, cancel)?;
+    let use_cache = cached.is_some();
+    let mut headers = Vec::new();
+    view.chunks(
+        |chunk| {
+            let mut part = Vec::new();
+            for entry in chunk {
                 cancel.check()?;
-                let problem = texture_header_problem(path, &bytes);
-                if let Some(message) = problem {
-                    invalid_textures.push(GfxIssue {
+                let path = &entry.path;
+                let key = path_key(path);
+                if !is_gfx_fragment_source(path, &key) {
+                    continue;
+                }
+                let rel = slash_path(path);
+                let fragment = if use_cache {
+                    None
+                } else {
+                    let text = view.text(&view.root.join(path))?;
+                    Some(parse_gfx_fragment(path, &key, &text, cancel)?)
+                };
+                part.push((rel, fragment));
+            }
+            Ok(part)
+        },
+        |part| {
+            for (rel, parsed) in part {
+                cancel.check()?;
+                let Some(fragment) = parsed.or_else(|| cached.as_mut()?.remove(&rel)) else {
+                    continue;
+                };
+                raw_sprite_defs.extend(fragment.raw_names);
+                for sprite in fragment.refs {
+                    if filter.changed_only() || !sprite.ends_with('_') {
+                        refs.entry(sprite).or_default().insert(rel.clone());
+                    }
+                }
+                for (name, texture) in fragment.sprites {
+                    cancel.check()?;
+                    sprites_total += 1;
+                    if !name.is_empty() {
+                        sprite_defs
+                            .entry(name.clone())
+                            .or_default()
+                            .push(rel.clone());
+                    }
+                    if texture.is_empty() {
+                        continue;
+                    }
+                    let normalized = normalize_texture_path(&texture);
+                    let key = normalized.to_ascii_lowercase();
+                    registered_textures.insert(key.clone());
+                    if !filter.matches(&rel) && !filter.matches(&normalized) {
+                        continue;
+                    }
+                    let Some(path) = paths.get(&key) else {
+                        missing_textures.push(GfxIssue {
+                            classification: "confirmed_missing",
+                            id: name,
+                            files: vec![rel.clone()],
+                            detail: Some(normalized),
+                        });
+                        continue;
+                    };
+                    if checked.insert(key) {
+                        headers.push((*path, rel.clone()));
+                    }
+                }
+            }
+            Ok(())
+        },
+    )?;
+    ordered_slices(
+        &headers,
+        cancel,
+        |_| 128,
+        |chunk| {
+            let mut problems = Vec::new();
+            for (path, rel) in chunk {
+                cancel.check()?;
+                let bytes = view.source.read_prefix(path, 128, cancel)?;
+                if let Some(message) = texture_header_problem(path, &bytes) {
+                    problems.push(GfxIssue {
                         classification: "invalid_header",
                         id: slash_path(path),
                         files: vec![rel.clone(), slash_path(path)],
@@ -157,8 +182,13 @@ fn gfx_audit_from(
                     });
                 }
             }
-        }
-    }
+            Ok(problems)
+        },
+        |part| {
+            invalid_textures.extend(part);
+            cancel.check()
+        },
+    )?;
     cancel.check()?;
     let missing_sprites = refs
         .iter()

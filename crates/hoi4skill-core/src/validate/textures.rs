@@ -81,36 +81,56 @@ pub(super) fn check_headers(
     textures: TextureUses,
     reporter: &mut Reporter,
 ) -> EngineResult<()> {
-    for (path, uses) in textures {
-        cancel.check()?;
-        let problem = match overlay {
-            Some(source) => {
-                let bytes = source.read_prefix(&path, 128, cancel)?;
-                texture_header_problem(&path, &bytes)
-            }
-            None => {
-                let bytes = crate::source::read_disk_limited(&path, 128, cancel)?;
-                texture_header_problem(&path, &bytes)
-            }
-        };
-        if let Some(problem) = problem {
-            for item in uses {
-                let site = Site {
-                    span: item.span,
-                    ..Site::symbol(&item.source, &item.texture)
+    let textures = textures.into_iter().collect::<Vec<_>>();
+    let mut cursor = 0;
+    ordered_slices(
+        &textures,
+        cancel,
+        |_| 128,
+        |batch| {
+            let mut problems = Vec::with_capacity(batch.len());
+            for (path, _) in batch {
+                cancel.check()?;
+                let problem = match overlay {
+                    Some(source) => {
+                        let bytes = source.read_prefix(path, 128, cancel)?;
+                        texture_header_problem(path, &bytes)
+                    }
+                    None => {
+                        let bytes = crate::source::read_disk_limited(path, 128, cancel)?;
+                        texture_header_problem(path, &bytes)
+                    }
                 };
-                reporter.emit(
-                    "warning",
-                    "gfx",
-                    site.explain("gfx_texture_invalid", "精灵引用的纹理文件头无效"),
-                    format!(
-                        "{}: invalid sprite texturefile {}: {problem}",
-                        item.source.display(),
-                        item.texture
-                    ),
-                );
+                problems.push(problem);
             }
-        }
-    }
-    cancel.check()
+            Ok(problems)
+        },
+        |problems| {
+            for problem in problems {
+                cancel.check()?;
+                let uses = &textures[cursor].1;
+                cursor += 1;
+                if let Some(problem) = problem {
+                    for item in uses {
+                        cancel.check()?;
+                        let site = Site {
+                            span: item.span,
+                            ..Site::symbol(&item.source, &item.texture)
+                        };
+                        reporter.emit(
+                            "warning",
+                            "gfx",
+                            site.explain("gfx_texture_invalid", "精灵引用的纹理文件头无效"),
+                            format!(
+                                "{}: invalid sprite texturefile {}: {problem}",
+                                item.source.display(),
+                                item.texture
+                            ),
+                        );
+                    }
+                }
+            }
+            cancel.check()
+        },
+    )
 }

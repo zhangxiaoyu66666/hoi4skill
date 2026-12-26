@@ -287,28 +287,50 @@ pub fn event_chain_graph_overlay(
     let view = SourceView::in_dirs(Path::new("."), source, &["events"], cancel)?;
     let mut nodes = Vec::new();
     let mut seen = BTreeSet::new();
-    for file in view.txt("events")? {
-        let text = strip_comments_checked(&view.text(&file)?, cancel)?;
-        for (kind, block) in direct_child_blocks(&text) {
-            cancel.check()?;
-            if !matches!(
-                kind.as_str(),
-                "country_event" | "news_event" | "state_event"
-            ) {
-                continue;
+    view.chunks(
+        |chunk| {
+            let mut nodes = Vec::new();
+            for entry in chunk {
+                cancel.check()?;
+                if !entry.path.starts_with("events")
+                    || !entry
+                        .path
+                        .extension()
+                        .is_some_and(|s| s.eq_ignore_ascii_case("txt"))
+                {
+                    continue;
+                }
+                let file = view.root.join(&entry.path);
+                let text = strip_comments_checked(&view.text(&file)?, cancel)?;
+                for (kind, block, _) in direct_block_slices(&text) {
+                    cancel.check()?;
+                    if !matches!(kind, "country_event" | "news_event" | "state_event") {
+                        continue;
+                    }
+                    let Some(id) = block_assignment(block, "id") else {
+                        continue;
+                    };
+                    if id.contains('.') {
+                        nodes.push(EventNode {
+                            id,
+                            file: relative_slash_path(view.root, &file),
+                            outgoing: extract_event_calls_checked(block, cancel)?,
+                        });
+                    }
+                }
             }
-            let Some(id) = block_assignment(&block, "id") else {
-                continue;
-            };
-            if id.contains('.') && seen.insert(id.clone()) {
-                nodes.push(EventNode {
-                    id,
-                    file: relative_slash_path(view.root, &file),
-                    outgoing: extract_event_calls_checked(&block, cancel)?,
-                });
+            Ok(nodes)
+        },
+        |batch| {
+            for node in batch {
+                cancel.check()?;
+                if seen.insert(node.id.clone()) {
+                    nodes.push(node);
+                }
             }
-        }
-    }
+            Ok(())
+        },
+    )?;
     nodes.sort_by(|a, b| a.id.cmp(&b.id));
     let node_count = nodes.len();
     let edge_count = nodes.iter().map(|node| node.outgoing.len()).sum();

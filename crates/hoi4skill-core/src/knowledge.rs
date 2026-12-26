@@ -75,7 +75,7 @@ pub fn knowledge_base_refresh_overlay(
     cancel: &dyn CancelProbe,
 ) -> EngineResult<Vec<KnowledgeFile>> {
     let view = SourceView::new(Path::new("."), source, cancel)?;
-    let mut files = Vec::new();
+    let mut selected = Vec::new();
     for layer in [
         SourceLayer::ProjectMod,
         SourceLayer::ParentMod,
@@ -90,7 +90,7 @@ pub fn knowledge_base_refresh_overlay(
         };
         for entry in &view.files {
             cancel.check()?;
-            if files.len() >= max_files {
+            if selected.len() >= max_files {
                 break;
             }
             if entry.layer != layer
@@ -102,17 +102,34 @@ pub fn knowledge_base_refresh_overlay(
             {
                 continue;
             }
-            let bytes = view.bytes(&view.root.join(&entry.path))?;
-            files.push(knowledge_file_from_bytes(
-                kind,
-                slash_path(&entry.path),
-                &bytes,
-                0,
-                previous,
-                cancel,
-            )?);
+            selected.push((entry, kind));
         }
     }
+    let mut files = Vec::with_capacity(selected.len());
+    ordered_slices(
+        &selected,
+        cancel,
+        |(entry, _)| entry.bytes,
+        |chunk| {
+            let mut files = Vec::new();
+            for &(entry, kind) in chunk {
+                let bytes = view.bytes(&view.root.join(&entry.path))?;
+                files.push(knowledge_file_from_bytes(
+                    kind,
+                    slash_path(&entry.path),
+                    &bytes,
+                    0,
+                    previous,
+                    cancel,
+                )?);
+            }
+            Ok(files)
+        },
+        |part| {
+            files.extend(part);
+            cancel.check()
+        },
+    )?;
     files.sort_by(|a, b| a.cache_key.cmp(&b.cache_key));
     cancel.check()?;
     Ok(files)

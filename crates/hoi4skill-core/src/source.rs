@@ -1,6 +1,7 @@
 //! Per-request, read-only access to the effective HOI4 file tree.
 //! Virtual paths are relative to a mount, never to the process working directory.
 
+use rayon::prelude::*;
 use std::collections::BTreeMap;
 use std::fmt;
 use std::fs;
@@ -270,33 +271,38 @@ impl SourceOverlay for FsSourceOverlay {
                 }
             }
         }
-        while let Some(relative) = pending.pop() {
+        // Expand one level on this thread, then give each subtree its own
+        // iterative stack. Do not follow symlinks or spawn nested pools.
+        let mut subtrees = Vec::new();
+        pending.sort();
+        for root in pending {
+            self.read_level(&root, &mut subtrees, &mut files, cancel)?;
+        }
+        subtrees.sort();
+        for batch in subtrees.chunks(rayon::current_num_threads().clamp(1, 16)) {
             cancel.check()?;
-            let dir = self.root.join(&relative);
-            let error = |e: std::io::Error| EngineError::Read {
-                path: dir.clone(),
-                message: e.to_string(),
-            };
-            for entry in fs::read_dir(&dir).map_err(error)? {
+            let partials = batch
+                .par_iter()
+                .map(|root| {
+                    let mut pending = vec![root.to_owned()];
+                    let mut out = Vec::new();
+                    while let Some(relative) = pending.pop() {
+                        self.read_level(&relative, &mut pending, &mut out, cancel)?;
+                    }
+                    Ok::<_, EngineError>(out)
+                })
+                .collect::<Vec<_>>();
+            for partial in partials {
+                let part = partial?;
                 cancel.check()?;
-                let entry = entry.map_err(error)?;
-                let path = relative.join(entry.file_name());
-                let metadata = entry.metadata().map_err(error)?;
-                if metadata.is_dir() {
-                    pending.push(path);
-                } else if metadata.is_file() {
-                    files.push(SourceFile {
-                        path,
-                        layer: self.layer,
-                        bytes: metadata.len(),
-                    });
-                }
+                files.extend(part);
             }
         }
         files.sort_unstable_by(|a, b| a.path.cmp(&b.path));
         cancel.check()?;
         Ok(files)
     }
+
     fn read(&self, path: &Path, cancel: &dyn CancelProbe) -> EngineResult<Arc<[u8]>> {
         read_disk(&self.root.join(virtual_path(path)?), cancel)
     }
@@ -307,6 +313,38 @@ impl SourceOverlay for FsSourceOverlay {
         cancel: &dyn CancelProbe,
     ) -> EngineResult<Vec<u8>> {
         Ok(read_disk_limited(&self.root.join(virtual_path(path)?), limit as u64, cancel)?.to_vec())
+    }
+}
+impl FsSourceOverlay {
+    fn read_level(
+        &self,
+        relative: &Path,
+        pending: &mut Vec<PathBuf>,
+        files: &mut Vec<SourceFile>,
+        cancel: &dyn CancelProbe,
+    ) -> EngineResult<()> {
+        cancel.check()?;
+        let dir = self.root.join(relative);
+        let error = |e: std::io::Error| EngineError::Read {
+            path: dir.clone(),
+            message: e.to_string(),
+        };
+        for entry in fs::read_dir(&dir).map_err(error)? {
+            cancel.check()?;
+            let entry = entry.map_err(error)?;
+            let path = relative.join(entry.file_name());
+            let kind = entry.file_type().map_err(error)?;
+            if kind.is_dir() {
+                pending.push(path);
+            } else if kind.is_file() {
+                files.push(SourceFile {
+                    path,
+                    layer: self.layer,
+                    bytes: entry.metadata().map_err(error)?.len(),
+                });
+            }
+        }
+        cancel.check()
     }
 }
 
@@ -478,24 +516,12 @@ impl<'a> SourceView<'a> {
         })
     }
 
-    pub fn under(&self, dir: &str) -> EngineResult<Vec<PathBuf>> {
-        let mut out = Vec::new();
-        for file in &self.files {
-            self.cancel.check()?;
-            if file.path.starts_with(dir) {
-                out.push(self.root.join(&file.path));
-            }
-        }
-        Ok(out)
-    }
-
-    pub fn txt(&self, dir: &str) -> EngineResult<Vec<PathBuf>> {
-        let mut paths = self.under(dir)?;
-        paths.retain(|p| {
-            p.extension()
-                .is_some_and(|ext| ext.eq_ignore_ascii_case("txt"))
-        });
-        Ok(paths)
+    pub fn chunks<T: Send>(
+        &self,
+        map: impl Fn(&[SourceFile]) -> EngineResult<T> + Sync,
+        consume: impl FnMut(T) -> EngineResult<()>,
+    ) -> EngineResult<()> {
+        crate::ordered_slices(&self.files, self.cancel, |f| f.bytes, map, consume)
     }
 
     pub fn bytes(&self, path: &Path) -> EngineResult<Arc<[u8]>> {

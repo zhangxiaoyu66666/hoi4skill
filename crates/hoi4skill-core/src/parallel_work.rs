@@ -169,6 +169,31 @@ pub(crate) fn ordered_chunks<T: Send>(
     cancel.check()
 }
 
+/// Schedule borrowed records without duplicating their paths. A small
+/// per-open floor also distributes unknown-size archive and header reads.
+pub(crate) fn ordered_slices<I: Sync, T: Send>(
+    input: &[I],
+    cancel: &dyn CancelProbe,
+    weight: impl Fn(&I) -> u64,
+    map: impl Fn(&[I]) -> EngineResult<T> + Sync,
+    consume: impl FnMut(T) -> EngineResult<()>,
+) -> EngineResult<()> {
+    let mut work = Vec::with_capacity(input.len());
+    for item in input {
+        cancel.check()?;
+        work.push(FileWork {
+            path: PathBuf::new(),
+            bytes: weight(item).max(16384),
+        });
+    }
+    ordered_chunks(
+        &work,
+        cancel,
+        |chunk| map(&input[chunk.start..chunk.end]),
+        consume,
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

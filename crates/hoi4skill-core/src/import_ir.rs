@@ -130,12 +130,87 @@ pub(crate) fn collect_focus_localisation_from(
     view: &SourceView<'_>,
 ) -> EngineResult<BTreeMap<String, String>> {
     let mut localisation = BTreeMap::new();
-    for path in view.under("localisation")? {
-        if path.to_string_lossy().ends_with("simp_chinese.yml") {
-            collect_localisation_map_checked(&view.text(&path)?, &mut localisation, view.cancel)?;
-        }
-    }
+    view.chunks(
+        |chunk| {
+            let mut part = BTreeMap::new();
+            for f in chunk {
+                view.cancel.check()?;
+                if f.path.starts_with("localisation")
+                    && f.path.to_string_lossy().ends_with("simp_chinese.yml")
+                {
+                    collect_localisation_map_checked(
+                        &view.text(&view.root.join(&f.path))?,
+                        &mut part,
+                        view.cancel,
+                    )?;
+                }
+            }
+            Ok(part)
+        },
+        |part| {
+            for (k, v) in part {
+                view.cancel.check()?;
+                localisation.insert(k, v);
+            }
+            Ok(())
+        },
+    )?;
     Ok(localisation)
+}
+
+#[derive(Default)]
+pub(crate) struct ImportPaths {
+    focuses: Vec<PathBuf>,
+    events: Vec<PathBuf>,
+    ideas: Vec<PathBuf>,
+    categories: Vec<PathBuf>,
+    decisions: Vec<PathBuf>,
+}
+#[derive(Default)]
+pub(crate) struct Imports {
+    pub focuses: Vec<ImportedFocus>,
+    pub events: Vec<ImportedEvent>,
+    pub ideas: Vec<ImportedIdea>,
+    pub decision_categories: Vec<ImportedDecisionCategory>,
+    pub decisions: Vec<ImportedDecision>,
+}
+impl ImportPaths {
+    pub(crate) fn add(&mut self, root: &Path, path: &Path) -> bool {
+        if !path
+            .extension()
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("txt"))
+        {
+            return false;
+        }
+        let bucket = if path.starts_with("common/national_focus") {
+            &mut self.focuses
+        } else if path.starts_with("events") {
+            &mut self.events
+        } else if path.starts_with("common/ideas") {
+            &mut self.ideas
+        } else if path.starts_with("common/decisions/categories") {
+            &mut self.categories
+        } else if path.starts_with("common/decisions") {
+            &mut self.decisions
+        } else {
+            return false;
+        };
+        bucket.push(root.join(path));
+        true
+    }
+    pub(crate) fn parse(
+        self,
+        view: &SourceView<'_>,
+        loc: &BTreeMap<String, String>,
+    ) -> EngineResult<Imports> {
+        Ok(Imports {
+            focuses: import_focuses_from(view, self.focuses, loc)?,
+            events: import_events_from(view, self.events, loc)?,
+            ideas: import_ideas_from(view, self.ideas, loc)?,
+            decision_categories: import_decision_categories_from(view, self.categories, loc)?,
+            decisions: import_decisions_from(view, self.decisions, loc)?,
+        })
+    }
 }
 
 /// Read a single effective snapshot. Disabled localisation is never opened.
@@ -160,16 +235,49 @@ pub fn import_mod_ir_overlay(
     } else {
         BTreeMap::new()
     };
-    let mut focuses =
-        import_focuses_from(&view, view.txt("common/national_focus")?, &localisation)?;
-    let mut events = import_events_from(&view, view.txt("events")?, &localisation)?;
-    let mut ideas = import_ideas_from(&view, view.txt("common/ideas")?, &localisation)?;
-    let mut decision_categories = import_decision_categories_from(
-        &view,
-        view.txt("common/decisions/categories")?,
-        &localisation,
+    let mut all = Imports::default();
+    view.chunks(
+        |chunk| {
+            let mut paths = ImportPaths::default();
+            for f in chunk {
+                cancel.check()?;
+                paths.add(view.root, &f.path);
+            }
+            paths.parse(&view, &localisation)
+        },
+        |mut part| {
+            cancel.check()?;
+            all.focuses.append(&mut part.focuses);
+            all.events.append(&mut part.events);
+            all.ideas.append(&mut part.ideas);
+            all.decision_categories
+                .append(&mut part.decision_categories);
+            all.decisions.append(&mut part.decisions);
+            Ok(())
+        },
     )?;
-    let mut decisions = import_decisions_from(&view, view.txt("common/decisions")?, &localisation)?;
+    let Imports {
+        mut focuses,
+        mut events,
+        mut ideas,
+        mut decision_categories,
+        mut decisions,
+    } = all;
+    focuses.sort_by(|a, b| a.file.cmp(&b.file).then(a.id.cmp(&b.id)));
+    events.sort_by(|a, b| a.file.cmp(&b.file).then(a.id.cmp(&b.id)));
+    ideas.sort_by(|a, b| {
+        a.file
+            .cmp(&b.file)
+            .then(a.category.cmp(&b.category))
+            .then(a.id.cmp(&b.id))
+    });
+    decision_categories.sort_by(|a, b| a.file.cmp(&b.file).then(a.id.cmp(&b.id)));
+    decisions.sort_by(|a, b| {
+        a.file
+            .cmp(&b.file)
+            .then(a.category.cmp(&b.category))
+            .then(a.id.cmp(&b.id))
+    });
     let localisation_total = localisation.len();
     let localisation_entries = localisation.into_iter().take(max_items).collect();
     let focuses_total = focuses.len();

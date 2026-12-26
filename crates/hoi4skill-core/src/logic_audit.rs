@@ -460,27 +460,64 @@ fn collect_logic_source_facts(root: &Path) -> EngineResult<LogicSourceFacts> {
 
 fn scan_logic(view: &SourceView<'_>) -> EngineResult<LogicSourceFacts> {
     let mut facts = LogicSourceFacts::default();
+    let mut selected = Vec::new();
     for relative_root in HOI4_PROFILE.script_roots {
-        for file in view.txt(relative_root)? {
-            let raw = view.text(&file)?;
-            facts.files_scanned += 1;
-            facts.bytes_read = facts.bytes_read.saturating_add(raw.len() as u64);
-            let text = strip_comments_checked(&raw, view.cancel)?;
-            let rel = rel_slash(view.root, &file);
-
-            if rel.starts_with("common/national_focus/") {
-                collect_focus_logic_nodes_from_text(&mut facts.focus_nodes, &rel, &text);
+        for f in &view.files {
+            view.cancel.check()?;
+            if f.path.starts_with(relative_root)
+                && f.path
+                    .extension()
+                    .is_some_and(|ext| ext.eq_ignore_ascii_case("txt"))
+            {
+                selected.push(f);
             }
-            if rel.starts_with("events/") {
-                collect_event_logic_nodes_from_text(&mut facts.event_nodes, &rel, &text);
-                collect_event_logic_refs_from_event_file(&mut facts.event_refs, &rel, &text);
-                collect_event_flag_refs_from_event_file(&mut facts.flag_refs, &rel, &text);
-            } else {
-                collect_external_event_logic_refs_from_text(&mut facts.event_refs, &rel, &text);
-            }
-            collect_event_flag_refs_from_text(&mut facts.flag_refs, &rel, None, "project", &text);
         }
     }
+    ordered_slices(
+        &selected,
+        view.cancel,
+        |f| f.bytes,
+        |chunk| {
+            let mut facts = LogicSourceFacts::default();
+            for f in chunk {
+                let file = view.root.join(&f.path);
+                let raw = view.text(&file)?;
+                facts.files_scanned += 1;
+                facts.bytes_read = facts.bytes_read.saturating_add(raw.len() as u64);
+                let text = strip_comments_checked(&raw, view.cancel)?;
+                let rel = rel_slash(view.root, &file);
+
+                if rel.starts_with("common/national_focus/") {
+                    collect_focus_logic_nodes_from_text(&mut facts.focus_nodes, &rel, &text);
+                }
+                if rel.starts_with("events/") {
+                    collect_event_logic_nodes_from_text(&mut facts.event_nodes, &rel, &text);
+                    collect_event_logic_refs_from_event_file(&mut facts.event_refs, &rel, &text);
+                    collect_event_flag_refs_from_event_file(&mut facts.flag_refs, &rel, &text);
+                } else {
+                    collect_external_event_logic_refs_from_text(&mut facts.event_refs, &rel, &text);
+                }
+                collect_event_flag_refs_from_text(
+                    &mut facts.flag_refs,
+                    &rel,
+                    None,
+                    "project",
+                    &text,
+                );
+            }
+            Ok(facts)
+        },
+        |mut part| {
+            view.cancel.check()?;
+            facts.files_scanned += part.files_scanned;
+            facts.bytes_read = facts.bytes_read.saturating_add(part.bytes_read);
+            facts.focus_nodes.append(&mut part.focus_nodes);
+            facts.event_nodes.append(&mut part.event_nodes);
+            facts.event_refs.append(&mut part.event_refs);
+            facts.flag_refs.append(&mut part.flag_refs);
+            Ok(())
+        },
+    )?;
 
     facts
         .focus_nodes
