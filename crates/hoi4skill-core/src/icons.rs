@@ -3,6 +3,7 @@
 use crate::patch::Draft;
 use crate::*;
 
+#[cfg(feature = "cli-workflows")]
 #[derive(Clone, Debug)]
 pub struct GuiAssetRegistrationReport {
     pub ok: bool,
@@ -30,6 +31,7 @@ pub struct GuiImageProbe {
     pub alpha_capable: bool,
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn register_gui_asset(
     root: &Path,
     sprite: &str,
@@ -199,6 +201,7 @@ pub fn register_gui_asset(
     })
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn asset_import_supported(kind: &str, extension: &str) -> bool {
     match kind {
         "flag" | "country_flag" => matches!(extension, "jpg" | "jpeg" | "png" | "webp" | "tga"),
@@ -210,6 +213,7 @@ pub fn asset_import_supported(kind: &str, extension: &str) -> bool {
     }
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn asset_import_plan_json(
     ok: bool,
     root: &Path,
@@ -248,6 +252,7 @@ pub fn asset_import_plan_json(
     }
 }
 
+#[cfg(feature = "cli-workflows")]
 fn asset_import_planned_outputs(
     root: &Path,
     kind: &str,
@@ -292,6 +297,7 @@ fn asset_import_planned_outputs(
     }
 }
 
+#[cfg(feature = "cli-workflows")]
 fn asset_import_next_commands(kind: &str, tag: Option<&str>, sprite: Option<&str>) -> Vec<String> {
     if kind == "flag" || kind == "country_flag" {
         vec![format!(
@@ -309,6 +315,7 @@ fn asset_import_next_commands(kind: &str, tag: Option<&str>, sprite: Option<&str
     }
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn gui_asset_registration_report_json(report: &GuiAssetRegistrationReport) -> String {
     let changed_files = report
         .changed_files
@@ -344,6 +351,7 @@ pub fn gui_asset_registration_report_json(report: &GuiAssetRegistrationReport) -
     })
 }
 
+#[cfg(feature = "cli-workflows")]
 fn gui_asset_dimension_check_status(report: &GuiAssetRegistrationReport) -> &'static str {
     match (report.image_probe.as_ref(), report.expected_dimensions) {
         (Some(probe), Some((width, height))) if probe.width == width && probe.height == height => {
@@ -357,6 +365,7 @@ fn gui_asset_dimension_check_status(report: &GuiAssetRegistrationReport) -> &'st
     }
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn probe_gui_image_asset(path: &Path) -> EngineResult<GuiImageProbe> {
     let bytes = crate::io_util::read_bytes(path)?;
     probe_gui_image_bytes(path, &bytes)
@@ -458,10 +467,14 @@ pub enum GfxRegistrationCategory {
 #[derive(Clone)]
 pub struct GfxImageAsset {
     pub texturefile: String,
+    #[cfg(feature = "cli-workflows")]
     pub original_texturefile: Option<String>,
     pub base: String,
+    #[cfg(feature = "cli-workflows")]
     pub local_file_name: String,
+    #[cfg(feature = "cli-workflows")]
     pub english_file_name: String,
+    #[cfg(feature = "cli-workflows")]
     pub english_name_instruction: String,
     pub remark: String,
 }
@@ -469,6 +482,7 @@ pub struct GfxImageAsset {
 pub struct GfxImageScan {
     pub assets: Vec<GfxImageAsset>,
     pub changed_files: Vec<PathBuf>,
+    #[cfg(feature = "cli-workflows")]
     pub skipped_assets: Vec<GfxSkippedAsset>,
 }
 
@@ -486,6 +500,7 @@ pub struct SpriteLookup {
     pub texture_to_names: BTreeMap<String, Vec<String>>,
 }
 
+#[cfg(feature = "cli-workflows")]
 #[derive(serde::Serialize)]
 pub struct GfxRegistrationEntry {
     pub category: String,
@@ -505,12 +520,18 @@ pub struct GfxRegistrationEntry {
 }
 
 pub struct GfxRegistrationReport {
+    #[cfg(feature = "cli-workflows")]
     pub mod_root: PathBuf,
+    #[cfg(feature = "cli-workflows")]
     pub prefix: String,
+    #[cfg(feature = "cli-workflows")]
     pub categories: Vec<String>,
+    #[cfg(feature = "cli-workflows")]
     pub assets_scanned: usize,
     pub changed_files: Vec<PathBuf>,
+    #[cfg(feature = "cli-workflows")]
     pub skipped_assets: Vec<GfxSkippedAsset>,
+    #[cfg(feature = "cli-workflows")]
     pub entries: Vec<GfxRegistrationEntry>,
 }
 
@@ -574,6 +595,7 @@ pub const GFX_SPRITE_TARGETS: &[GfxSpriteTarget<'static>] = &[
     },
 ];
 
+#[cfg(feature = "cli-workflows")]
 pub fn parse_gfx_registration_categories(
     raw: Option<&str>,
 ) -> EngineResult<BTreeSet<GfxRegistrationCategory>> {
@@ -624,6 +646,7 @@ pub fn parse_gfx_registration_categories(
     Ok(categories)
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn register_gfx_icons(
     root: &Path,
     prefix: &str,
@@ -632,6 +655,7 @@ pub fn register_gfx_icons(
     register_gfx_icons_with_renames(root, prefix, categories, &BTreeMap::new())
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn register_gfx_icons_with_renames(
     root: &Path,
     prefix: &str,
@@ -652,7 +676,9 @@ pub(crate) fn register_gfx_icons_with_renames_in(
     renames: &BTreeMap<String, String>,
 ) -> EngineResult<GfxRegistrationReport> {
     let scan = scan_gfx_interface_images_with_renames_in(draft, root, prefix, renames)?;
+    #[cfg(feature = "cli-workflows")]
     let assets_scanned = scan.assets.len() + scan.skipped_assets.len();
+    #[cfg(feature = "cli-workflows")]
     let skipped_assets = scan.skipped_assets;
     let assets = scan.assets;
     let lookup = sprite_lookup_in(draft, root)?;
@@ -662,10 +688,12 @@ pub(crate) fn register_gfx_icons_with_renames_in(
         .cloned()
         .collect::<BTreeSet<_>>();
     let mut blocks_by_file: BTreeMap<PathBuf, Vec<(String, String)>> = BTreeMap::new();
+    #[cfg(feature = "cli-workflows")]
     let mut entries = Vec::new();
 
     for asset in &assets {
         let texture_key = normalize_texture_key(&asset.texturefile);
+        #[cfg(feature = "cli-workflows")]
         let existing_names = lookup
             .texture_to_names
             .get(&texture_key)
@@ -681,7 +709,7 @@ pub(crate) fn register_gfx_icons_with_renames_in(
             } else {
                 base_name
             };
-            let (sprite_name, status, conflict) =
+            let (sprite_name, status, _conflict) =
                 reserve_sprite_name(&candidate, &texture_key, &lookup, &mut used_names);
             let file = root
                 .join("interface")
@@ -697,6 +725,7 @@ pub(crate) fn register_gfx_icons_with_renames_in(
                     ),
                 ));
             }
+            #[cfg(feature = "cli-workflows")]
             entries.push(GfxRegistrationEntry {
                 category: target.category.to_string(),
                 sprite_name,
@@ -709,7 +738,7 @@ pub(crate) fn register_gfx_icons_with_renames_in(
                 english_name_instruction: asset.english_name_instruction.clone(),
                 remark: asset.remark.clone(),
                 existing_names: existing_names.clone(),
-                conflict,
+                conflict: _conflict,
             });
         }
     }
@@ -723,12 +752,18 @@ pub(crate) fn register_gfx_icons_with_renames_in(
     }
 
     Ok(GfxRegistrationReport {
+        #[cfg(feature = "cli-workflows")]
         mod_root: root.to_path_buf(),
+        #[cfg(feature = "cli-workflows")]
         prefix: prefix.to_string(),
+        #[cfg(feature = "cli-workflows")]
         categories: categories.iter().map(gfx_category_label).collect(),
+        #[cfg(feature = "cli-workflows")]
         assets_scanned,
         changed_files,
+        #[cfg(feature = "cli-workflows")]
         skipped_assets,
+        #[cfg(feature = "cli-workflows")]
         entries,
     })
 }
@@ -744,6 +779,7 @@ pub fn target_enabled(category: &str, categories: &BTreeSet<GfxRegistrationCateg
     }
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn gfx_category_label(category: &GfxRegistrationCategory) -> String {
     match category {
         GfxRegistrationCategory::Dynamic => "dynamic".to_string(),
@@ -754,10 +790,12 @@ pub fn gfx_category_label(category: &GfxRegistrationCategory) -> String {
     }
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn scan_gfx_interface_images(root: &Path, prefix: &str) -> EngineResult<GfxImageScan> {
     scan_gfx_interface_images_with_renames(root, prefix, &BTreeMap::new())
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn scan_gfx_interface_images_with_renames(
     root: &Path,
     prefix: &str,
@@ -780,6 +818,7 @@ pub(crate) fn scan_gfx_interface_images_with_renames_in(
         return Ok(GfxImageScan {
             assets: Vec::new(),
             changed_files: Vec::new(),
+            #[cfg(feature = "cli-workflows")]
             skipped_assets: Vec::new(),
         });
     }
@@ -787,6 +826,7 @@ pub(crate) fn scan_gfx_interface_images_with_renames_in(
     files.sort();
     let mut assets = Vec::new();
     let mut changed_files = Vec::new();
+    #[cfg(feature = "cli-workflows")]
     let mut skipped_assets = Vec::new();
     for file in files {
         let ext = file
@@ -808,8 +848,9 @@ pub(crate) fn scan_gfx_interface_images_with_renames_in(
             renames,
         )? {
             GfxAssetPreparation::Ready(prepared) => prepared,
-            GfxAssetPreparation::Skipped(skipped) => {
-                skipped_assets.push(skipped);
+            GfxAssetPreparation::Skipped(_skipped) => {
+                #[cfg(feature = "cli-workflows")]
+                skipped_assets.push(_skipped);
                 continue;
             }
         };
@@ -818,6 +859,7 @@ pub(crate) fn scan_gfx_interface_images_with_renames_in(
         let rel = file.strip_prefix(&image_root).unwrap_or(&file);
         let raw_asset_name = slash_path(&rel.with_extension(""));
         if !raw_asset_name.is_ascii() {
+            #[cfg(feature = "cli-workflows")]
             skipped_assets.push(GfxSkippedAsset {
                 texturefile: slash_path(file.strip_prefix(root).unwrap_or(&file)),
                 local_file_name: file
@@ -834,6 +876,7 @@ pub(crate) fn scan_gfx_interface_images_with_renames_in(
         }
         let texturefile = slash_path(file.strip_prefix(root).unwrap_or(&file));
         let base = sprite_base_from_gfx_asset(&image_root, &file, prefix);
+        #[cfg(feature = "cli-workflows")]
         let local_file_name = file
             .file_name()
             .and_then(OsStr::to_str)
@@ -841,10 +884,14 @@ pub(crate) fn scan_gfx_interface_images_with_renames_in(
             .to_string();
         assets.push(GfxImageAsset {
             texturefile,
+            #[cfg(feature = "cli-workflows")]
             original_texturefile: prepared.original_texturefile,
             base,
+            #[cfg(feature = "cli-workflows")]
             local_file_name,
+            #[cfg(feature = "cli-workflows")]
             english_file_name: prepared.english_file_name,
+            #[cfg(feature = "cli-workflows")]
             english_name_instruction: prepared.english_name_instruction,
             remark: prepared.remark,
         });
@@ -854,6 +901,7 @@ pub(crate) fn scan_gfx_interface_images_with_renames_in(
     Ok(GfxImageScan {
         assets,
         changed_files,
+        #[cfg(feature = "cli-workflows")]
         skipped_assets,
     })
 }
@@ -865,13 +913,17 @@ pub enum GfxAssetPreparation {
 
 pub struct PreparedGfxAsset {
     pub path: PathBuf,
+    #[cfg(feature = "cli-workflows")]
     pub original_texturefile: Option<String>,
+    #[cfg(feature = "cli-workflows")]
     pub english_file_name: String,
+    #[cfg(feature = "cli-workflows")]
     pub english_name_instruction: String,
     pub remark: String,
     pub changed_files: Vec<PathBuf>,
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn prepare_gfx_image_asset(
     root: &Path,
     image_root: &Path,
@@ -880,6 +932,7 @@ pub fn prepare_gfx_image_asset(
     prepare_gfx_image_asset_with_renames(root, image_root, file, &BTreeMap::new())
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn prepare_gfx_image_asset_with_renames(
     root: &Path,
     image_root: &Path,
@@ -896,7 +949,7 @@ pub fn prepare_gfx_image_asset_with_renames(
 pub(crate) fn prepare_gfx_image_asset_with_renames_in(
     draft: &mut Draft<'_>,
     root: &Path,
-    image_root: &Path,
+    _image_root: &Path,
     file: &Path,
     renames: &BTreeMap<String, String>,
 ) -> EngineResult<GfxAssetPreparation> {
@@ -905,8 +958,11 @@ pub(crate) fn prepare_gfx_image_asset_with_renames_in(
     if stem.is_ascii() && !renames.contains_key(stem) && !renames.contains_key(file_name) {
         return Ok(GfxAssetPreparation::Ready(PreparedGfxAsset {
             path: file.to_path_buf(),
+            #[cfg(feature = "cli-workflows")]
             original_texturefile: None,
+            #[cfg(feature = "cli-workflows")]
             english_file_name: file_name.to_string(),
+            #[cfg(feature = "cli-workflows")]
             english_name_instruction:
                 "文件名已经是英文或 ASCII 语义名，不需要重命名；直接按该文件名注册 sprite。"
                     .to_string(),
@@ -942,11 +998,15 @@ pub(crate) fn prepare_gfx_image_asset_with_renames_in(
         .and_then(OsStr::to_str)
         .unwrap_or("icon.dds")
         .to_string();
-    let rel_old = file.strip_prefix(image_root).unwrap_or(file);
+    #[cfg(feature = "cli-workflows")]
+    let rel_old = file.strip_prefix(_image_root).unwrap_or(file);
     Ok(GfxAssetPreparation::Ready(PreparedGfxAsset {
         path: target,
+        #[cfg(feature = "cli-workflows")]
         original_texturefile: Some(old_texturefile),
+        #[cfg(feature = "cli-workflows")]
         english_file_name: english_file_name.clone(),
+        #[cfg(feature = "cli-workflows")]
         english_name_instruction: format!(
             "已根据本地文件名 `{}` 翻译并自动重命名为 `{english_file_name}`；后续注册必须使用新的英文 texturefile 路径。",
             slash_path(rel_old)
@@ -1335,6 +1395,7 @@ pub fn sprite_base_from_gfx_asset(image_root: &Path, file: &Path, prefix: &str) 
     base
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn sprite_lookup(root: &Path) -> EngineResult<SpriteLookup> {
     let mut draft = Draft::disk(root);
     sprite_lookup_in(&mut draft, root)
@@ -1466,6 +1527,7 @@ pub fn dynamic_gui_frame_count(name: &str, texturefile: &str) -> Option<usize> {
     (probe.contains("meter") || probe.contains("paranoia")).then_some(21)
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn gfx_registration_report_json(report: &GfxRegistrationReport) -> String {
     let added = report
         .entries
@@ -1511,6 +1573,7 @@ pub fn gfx_registration_report_json(report: &GfxRegistrationReport) -> String {
     })
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn scan_sprites(root: &Path) -> EngineResult<Vec<Sprite>> {
     let mut draft = Draft::disk(root);
     scan_sprites_in(&mut draft, root)
@@ -1541,6 +1604,7 @@ pub(crate) fn scan_sprites_in(draft: &mut Draft<'_>, root: &Path) -> EngineResul
     Ok(sprites)
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn scan_interface_sprites(root: &Path) -> EngineResult<Vec<Sprite>> {
     let mut draft = Draft::disk(root);
     scan_interface_sprites_in(&mut draft, root)

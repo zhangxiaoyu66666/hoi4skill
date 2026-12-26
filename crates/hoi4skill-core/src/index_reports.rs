@@ -1,5 +1,5 @@
 //! v1 samples captured from the pre-migration report renderers.
-use hoi4skill_core::{
+use crate::{
     game_index::{
         check_code_symbol_json, code_catalog_json, game_index_json, mod_dependency_report_json,
         LauncherDependencyCandidate, ModDependencyReport, ResolvedModDependency,
@@ -83,13 +83,14 @@ fn reports() -> Value {
 
 #[test]
 fn index_and_scan_reports_match_v1() {
-    let expected: Value = serde_json::from_str(include_str!("golden/index.v1.json")).unwrap();
+    let expected: Value =
+        serde_json::from_str(include_str!("../tests/golden/index.v1.json")).unwrap();
     assert_eq!(reports(), expected);
 }
 
 #[test]
 fn v1_cycles_are_text_but_layers_are_nested_arrays() {
-    use hoi4skill_core::event_cards::{event_chain_cycles_json, event_chain_layers_json};
+    use crate::event_cards::{event_chain_cycles_json, event_chain_layers_json};
     let rows = vec![vec![
         "a.1".to_string(),
         "b.1".to_string(),

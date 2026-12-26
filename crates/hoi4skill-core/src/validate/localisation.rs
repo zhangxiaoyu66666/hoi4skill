@@ -1,5 +1,6 @@
 use super::*;
 
+#[cfg(feature = "cli-workflows")]
 pub fn check_localisation(path: &Path, reporter: &mut Reporter) {
     let bytes = match fs::read(path) {
         Ok(bytes) => bytes,
@@ -18,6 +19,7 @@ pub fn check_localisation(path: &Path, reporter: &mut Reporter) {
     );
 }
 
+#[cfg(feature = "cli-workflows")]
 fn check_localisation_content_for_purpose(
     path: &Path,
     bytes: &[u8],
@@ -74,6 +76,7 @@ pub(super) fn check_localisation_content_for_purpose_checked(
     Ok(())
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn check_localisation_tokens(path: &Path, text: &str, reporter: &mut Reporter) {
     check_localisation_tokens_checked(&NeverCancel, path, text, reporter)
         .expect("infallible probe");
@@ -226,6 +229,7 @@ fn is_builtin_scripted_localisation_scope(scope: &str) -> bool {
     )
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn check_mod_name_localisation_keys(path: &Path, text: &str, reporter: &mut Reporter) {
     check_mod_name_localisation_keys_checked(&NeverCancel, path, text, reporter)
         .expect("infallible probe");
@@ -263,6 +267,7 @@ fn check_mod_name_localisation_keys_checked(
     Ok(())
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn check_yaml_duplicate_keys(path: &Path, text: &str, reporter: &mut Reporter) {
     check_yaml_duplicate_keys_checked(&NeverCancel, path, text, reporter)
         .expect("infallible probe");
@@ -346,6 +351,7 @@ pub(super) fn check_yaml_duplicate_keys_checked(
     Ok(())
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn check_jsonl_duplicate_keys(path: &Path, text: &str, reporter: &mut Reporter) {
     check_jsonl_duplicate_keys_checked(&NeverCancel, path, text, reporter)
         .expect("infallible probe");

@@ -8,6 +8,7 @@ pub struct Card {
     pub fields: BTreeMap<String, String>,
 }
 
+#[cfg(any(test, feature = "cli-workflows"))]
 pub fn parse_cards(text: &str, allowed: &[&str]) -> Vec<Card> {
     parse_cards_checked(text, allowed, &NeverCancel).expect("infallible probe")
 }
@@ -86,6 +87,7 @@ pub fn join_existing_fields(fields: &BTreeMap<String, String>, keys: &[&str]) ->
     }
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn dynamic_modifier_id_from_explicit_protocol(intent: &str) -> Option<String> {
     for token in intent.split(|ch: char| !(ch.is_ascii_alphanumeric() || ch == '_')) {
         if let Some(id) = token.strip_prefix("temp_") {
@@ -110,6 +112,7 @@ pub fn dynamic_modifier_id_from_explicit_protocol(intent: &str) -> Option<String
         .map(str::to_string)
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn dynamic_modifier_id_from_author_label(intent: &str, prefix: &str) -> Option<String> {
     let label = dynamic_modifier_display_name_from_intent(intent)?;
     let slug = sanitize_identifier_part(&label, "dynamic_modifier");
@@ -120,6 +123,7 @@ pub fn dynamic_modifier_id_from_author_label(intent: &str, prefix: &str) -> Opti
     ))
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn dynamic_modifier_display_name_from_intent(intent: &str) -> Option<String> {
     for line in intent.lines() {
         let trimmed = line.trim();
@@ -151,6 +155,7 @@ pub fn dynamic_modifier_display_name_from_intent(intent: &str) -> Option<String>
     None
 }
 
+#[cfg(feature = "cli-workflows")]
 #[derive(Clone)]
 pub struct GeneratedDynamicModifierEntry {
     pub source: String,
@@ -163,6 +168,7 @@ pub struct GeneratedDynamicModifierEntry {
     pub tooltip_text: String,
 }
 
+#[cfg(feature = "cli-workflows")]
 #[derive(Clone)]
 pub struct GeneratedDynamicModifierSpec {
     pub id: String,
@@ -171,6 +177,7 @@ pub struct GeneratedDynamicModifierSpec {
     pub entries: Vec<GeneratedDynamicModifierEntry>,
 }
 
+#[cfg(feature = "cli-workflows")]
 impl GeneratedDynamicModifierSpec {
     pub fn allowed_scripted_effects(&self) -> BTreeSet<String> {
         self.entries
@@ -180,6 +187,7 @@ impl GeneratedDynamicModifierSpec {
     }
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn generated_dynamic_modifier_spec_from_intent(
     intent: &str,
     dynamic_modifier: &str,
@@ -248,6 +256,7 @@ pub fn generated_dynamic_modifier_spec_from_intent(
     })
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn dynamic_modifier_modifier_key_for_segment(segment: &str) -> Option<&'static str> {
     if segment.contains("生产效率上限") || segment.contains("效率上限") {
         Some("production_factory_max_efficiency_factor")
@@ -266,6 +275,7 @@ pub fn dynamic_modifier_modifier_key_for_segment(segment: &str) -> Option<&'stat
     }
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn dynamic_modifier_slot_for_modifier(modifier: &str) -> String {
     match modifier {
         "production_speed_buildings_factor" => "build_speed".to_string(),
@@ -278,6 +288,7 @@ pub fn dynamic_modifier_slot_for_modifier(modifier: &str) -> String {
     }
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn dynamic_modifier_tooltip_text(segment: &str, temp_variable: &str, value: f64) -> String {
     let label = segment
         .split(['+', '-', '=', '＝'])
@@ -294,6 +305,7 @@ pub fn dynamic_modifier_tooltip_text(segment: &str, temp_variable: &str, value: 
     }
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn generated_dynamic_modifier_suggestions(
     spec: &GeneratedDynamicModifierSpec,
 ) -> Vec<Suggestion> {
@@ -322,6 +334,7 @@ pub fn generated_dynamic_modifier_suggestions(
     )]
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn dynamic_modifier_generated_spec_errors(
     spec: Option<&GeneratedDynamicModifierSpec>,
     index: &GameIndex,
@@ -355,6 +368,7 @@ pub fn dynamic_modifier_generated_spec_errors(
     errors
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn filter_allowed_generated_scripted_effect_errors(
     errors: Vec<String>,
     allowed_effects: &BTreeSet<String>,
@@ -372,12 +386,14 @@ pub fn filter_allowed_generated_scripted_effect_errors(
         .collect()
 }
 
+#[cfg(feature = "cli-workflows")]
 #[derive(Clone)]
 pub struct AppliedDynamicModifierChange {
     pub changed_files: Vec<PathBuf>,
     pub generated_symbols: Vec<String>,
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn apply_generated_dynamic_modifier_change(
     mod_root: &Path,
     tag: &str,
@@ -445,6 +461,7 @@ pub fn apply_generated_dynamic_modifier_change(
     })
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn render_generated_dynamic_modifier_block(spec: &GeneratedDynamicModifierSpec) -> String {
     render_dynamic_definition(
         &spec.id,
@@ -471,6 +488,7 @@ pub(crate) fn render_dynamic_definition<'a>(
     out
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn render_generated_dynamic_modifier_scripted_effect(
     spec: &GeneratedDynamicModifierSpec,
     entry: &GeneratedDynamicModifierEntry,
@@ -487,6 +505,7 @@ pub fn render_generated_dynamic_modifier_scripted_effect(
     )
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn effective_compile_intent_context(
     intent: &str,
     requested_context: &'static str,
@@ -518,6 +537,7 @@ pub fn effective_compile_intent_context(
     context
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn normalize_llm_intent_text(text: &str) -> String {
     let without_comments = text
         .lines()
@@ -539,6 +559,7 @@ pub fn normalize_llm_intent_text(text: &str) -> String {
     trimmed.to_string()
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn normalize_intent_context(value: Option<&str>) -> EngineResult<&'static str> {
     match value.unwrap_or("idea") {
         "idea" | "national-spirit" | "national_spirit" | "modifier" | "idea-modifier"
@@ -553,6 +574,7 @@ pub fn normalize_intent_context(value: Option<&str>) -> EngineResult<&'static st
     }
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn infer_intent_context(intent: &str) -> &'static str {
     if semantic_idea_modifier(intent).is_some() {
         return "idea";
@@ -614,6 +636,7 @@ pub fn infer_intent_context(intent: &str) -> &'static str {
     "idea"
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn compile_intent_suggestions(
     intent: &str,
     context: &str,
@@ -696,6 +719,7 @@ pub fn compile_intent_suggestions(
     Ok(suggestions)
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn dynamic_modifier_intent_suggestions(intent: &str, index: &GameIndex) -> Vec<Suggestion> {
     let Some(dynamic_modifier) = dynamic_modifier_id_from_intent(intent, index) else {
         return Vec::new();
@@ -757,6 +781,7 @@ pub fn dynamic_modifier_intent_suggestions(intent: &str, index: &GameIndex) -> V
     )]
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn dynamic_modifier_id_from_intent(intent: &str, index: &GameIndex) -> Option<String> {
     let mut matches = Vec::new();
     for (name, ids) in &index.dynamic_modifier_names {
@@ -777,6 +802,7 @@ pub fn dynamic_modifier_id_from_intent(intent: &str, index: &GameIndex) -> Optio
         .map(|(_, id)| id)
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn dynamic_modifier_effect_segment<'a>(
     segment: &'a str,
     dynamic_modifier: &str,
@@ -798,6 +824,7 @@ pub fn dynamic_modifier_effect_segment<'a>(
         .trim()
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn dynamic_modifier_effect_value(segment: &str) -> Option<f64> {
     parse_percent(segment).or_else(|| {
         parse_last_number_with_sign(segment).map(|(mut value, explicit_sign)| {
@@ -809,6 +836,7 @@ pub fn dynamic_modifier_effect_value(segment: &str) -> Option<f64> {
     })
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn dynamic_modifier_change_effect_for_segment(
     dynamic_modifier: &str,
     segment: &str,
@@ -838,6 +866,7 @@ pub fn dynamic_modifier_change_effect_for_segment(
         .map(|(_, effect)| effect)
 }
 
+#[cfg(feature = "cli-workflows")]
 #[derive(Clone)]
 pub struct IdeaReplacementIntent {
     pub old_name: String,
@@ -845,6 +874,7 @@ pub struct IdeaReplacementIntent {
     pub effects: String,
 }
 
+#[cfg(feature = "cli-workflows")]
 #[derive(Clone)]
 pub struct ModelNormalizedIntent {
     pub intent_type: String,
@@ -855,6 +885,7 @@ pub struct ModelNormalizedIntent {
     pub effects: Option<String>,
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn model_normalized_intent(text: &str) -> Option<ModelNormalizedIntent> {
     let fields = model_normalized_fields(text);
     let raw_type = fields
@@ -905,6 +936,7 @@ pub fn model_normalized_intent(text: &str) -> Option<ModelNormalizedIntent> {
     })
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn model_normalized_fields(text: &str) -> BTreeMap<String, String> {
     let mut fields = BTreeMap::new();
     for line in text.lines() {
@@ -930,6 +962,7 @@ pub fn model_normalized_fields(text: &str) -> BTreeMap<String, String> {
     fields
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn split_model_field(line: &str) -> Option<(&str, &str)> {
     if let Some((key, value)) = line.split_once(':') {
         return Some((key, value));
@@ -940,6 +973,7 @@ pub fn split_model_field(line: &str) -> Option<(&str, &str)> {
     line.split_once('=')
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn canonical_model_field_key(key: &str) -> String {
     let normalized = clean_model_field_token(key)
         .to_ascii_lowercase()
@@ -978,6 +1012,7 @@ pub fn canonical_model_field_key(key: &str) -> String {
     }
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn canonical_model_intent_type(value: &str) -> Option<String> {
     let normalized = clean_model_field_token(value)
         .to_ascii_lowercase()
@@ -1007,6 +1042,7 @@ pub fn canonical_model_intent_type(value: &str) -> Option<String> {
     Some(canonical.to_string())
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn clean_model_field_token(value: &str) -> String {
     value
         .trim()
@@ -1019,6 +1055,7 @@ pub fn clean_model_field_token(value: &str) -> String {
         .to_string()
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn model_normalized_intent_suggestions(
     intent: &str,
     index: &GameIndex,
@@ -1078,6 +1115,7 @@ pub fn model_normalized_intent_suggestions(
     }
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn idea_replacement_intent(intent: &str, _index: &GameIndex) -> Option<IdeaReplacementIntent> {
     if !intent.contains("民族精神") || !intent.contains("替换为") {
         return None;
@@ -1102,6 +1140,7 @@ pub fn idea_replacement_intent(intent: &str, _index: &GameIndex) -> Option<IdeaR
     })
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn idea_replacement_intent_suggestions(
     intent: &str,
     index: &GameIndex,
@@ -1120,6 +1159,7 @@ pub fn idea_replacement_intent_suggestions(
     )
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn idea_replacement_suggestions_from_parts(
     old_name: &str,
     new_name: &str,
@@ -1172,6 +1212,7 @@ pub fn idea_replacement_suggestions_from_parts(
     suggestions
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn split_replacement_target_and_effects(text: &str) -> (&str, &str) {
     for marker in ["效果为", "效果：", "效果:", "效果"] {
         if let Some((name, effects)) = text.split_once(marker) {
@@ -1181,12 +1222,14 @@ pub fn split_replacement_target_and_effects(text: &str) -> (&str, &str) {
     (text.trim(), "")
 }
 
+#[cfg(feature = "cli-workflows")]
 #[derive(Clone)]
 pub struct AddIdeaIntent {
     pub idea_name: String,
     pub effects: String,
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn add_idea_intent(intent: &str) -> Option<AddIdeaIntent> {
     let marker = ["增加民族精神", "添加民族精神", "获得民族精神"]
         .iter()
@@ -1201,6 +1244,7 @@ pub fn add_idea_intent(intent: &str) -> Option<AddIdeaIntent> {
     Some(AddIdeaIntent { idea_name, effects })
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn split_added_idea_name_and_effects(text: &str) -> Option<(String, String)> {
     let lines = text
         .lines()
@@ -1227,6 +1271,7 @@ pub fn split_added_idea_name_and_effects(text: &str) -> Option<(String, String)>
     ))
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn add_idea_intent_suggestions(
     intent: &str,
     index: &GameIndex,
@@ -1244,6 +1289,7 @@ pub fn add_idea_intent_suggestions(
     )
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn add_idea_suggestions_from_parts(
     idea_name: &str,
     effects: &str,
@@ -1289,6 +1335,7 @@ pub fn add_idea_suggestions_from_parts(
     suggestions
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn clean_intent_idea_name(text: &str) -> String {
     text.trim()
         .trim_start_matches([':', '：'])
@@ -1297,6 +1344,7 @@ pub fn clean_intent_idea_name(text: &str) -> String {
         .to_string()
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn resolve_idea_name_or_placeholder(name: &str, index: &GameIndex) -> String {
     let ids = idea_ids_for_name(name, index);
     if ids.len() == 1 {
@@ -1305,6 +1353,7 @@ pub fn resolve_idea_name_or_placeholder(name: &str, index: &GameIndex) -> String
     format!("<idea id for {name}>")
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn idea_ids_for_name(name: &str, index: &GameIndex) -> Vec<String> {
     if index.ideas.contains(name) {
         return vec![name.to_string()];
@@ -1316,6 +1365,7 @@ pub fn idea_ids_for_name(name: &str, index: &GameIndex) -> Vec<String> {
         .unwrap_or_default()
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn generated_idea_id(prefix: &str, name: &str, index: &GameIndex) -> String {
     let prefix = sanitize_identifier_part(prefix, "mod");
     let mut slug = slugify(name, "");
@@ -1335,6 +1385,7 @@ pub fn generated_idea_id(prefix: &str, name: &str, index: &GameIndex) -> String 
     ensure_idea_id_suffix(&format!("{prefix}_spirit_{}", stable_identifier_hash(name)))
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn stable_identifier_hash(value: &str) -> String {
     let mut hash: u32 = 2166136261;
     for byte in value.as_bytes() {
@@ -1344,6 +1395,7 @@ pub fn stable_identifier_hash(value: &str) -> String {
     format!("{hash:08x}")
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn render_generated_idea_definition(id: &str, modifier_lines: &[String]) -> String {
     let mut out = String::new();
     out.push_str("ideas = {\n\tcountry = {\n");
@@ -1359,6 +1411,7 @@ pub fn render_generated_idea_definition(id: &str, modifier_lines: &[String]) -> 
     out
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn render_generated_idea_localisation(id: &str, name: &str) -> String {
     format!(
         "l_simp_chinese:\n {id}:0 \"{}\"\n {id}_desc:0 \"\"\n",
@@ -1366,6 +1419,7 @@ pub fn render_generated_idea_localisation(id: &str, name: &str) -> String {
     )
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn idea_modifier_lines_from_effects(effects: &str) -> Vec<String> {
     let mut lines = Vec::new();
     for raw in split_cn_list(effects) {
@@ -1406,6 +1460,7 @@ pub fn idea_modifier_lines_from_effects(effects: &str) -> Vec<String> {
     lines
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn dedupe_suggestions(suggestions: &mut Vec<Suggestion>) {
     let mut seen = BTreeSet::new();
     suggestions.retain(|suggestion| {
@@ -1416,6 +1471,7 @@ pub fn dedupe_suggestions(suggestions: &mut Vec<Suggestion>) {
     });
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn compile_intent_json(
     input: &str,
     intent: &str,
@@ -1452,6 +1508,7 @@ pub fn compile_intent_json(
     })
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn compile_intent_final_blockers(
     strict_code_index: bool,
     index: Option<&GameIndex>,
@@ -1472,6 +1529,7 @@ pub fn compile_intent_final_blockers(
     final_blockers
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn compile_intent_patch_plan_json(
     suggestions: &[Suggestion],
     generation_prefix: &str,
@@ -1486,6 +1544,7 @@ pub fn compile_intent_patch_plan_json(
     ))
 }
 
+#[cfg(feature = "cli-workflows")]
 fn intent_patch_plan(
     suggestions: &[Suggestion],
     generation_prefix: &str,
@@ -1595,6 +1654,7 @@ fn intent_patch_plan(
     })
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn author_intent_systems(
     input: &str,
     intent: &str,
@@ -1649,6 +1709,7 @@ pub fn author_intent_systems(
     systems.into_iter().collect()
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn author_intent_systems_from_text(input: &str) -> Vec<String> {
     let lower = input.to_ascii_lowercase();
     let mut systems = BTreeSet::new();
@@ -1680,6 +1741,7 @@ pub fn author_intent_systems_from_text(input: &str) -> Vec<String> {
     systems.into_iter().collect()
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn author_intent_effect_text(input: &str, systems: &[String]) -> String {
     if systems.iter().any(|system| system == "dynamic_modifier") {
         return input.trim().to_string();
@@ -1719,6 +1781,7 @@ pub fn author_intent_effect_text(input: &str, systems: &[String]) -> String {
     }
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn author_intent_is_parent_metadata_key(key: &str) -> bool {
     matches!(
         key,
@@ -1740,6 +1803,7 @@ pub fn author_intent_is_parent_metadata_key(key: &str) -> bool {
         || key.to_ascii_lowercase().contains("desc")
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn author_intent_primary_writer(systems: &[String]) -> &'static str {
     if systems.iter().any(|system| system == "focus") {
         return "apply-focus-intent";
@@ -1759,11 +1823,13 @@ pub fn author_intent_primary_writer(systems: &[String]) -> &'static str {
     "apply-intent-patch-plan"
 }
 
+#[cfg(feature = "cli-workflows")]
 pub struct PreparedAuthorIntentFiles {
     pub intent_path: PathBuf,
     pub parent_path: Option<PathBuf>,
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn author_intent_delegated_args_without_text(args: &[String]) -> Vec<String> {
     let mut out = Vec::new();
     let mut i = 0;
@@ -1790,6 +1856,7 @@ pub fn author_intent_delegated_args_without_text(args: &[String]) -> Vec<String>
     out
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn author_intent_single_parent_system(systems: &[String]) -> Option<&'static str> {
     let parents = systems
         .iter()
@@ -1803,6 +1870,7 @@ pub fn author_intent_single_parent_system(systems: &[String]) -> Option<&'static
     (parents.len() == 1).then_some(parents[0])
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn author_intent_parent_template_content(
     input: &str,
     system: &str,
@@ -1834,6 +1902,7 @@ pub fn author_intent_parent_template_content(
     }
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn author_intent_anti_hallucination_rules() -> Vec<String> {
     vec![
         "AI may describe intent, but Clausewitz code must come from compile-intent suggestions or a parent writer command.".to_string(),
@@ -1844,6 +1913,7 @@ pub fn author_intent_anti_hallucination_rules() -> Vec<String> {
     ]
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn author_intent_parent_templates_json(
     input: &str,
     generation_prefix: &str,
@@ -1883,6 +1953,7 @@ pub fn author_intent_parent_templates_json(
     json::report_json(&templates)
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn author_intent_title(input: &str, system: &str) -> Option<String> {
     for line in input.lines() {
         let trimmed = line.trim();
@@ -1903,6 +1974,7 @@ pub fn author_intent_title(input: &str, system: &str) -> Option<String> {
     None
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn dynamic_modifier_change_plan_json(
     input: &str,
     intent: &str,
@@ -1962,6 +2034,7 @@ pub fn dynamic_modifier_change_plan_json(
     })
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn dynamic_modifier_plan_scripted_effects(code: &str) -> Vec<String> {
     code.lines()
         .filter_map(|line| {
@@ -1971,12 +2044,14 @@ pub fn dynamic_modifier_plan_scripted_effects(code: &str) -> Vec<String> {
         .collect()
 }
 
+#[cfg(feature = "cli-workflows")]
 pub struct AppliedIntentPatch {
     pub changed_files: Vec<PathBuf>,
     pub effect_snippets: Vec<String>,
     pub generated_symbols: Vec<String>,
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn apply_intent_patch_plan_errors(suggestions: &[Suggestion]) -> Vec<String> {
     suggestions
         .iter()
@@ -1995,6 +2070,7 @@ pub fn apply_intent_patch_plan_errors(suggestions: &[Suggestion]) -> Vec<String>
         .collect()
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn apply_intent_suggestions_to_mod(
     mod_root: &Path,
     suggestions: &[Suggestion],
@@ -2063,6 +2139,7 @@ pub fn apply_intent_suggestions_to_mod(
     })
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn localisation_entries_from_code(code: &str) -> BTreeMap<String, String> {
     let mut entries = BTreeMap::new();
     for line in code.lines() {
@@ -2073,6 +2150,7 @@ pub fn localisation_entries_from_code(code: &str) -> BTreeMap<String, String> {
     entries
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn apply_intent_patch_report_json(
     input: &str,
     intent: &str,
@@ -2103,6 +2181,7 @@ pub fn apply_intent_patch_report_json(
     })
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn inject_intent_effects_into_focus_layout(
     layout: &mut FocusLayout,
     suggestions: &[Suggestion],
@@ -2164,6 +2243,7 @@ pub fn inject_intent_effects_into_focus_layout(
     Ok(focus.id.clone())
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn apply_focus_intent_report_json(
     layout_text: &str,
     intent_text: &str,
@@ -2199,6 +2279,7 @@ pub fn apply_focus_intent_report_json(
     })
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn inject_intent_effects_into_decision_cards(
     cards: &mut [Card],
     suggestions: &[Suggestion],
@@ -2258,6 +2339,7 @@ pub fn inject_intent_effects_into_decision_cards(
     Ok(card.title.clone())
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn apply_decision_intent_report_json(
     card_text: &str,
     intent_text: &str,
@@ -2293,12 +2375,14 @@ pub fn apply_decision_intent_report_json(
     })
 }
 
+#[cfg(feature = "cli-workflows")]
 pub struct EventIntentTarget {
     pub event_title: String,
     pub option_suffix: String,
     pub field: String,
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn inject_intent_effects_into_event_cards(
     cards: &mut [Card],
     suggestions: &[Suggestion],
@@ -2367,6 +2451,7 @@ pub fn inject_intent_effects_into_event_cards(
     })
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn normalize_event_option_suffix(option: &str) -> EngineResult<String> {
     let trimmed = option.trim();
     if trimmed.is_empty() {
@@ -2393,6 +2478,7 @@ pub fn normalize_event_option_suffix(option: &str) -> EngineResult<String> {
     Ok(suffix)
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn ensure_event_option_exists(card: &mut Card, suffix: &str) {
     let key = format!("选项{suffix}");
     card.fields
@@ -2400,6 +2486,7 @@ pub fn ensure_event_option_exists(card: &mut Card, suffix: &str) {
         .or_insert_with(|| "好的。".to_string());
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn apply_event_intent_report_json(
     card_text: &str,
     intent_text: &str,
@@ -2437,6 +2524,7 @@ pub fn apply_event_intent_report_json(
     })
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn context_allowed_suggestion_kinds(context: &str) -> Vec<&'static str> {
     match context {
         "idea" => vec!["idea_modifier", "idea_modifier_candidate", "idea_field"],
@@ -2464,6 +2552,7 @@ pub fn context_allowed_suggestion_kinds(context: &str) -> Vec<&'static str> {
     }
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn context_suggestion_errors(
     context: &str,
     intent_context: &str,
@@ -2490,6 +2579,7 @@ pub fn context_suggestion_errors(
     errors
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn missing_code_index_category_errors(
     context: &str,
     suggestions: &[Suggestion],
@@ -2567,6 +2657,7 @@ pub fn missing_code_index_category_errors(
     errors
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn effect_suggestion_needs_existing_idea_index(
     code: &str,
     generated_ideas: &BTreeSet<String>,
@@ -2595,6 +2686,7 @@ pub fn effect_suggestion_needs_existing_idea_index(
     false
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn compile_intent_index_checks_json(
     suggestions: &[Suggestion],
     index: Option<&GameIndex>,
@@ -2602,6 +2694,7 @@ pub fn compile_intent_index_checks_json(
     json::report_json(&intent_index_checks(suggestions, index))
 }
 
+#[cfg(feature = "cli-workflows")]
 fn intent_index_checks(suggestions: &[Suggestion], index: Option<&GameIndex>) -> Vec<json::Record> {
     let Some(index) = index else {
         return Vec::new();
@@ -2612,6 +2705,7 @@ fn intent_index_checks(suggestions: &[Suggestion], index: Option<&GameIndex>) ->
         .collect()
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn compile_intent_index_checks_for_suggestion(
     suggestion: &Suggestion,
     index: &GameIndex,
@@ -2622,6 +2716,7 @@ pub fn compile_intent_index_checks_for_suggestion(
         .collect()
 }
 
+#[cfg(feature = "cli-workflows")]
 fn index_checks_for_suggestion(suggestion: &Suggestion, index: &GameIndex) -> Vec<json::Record> {
     let mut checks = Vec::new();
     if let Some((symbol, kind)) = suggestion_primary_symbol(suggestion) {
@@ -2647,6 +2742,7 @@ fn index_checks_for_suggestion(suggestion: &Suggestion, index: &GameIndex) -> Ve
     checks
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn suggestion_primary_symbol(suggestion: &Suggestion) -> Option<(String, &'static str)> {
     let key = assignment_key(&suggestion.code)?;
     match suggestion.kind.as_str() {
@@ -2660,6 +2756,7 @@ pub fn suggestion_primary_symbol(suggestion: &Suggestion) -> Option<(String, &'s
     }
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn effect_suggestion_primary_key(code: &str) -> Option<String> {
     for key in direct_assignment_keys(code) {
         if key == "limit" {
@@ -2684,6 +2781,7 @@ pub fn effect_suggestion_primary_key(code: &str) -> Option<String> {
     (key != "limit").then(|| key.to_string())
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn is_static_effect_scope_key(key: &str) -> bool {
     matches!(
         key,
@@ -2692,6 +2790,7 @@ pub fn is_static_effect_scope_key(key: &str) -> bool {
         || parse_plain_i64(key).is_some()
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn suggestion_resource_symbol(suggestion: &Suggestion) -> Option<&str> {
     if assignment_key(&suggestion.code) == Some("add_resource") {
         code_assignment_value(&suggestion.code, "type")
@@ -2744,6 +2843,7 @@ pub fn suggestion_effect_strategy(suggestion: &Suggestion) -> &'static str {
     "unclassified"
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn suggestion_effect_strategies(suggestions: &[Suggestion]) -> Vec<String> {
     suggestions
         .iter()
@@ -2766,6 +2866,7 @@ impl Suggestion {
     }
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn unresolved_suggestion_errors_with_index(
     context: &str,
     suggestions: &[Suggestion],
@@ -2817,6 +2918,7 @@ pub fn unresolved_suggestion_errors_with_index(
     errors
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn verified_raw_suggestion_against_index(suggestion: &Suggestion, index: &GameIndex) -> bool {
     if suggestion.code.contains('<') || suggestion.code.contains('>') {
         return false;
@@ -2841,6 +2943,7 @@ pub fn verified_raw_suggestion_against_index(suggestion: &Suggestion, index: &Ga
     }
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn suggestion_kind_hint(kind: &str) -> Option<&'static str> {
     match kind {
         "raw_effect" => Some("effect"),
@@ -2849,6 +2952,7 @@ pub fn suggestion_kind_hint(kind: &str) -> Option<&'static str> {
     }
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn unindexed_suggestion_errors(
     context: &str,
     suggestions: &[Suggestion],
@@ -2893,6 +2997,7 @@ pub fn unindexed_suggestion_errors(
     errors
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn generated_idea_ids_from_suggestions(suggestions: &[Suggestion]) -> BTreeSet<String> {
     let mut ids = BTreeSet::new();
     for suggestion in suggestions {
@@ -2904,6 +3009,7 @@ pub fn generated_idea_ids_from_suggestions(suggestions: &[Suggestion]) -> BTreeS
     ids
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn idea_ids_from_idea_definition_code(code: &str) -> Vec<String> {
     let mut ids = BTreeSet::new();
     for (wrapper, wrapper_block) in direct_child_blocks(code) {
@@ -2918,6 +3024,7 @@ pub fn idea_ids_from_idea_definition_code(code: &str) -> Vec<String> {
     ids.into_iter().collect()
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn idea_symbols_from_effect_code(code: &str) -> Vec<String> {
     let mut symbols = BTreeSet::new();
     for key in ["add_ideas", "remove_ideas", "has_idea"] {
@@ -2937,6 +3044,7 @@ pub fn idea_symbols_from_effect_code(code: &str) -> Vec<String> {
     symbols.into_iter().collect()
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn localisation_keys_from_entry(code: &str) -> Vec<String> {
     let mut keys = BTreeSet::new();
     for line in code.lines() {
@@ -2955,6 +3063,7 @@ pub fn localisation_keys_from_entry(code: &str) -> Vec<String> {
     keys.into_iter().collect()
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn collect_unindexed_effect_code_errors(
     errors: &mut Vec<String>,
     context: &str,
@@ -3036,6 +3145,7 @@ pub fn collect_unindexed_effect_code_errors(
     }
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn collect_unindexed_swap_ideas_errors(
     errors: &mut Vec<String>,
     context: &str,
@@ -3069,6 +3179,7 @@ pub fn collect_unindexed_swap_ideas_errors(
     }
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn unindexed_trigger_suggestion_code_errors(
     context: &str,
     suggestion: &Suggestion,
@@ -3085,6 +3196,7 @@ pub fn unindexed_trigger_suggestion_code_errors(
     errors
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn collect_unindexed_trigger_code_errors(
     errors: &mut Vec<String>,
     context: &str,
@@ -3140,6 +3252,7 @@ pub fn related_code_symbols_text(
     )
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn code_assignment_value<'a>(code: &'a str, wanted_key: &str) -> Option<&'a str> {
     let tokens = code
         .split(|ch: char| ch.is_whitespace() || matches!(ch, '{' | '}'))

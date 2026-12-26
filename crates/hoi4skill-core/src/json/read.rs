@@ -89,6 +89,7 @@ pub(crate) fn field<'a, T: Deserialize<'a>>(text: &'a str, key: &str) -> Option<
     serde_json::from_str(raw).ok()
 }
 
+#[cfg(feature = "cli-workflows")]
 pub(crate) fn string_values(text: &str, key: &str) -> Vec<String> {
     fields(text, key)
         .filter_map(|field| serde_json::from_str(field.value).ok())

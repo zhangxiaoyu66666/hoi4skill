@@ -1,5 +1,6 @@
 use super::*;
 
+#[cfg(any(test, feature = "cli-workflows"))]
 pub fn check_script_semantics(
     path: &Path,
     text: &str,
@@ -15,6 +16,7 @@ pub fn check_script_semantics(
     )
 }
 
+#[cfg(any(test, feature = "cli-workflows"))]
 pub fn check_script_semantics_with_options(
     path: &Path,
     text: &str,

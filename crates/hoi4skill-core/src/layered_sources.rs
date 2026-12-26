@@ -458,6 +458,7 @@ impl LayeredScanReport {
     }
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn layered_scan_report_json(report: &LayeredScanReport) -> String {
     crate::json::report_json(&report.view())
 }

@@ -71,6 +71,7 @@ pub enum GameIndexProfile {
     Validation,
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn build_country_tag_index_with_mod_paths(
     game_root: &Path,
     mod_paths: &[PathBuf],
@@ -102,6 +103,7 @@ pub fn build_country_tag_index_with_mod_paths(
     Ok(index)
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn build_gui_request_game_index_with_mod_paths(
     game_root: &Path,
     mod_paths: &[PathBuf],
@@ -150,6 +152,7 @@ pub fn build_gui_request_game_index_with_mod_paths(
     Ok(index)
 }
 
+#[cfg(feature = "cli-workflows")]
 fn collect_gui_request_index_root(
     index: &mut GameIndex,
     plan: &LayeredSourcePlan,
@@ -247,6 +250,7 @@ fn collect_gui_request_index_root(
     Ok(())
 }
 
+#[cfg(feature = "cli-workflows")]
 fn collect_gui_request_files<F>(
     plan: &LayeredSourcePlan,
     layer_index: usize,
@@ -281,11 +285,13 @@ where
     Ok(())
 }
 
+#[cfg(feature = "cli-workflows")]
 fn gui_request_should_scan_game_root_localisation(root: &Path) -> EngineResult<bool> {
     const MAX_FAST_LOCALISATION_BYTES: u64 = 20 * 1024 * 1024;
     directory_total_bytes_at_or_below(&root.join("localisation"), MAX_FAST_LOCALISATION_BYTES)
 }
 
+#[cfg(feature = "cli-workflows")]
 fn directory_total_bytes_at_or_below(dir: &Path, limit: u64) -> EngineResult<bool> {
     if !dir.is_dir() {
         return Ok(true);
@@ -315,6 +321,7 @@ fn directory_total_bytes_at_or_below(dir: &Path, limit: u64) -> EngineResult<boo
     Ok(true)
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn build_game_index_with_mod_paths(
     game_root: &Path,
     mod_paths: &[PathBuf],
@@ -322,6 +329,7 @@ pub fn build_game_index_with_mod_paths(
     build_game_index_with_profile(game_root, mod_paths, GameIndexProfile::Full)
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn build_game_index_with_profile(
     game_root: &Path,
     mod_paths: &[PathBuf],
@@ -814,6 +822,7 @@ pub fn collect_game_index_files_for_layer(
     Ok(files)
 }
 
+#[cfg(any(test, feature = "cli-workflows"))]
 pub struct ModDependencyReport {
     pub mod_root: PathBuf,
     pub descriptor: PathBuf,
@@ -823,6 +832,7 @@ pub struct ModDependencyReport {
     pub recommended_roots: Vec<PathBuf>,
 }
 
+#[cfg(any(test, feature = "cli-workflows"))]
 #[derive(serde::Serialize)]
 pub struct ResolvedModDependency {
     pub name: String,
@@ -830,6 +840,7 @@ pub struct ResolvedModDependency {
     pub candidates: Vec<LauncherDependencyCandidate>,
 }
 
+#[cfg(any(test, feature = "cli-workflows"))]
 #[derive(serde::Serialize)]
 pub struct LauncherDependencyCandidate {
     #[serde(serialize_with = "json::display_path")]
@@ -841,6 +852,7 @@ pub struct LauncherDependencyCandidate {
     pub metadata: BTreeMap<String, String>,
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn resolve_mod_dependency_report(
     resolved: &ModRootResolution,
     launcher_dir: Option<&Path>,
@@ -898,6 +910,7 @@ pub fn resolve_mod_dependency_report(
     })
 }
 
+#[cfg(feature = "cli-workflows")]
 fn dependency_launcher_search_dirs(root: &Path, launcher_dir: Option<&Path>) -> Vec<PathBuf> {
     let mut dirs = Vec::new();
     if let Some(dir) = launcher_dir {
@@ -909,6 +922,7 @@ fn dependency_launcher_search_dirs(root: &Path, launcher_dir: Option<&Path>) -> 
     dedupe_paths(dirs)
 }
 
+#[cfg(feature = "cli-workflows")]
 fn collect_launcher_dependency_candidates(
     search_dirs: &[PathBuf],
 ) -> EngineResult<Vec<LauncherDependencyCandidate>> {
@@ -948,6 +962,7 @@ fn collect_launcher_dependency_candidates(
     Ok(candidates)
 }
 
+#[cfg(feature = "cli-workflows")]
 fn candidate_for_dependency(
     dependency_name: &str,
     candidate: &LauncherDependencyCandidate,
@@ -986,6 +1001,7 @@ fn candidate_for_dependency(
     })
 }
 
+#[cfg(any(test, feature = "cli-workflows"))]
 pub fn mod_dependency_report_json(report: &ModDependencyReport) -> String {
     let searched_dirs = report
         .searched_dirs
@@ -1008,6 +1024,7 @@ pub fn mod_dependency_report_json(report: &ModDependencyReport) -> String {
     })
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn split_path_option(raw: &str) -> Vec<&str> {
     raw.split(';')
         .map(str::trim)
@@ -1064,6 +1081,7 @@ pub fn collect_localisation_index_data(index: &mut GameIndex, text: &str) {
     }
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn collect_localisation_keys_for_index(index: &mut GameIndex, text: &str) {
     for line in text.lines() {
         if let Some((key, _)) = parse_localisation_line(line) {
@@ -1972,6 +1990,7 @@ pub fn collect_leader_portraits(text: &str, portraits: &mut BTreeSet<String>) {
     );
 }
 
+#[cfg(any(test, feature = "cli-workflows"))]
 pub fn game_index_json(index: &GameIndex) -> String {
     let indexed_roots = index
         .indexed_roots
@@ -2054,10 +2073,12 @@ pub fn game_index_json(index: &GameIndex) -> String {
     })
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn country_name_tags_json(values: &BTreeMap<String, BTreeSet<String>>) -> String {
     json::report_json(values)
 }
 
+#[cfg(any(test, feature = "cli-workflows"))]
 pub fn code_catalog_json(index: &GameIndex, max_items: usize) -> String {
     let indexed_roots = index
         .indexed_roots
@@ -2294,6 +2315,7 @@ pub fn code_catalog_json(index: &GameIndex, max_items: usize) -> String {
     })
 }
 
+#[cfg(any(test, feature = "cli-workflows"))]
 #[derive(serde::Serialize)]
 struct CatalogCategory<'a> {
     id: &'a str,
@@ -2305,6 +2327,7 @@ struct CatalogCategory<'a> {
 }
 
 // v1 lists every symbol as text, including numeric province and state IDs.
+#[cfg(any(test, feature = "cli-workflows"))]
 fn code_catalog_category<'a, T: std::fmt::Display>(
     id: &'a str,
     kind: &'a str,
@@ -2333,6 +2356,7 @@ pub struct CodeSymbolMatch {
     pub symbol: String,
 }
 
+#[cfg(any(test, feature = "cli-workflows"))]
 pub fn check_code_symbol_json(
     index: &GameIndex,
     symbol: &str,
@@ -2828,6 +2852,7 @@ fn bounded_levenshtein(a: &str, b: &str, max_distance: usize) -> usize {
     prev[b.len()]
 }
 
+#[cfg(any(test, feature = "cli-workflows"))]
 pub fn code_symbol_matches(
     index: &GameIndex,
     symbol: &str,
@@ -3051,6 +3076,7 @@ pub fn code_symbol_matches(
     matches
 }
 
+#[cfg(any(test, feature = "cli-workflows"))]
 fn code_symbol_candidates(symbol: &str) -> BTreeSet<String> {
     let mut candidates = BTreeSet::new();
     let trimmed = symbol.trim().trim_matches('"').trim_matches('\'');
@@ -3067,6 +3093,7 @@ fn code_symbol_candidates(symbol: &str) -> BTreeSet<String> {
     candidates
 }
 
+#[cfg(any(test, feature = "cli-workflows"))]
 fn push_code_symbol_match(
     matches: &mut Vec<CodeSymbolMatch>,
     requested_kind: Option<&str>,
@@ -3089,6 +3116,7 @@ fn push_code_symbol_match(
     }
 }
 
+#[cfg(any(test, feature = "cli-workflows"))]
 fn push_i64_code_symbol_match(
     matches: &mut Vec<CodeSymbolMatch>,
     requested_kind: Option<&str>,

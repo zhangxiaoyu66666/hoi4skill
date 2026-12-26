@@ -110,6 +110,7 @@ impl LogicAuditReport {
     }
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn audit_logic(root: &Path) -> EngineResult<LogicAuditReport> {
     if !root.exists() {
         return Err(EngineError::Analysis(format!(
@@ -431,6 +432,7 @@ pub struct LogicSourceFacts {
     pub flag_refs: Vec<EventFlagRef>,
 }
 
+#[cfg(any(test, feature = "cli-workflows"))]
 fn collect_logic_source_facts(root: &Path) -> EngineResult<LogicSourceFacts> {
     // Keep the disk command scoped to script roots. Never enumerate gfx here.
     let fs = FsSourceOverlay::new(root);

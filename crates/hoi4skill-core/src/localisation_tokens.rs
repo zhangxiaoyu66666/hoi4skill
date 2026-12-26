@@ -18,6 +18,7 @@ pub struct LocalisationTokenIssue {
     pub message: String,
 }
 
+#[cfg(feature = "cli-workflows")]
 #[derive(Clone, Debug, serde::Serialize)]
 pub struct LocalisationTokenComparison {
     pub missing: Vec<LocalisationToken>,
@@ -26,6 +27,7 @@ pub struct LocalisationTokenComparison {
     pub translated_issues: Vec<LocalisationTokenIssue>,
 }
 
+#[cfg(feature = "cli-workflows")]
 #[derive(Clone, Debug, serde::Serialize)]
 pub struct LocalisationTokenEntry {
     pub key: String,
@@ -284,6 +286,7 @@ pub fn indexed_localisation_icon_exists(value: &str, index: &GameIndex) -> bool 
     index.sprites.contains(value) || index.sprites.contains(&format!("GFX_{value}"))
 }
 
+#[cfg(feature = "cli-workflows")]
 impl LocalisationTokenComparison {
     pub fn ok(&self) -> bool {
         self.missing.is_empty()
@@ -293,6 +296,7 @@ impl LocalisationTokenComparison {
     }
 }
 
+#[cfg(feature = "cli-workflows")]
 pub struct LocalisationTokenCheckReport {
     pub json: String,
     pub ok: bool,
@@ -301,11 +305,13 @@ pub struct LocalisationTokenCheckReport {
     pub extra_translation_count: usize,
 }
 
+#[cfg(feature = "cli-workflows")]
 pub struct AuthorPlaceholderPlanReport {
     pub json: String,
     pub ok: bool,
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn author_placeholder_plan_json(text: &str, index: &GameIndex) -> AuthorPlaceholderPlanReport {
     let placeholders = collect_author_placeholders(text);
     let mut items = Vec::new();
@@ -397,10 +403,12 @@ pub fn author_placeholder_plan_json(text: &str, index: &GameIndex) -> AuthorPlac
     AuthorPlaceholderPlanReport { json, ok }
 }
 
+#[cfg(feature = "cli-workflows")]
 fn is_author_icon_placeholder_name(name: &str) -> bool {
     author_placeholder_icon_name(name).is_some()
 }
 
+#[cfg(feature = "cli-workflows")]
 fn is_author_country_placeholder_name(name: &str, index: &GameIndex) -> bool {
     let trimmed = name.trim();
     if trimmed.ends_with("领导人")
@@ -414,12 +422,14 @@ fn is_author_country_placeholder_name(name: &str, index: &GameIndex) -> bool {
     index.country_name_tags.contains_key(&country_name)
 }
 
+#[cfg(feature = "cli-workflows")]
 #[derive(Clone)]
 pub struct AuthorPlaceholder {
     pub text: String,
     pub name: String,
 }
 
+#[cfg(feature = "cli-workflows")]
 pub struct AuthorPlaceholderResolution {
     pub json: String,
     pub resolved: bool,
@@ -427,12 +437,14 @@ pub struct AuthorPlaceholderResolution {
     pub blocker: Option<String>,
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn collect_author_placeholders(value: &str) -> Vec<AuthorPlaceholder> {
     let mut out = Vec::new();
     collect_author_placeholders_into(value, &mut out);
     out
 }
 
+#[cfg(feature = "cli-workflows")]
 fn collect_author_placeholders_into(value: &str, out: &mut Vec<AuthorPlaceholder>) {
     let chars = value.char_indices().collect::<Vec<_>>();
     let mut i = 0usize;
@@ -460,6 +472,7 @@ fn collect_author_placeholders_into(value: &str, out: &mut Vec<AuthorPlaceholder
     }
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn author_placeholder_resolution_json(
     placeholder: &AuthorPlaceholder,
     index: &GameIndex,
@@ -473,6 +486,7 @@ pub fn author_placeholder_resolution_json(
     }
 }
 
+#[cfg(feature = "cli-workflows")]
 fn placeholder_resolution(
     placeholder: &AuthorPlaceholder,
     index: &GameIndex,
@@ -537,6 +551,7 @@ fn placeholder_resolution(
     (json, status == "resolved", question, blocker)
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn author_placeholder_kind(name: &str, index: &GameIndex) -> String {
     if author_color_placeholder(name).is_some() {
         return "color_span".to_string();
@@ -564,6 +579,7 @@ pub fn author_placeholder_kind(name: &str, index: &GameIndex) -> String {
     }
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn author_placeholder_alias_graph_json(
     placeholders: &[AuthorPlaceholder],
     index: &GameIndex,
@@ -571,6 +587,7 @@ pub fn author_placeholder_alias_graph_json(
     json::report_json(&placeholder_alias_graph(placeholders, index))
 }
 
+#[cfg(feature = "cli-workflows")]
 fn placeholder_alias_graph(
     placeholders: &[AuthorPlaceholder],
     index: &GameIndex,
@@ -608,6 +625,7 @@ fn placeholder_alias_graph(
     rows
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn author_placeholder_country_name(name: &str) -> String {
     author_placeholder_country_accessor(name)
         .map(|(country, _)| country)
@@ -616,6 +634,7 @@ pub fn author_placeholder_country_name(name: &str) -> String {
         .to_string()
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn author_placeholder_candidates(name: &str, index: &GameIndex) -> Vec<String> {
     if let Some(icon_name) = author_placeholder_icon_name(name) {
         if let Some(icons) = index.localisation_icon_names.get(icon_name) {
@@ -631,6 +650,7 @@ pub fn author_placeholder_candidates(name: &str, index: &GameIndex) -> Vec<Strin
         .unwrap_or_default()
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn author_placeholder_question(name: &str, placeholder: &str, index: &GameIndex) -> String {
     if let Some(icon_name) = author_placeholder_icon_name(name) {
         let explicit = icon_name.trim_start_matches('£');
@@ -658,6 +678,7 @@ pub fn author_placeholder_question(name: &str, placeholder: &str, index: &GameIn
     format!("{placeholder} 不是已知作者占位符。请提供明确的 HOI4 scripted localisation token 或改写为已支持占位符。")
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn author_placeholder_error_question(name: &str, placeholder: &str, err: &str) -> String {
     if err.contains("icon") || author_placeholder_icon_name(name).is_some() {
         return author_placeholder_question(name, placeholder, &GameIndex::default());
@@ -670,6 +691,7 @@ pub fn author_placeholder_error_question(name: &str, placeholder: &str, err: &st
     format!("{err}。请补充明确映射后重新运行。")
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn collect_localisation_token_files(input: &Path) -> EngineResult<Vec<PathBuf>> {
     if input.is_file() {
         return Ok(vec![input.to_path_buf()]);
@@ -688,6 +710,7 @@ pub fn collect_localisation_token_files(input: &Path) -> EngineResult<Vec<PathBu
     Ok(files)
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn collect_localisation_token_entries(
     input: &Path,
 ) -> EngineResult<BTreeMap<String, LocalisationTokenEntry>> {
@@ -711,6 +734,7 @@ pub fn collect_localisation_token_entries(
     Ok(entries)
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn localisation_token_check_json(
     source: &Path,
     translated: &Path,
@@ -768,6 +792,7 @@ pub fn localisation_token_check_json(
     })
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn localisation_token_report_json(
     input: &Path,
     files: &[PathBuf],
@@ -808,6 +833,7 @@ pub fn localisation_token_report_json(
     }))
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn localisation_token_entry_json(entry: &LocalisationTokenEntry) -> String {
     crate::json::report_json(&entry)
 }
@@ -1010,6 +1036,7 @@ pub fn extract_localisation_tokens(
     (tokens, issues)
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn compare_localisation_tokens(source: &str, translated: &str) -> LocalisationTokenComparison {
     let (source_tokens, source_issues) = extract_localisation_tokens(source);
     let (translated_tokens, translated_issues) = extract_localisation_tokens(translated);
@@ -1037,6 +1064,7 @@ pub fn compare_localisation_tokens(source: &str, translated: &str) -> Localisati
     }
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn localisation_token_counts(
     tokens: &[LocalisationToken],
 ) -> BTreeMap<LocalisationToken, usize> {
@@ -1065,14 +1093,17 @@ pub fn find_next_char(chars: &[(usize, char)], start: usize, needle: char) -> Op
     (start..chars.len()).find(|idx| chars[*idx].1 == needle)
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn localisation_tokens_json(tokens: &[LocalisationToken]) -> String {
     crate::json::report_json(&tokens)
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn localisation_token_issues_json(issues: &[LocalisationTokenIssue]) -> String {
     crate::json::report_json(&issues)
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn localisation_token_comparison_json(comparison: &LocalisationTokenComparison) -> String {
     crate::json::report_json(&comparison)
 }

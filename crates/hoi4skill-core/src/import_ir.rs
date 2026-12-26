@@ -74,10 +74,12 @@ pub struct ImportedDecision {
     pub desc: Option<String>,
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn import_mod_ir_json(resolved: &ModRootResolution, max_items: usize) -> EngineResult<String> {
     import_mod_ir_json_with_options(resolved, max_items, true)
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn import_mod_ir_json_with_options(
     resolved: &ModRootResolution,
     max_items: usize,
@@ -264,6 +266,7 @@ impl ImportedModIr {
     }
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn import_focuses(
     root: &Path,
     localisation: &BTreeMap<String, String>,
@@ -326,6 +329,7 @@ pub(crate) fn import_focuses_from(
     Ok(out)
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn import_focus_blocks(
     out: &mut Vec<ImportedFocus>,
     file: &str,
@@ -378,6 +382,7 @@ fn import_focus_blocks_checked(
     Ok(())
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn import_events(
     root: &Path,
     localisation: &BTreeMap<String, String>,
@@ -453,6 +458,7 @@ pub(crate) fn import_events_from(
     Ok(out)
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn import_ideas(
     root: &Path,
     localisation: &BTreeMap<String, String>,
@@ -512,6 +518,7 @@ pub(crate) fn import_ideas_from(
     Ok(out)
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn import_decision_categories(
     root: &Path,
     localisation: &BTreeMap<String, String>,
@@ -556,6 +563,7 @@ pub(crate) fn import_decision_categories_from(
     Ok(out)
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn import_decisions(
     root: &Path,
     localisation: &BTreeMap<String, String>,
@@ -616,6 +624,7 @@ pub(crate) fn import_decisions_from(
     Ok(out)
 }
 
+#[cfg(any(test, feature = "cli-workflows"))]
 pub fn txt_files(root: &Path, rel_dir: &str) -> EngineResult<Vec<PathBuf>> {
     let dir = root.join(rel_dir.replace('/', "\\"));
     if !dir.exists() {
@@ -672,26 +681,32 @@ pub fn is_import_definition_field(key: &str) -> bool {
         )
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn imported_focuses_json(values: &[ImportedFocus]) -> String {
     json::report_json(values)
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn imported_events_json(values: &[ImportedEvent]) -> String {
     json::report_json(values)
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn imported_event_options_json(values: &[ImportedEventOption]) -> String {
     json::report_json(values)
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn imported_ideas_json(values: &[ImportedIdea]) -> String {
     json::report_json(values)
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn imported_decision_categories_json(values: &[ImportedDecisionCategory]) -> String {
     json::report_json(values)
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn imported_decisions_json(values: &[ImportedDecision]) -> String {
     json::report_json(values)
 }

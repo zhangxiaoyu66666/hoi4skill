@@ -6,62 +6,79 @@ pub mod patch;
 pub use patch::{FileEdit, PatchSet};
 mod prelude;
 pub(crate) use prelude::*;
-pub mod author_compiler;
+mod author_compiler;
+#[cfg(not(feature = "cli-workflows"))]
+mod author_ir;
+#[cfg(feature = "cli-workflows")]
 pub mod author_ir;
-pub mod cards;
-pub mod clausewitz;
+mod cards;
+mod clausewitz;
+#[cfg(not(feature = "cli-workflows"))]
+mod clausewitz_ast;
+#[cfg(feature = "cli-workflows")]
 pub mod clausewitz_ast;
-pub mod clausewitz_library;
-pub mod clausewitz_script;
-pub mod clausewitz_syntax;
-pub mod copy_prompt;
-pub mod detect_path;
-pub mod error_log;
-pub mod event_cards;
-pub mod feature_cards;
+#[cfg(feature = "cli-workflows")]
+mod clausewitz_library;
+mod clausewitz_script;
+mod clausewitz_syntax;
+mod copy_prompt;
+#[cfg(feature = "cli-workflows")]
+mod detect_path;
+mod error_log;
+mod event_cards;
+mod feature_cards;
 #[cfg(feature = "excel")]
-pub mod focus_excel;
-pub mod focus_layout;
-pub mod game_index;
-pub mod game_index_cache;
-pub mod gfx_audit;
-pub mod gfx_manifest;
-pub mod hoi4yaml;
-pub mod icons;
-pub mod import_ir;
-pub mod io_util;
+mod focus_excel;
+mod focus_layout;
+mod game_index;
+mod game_index_cache;
+mod gfx_audit;
+mod gfx_manifest;
+mod hoi4yaml;
+mod icons;
+mod import_ir;
+mod io_util;
+#[cfg(not(feature = "cli-workflows"))]
+mod json;
+#[cfg(feature = "cli-workflows")]
 pub mod json;
-pub mod knowledge;
-pub mod layered_sources;
-pub mod loc_audit;
-pub mod localisation_glossary;
-pub mod localisation_tokens;
-pub mod localisation_translate;
-pub mod logic_audit;
-pub mod mod_index;
-pub mod mod_scan;
-pub mod parallel_work;
-pub mod reference_table;
-pub mod route;
+mod knowledge;
+mod layered_sources;
+mod loc_audit;
+#[cfg(feature = "cli-workflows")]
+mod localisation_glossary;
+mod localisation_tokens;
+mod localisation_translate;
+mod logic_audit;
+mod mod_index;
+mod mod_scan;
+mod parallel_work;
+#[cfg(feature = "cli-workflows")]
+mod reference_table;
+mod route;
 mod runtime_gate;
-pub mod scan;
+mod scan;
 mod snapshot;
 mod source;
-pub mod text_alignment;
-pub mod util;
-pub mod validate;
-pub mod workflow;
+mod text_alignment;
+mod util;
+mod validate;
+mod workflow;
 
 // Only the named facades below are flattened into the embedding API.
 #[cfg(not(feature = "cli-workflows"))]
 pub(crate) use {
-    cards::*, clausewitz::*, clausewitz_library::*, clausewitz_script::*, clausewitz_syntax::*,
-    copy_prompt::*, detect_path::*, error_log::*, event_cards::*, feature_cards::*,
-    focus_layout::*, game_index::*, game_index_cache::*, gfx_manifest::*, hoi4yaml::*, icons::*,
-    import_ir::*, io_util::*, json::*, layered_sources::*, localisation_glossary::*,
-    localisation_tokens::*, localisation_translate::*, mod_scan::*, parallel_work::*, scan::*,
-    source::*, text_alignment::*, util::*, validate::*, workflow::*,
+    cards::*, clausewitz::*, clausewitz_script::*, clausewitz_syntax::*, copy_prompt::*,
+    error_log::*, event_cards::*, feature_cards::*, focus_layout::*, game_index::*,
+    game_index_cache::*, gfx_manifest::*, hoi4yaml::*, icons::*, import_ir::*, io_util::*,
+    layered_sources::*, localisation_tokens::*, localisation_translate::*, parallel_work::*,
+    scan::*, source::*, util::*, validate::*, workflow::*,
 };
+
+#[cfg(all(test, not(feature = "cli-workflows")))]
+pub(crate) use json::*;
+#[cfg(all(test, not(feature = "cli-workflows")))]
+pub(crate) use mod_scan::*;
 
 pub mod overlay {
     pub use crate::source::{
@@ -94,9 +111,14 @@ pub mod engine {
         knowledge_base_refresh_overlay, parse_previous_knowledge_signatures,
         render_knowledge_base_refresh_json, KnowledgeRoot,
     };
-    pub use crate::mod_index::{build_mod_index_overlay, impact_overlay, ModIndex};
+    pub use crate::mod_index::{
+        build_mod_index_overlay, impact_overlay, impact_report_json, ImpactReport, ModIndex,
+    };
     pub use crate::route::event_chain_graph_overlay;
     pub use crate::snapshot::IndexSnapshot;
+    pub use crate::text_alignment::{
+        text_alignment_overlay, ExpectedText, TextAlignmentItem, TextAlignmentReport, TextHit,
+    };
     pub use crate::workflow::focus_layout_json;
 }
 #[cfg(not(feature = "cli-workflows"))]
@@ -244,3 +266,8 @@ mod overlay_tests;
 
 #[cfg(test)]
 mod embedding_tests;
+
+#[cfg(test)]
+mod golden_contracts;
+#[cfg(test)]
+mod index_reports;

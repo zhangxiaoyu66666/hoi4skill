@@ -49,6 +49,7 @@ fn root_entries(roots: &[KnowledgeRoot]) -> Vec<serde_json::Value> {
         .collect()
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn render_evidence_db_audit_json(
     roots: &[KnowledgeRoot],
     files: &[KnowledgeFile],
@@ -96,6 +97,7 @@ pub fn render_evidence_db_audit_json(
     }
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn render_knowledge_compatibility_plan_json(
     roots: &[KnowledgeRoot],
     files: &[KnowledgeFile],
@@ -170,6 +172,7 @@ pub fn render_knowledge_compatibility_plan_json(
     }
 }
 
+#[cfg(feature = "cli-workflows")]
 fn knowledge_affected_lanes(files: &[KnowledgeFile]) -> BTreeSet<String> {
     let mut lanes = BTreeSet::new();
     for file in files {
@@ -208,6 +211,7 @@ fn knowledge_affected_lanes(files: &[KnowledgeFile]) -> BTreeSet<String> {
     lanes
 }
 
+#[cfg(feature = "cli-workflows")]
 fn update_hints(inputs: &[(String, String)]) -> Vec<serde_json::Value> {
     inputs
         .iter()
@@ -221,6 +225,7 @@ fn update_hints(inputs: &[(String, String)]) -> Vec<serde_json::Value> {
         .collect()
 }
 
+#[cfg(feature = "cli-workflows")]
 fn source_layers(files: &[KnowledgeFile]) -> Vec<serde_json::Value> {
     let mut counts = BTreeMap::<&str, usize>::new();
     for file in files {
@@ -236,6 +241,7 @@ fn source_layers(files: &[KnowledgeFile]) -> Vec<serde_json::Value> {
         .collect()
 }
 
+#[cfg(feature = "cli-workflows")]
 fn evidence_symbol_index_rows(files: &[KnowledgeFile]) -> Vec<(&'static str, usize)> {
     let categories: [(&str, fn(&str) -> bool); 16] = [
         ("focus", |path: &str| path.contains("common/national_focus")),
@@ -287,6 +293,7 @@ fn evidence_symbol_index_rows(files: &[KnowledgeFile]) -> Vec<(&'static str, usi
         .collect()
 }
 
+#[cfg(feature = "cli-workflows")]
 fn evidence_status(count: usize) -> &'static str {
     if count > 0 {
         "evidence_ready"
@@ -295,6 +302,7 @@ fn evidence_status(count: usize) -> &'static str {
     }
 }
 
+#[cfg(feature = "cli-workflows")]
 fn symbol_entries(rows: &[(&'static str, usize)]) -> Vec<serde_json::Value> {
     rows.iter()
         .map(|(id, count)| {
@@ -305,6 +313,7 @@ fn symbol_entries(rows: &[(&'static str, usize)]) -> Vec<serde_json::Value> {
         .collect()
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn render_knowledge_template_summary_json(
     roots: &[KnowledgeRoot],
     summaries: &[TemplateSummary],
@@ -329,6 +338,7 @@ pub fn render_knowledge_template_summary_json(
     }
 }
 
+#[cfg(feature = "cli-workflows")]
 fn template_entries(summaries: &[TemplateSummary]) -> Vec<serde_json::Value> {
     summaries
         .iter()

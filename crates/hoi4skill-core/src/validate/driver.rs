@@ -1,5 +1,6 @@
 use super::*;
 
+#[cfg(feature = "cli-workflows")]
 pub fn check_request_scope_for_new_mod(root: &Path, request: &str, reporter: &mut Reporter) {
     let scope = requirement_scope_contract(request, false, "TAG", "feature");
     if !scope

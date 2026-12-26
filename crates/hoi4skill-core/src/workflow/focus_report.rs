@@ -2,12 +2,14 @@
 use super::*;
 use serde::Serialize;
 
+#[cfg(feature = "cli-workflows")]
 #[derive(Serialize)]
 struct ScopeMinimums {
     events: Option<usize>,
     national_spirits: Option<usize>,
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn requirement_scope_contract_json(scope: &RequirementScopeContract) -> String {
     #[derive(Serialize)]
     struct Scope<'a> {
@@ -53,14 +55,17 @@ impl<'a> Safety<'a> {
     }
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn focus_layout_safety_json(layout: &FocusLayout) -> String {
     focus_safety_json_from_blockers(&focus_node_safety_blockers_for_layout(layout))
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn focus_node_safety_json(focus: &FocusNode) -> String {
     focus_safety_json_from_blockers(&focus_node_safety_blockers(focus))
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn focus_safety_json_from_blockers(blockers: &[String]) -> String {
     json::report_json(&Safety::new(blockers))
 }

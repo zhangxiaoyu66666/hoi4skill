@@ -42,6 +42,7 @@ impl GameDataRefs {
     }
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn collect_game_data_refs(path: &Path, text: &str, refs: &mut GameDataRefs) {
     let cleaned = strip_comments(text);
     collect_game_data_refs_cleaned(path, &cleaned, refs);

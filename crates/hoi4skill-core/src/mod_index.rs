@@ -24,6 +24,7 @@ pub struct ModIndex {
     pub sprite_total: usize,
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn build_mod_index(root: &Path) -> EngineResult<ModIndex> {
     if !root.exists() {
         return Err(EngineError::Analysis(format!(
@@ -88,6 +89,7 @@ fn build_mod_index_from(view: &SourceView<'_>) -> EngineResult<ModIndex> {
     })
 }
 
+#[cfg(feature = "cli-workflows")]
 pub struct IdReservation {
     pub kind: String,
     pub namespace: Option<String>,
@@ -99,6 +101,7 @@ pub struct IdReservation {
     pub notes: Vec<String>,
 }
 
+#[cfg(feature = "cli-workflows")]
 pub struct NamespaceCheckReport {
     pub ok: bool,
     pub namespaces: Vec<NamespaceCheck>,
@@ -107,6 +110,7 @@ pub struct NamespaceCheckReport {
     pub suggested_commands: Vec<String>,
 }
 
+#[cfg(feature = "cli-workflows")]
 #[derive(serde::Serialize)]
 pub struct NamespaceCheck {
     pub namespace: String,
@@ -118,12 +122,14 @@ pub struct NamespaceCheck {
     pub warnings: Vec<String>,
 }
 
+#[cfg(feature = "cli-workflows")]
 #[derive(serde::Serialize)]
 pub struct DuplicateEventId {
     pub id: String,
     pub files: Vec<String>,
 }
 
+#[cfg(feature = "cli-workflows")]
 pub struct FeatureContext<'a> {
     pub tag: Option<String>,
     pub system: Option<String>,
@@ -134,6 +140,7 @@ pub struct FeatureContext<'a> {
     pub suggested_commands: Vec<String>,
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn check_event_namespaces(
     root: &Path,
     index: &ModIndex,
@@ -275,6 +282,7 @@ pub fn check_event_namespaces(
     })
 }
 
+#[cfg(feature = "cli-workflows")]
 fn collect_declared_event_namespaces_by_file(
     root: &Path,
 ) -> EngineResult<BTreeMap<String, BTreeSet<String>>> {
@@ -294,6 +302,7 @@ fn collect_declared_event_namespaces_by_file(
     Ok(out)
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn build_feature_context<'a>(
     root: &Path,
     index: &'a ModIndex,
@@ -339,6 +348,7 @@ pub fn build_feature_context<'a>(
     })
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn reserve_ids(
     index: &ModIndex,
     kind: &str,
@@ -364,6 +374,7 @@ pub fn reserve_ids(
     }
 }
 
+#[cfg(feature = "cli-workflows")]
 fn reserve_event_ids(
     index: &ModIndex,
     namespace: Option<&str>,
@@ -411,6 +422,7 @@ fn reserve_event_ids(
     })
 }
 
+#[cfg(feature = "cli-workflows")]
 fn reserve_prefixed_ids(
     kind: &str,
     prefix: Option<&str>,
@@ -458,6 +470,7 @@ fn reserve_prefixed_ids(
     })
 }
 
+#[cfg(feature = "cli-workflows")]
 fn symbol_matches_tag(symbol: &ModSymbol, tag: &str) -> bool {
     let tag_upper = tag.to_ascii_uppercase();
     let tag_lower = tag.to_ascii_lowercase();
@@ -468,6 +481,7 @@ fn symbol_matches_tag(symbol: &ModSymbol, tag: &str) -> bool {
         || symbol.file.to_ascii_lowercase().contains(&tag_lower)
 }
 
+#[cfg(feature = "cli-workflows")]
 fn symbol_matches_system(symbol: &ModSymbol, system: &str) -> bool {
     let needle = normalize_search_text(system);
     [
@@ -482,6 +496,7 @@ fn symbol_matches_system(symbol: &ModSymbol, system: &str) -> bool {
     .any(|value| normalize_search_text(value).contains(&needle))
 }
 
+#[cfg(feature = "cli-workflows")]
 fn normalize_search_text(value: &str) -> String {
     value
         .chars()
@@ -499,6 +514,7 @@ fn normalize_search_text(value: &str) -> String {
         .join("_")
 }
 
+#[cfg(feature = "cli-workflows")]
 fn feature_allowed_paths(tag: Option<&str>, system: Option<&str>) -> Vec<String> {
     if tag.is_some() {
         vec![
@@ -526,6 +542,7 @@ fn feature_allowed_paths(tag: Option<&str>, system: Option<&str>) -> Vec<String>
     }
 }
 
+#[cfg(feature = "cli-workflows")]
 fn feature_suggested_commands(tag: Option<&str>, system: Option<&str>) -> Vec<String> {
     let mut commands = vec![
         "hoi4skill build-mod-index <mod-root> --output mod_index.json".to_string(),
@@ -568,6 +585,7 @@ pub struct ImpactReference {
     pub relation: String,
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn build_impact_report<'a>(
     root: &Path,
     index: &'a ModIndex,
@@ -681,6 +699,7 @@ fn impact_from<'a>(
     })
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn query_mod_symbols<'a>(
     symbols: &'a [ModSymbol],
     query: &str,
@@ -707,6 +726,7 @@ pub fn query_mod_symbols<'a>(
         .collect()
 }
 
+#[cfg(feature = "cli-workflows")]
 fn collect_symbol_references(
     root: &Path,
     symbols: &[String],
@@ -986,6 +1006,7 @@ fn collect_direct_definition_symbols(
 mod report;
 pub use report::*;
 
+#[cfg(feature = "cli-workflows")]
 pub fn feature_context_markdown(
     resolved: &ModRootResolution,
     context: &FeatureContext<'_>,
@@ -1128,10 +1149,12 @@ fn impact_validation_steps(affected_files: &[String]) -> Vec<String> {
     steps
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn normalize_namespace(value: &str) -> String {
     slugify(value, "")
 }
 
+#[cfg(feature = "cli-workflows")]
 fn normalize_id_prefix(value: &str) -> String {
     let mut out = String::new();
     let mut last_us = false;

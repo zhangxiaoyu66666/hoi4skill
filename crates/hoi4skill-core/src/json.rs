@@ -1,100 +1,16 @@
 //! JSON rendering helpers backed by `serde_json` for guaranteed escaping.
 
-use std::collections::BTreeMap;
-
-pub fn json_str(s: &str) -> String {
-    report_json(s)
-}
-
-pub fn json_array(values: &[String]) -> String {
-    report_json(values)
-}
-
-pub fn json_bool(value: bool) -> &'static str {
-    if value {
-        "true"
-    } else {
-        "false"
-    }
-}
-
-pub fn json_optional_str(value: Option<&str>) -> String {
-    report_json(&value)
-}
-
-pub fn json_optional_bool(value: Option<bool>) -> String {
-    report_json(&value)
-}
-
-pub fn json_optional_i64(value: Option<i64>) -> String {
-    report_json(&value)
-}
-
-pub fn json_i64_array(values: &[i64]) -> String {
-    report_json(values)
-}
-
-pub fn json_i64_object(values: &BTreeMap<String, i64>) -> String {
-    report_json(values)
-}
-
-#[derive(serde::Serialize)]
-pub(crate) struct Entry<'a, T> {
-    key: &'a str,
-    value: &'a T,
-}
-
-pub(crate) fn entries<T>(values: &BTreeMap<String, T>) -> Vec<Entry<'_, T>> {
-    values
-        .iter()
-        .map(|(key, value)| Entry { key, value })
-        .collect()
-}
-
-pub fn json_i64_entries(values: &BTreeMap<String, i64>) -> String {
-    report_json(&entries(values))
-}
-
-pub fn json_object(values: &BTreeMap<String, String>) -> String {
-    report_json(values)
-}
-
-pub fn json_string_entries(values: &BTreeMap<String, String>) -> String {
-    report_json(&entries(values))
-}
-
-// Workflow reports can embed independent, already serialized subreports.
-// Keep field order and numeric spelling, validate each document before embedding,
-// and escape any plain text returned by an external producer.
-#[derive(serde::Serialize)]
-#[serde(untagged)]
-pub(crate) enum ReportPart<'a> {
-    Report(&'a serde_json::value::RawValue),
-    Text(&'a str),
-}
-
-pub(crate) fn embedded(text: &str) -> ReportPart<'_> {
-    serde_json::from_str(text)
-        .map(ReportPart::Report)
-        .unwrap_or(ReportPart::Text(text))
-}
-
 #[cfg(feature = "cli-workflows")]
-pub(crate) fn embedded_rows<T: AsRef<str>>(rows: &[T]) -> Vec<ReportPart<'_>> {
-    rows.iter().map(|row| embedded(row.as_ref())).collect()
-}
+mod fragments;
+#[cfg(feature = "cli-workflows")]
+pub use fragments::*;
 
-pub fn json_raw_object(values: &BTreeMap<String, String>) -> String {
-    let fields = values
-        .iter()
-        .map(|(key, text)| (key, embedded(text)))
-        .collect::<BTreeMap<_, _>>();
-    report_json(&fields)
-}
-
+#[cfg(any(test, feature = "cli-workflows"))]
 mod read;
+#[cfg(any(test, feature = "cli-workflows"))]
 pub(crate) use read::*;
 
+#[cfg(any(test, feature = "cli-workflows"))]
 pub fn json_string_array_field(text: &str, key: &str) -> Vec<String> {
     field(text, key).unwrap_or_default()
 }
@@ -182,17 +98,21 @@ pub(crate) use report_object;
 // A complete subreport stays ordered even if a downstream crate uses a
 // different map implementation for serde_json::Value. Only internal output
 // from our own serializer is accepted here.
+#[cfg(any(test, feature = "cli-workflows"))]
 pub(crate) type Record = Box<serde_json::value::RawValue>;
 
+#[cfg(any(test, feature = "cli-workflows"))]
 pub(crate) fn encoded_record(text: String) -> Record {
     serde_json::value::RawValue::from_string(text).expect("serialized report is valid JSON")
 }
 
+#[cfg(any(test, feature = "cli-workflows"))]
 macro_rules! record {
     ({ $($key:literal : $value:expr),* $(,)? }) => {
         $crate::json::encoded_record($crate::json::report_object! { $($key => $value),* })
     };
 }
+#[cfg(any(test, feature = "cli-workflows"))]
 pub(crate) use record;
 
 // These public CLI helpers return just the entries. Their callers own the
@@ -209,12 +129,14 @@ pub(crate) fn report_entries(rows: &[Record], newline: bool) -> String {
 }
 
 // Keep v1's fixed decimal precision without rounding through a second float.
+#[cfg(feature = "cli-workflows")]
 pub(crate) fn decimal(value: f64, precision: usize) -> Option<Record> {
     value
         .is_finite()
         .then(|| encoded_record(format!("{value:.precision$}")))
 }
 
+#[cfg(feature = "cli-workflows")]
 pub(crate) fn multiline_rows<T: serde::Serialize>(rows: &[T]) -> Record {
     let format = ReportFormatter {
         multiline_rows: true,
@@ -249,6 +171,7 @@ fn encode_with(
     String::from_utf8(bytes).expect("serde_json writes UTF-8")
 }
 
+#[cfg(any(test, feature = "cli-workflows"))]
 pub(crate) fn display_path<S: serde::Serializer>(
     value: &std::path::Path,
     serializer: S,
@@ -256,6 +179,7 @@ pub(crate) fn display_path<S: serde::Serializer>(
     serializer.serialize_str(&value.to_string_lossy())
 }
 
+#[cfg(any(test, feature = "cli-workflows"))]
 pub(crate) fn display_optional_path<S: serde::Serializer>(
     value: &Option<std::path::PathBuf>,
     serializer: S,
@@ -266,6 +190,7 @@ pub(crate) fn display_optional_path<S: serde::Serializer>(
     }
 }
 
+#[cfg(any(test, feature = "cli-workflows"))]
 pub(crate) fn with_newline(mut text: String) -> String {
     text.push('\n');
     text

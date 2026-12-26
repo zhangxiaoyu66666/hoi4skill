@@ -23,6 +23,7 @@ pub struct KnowledgeFile {
     pub change: String,
 }
 
+#[cfg(feature = "cli-workflows")]
 pub struct TemplateSummary {
     pub id: String,
     pub lane: String,
@@ -31,6 +32,7 @@ pub struct TemplateSummary {
     pub reuse_rule: String,
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn knowledge_source_kind(source: &str) -> EngineResult<&'static str> {
     match source {
         "target" | "target_mod" | "mod" => Ok("target_mod"),
@@ -42,6 +44,7 @@ pub fn knowledge_source_kind(source: &str) -> EngineResult<&'static str> {
     }
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn knowledge_manifest_files(paths: &[PathBuf]) -> EngineResult<Vec<KnowledgeFile>> {
     let mut files = Vec::new();
     for path in paths {
@@ -115,6 +118,7 @@ pub fn knowledge_base_refresh_overlay(
     Ok(files)
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn collect_knowledge_files(
     roots: &[KnowledgeRoot],
     previous: &BTreeMap<String, String>,
@@ -131,6 +135,7 @@ pub fn collect_knowledge_files(
     Ok(files)
 }
 
+#[cfg(feature = "cli-workflows")]
 fn collect_knowledge_files_inner(
     root: &KnowledgeRoot,
     dir: &Path,
@@ -164,6 +169,7 @@ fn collect_knowledge_files_inner(
     Ok(())
 }
 
+#[cfg(feature = "cli-workflows")]
 fn knowledge_file_from_path(
     root: &KnowledgeRoot,
     path: &Path,
@@ -243,6 +249,7 @@ fn fnv1a_hex(bytes: &[u8], cancel: &dyn CancelProbe) -> EngineResult<String> {
     Ok(format!("{hash:016x}"))
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn read_previous_knowledge_signatures(path: &Path) -> EngineResult<BTreeMap<String, String>> {
     if !path.exists() {
         return Ok(BTreeMap::new());
@@ -256,6 +263,7 @@ pub fn read_previous_knowledge_signatures(path: &Path) -> EngineResult<BTreeMap<
 struct KnowledgeSignature {
     cache_key: Option<String>,
     hash: Option<String>,
+    #[cfg(feature = "cli-workflows")]
     change: Option<String>,
 }
 
@@ -279,6 +287,7 @@ pub fn parse_previous_knowledge_signatures(text: &str) -> BTreeMap<String, Strin
         .collect()
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn read_changed_knowledge_cache_keys(path: &Path) -> EngineResult<BTreeSet<String>> {
     if !path.exists() {
         return Err(EngineError::Analysis(format!(
@@ -296,6 +305,7 @@ pub fn read_changed_knowledge_cache_keys(path: &Path) -> EngineResult<BTreeSet<S
 mod report;
 pub use report::*;
 
+#[cfg(feature = "cli-workflows")]
 pub fn summarize_templates_from_roots(
     roots: &[KnowledgeRoot],
     files: &[KnowledgeFile],
@@ -328,6 +338,7 @@ pub fn summarize_templates_from_roots(
     Ok(summaries)
 }
 
+#[cfg(feature = "cli-workflows")]
 fn template_summary_seed() -> Vec<TemplateSummary> {
     vec![
         template_summary("national_focus", "focus_tree", "reuse focus_tree/focus layout shape only; register new IDs and localisation before writing"),
@@ -342,6 +353,7 @@ fn template_summary_seed() -> Vec<TemplateSummary> {
     ]
 }
 
+#[cfg(feature = "cli-workflows")]
 fn template_summary(id: &str, lane: &str, reuse_rule: &str) -> TemplateSummary {
     TemplateSummary {
         id: id.to_string(),
@@ -352,6 +364,7 @@ fn template_summary(id: &str, lane: &str, reuse_rule: &str) -> TemplateSummary {
     }
 }
 
+#[cfg(feature = "cli-workflows")]
 fn template_matches(id: &str, lower_path: &str, lower_text: &str) -> bool {
     match id {
         "national_focus" => {

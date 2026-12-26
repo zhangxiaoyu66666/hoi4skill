@@ -13,6 +13,7 @@ pub fn add_ref(refs: &mut BTreeMap<String, BTreeSet<PathBuf>>, key: &str, path: 
         .insert(path.to_path_buf());
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn report_unknown_index_refs(
     label: &str,
     refs: &BTreeMap<String, BTreeSet<PathBuf>>,
@@ -63,6 +64,7 @@ pub(super) fn report_unknown_index_refs_checked(
     Ok(())
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn report_unknown_index_refs_if_indexed(
     label: &str,
     refs: &BTreeMap<String, BTreeSet<PathBuf>>,
@@ -123,6 +125,7 @@ pub(super) fn report_unknown_index_refs_if_indexed_checked(
     Ok(())
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn report_dynamic_modifiers_used_as_ideas(
     refs: &BTreeMap<String, BTreeSet<PathBuf>>,
     index: &GameIndex,
@@ -282,6 +285,7 @@ pub fn is_known_vanilla_gfx(sprite: &str) -> bool {
         )
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn is_known_sprite(
     sprite: &str,
     local_sprites: &BTreeSet<String>,

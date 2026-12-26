@@ -48,14 +48,17 @@ pub(crate) fn suggestion_views(values: &[Suggestion]) -> Vec<SuggestionView<'_>>
         .collect()
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn suggestions_json(values: &[Suggestion]) -> String {
     json::report_json(&suggestion_views(values))
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn suggestions_safety_json(values: &[Suggestion]) -> String {
     suggestions_safety_json_with_extra_blockers(values, &[])
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn suggestions_safety_json_with_extra_blockers(
     values: &[Suggestion],
     extra_blockers: &[String],
@@ -142,6 +145,7 @@ pub fn suggestions_safety_blockers(values: &[Suggestion]) -> Vec<String> {
     blockers
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn apply_writer_report_json(
     schema: &str,
     input: &Path,
@@ -169,6 +173,7 @@ pub fn apply_writer_report_json(
     }
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn html_escape(s: &str) -> String {
     s.replace('&', "&amp;")
         .replace('<', "&lt;")
@@ -176,6 +181,7 @@ pub fn html_escape(s: &str) -> String {
         .replace('"', "&quot;")
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn comma(out: &mut String, idx: usize, indent: &str) {
     if idx > 0 {
         out.push_str(",\n");
@@ -183,10 +189,12 @@ pub fn comma(out: &mut String, idx: usize, indent: &str) {
     out.push_str(indent);
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn markdown_fence(info: &str, text: &str) -> String {
     format!("````{info}\n{text}\n````\n")
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn truncate_chars(text: &str, max_chars: usize) -> String {
     let mut out = String::new();
     for (idx, ch) in text.chars().enumerate() {

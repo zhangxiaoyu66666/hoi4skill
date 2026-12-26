@@ -2,7 +2,13 @@
 
 桌面后端可通过 Cargo 的 `path` 依赖直接调用引擎。默认只引入 `bincode`、`jomini`、`rayon`、`serde`、`serde_json`、`diffy` 六个直接依赖。读取 Excel 时启用 `features = ["excel"]`，由此增加 `calamine` 和 `zip`。CLI 同时开启这个特性和 `cli-workflows`。后者只负责跨文件批处理、大型 Mod 蓝图和工作包、脚手架、发布门禁及命令编排。默认与 `excel` 构建都不会编译 `large_mod`。两个特性可以独立开启。
 
-嵌入端使用稳定门面 `overlay`（清单与取消）、`engine`（索引、解析与知识库）、`validation`（校验与运行日志）、`ir`（结构化创作）和 `audit`（资源、本地化与逻辑）。这些入口保留根路径导出。领域类型也可从对应模块导入。仅 CLI 使用的旧式扁平导出由 `cli-workflows` 提供。宿主无需启用它。
+嵌入端使用稳定门面 `overlay`（清单与取消）、`engine`（索引、解析与知识库）、`validation`（校验与运行日志）、`ir`（结构化创作）、`audit`（资源、本地化与逻辑）和 `patch`（预览与提交）。这些入口保留根路径导出。诊断位置通过 `validation::SourceSpan` 获取。内部实现模块不属于嵌入 API。仅 CLI 使用的旧式扁平导出由 `cli-workflows` 提供。宿主无需启用它。
+
+嵌入调用不能直接导入内部扫描器。
+
+```compile_fail
+use hoi4skill_core::scan;
+```
 
 ## 错误与报告
 

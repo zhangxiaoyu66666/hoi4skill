@@ -7,8 +7,10 @@
 /// Data needed by generators and validators that varies between Clausewitz games.
 pub struct ClausewitzGameProfile {
     /// Stable machine name for reports and future dispatch.
+    #[cfg(any(test, feature = "cli-workflows"))]
     pub id: &'static str,
     /// Human-readable game name for diagnostics.
+    #[cfg(any(test, feature = "cli-workflows"))]
     pub display_name: &'static str,
     /// Event id limit when the game uses namespace-number event ids.
     pub event_id_max: Option<i64>,
@@ -24,7 +26,9 @@ pub struct ClausewitzGameProfile {
 pub const HOI4_EVENT_ID_MAX: i64 = 200_000;
 
 pub const HOI4_PROFILE: ClausewitzGameProfile = ClausewitzGameProfile {
+    #[cfg(any(test, feature = "cli-workflows"))]
     id: "hoi4",
+    #[cfg(any(test, feature = "cli-workflows"))]
     display_name: "Hearts of Iron IV",
     event_id_max: Some(HOI4_EVENT_ID_MAX),
     script_roots: &["common", "events", "history"],

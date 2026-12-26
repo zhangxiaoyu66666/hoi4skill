@@ -153,6 +153,7 @@ pub(super) fn report_localisation_refs_checked(
     Ok(reporter)
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn report_picture_refs(
     gfx_refs: &BTreeMap<String, BTreeSet<PathBuf>>,
     idea_picture_refs: &BTreeMap<String, BTreeSet<PathBuf>>,

@@ -23,6 +23,7 @@ pub struct GfxIssue {
     pub detail: Option<String>,
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn audit_gfx(root: &Path) -> EngineResult<GfxAuditReport> {
     if !root.exists() {
         return Err(EngineError::Analysis(format!(
@@ -39,6 +40,7 @@ pub fn audit_gfx(root: &Path) -> EngineResult<GfxAuditReport> {
     gfx_audit_overlay(&FsSourceOverlay::new(root), false, &[], &NeverCancel)
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn audit_gfx_changed(root: &Path, changed_files: &[String]) -> EngineResult<GfxAuditReport> {
     // The CLI may reuse parsed fragments. Texture lookup always uses the current
     // snapshot, including on the first run and after asset additions or deletions.

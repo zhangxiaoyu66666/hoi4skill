@@ -3,11 +3,13 @@
 use crate::patch::Draft;
 use crate::*;
 
+#[cfg(feature = "cli-workflows")]
 pub struct WorkflowInput {
     pub text: String,
     pub focus_layout: Option<FocusLayout>,
 }
 
+#[cfg(feature = "cli-workflows")]
 #[derive(Clone)]
 pub struct RequirementScopeContract {
     pub authorized_systems: Vec<String>,
@@ -18,6 +20,7 @@ pub struct RequirementScopeContract {
     pub rules: Vec<String>,
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn append_explicit_request(input: &mut WorkflowInput, request: Option<&str>) {
     let Some(request) = request.map(str::trim).filter(|value| !value.is_empty()) else {
         return;
@@ -32,6 +35,7 @@ pub fn append_explicit_request(input: &mut WorkflowInput, request: Option<&str>)
     input.text.push('\n');
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn workflow_dynamic_modifier_intents(text: &str) -> Vec<String> {
     let labels = [
         "动态修正",
@@ -83,10 +87,12 @@ pub fn workflow_dynamic_modifier_intents(text: &str) -> Vec<String> {
     out
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn workflow_localisation_entries(text: &str) -> Vec<String> {
     workflow_labeled_entries(text, &["本地化", "localisation", "localization", "loc"])
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn workflow_localisation_token_issues(text: &str) -> Vec<String> {
     let mut out = Vec::new();
     for entry in workflow_localisation_entries(text) {
@@ -109,6 +115,7 @@ pub fn workflow_localisation_token_issues(text: &str) -> Vec<String> {
     out
 }
 
+#[cfg(feature = "cli-workflows")]
 fn workflow_localisation_entry_label(entry: &str) -> String {
     if let Some((key, _)) = entry.split_once('=') {
         return key.trim().trim_matches('"').trim().to_string();
@@ -119,6 +126,7 @@ fn workflow_localisation_entry_label(entry: &str) -> String {
     truncate_chars(entry.trim(), 40)
 }
 
+#[cfg(feature = "cli-workflows")]
 fn workflow_labeled_entries(text: &str, labels: &[&str]) -> Vec<String> {
     let mut out = Vec::new();
     for line in text.lines() {
@@ -142,6 +150,7 @@ fn workflow_labeled_entries(text: &str, labels: &[&str]) -> Vec<String> {
     out
 }
 
+#[cfg(feature = "cli-workflows")]
 fn normalise_workflow_lane_label(value: &str) -> String {
     value
         .trim()
@@ -153,6 +162,7 @@ fn normalise_workflow_lane_label(value: &str) -> String {
         .to_ascii_lowercase()
 }
 
+#[cfg(feature = "cli-workflows")]
 fn workflow_line_starts_new_lane(normalised_label: &str) -> bool {
     [
         "国策",
@@ -173,6 +183,7 @@ fn workflow_line_starts_new_lane(normalised_label: &str) -> bool {
     .any(|label| normalised_label == normalise_workflow_lane_label(label))
 }
 
+#[cfg(feature = "cli-workflows")]
 fn workflow_dynamic_modifier_continuation(line: &str) -> bool {
     let lower = line.to_ascii_lowercase();
     lower.starts_with("custom_effect_tooltip")
@@ -225,6 +236,7 @@ pub fn feature_card_type(kind: &str) -> Option<&'static str> {
     }
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn is_feature_card_header(kind: &str) -> bool {
     feature_card_type(kind).is_some()
 }
@@ -261,12 +273,14 @@ pub fn target_localisation_relative_path(tag: &str) -> String {
     )
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn target_localisation_path(root: &Path, tag: &str) -> PathBuf {
     root.join("localisation")
         .join("simp_chinese")
         .join(target_localisation_file_name(tag))
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn infer_mod_localisation_language(mod_root: &Path) -> &'static str {
     let mut draft = Draft::disk(mod_root);
     infer_mod_localisation_language_in(&mut draft, mod_root)
@@ -290,6 +304,7 @@ pub(crate) fn infer_mod_localisation_language_in(
     "simp_chinese"
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn mod_declares_dependencies(mod_root: &Path) -> bool {
     let mut draft = Draft::disk(mod_root);
     mod_declares_dependencies_in(&mut draft, mod_root)
@@ -303,6 +318,7 @@ pub(crate) fn mod_declares_dependencies_in(draft: &mut Draft<'_>, mod_root: &Pat
     !descriptor_list_values(&text, "dependencies").is_empty()
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn resolve_safe_localisation_path(
     mod_root: &Path,
     tag: &str,
@@ -393,6 +409,7 @@ pub fn localisation_language_header_for_path(path: &Path) -> String {
     "l_simp_chinese:".to_string()
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn focus_node_safety_blockers_for_layout(layout: &FocusLayout) -> Vec<String> {
     layout
         .focuses
@@ -401,6 +418,7 @@ pub fn focus_node_safety_blockers_for_layout(layout: &FocusLayout) -> Vec<String
         .collect()
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn requirement_scope_contract(
     text: &str,
     has_focus_layout: bool,
@@ -550,6 +568,7 @@ pub fn requirement_scope_contract(
     }
 }
 
+#[cfg(feature = "cli-workflows")]
 fn requested_minimum(text: &str, nouns: &[&str]) -> Option<usize> {
     let lower = text.to_ascii_lowercase();
     for noun in nouns {
@@ -610,6 +629,7 @@ pub fn focus_node_safety_blockers(focus: &FocusNode) -> Vec<String> {
     blockers
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn extract_card_text(text: &str, allowed: &[&str]) -> String {
     let mut out = String::new();
     let mut active = false;
@@ -630,6 +650,7 @@ pub fn extract_card_text(text: &str, allowed: &[&str]) -> String {
     out
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn extract_focus_layout_text(text: &str) -> String {
     let mut out = String::new();
     let mut active = false;
@@ -726,6 +747,7 @@ pub fn is_focus_layout_reward_comment(trimmed: &str) -> bool {
         || comment.starts_with("国策效果：")
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn is_workflow_card_header(key: &str) -> bool {
     is_feature_card_header(key)
         || matches!(
@@ -741,6 +763,7 @@ pub fn is_workflow_card_header(key: &str) -> bool {
         )
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn has_workflow_card_header(text: &str) -> bool {
     text.lines().any(|line| {
         split_field(line.trim())
@@ -749,6 +772,7 @@ pub fn has_workflow_card_header(text: &str) -> bool {
     })
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn looks_like_focus_layout(text: &str) -> bool {
     let mut non_empty = 0usize;
     let mut structured = false;
@@ -769,12 +793,14 @@ pub fn looks_like_focus_layout(text: &str) -> bool {
     non_empty >= 2 && structured
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn json_optional_raw(value: Option<&str>) -> String {
     value
         .map(|raw| raw.trim().to_string())
         .unwrap_or_else(|| "null".to_string())
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn localisation_item_spec(raw: &str) -> (String, String) {
     if let Some((id, title)) = raw.split_once('=') {
         (
@@ -787,6 +813,7 @@ pub fn localisation_item_spec(raw: &str) -> (String, String) {
     }
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn sanitize_localisation_key(value: &str, fallback: &str) -> String {
     let mut out = String::new();
     let mut last_us = false;
@@ -807,6 +834,7 @@ pub fn sanitize_localisation_key(value: &str, fallback: &str) -> String {
     }
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn push_localisation_title_desc_section(
     out: &mut String,
     items: &[(String, String)],
@@ -830,6 +858,7 @@ pub fn push_localisation_title_desc_section(
     }
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn request_explicitly_creates_country_tag(text: &str) -> bool {
     let lower = text.to_ascii_lowercase();
     contains_any(

@@ -12,6 +12,7 @@ use zip::ZipArchive;
 
 use crate::*;
 
+#[cfg(feature = "cli-workflows")]
 pub const DEFAULT_FOCUS_EXCEL_FORMAT: &str = "markdown";
 
 #[derive(Clone)]
@@ -29,6 +30,7 @@ pub struct ExcelFocusImport {
     pub mutual_markers: Vec<(usize, usize)>,
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn read_focus_excel_layout(
     input: &Path,
     sheet: Option<&str>,
@@ -788,6 +790,7 @@ fn is_excel_focus_connector(text: &str) -> bool {
     })
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn normalise_focus_excel_format(format: &str) -> String {
     match format.trim().to_ascii_lowercase().as_str() {
         "txt" | "script" | "hoi4" | "focus" | "focus_tree" | "focus-tree" => {
@@ -799,6 +802,7 @@ pub fn normalise_focus_excel_format(format: &str) -> String {
     }
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn render_focus_excel_markdown(
     input: &Path,
     sheet: Option<&str>,
@@ -812,6 +816,7 @@ pub fn render_focus_excel_markdown(
     render_focus_excel_markdown_table(&sheet_name, &raw_cells, &layout)
 }
 
+#[cfg(feature = "cli-workflows")]
 fn render_focus_excel_markdown_table(
     sheet_name: &str,
     raw_cells: &BTreeMap<(usize, usize), String>,
@@ -875,6 +880,7 @@ fn render_focus_excel_markdown_table(
     Ok(out)
 }
 
+#[cfg(feature = "cli-workflows")]
 fn render_focus_layout_markdown_grid(layout: &FocusLayout) -> String {
     let mut x_values = layout
         .focuses
@@ -961,6 +967,7 @@ fn render_focus_layout_markdown_grid(layout: &FocusLayout) -> String {
     out
 }
 
+#[cfg(feature = "cli-workflows")]
 fn excel_column_label(column: usize) -> String {
     let mut value = column + 1;
     let mut out = String::new();
@@ -972,6 +979,7 @@ fn excel_column_label(column: usize) -> String {
     out
 }
 
+#[cfg(feature = "cli-workflows")]
 fn markdown_table_cell(text: &str) -> String {
     text.trim()
         .replace('|', "\\|")

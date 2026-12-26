@@ -127,6 +127,7 @@ pub fn looks_like_windows_path_prefix(message: &str) -> bool {
     bytes.len() > 2 && bytes[1] == b':' && bytes[0].is_ascii_alphabetic()
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn read_validation_baseline(path: &Path) -> EngineResult<(BTreeSet<String>, BTreeSet<String>)> {
     let text = try_read_utf8_lossy(path)?;
     Ok((
@@ -135,10 +136,12 @@ pub fn read_validation_baseline(path: &Path) -> EngineResult<(BTreeSet<String>, 
     ))
 }
 
+#[cfg(any(test, feature = "cli-workflows"))]
 pub fn parse_json_string_array_field(text: &str, key: &str) -> BTreeSet<String> {
     json_string_array_field(text, key).into_iter().collect()
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn validation_normalize_changed_path(root: &Path, raw: &str) -> String {
     let path = PathBuf::from(raw);
     if path.is_absolute() {
@@ -148,6 +151,7 @@ pub fn validation_normalize_changed_path(root: &Path, raw: &str) -> String {
     }
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn validation_changed_list_path(root: &Path, raw: &str) -> EngineResult<PathBuf> {
     let path = PathBuf::from(raw);
     if path.is_absolute() {

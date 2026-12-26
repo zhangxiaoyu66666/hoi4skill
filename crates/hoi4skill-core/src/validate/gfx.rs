@@ -1,5 +1,6 @@
 use super::*;
 
+#[cfg(feature = "cli-workflows")]
 pub fn check_sprite_textures(
     root: &Path,
     path: &Path,
@@ -36,6 +37,7 @@ pub(super) fn check_sprite_textures_with_resolver(
     }
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn resolve_texture_in_indexed_roots(
     root: &Path,
     texturefile: &str,
@@ -120,6 +122,7 @@ pub fn collect_sprite_names(text: &str, sprite_names: &mut BTreeSet<String>) {
     }
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn collect_gfx_refs(path: &Path, text: &str, refs: &mut BTreeMap<String, BTreeSet<PathBuf>>) {
     if !text.contains("GFX_") {
         return;
@@ -145,6 +148,7 @@ pub(super) fn collect_gfx_refs_cleaned(
     }
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn collect_idea_picture_refs(
     path: &Path,
     text: &str,
@@ -174,6 +178,7 @@ pub(super) fn collect_idea_picture_refs_cleaned(
     }
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn collect_event_picture_refs(
     path: &Path,
     text: &str,
@@ -204,6 +209,7 @@ pub(super) fn collect_event_picture_refs_cleaned(
     }
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn collect_country_tag_refs(
     path: &Path,
     text: &str,
@@ -236,6 +242,7 @@ pub(super) fn collect_country_tag_refs_cleaned(
     }
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn collect_focus_refs(
     path: &Path,
     text: &str,

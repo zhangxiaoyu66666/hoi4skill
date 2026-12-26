@@ -9,6 +9,7 @@ pub struct EventNode {
     pub outgoing: Vec<String>,
 }
 
+#[cfg(feature = "cli-workflows")]
 #[derive(serde::Serialize)]
 pub struct EventSource {
     pub kind: String,
@@ -17,6 +18,7 @@ pub struct EventSource {
     pub outgoing: Vec<String>,
 }
 
+#[cfg(feature = "cli-workflows")]
 #[derive(serde::Serialize)]
 pub struct EventChainDraftNode {
     pub key: String,
@@ -28,6 +30,7 @@ pub struct EventChainDraftNode {
     pub outgoing: Vec<String>,
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn event_chain_namespace_from_text(text: &str) -> Option<String> {
     for line in text.lines() {
         let trimmed = line.trim();
@@ -43,6 +46,7 @@ pub fn event_chain_namespace_from_text(text: &str) -> Option<String> {
     None
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn event_chain_draft_nodes(text: &str) -> Vec<EventChainDraftNode> {
     let mut nodes = Vec::new();
     let mut pending_key: Option<String> = None;
@@ -95,6 +99,7 @@ pub fn event_chain_draft_nodes(text: &str) -> Vec<EventChainDraftNode> {
     nodes
 }
 
+#[cfg(feature = "cli-workflows")]
 fn event_chain_value_after_any<'a>(line: &'a str, prefixes: &[&str]) -> Option<&'a str> {
     for prefix in prefixes {
         if let Some(value) = line.strip_prefix(prefix) {
@@ -107,6 +112,7 @@ fn event_chain_value_after_any<'a>(line: &'a str, prefixes: &[&str]) -> Option<&
     None
 }
 
+#[cfg(feature = "cli-workflows")]
 fn event_chain_followup_value(line: &str) -> Option<&str> {
     if !(line.contains("后续事件") || line.contains("随机后续事件") || line.contains("follow-up"))
     {
@@ -118,6 +124,7 @@ fn event_chain_followup_value(line: &str) -> Option<&str> {
         .filter(|value| !value.is_empty())
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn event_chain_resolve_edges(nodes: &mut [EventChainDraftNode], blockers: &mut Vec<String>) {
     let mut names = BTreeMap::new();
     for node in nodes.iter() {
@@ -153,6 +160,7 @@ pub fn event_chain_resolve_edges(nodes: &mut [EventChainDraftNode], blockers: &m
     }
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn event_chain_dead_node_blockers(nodes: &[EventChainDraftNode], blockers: &mut Vec<String>) {
     let incoming = nodes
         .iter()
@@ -168,6 +176,7 @@ pub fn event_chain_dead_node_blockers(nodes: &[EventChainDraftNode], blockers: &
     }
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn event_chain_cycle_blockers(nodes: &[EventChainDraftNode], blockers: &mut Vec<String>) {
     let outgoing = nodes
         .iter()
@@ -193,6 +202,7 @@ pub fn event_chain_cycle_blockers(nodes: &[EventChainDraftNode], blockers: &mut 
     blockers.dedup();
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn render_event_chain_author_plan_json(
     ok: bool,
     namespace: Option<&str>,
@@ -232,6 +242,7 @@ pub fn render_event_chain_author_plan_json(
     }))
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn route_transaction_systems(text: &str, changed_files: &[String]) -> BTreeSet<String> {
     let mut systems = BTreeSet::new();
     for system in json::string_values(text, "system") {
@@ -255,6 +266,7 @@ pub fn route_transaction_systems(text: &str, changed_files: &[String]) -> BTreeS
     systems
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn scan_event_nodes(root: &Path) -> EngineResult<Vec<EventNode>> {
     event_chain_graph_overlay(&FsSourceOverlay::new(root), usize::MAX, &NeverCancel)
         .map(|graph| graph.nodes)
@@ -309,6 +321,7 @@ pub fn event_chain_graph_overlay(
     })
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn scan_event_sources(root: &Path) -> EngineResult<Vec<EventSource>> {
     let mut sources = Vec::new();
     for node in scan_event_nodes(root)? {
@@ -344,6 +357,7 @@ pub fn scan_event_sources(root: &Path) -> EngineResult<Vec<EventSource>> {
     Ok(sources)
 }
 
+#[cfg(feature = "cli-workflows")]
 fn scan_generic_event_sources(
     root: &Path,
     relative_dir: &str,
@@ -378,6 +392,7 @@ fn scan_generic_event_sources(
     Ok(sources)
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn scan_on_action_sources(root: &Path) -> EngineResult<Vec<EventSource>> {
     let mut sources = Vec::new();
     let dir = root.join("common").join("on_actions");
@@ -406,6 +421,7 @@ pub fn scan_on_action_sources(root: &Path) -> EngineResult<Vec<EventSource>> {
     Ok(sources)
 }
 
+#[cfg(feature = "cli-workflows")]
 fn extract_event_calls(text: &str) -> Vec<String> {
     extract_event_calls_checked(text, &NeverCancel).expect("infallible probe")
 }
@@ -432,6 +448,7 @@ fn extract_event_calls_checked(text: &str, cancel: &dyn CancelProbe) -> EngineRe
     Ok(calls)
 }
 
+#[cfg(feature = "cli-workflows")]
 fn extract_route_source_ids(text: &str, kind: &str) -> Vec<String> {
     let stripped = strip_comments(text);
     let block_names = match kind {
@@ -456,6 +473,7 @@ fn extract_route_source_ids(text: &str, kind: &str) -> Vec<String> {
     ids
 }
 
+#[cfg(feature = "cli-workflows")]
 fn collect_on_action_names(text: &str) -> Vec<String> {
     let mut names = collect_direct_entries(&strip_comments(text));
     names.retain(|name| name.starts_with("on_"));
@@ -464,6 +482,7 @@ fn collect_on_action_names(text: &str) -> Vec<String> {
     names
 }
 
+#[cfg(feature = "cli-workflows")]
 fn collect_direct_entries(text: &str) -> Vec<String> {
     let mut out = Vec::new();
     for line in text.lines() {
@@ -488,6 +507,7 @@ fn take_route_identifier(text: &str) -> String {
         .collect()
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn render_event_source_refs(sources: &[&EventSource]) -> String {
     sources
         .iter()
@@ -496,6 +516,7 @@ pub fn render_event_source_refs(sources: &[&EventSource]) -> String {
         .join(", ")
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn unindexed_trigger_keys(text: &str, index: &GameIndex) -> Vec<String> {
     if index.triggers.is_empty() {
         return Vec::new();
@@ -517,6 +538,7 @@ pub fn unindexed_trigger_keys(text: &str, index: &GameIndex) -> Vec<String> {
     unknown.into_iter().collect()
 }
 
+#[cfg(feature = "cli-workflows")]
 fn is_route_container_key(key: &str) -> bool {
     matches!(
         key,
@@ -538,6 +560,7 @@ fn is_route_container_key(key: &str) -> bool {
     )
 }
 
+#[cfg(feature = "cli-workflows")]
 fn is_common_trigger_operator(key: &str) -> bool {
     matches!(
         key,
@@ -545,6 +568,7 @@ fn is_common_trigger_operator(key: &str) -> bool {
     )
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn reachable_event_steps(nodes: &[EventNode], start: &str, max_steps: usize) -> Vec<String> {
     let by_id = nodes
         .iter()
@@ -575,6 +599,7 @@ pub fn reachable_event_steps(nodes: &[EventNode], start: &str, max_steps: usize)
     steps
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn render_event_chain_graph_json(root: &Path, nodes: &[EventNode]) -> String {
     let edges = nodes.iter().map(|node| node.outgoing.len()).sum::<usize>();
     render_graph(root, nodes, nodes.len(), edges)

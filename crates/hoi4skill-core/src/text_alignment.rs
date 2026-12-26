@@ -42,6 +42,7 @@ impl TextAlignmentReport {
     }
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn text_alignment_report(
     mod_root: &Path,
     expected: Vec<ExpectedText>,
@@ -80,6 +81,7 @@ fn match_texts(
     })
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn expected_texts_from_workflow_input(
     text: &str,
     focus_layout: Option<&FocusLayout>,
@@ -115,6 +117,7 @@ pub fn expected_texts_from_workflow_input(
     dedupe_expected_texts(out)
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn collect_option_text_expectations(card: &Card, out: &mut Vec<ExpectedText>) {
     for (key, value) in &card.fields {
         if (key.starts_with("选项")
@@ -128,6 +131,7 @@ pub fn collect_option_text_expectations(card: &Card, out: &mut Vec<ExpectedText>
     }
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn is_event_option_tooltip_field_key(key: &str) -> bool {
     let tooltip_tails = ["提示", "效果提示", "自定义提示", "工具提示", "tooltip"];
     if tooltip_tails.iter().any(|tail| {
@@ -153,6 +157,7 @@ pub fn is_event_option_tooltip_field_key(key: &str) -> bool {
     })
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn is_event_option_non_visible_field_key(key: &str) -> bool {
     [
         "条件",
@@ -173,6 +178,7 @@ pub fn is_event_option_non_visible_field_key(key: &str) -> bool {
     .any(|marker| key.contains(marker))
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn collect_field_text_expectations(text: &str, out: &mut Vec<ExpectedText>) {
     for line in text.lines() {
         let trimmed = line.trim();
@@ -185,6 +191,7 @@ pub fn collect_field_text_expectations(text: &str, out: &mut Vec<ExpectedText>) 
     }
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn collect_localisation_text_expectations(text: &str, out: &mut Vec<ExpectedText>) {
     for entry in workflow_localisation_entries(text) {
         if let Some(value) = workflow_localisation_visible_value(&entry) {
@@ -193,6 +200,7 @@ pub fn collect_localisation_text_expectations(text: &str, out: &mut Vec<Expected
     }
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn workflow_localisation_visible_value(entry: &str) -> Option<&str> {
     let entry = entry.trim();
     if entry.is_empty() {
@@ -211,6 +219,7 @@ pub fn workflow_localisation_visible_value(entry: &str) -> Option<&str> {
     non_empty_trimmed(entry)
 }
 
+#[cfg(feature = "cli-workflows")]
 fn non_empty_trimmed(value: &str) -> Option<&str> {
     let value = value.trim().trim_matches('"').trim();
     if value.is_empty() {
@@ -220,6 +229,7 @@ fn non_empty_trimmed(value: &str) -> Option<&str> {
     }
 }
 
+#[cfg(feature = "cli-workflows")]
 fn looks_like_localisation_key(value: &str) -> bool {
     let value = value.trim().trim_matches('"').trim();
     if value.is_empty() || value.chars().any(char::is_whitespace) {
@@ -230,6 +240,7 @@ fn looks_like_localisation_key(value: &str) -> bool {
         .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '_' | '.' | '-'))
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn is_player_visible_card_kind(kind: &str) -> bool {
     matches!(
         feature_card_type(kind),
@@ -237,10 +248,12 @@ pub fn is_player_visible_card_kind(kind: &str) -> bool {
     )
 }
 
+#[cfg(feature = "cli-workflows")]
 fn is_author_instruction_text(value: &str) -> bool {
     contains_any(value, &["替换为", "效果为", "增加民族精神", "移除民族精神"])
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn is_expected_text_field_key(key: &str) -> bool {
     matches!(
         key,
@@ -272,6 +285,7 @@ pub fn is_expected_text_field_key(key: &str) -> bool {
     )
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn add_expected_text(out: &mut Vec<ExpectedText>, raw: &str, source: String) {
     let mut text = raw.trim().trim_matches('"').trim().to_string();
     if let Some(first_line) = text.lines().next() {
@@ -288,6 +302,7 @@ pub fn add_expected_text(out: &mut Vec<ExpectedText>, raw: &str, source: String)
     });
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn is_alignment_text_candidate(text: &str) -> bool {
     let text = text.trim();
     if text.is_empty() || text == "互斥" {
@@ -310,6 +325,7 @@ pub fn dedupe_expected_texts(values: Vec<ExpectedText>) -> Vec<ExpectedText> {
     out
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn collect_mod_alignment_texts(
     mod_root: &Path,
 ) -> EngineResult<BTreeMap<String, Vec<TextHit>>> {
@@ -477,6 +493,7 @@ fn is_alignment_colour_label(value: &str) -> bool {
     )
 }
 
+#[cfg(feature = "cli-workflows")]
 #[derive(serde::Serialize)]
 struct AlignmentItem<'a> {
     text: &'a str,
@@ -485,6 +502,7 @@ struct AlignmentItem<'a> {
     matches: &'a [TextHit],
 }
 
+#[cfg(feature = "cli-workflows")]
 fn alignment_item(item: &TextAlignmentItem) -> AlignmentItem<'_> {
     AlignmentItem {
         text: &item.expected.text,
@@ -494,6 +512,7 @@ fn alignment_item(item: &TextAlignmentItem) -> AlignmentItem<'_> {
     }
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn text_alignment_report_json(report: &TextAlignmentReport) -> String {
     let expected = report
         .expected
@@ -518,6 +537,7 @@ pub fn text_alignment_report_json(report: &TextAlignmentReport) -> String {
     })
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn text_alignment_item_json(item: &TextAlignmentItem) -> String {
     json::report_json(&alignment_item(item))
 }

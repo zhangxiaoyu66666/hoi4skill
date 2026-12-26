@@ -101,6 +101,7 @@ pub fn build_feature_cards_report(
     })
 }
 
+#[cfg(any(test, feature = "cli-workflows"))]
 pub fn parse_decision_idea_cards_json(text: &str, tag: &str, prefix: &str) -> String {
     let cards = parse_cards(text, FEATURE_CARD_HEADERS);
     build_feature_cards_report(cards, tag, prefix, &NeverCancel)
@@ -152,6 +153,7 @@ impl FeatureCardsReport {
     }
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn feature_cards_safety_suggestions(
     cards: &[Card],
     tag: &str,
@@ -250,6 +252,7 @@ pub fn feature_effect_text(card: &Card) -> String {
         .unwrap_or_default()
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn enforce_strict_feature_card_gate_with_options(
     options: ValidationOptions,
     cards: &[Card],
@@ -314,6 +317,7 @@ pub fn enforce_strict_feature_card_gate_with_options(
     }
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn feature_card_inner_code_suggestions(
     card: &Card,
     ty: &str,
@@ -360,6 +364,7 @@ pub fn feature_card_inner_code_suggestions(
     }
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn materialize_state_effect_suggestion_for_gate(suggestion: Suggestion) -> Suggestion {
     if suggestion.kind == "state_effect_candidate" {
         if let Some(code) = materialize_state_effect(&suggestion) {
@@ -374,6 +379,7 @@ pub fn materialize_state_effect_suggestion_for_gate(suggestion: Suggestion) -> S
     suggestion
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn apply_feature_cards_to_mod_with_index(
     mod_root: &Path,
     cards: &[Card],
@@ -806,6 +812,7 @@ pub fn ensure_idea_id_suffix(id: &str) -> String {
     }
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn ensure_idea_localisation_key_suffix(id: &str) -> String {
     let id = sanitize_localisation_key(id, "idea");
     if id.ends_with("_idea") {
@@ -988,6 +995,7 @@ pub fn explicit_decision_category_id(card: &Card) -> Option<String> {
     }
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn unindexed_explicit_decision_category_errors(
     context: &str,
     card: &Card,
@@ -2037,6 +2045,7 @@ pub fn insertion_before_closing_indent(text: &str, close: usize) -> usize {
     idx
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn append_blocks_to_named_wrapper(
     path: &Path,
     wrapper: &str,
@@ -2099,6 +2108,7 @@ pub(crate) fn append_blocks_to_named_wrapper_in(
     Ok(true)
 }
 
+#[cfg(any(test, feature = "cli-workflows"))]
 pub fn append_unique_blocks(
     path: &Path,
     header: &str,
@@ -2141,6 +2151,7 @@ pub(crate) fn append_unique_blocks_in(
     }
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn append_localisation_entries(
     path: &Path,
     entries: &BTreeMap<String, String>,

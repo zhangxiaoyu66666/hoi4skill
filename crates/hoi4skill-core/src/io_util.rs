@@ -5,10 +5,12 @@
 //! behavior consistent.
 
 use crate::{EngineError, EngineResult};
+#[cfg(feature = "cli-workflows")]
 use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+#[cfg(feature = "cli-workflows")]
 pub fn write_if_missing(path: &Path, bytes: &[u8]) -> EngineResult<bool> {
     if path.exists() {
         return Ok(false);
@@ -24,6 +26,7 @@ pub fn relative_slash_path(root: &Path, path: &Path) -> String {
     slash_path(path.strip_prefix(root).unwrap_or(path))
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn normalize_path(path: &str) -> EngineResult<PathBuf> {
     let p = PathBuf::from(path);
     let p = if p.is_absolute() {
@@ -60,6 +63,7 @@ pub fn read_utf8_lossy(path: &Path) -> Result<String, String> {
     try_read_utf8_lossy(path).map_err(String::from)
 }
 
+#[cfg(feature = "cli-workflows")]
 pub(crate) fn write_bytes(path: &Path, bytes: impl AsRef<[u8]>) -> EngineResult<()> {
     fs::write(path, bytes)
         .map_err(|error| EngineError::Analysis(format!("write {}: {error}", path.display())))

@@ -447,6 +447,7 @@ pub fn resolve_texture(root: &Path, texturefile: &str) -> Option<PathBuf> {
     current.exists().then_some(current)
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn write_icon_preview(
     output: &Path,
     root: &Path,

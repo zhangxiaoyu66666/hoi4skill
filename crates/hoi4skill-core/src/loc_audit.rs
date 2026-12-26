@@ -29,6 +29,7 @@ pub struct LocTokenIssue {
     pub issues: Vec<LocalisationTokenIssue>,
 }
 
+#[cfg(feature = "cli-workflows")]
 pub struct LocSyncReport {
     pub from: String,
     pub to: String,
@@ -46,6 +47,7 @@ pub struct LocSyncReport {
     pub suggested_commands: Vec<String>,
 }
 
+#[cfg(feature = "cli-workflows")]
 #[derive(serde::Serialize)]
 pub struct LocTokenMismatch {
     pub key: String,
@@ -67,6 +69,7 @@ impl LocAuditReport {
     }
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn audit_localisation(root: &Path) -> EngineResult<LocAuditReport> {
     if !root.exists() {
         return Err(EngineError::Analysis(format!(
@@ -186,6 +189,7 @@ pub fn loc_audit_overlay(
     })
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn build_loc_sync_report(root: &Path, from: &str, to: &str) -> EngineResult<LocSyncReport> {
     if !root.exists() {
         return Err(EngineError::Analysis(format!(
@@ -285,6 +289,7 @@ pub fn build_loc_sync_report(root: &Path, from: &str, to: &str) -> EngineResult<
     })
 }
 
+#[cfg(feature = "cli-workflows")]
 pub struct LanguageLocalisationDefinitions {
     pub files_total: usize,
     pub keys: BTreeMap<String, Vec<String>>,
@@ -292,6 +297,7 @@ pub struct LanguageLocalisationDefinitions {
     pub values: BTreeMap<String, LocalisationTokenEntry>,
 }
 
+#[cfg(feature = "cli-workflows")]
 fn collect_language_localisation_definitions(
     root: &Path,
     language: &str,
@@ -347,6 +353,7 @@ fn collect_language_localisation_definitions(
     })
 }
 
+#[cfg(feature = "cli-workflows")]
 fn duplicate_loc_issues(locations: &BTreeMap<String, Vec<String>>) -> Vec<LocIssue> {
     locations
         .iter()
@@ -483,6 +490,7 @@ pub fn loc_audit_json(
     }) + "\n"
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn loc_sync_report_json(
     resolved: &ModRootResolution,
     report: &LocSyncReport,

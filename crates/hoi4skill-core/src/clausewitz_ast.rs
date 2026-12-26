@@ -21,6 +21,7 @@ pub enum ClausewitzOp {
 }
 
 impl ClausewitzOp {
+    #[cfg(feature = "cli-workflows")]
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Eq => "=",
@@ -135,6 +136,7 @@ impl ClausewitzVal {
         }
     }
 
+    #[cfg(feature = "cli-workflows")]
     pub fn as_array(&self) -> Option<&[ClausewitzVal]> {
         match self {
             Self::Array(items) => Some(items.as_slice()),
@@ -152,10 +154,12 @@ impl ClausewitzVal {
         self.field(key).and_then(|field| field.value.as_str())
     }
 
+    #[cfg(feature = "cli-workflows")]
     pub fn field_i32(&self, key: &str) -> Option<i32> {
         self.field_str(key)?.trim().parse::<i32>().ok()
     }
 
+    #[cfg(feature = "cli-workflows")]
     pub fn fields_named<'a>(&'a self, key: &'a str) -> Vec<&'a ClausewitzField> {
         let Some(fields) = self.as_object() else {
             return Vec::new();
@@ -200,6 +204,7 @@ impl ClausewitzAst {
         })
     }
 
+    #[cfg(feature = "cli-workflows")]
     pub fn top_level_blocks<'a>(&'a self, name: &'a str) -> Vec<&'a [ClausewitzField]> {
         self.fields
             .iter()
@@ -208,6 +213,7 @@ impl ClausewitzAst {
             .collect()
     }
 
+    #[cfg(feature = "cli-workflows")]
     pub fn field_str(&self, key: &str) -> Option<&str> {
         self.fields
             .iter()
@@ -215,6 +221,7 @@ impl ClausewitzAst {
             .and_then(|field| field.value.as_str())
     }
 
+    #[cfg(feature = "cli-workflows")]
     pub fn field_i32(&self, key: &str) -> Option<i32> {
         self.field_str(key)?.trim().parse::<i32>().ok()
     }

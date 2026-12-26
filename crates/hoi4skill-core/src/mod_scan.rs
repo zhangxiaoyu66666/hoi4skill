@@ -8,11 +8,13 @@ pub struct ModRootResolution {
     pub input_kind: String,
 }
 
+#[cfg(feature = "cli-workflows")]
 pub struct ModStyleScanOptions {
     pub max_sprites: usize,
     pub max_non_ascii_paths: usize,
 }
 
+#[cfg(any(test, feature = "cli-workflows"))]
 #[derive(Default)]
 pub struct EventNamespaceStats {
     pub files: BTreeSet<String>,
@@ -22,6 +24,7 @@ pub struct EventNamespaceStats {
     pub state_events: i64,
 }
 
+#[cfg(feature = "cli-workflows")]
 #[derive(serde::Serialize)]
 pub struct FocusTreeStyle {
     pub file: String,
@@ -30,6 +33,7 @@ pub struct FocusTreeStyle {
     pub focus_count: usize,
 }
 
+#[cfg(feature = "cli-workflows")]
 #[derive(serde::Serialize)]
 pub struct LocalisationFileStyle {
     pub file: String,
@@ -40,6 +44,7 @@ pub struct LocalisationFileStyle {
     pub loose_count: usize,
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn resolve_mod_root(input: &Path) -> EngineResult<ModRootResolution> {
     if input.is_file() {
         let file_name = input
@@ -88,6 +93,7 @@ pub fn resolve_mod_root(input: &Path) -> EngineResult<ModRootResolution> {
     )))
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn scan_mod_style_json(
     resolved: &ModRootResolution,
     options: &ModStyleScanOptions,
@@ -174,6 +180,7 @@ pub fn scan_mod_style_json(
     Ok(out)
 }
 
+#[cfg(feature = "cli-workflows")]
 #[derive(serde::Serialize)]
 pub struct LauncherModSummary {
     pub file: String,
@@ -182,6 +189,7 @@ pub struct LauncherModSummary {
     pub tags: Vec<String>,
 }
 
+#[cfg(feature = "cli-workflows")]
 #[derive(serde::Serialize)]
 pub struct ModKindSummary {
     pub kind: String,
@@ -189,6 +197,7 @@ pub struct ModKindSummary {
     pub reasons: Vec<String>,
 }
 
+#[cfg(feature = "cli-workflows")]
 #[derive(serde::Serialize)]
 pub struct CountryTagMapping {
     pub file: String,
@@ -196,6 +205,7 @@ pub struct CountryTagMapping {
     pub country_file: String,
 }
 
+#[cfg(any(test, feature = "cli-workflows"))]
 pub struct CharacterStyle {
     pub file: String,
     pub id: String,
@@ -203,6 +213,7 @@ pub struct CharacterStyle {
     pub traits: Vec<String>,
 }
 
+#[cfg(feature = "cli-workflows")]
 #[derive(serde::Serialize)]
 pub struct HistoryCharacterUse {
     pub file: String,
@@ -211,6 +222,7 @@ pub struct HistoryCharacterUse {
     pub legacy_country_leaders: usize,
 }
 
+#[cfg(feature = "cli-workflows")]
 #[derive(serde::Serialize)]
 pub struct LegacyCountryLeaderStyle {
     pub file: String,
@@ -220,6 +232,7 @@ pub struct LegacyCountryLeaderStyle {
     pub traits: Vec<String>,
 }
 
+#[cfg(feature = "cli-workflows")]
 #[derive(serde::Serialize)]
 pub struct CountryCreationSyntaxSummary {
     pub root: String,
@@ -232,6 +245,7 @@ pub struct CountryCreationSyntaxSummary {
     pub legacy_country_leaders: usize,
 }
 
+#[cfg(any(test, feature = "cli-workflows"))]
 #[derive(Clone, serde::Serialize)]
 pub struct HistoryStateStyle {
     pub file: String,
@@ -249,6 +263,7 @@ pub struct HistoryStateStyle {
     pub resources: Vec<String>,
 }
 
+#[cfg(feature = "cli-workflows")]
 #[derive(Clone, serde::Serialize)]
 pub struct ProvinceDefinitionSummary {
     pub file: String,
@@ -260,6 +275,7 @@ pub struct ProvinceDefinitionSummary {
     pub sample_ids: Vec<i64>,
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn mod_knowledge_json(
     resolved: &ModRootResolution,
     max_items: usize,
@@ -497,6 +513,7 @@ pub fn mod_knowledge_json(
     Ok(out)
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn launcher_mod_summaries(root: &Path) -> EngineResult<Vec<LauncherModSummary>> {
     let launcher_files = find_launcher_mod_files(root)?;
     let mut out = Vec::new();
@@ -515,10 +532,12 @@ pub fn launcher_mod_summaries(root: &Path) -> EngineResult<Vec<LauncherModSummar
     Ok(out)
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn launcher_mod_summaries_json(values: &[LauncherModSummary]) -> String {
     json::report_json(values)
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn classify_mod_kind(
     descriptor_exists: bool,
     dependencies: &[String],
@@ -559,6 +578,7 @@ pub fn classify_mod_kind(
     }
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn sample_content_files(root: &Path, files: &[PathBuf], limit: usize) -> Vec<String> {
     let mut out = files
         .iter()
@@ -577,6 +597,7 @@ pub fn sample_content_files(root: &Path, files: &[PathBuf], limit: usize) -> Vec
     out
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn mod_knowledge_rules(mod_kind: &ModKindSummary, dependencies: &[String]) -> Vec<String> {
     let mut rules = vec![
         "Before editing, read this knowledge_base and only use observed tags, namespaces, IDs, sprites, folders, and file conventions unless the user explicitly asks to create new ones.".to_string(),
@@ -605,6 +626,7 @@ pub fn mod_knowledge_rules(mod_kind: &ModKindSummary, dependencies: &[String]) -
     rules
 }
 
+#[cfg(feature = "cli-workflows")]
 pub struct ModKnowledgeMarkdownInput<'a> {
     pub root: &'a Path,
     pub metadata: &'a BTreeMap<String, String>,
@@ -635,6 +657,7 @@ pub struct ModKnowledgeMarkdownInput<'a> {
     pub content_files_sample: &'a [String],
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn render_mod_knowledge_markdown(input: ModKnowledgeMarkdownInput<'_>) -> String {
     let ModKnowledgeMarkdownInput {
         root,
@@ -835,6 +858,7 @@ pub fn render_mod_knowledge_markdown(input: ModKnowledgeMarkdownInput<'_>) -> St
     )
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn top_i64_entries(values: &BTreeMap<String, i64>, limit: usize) -> Vec<String> {
     let mut pairs = values.iter().collect::<Vec<_>>();
     pairs.sort_by(|(ka, va), (kb, vb)| vb.cmp(va).then(ka.cmp(kb)));
@@ -845,6 +869,7 @@ pub fn top_i64_entries(values: &BTreeMap<String, i64>, limit: usize) -> Vec<Stri
         .collect()
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn list_or_none(values: &[String], limit: usize) -> String {
     if values.is_empty() {
         "none".to_string()

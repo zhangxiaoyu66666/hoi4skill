@@ -1,5 +1,5 @@
 //! Cross-feature wire contracts. Compare JSON structurally and generated files byte for byte.
-use hoi4skill_core::{
+use crate::{
     ir::{plan_authoring_ir, AuthoringIr},
     overlay::{MemorySourceOverlay, NeverCancel},
     validate::check_script_semantics,
@@ -11,7 +11,7 @@ use std::path::Path;
 #[test]
 fn authoring_v1_uses_the_same_files_as_the_cli_preview() {
     let ir: AuthoringIr =
-        serde_json::from_str(include_str!("golden/authoring_ir.v1.json")).unwrap();
+        serde_json::from_str(include_str!("../tests/golden/authoring_ir.v1.json")).unwrap();
     let patch = plan_authoring_ir(
         &MemorySourceOverlay::new(),
         &ir,
@@ -23,7 +23,7 @@ fn authoring_v1_uses_the_same_files_as_the_cli_preview() {
     .unwrap();
     assert_eq!(
         patch.unified_diff().unwrap(),
-        include_str!("golden/authoring_ir.v1.diff").replace("\r\n", "\n")
+        include_str!("../tests/golden/authoring_ir.v1.diff").replace("\r\n", "\n")
     );
     let yml = patch
         .edits
@@ -70,7 +70,7 @@ fn validation_v1_preserves_text_groups_and_exact_token_coordinates() {
     };
     let actual: Value = serde_json::from_str(&validation_report_json(&report)).unwrap();
     let expected: Value =
-        serde_json::from_str(include_str!("golden/validation_report.v1.json")).unwrap();
+        serde_json::from_str(include_str!("../tests/golden/validation_report.v1.json")).unwrap();
     assert_eq!(actual, expected);
     assert_eq!(serde_json::to_value(&report).unwrap(), expected);
 }

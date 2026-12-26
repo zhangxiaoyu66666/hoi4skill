@@ -3,6 +3,7 @@
 use crate::patch::Draft;
 use crate::*;
 
+#[cfg(any(test, feature = "cli-workflows"))]
 pub fn parse_focus_layout_json(text: &str, tag: &str, prefix: &str) -> String {
     let layout = parse_focus_layout_with_rewards(text, tag, prefix);
     focus_layout_json(&layout, tag, prefix)
@@ -350,6 +351,7 @@ pub fn prose_effect_hint(effect: &str) -> String {
     }
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn enforce_strict_focus_layout_gate_with_options(
     options: ValidationOptions,
     mod_root: &Path,
@@ -414,6 +416,7 @@ pub fn enforce_strict_focus_layout_gate_with_options(
     }
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn apply_focus_layout_to_mod(
     mod_root: &Path,
     layout: &FocusLayout,
@@ -423,6 +426,7 @@ pub fn apply_focus_layout_to_mod(
     apply_focus_layout_to_mod_with_index(mod_root, layout, tag, prefix, None)
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn apply_focus_layout_to_mod_with_index(
     mod_root: &Path,
     layout: &FocusLayout,
@@ -517,6 +521,7 @@ fn plan_focus_layout_in(
     Ok(changed)
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn assign_indexed_focus_icons(
     layout: &mut FocusLayout,
     mod_root: &Path,
@@ -547,6 +552,7 @@ pub(crate) fn assign_indexed_focus_icons_in(
     Ok(())
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn collect_focus_goal_icon_catalog(
     mod_root: &Path,
     game_index: Option<&GameIndex>,

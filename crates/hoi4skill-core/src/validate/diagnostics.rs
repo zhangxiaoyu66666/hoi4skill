@@ -102,6 +102,7 @@ pub struct Reporter {
     pub warnings: Vec<String>,
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn downgrade_non_blocking_project_diagnostics(
     errors: &mut Vec<String>,
     warnings: &mut Vec<String>,
@@ -122,6 +123,7 @@ pub fn downgrade_non_blocking_project_diagnostics(
     *errors = blocking;
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn validation_diagnostic_json(severity: &str, raw: &str) -> String {
     crate::json::report_json(&Diagnostic::legacy(severity, raw))
 }

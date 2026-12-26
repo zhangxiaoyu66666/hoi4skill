@@ -14,6 +14,7 @@ pub struct ErrorLogDiagnostic {
     pub raw: String,
 }
 
+#[cfg(feature = "cli-workflows")]
 pub struct ErrorLogReport {
     diagnostics_total: usize,
     baseline_filtered: usize,
@@ -52,6 +53,7 @@ pub fn analyze_error_log(text: &str, mod_root: Option<&Path>) -> Vec<ErrorLogDia
     diagnostics
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn build_error_log_report(
     diagnostics: Vec<ErrorLogDiagnostic>,
     baseline: Option<BTreeSet<String>>,
@@ -316,6 +318,7 @@ pub fn resolve_log_file(mod_root: Option<&Path>, file: &str) -> Option<PathBuf> 
     candidate.exists().then_some(candidate)
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn read_error_log_baseline(path: &Path) -> EngineResult<BTreeSet<String>> {
     let text = try_read_utf8_lossy(path)?;
     let raw_values = json::string_values(&text, "raw");
@@ -328,6 +331,7 @@ pub fn read_error_log_baseline(path: &Path) -> EngineResult<BTreeSet<String>> {
         .collect())
 }
 
+#[cfg(feature = "cli-workflows")]
 fn diagnostic_touches_changed_file(
     diagnostic: &ErrorLogDiagnostic,
     changed_files: &[String],
@@ -341,6 +345,7 @@ fn diagnostic_touches_changed_file(
         .any(|changed| file == *changed || file.ends_with(changed) || changed.ends_with(&file))
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn error_log_report_json(
     input: &Path,
     mod_root: Option<&Path>,

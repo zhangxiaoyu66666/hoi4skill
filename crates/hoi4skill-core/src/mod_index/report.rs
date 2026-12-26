@@ -1,5 +1,6 @@
 use super::*;
 
+#[cfg(feature = "cli-workflows")]
 pub fn mod_index_json(
     resolved: &ModRootResolution,
     index: &ModIndex,
@@ -26,6 +27,7 @@ pub fn mod_index_json(
     }
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn query_symbol_json(
     resolved: &ModRootResolution,
     query: &str,
@@ -72,6 +74,7 @@ pub fn impact_report_json(resolved: &ModRootResolution, report: &ImpactReport<'_
     }
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn reserve_id_json(resolved: &ModRootResolution, reservation: &IdReservation) -> String {
     json::report_object! {
         "schema" => "hoi4skill.reserve_id.v1",
@@ -89,6 +92,7 @@ pub fn reserve_id_json(resolved: &ModRootResolution, reservation: &IdReservation
     }
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn namespace_check_json(
     resolved: &ModRootResolution,
     namespace_filter: Option<&str>,

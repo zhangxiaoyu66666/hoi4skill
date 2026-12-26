@@ -2,8 +2,10 @@
 
 use crate::patch::Draft;
 use crate::*;
+#[cfg(feature = "cli-workflows")]
 use std::collections::VecDeque;
 
+#[cfg(feature = "cli-workflows")]
 pub fn enforce_strict_event_card_gate_with_options(
     options: ValidationOptions,
     cards: &[Card],
@@ -12,6 +14,7 @@ pub fn enforce_strict_event_card_gate_with_options(
     enforce_strict_event_card_gate_with_options_and_chain(options, cards, game_index, None, None)
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn enforce_strict_event_card_gate_with_options_and_chain(
     options: ValidationOptions,
     cards: &[Card],
@@ -321,6 +324,7 @@ pub fn enforce_strict_event_card_gate_with_options_and_chain(
     }
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn apply_event_cards_to_mod_with_index(
     mod_root: &Path,
     cards: &[Card],
@@ -473,6 +477,7 @@ pub fn resolve_event_picture(card: &Card, catalog: &BTreeSet<String>) -> String 
         .unwrap_or_else(|| "GFX_report_event_generic".to_string())
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn explicit_event_picture_id(card: &Card) -> Option<String> {
     let value = card.fields.get("图片")?.trim().trim_matches('"');
     if is_reference_identifier(value) {
@@ -482,6 +487,7 @@ pub fn explicit_event_picture_id(card: &Card) -> Option<String> {
     }
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn unindexed_explicit_event_picture_errors(
     context: &str,
     card: &Card,
@@ -531,6 +537,7 @@ pub struct EventBlockWrite {
     pub block: String,
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn scan_event_namespace_targets(
     mod_root: &Path,
 ) -> EngineResult<BTreeMap<String, EventNamespaceTarget>> {
@@ -588,6 +595,7 @@ pub(crate) fn scan_event_namespace_targets_in(
     Ok(targets)
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn scan_existing_event_card_ids(mod_root: &Path) -> EngineResult<BTreeMap<String, String>> {
     let mut draft = Draft::disk(mod_root);
     scan_existing_event_card_ids_in(&mut draft, mod_root)
@@ -627,6 +635,7 @@ pub(crate) fn scan_existing_event_card_ids_in(
     Ok(ids)
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn scan_existing_event_card_source_ids(
     mod_root: &Path,
 ) -> EngineResult<BTreeMap<String, String>> {
@@ -668,6 +677,7 @@ pub(crate) fn scan_existing_event_card_source_ids_in(
     Ok(ids)
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn scan_existing_event_id_types(mod_root: &Path) -> EngineResult<BTreeMap<String, String>> {
     let mut draft = Draft::disk(mod_root);
     scan_existing_event_id_types_in(&mut draft, mod_root)
@@ -801,6 +811,7 @@ pub struct PlannedEventId {
     pub event_id: String,
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn event_card_numbered_ids(cards: &[Card], prefix: &str) -> Vec<(String, String)> {
     plan_event_card_ids(
         cards,
@@ -860,6 +871,7 @@ pub fn plan_event_card_ids(
         .collect()
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn build_event_chain_index_for_mod(
     mod_root: &Path,
     cards: &[Card],
@@ -868,6 +880,7 @@ pub fn build_event_chain_index_for_mod(
     Ok(build_event_chain_index_for_mod_with_ids(mod_root, cards, prefix)?.0)
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn build_event_chain_index_for_mod_with_ids(
     mod_root: &Path,
     cards: &[Card],
@@ -1043,6 +1056,7 @@ pub fn event_option_wrap_suggestion_with_condition(
     )
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn event_option_next_event_reference_texts(option: &EventOption) -> Vec<(String, String)> {
     option
         .next_events
@@ -1054,6 +1068,7 @@ pub fn event_option_next_event_reference_texts(option: &EventOption) -> Vec<(Str
         .collect()
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn event_option_random_next_event_reference_texts(
     option: &EventOption,
 ) -> Vec<(String, String)> {
@@ -1114,6 +1129,7 @@ pub fn event_option_next_event_condition_trigger_lines(condition: &str) -> Vec<S
         .collect()
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn event_option_next_event_condition_suggestions(
     entry: &EventOptionNextEvent,
 ) -> Vec<Suggestion> {
@@ -1123,6 +1139,7 @@ pub fn event_option_next_event_condition_suggestions(
         .collect()
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn event_option_next_event_condition_errors(
     context: &str,
     entry: &EventOptionNextEvent,
@@ -1153,6 +1170,7 @@ pub fn event_option_random_next_event_weight(entry: &EventOptionNextEvent) -> Op
     }
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn event_option_random_next_event_weight_errors(
     context: &str,
     option: &EventOption,
@@ -1685,6 +1703,7 @@ pub fn wrap_event_chain_code_with_scope(mut code: String, scope: Option<&str>) -
     code
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn event_chain_scope_errors_for_text(
     context: &str,
     text: &str,
@@ -1702,6 +1721,7 @@ pub fn event_chain_scope_errors_for_text(
     errors
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn event_chain_scope_errors(
     context: &str,
     source: &str,
@@ -1966,13 +1986,21 @@ pub struct EventOption {
     pub effect_tooltip_effects: String,
     pub hidden_effects: String,
     pub trigger: String,
+    #[cfg(feature = "cli-workflows")]
     pub next_event: String,
+    #[cfg(feature = "cli-workflows")]
     pub next_event_type: String,
+    #[cfg(feature = "cli-workflows")]
     pub next_event_days: String,
+    #[cfg(feature = "cli-workflows")]
     pub next_event_hours: String,
+    #[cfg(feature = "cli-workflows")]
     pub next_event_random_days: String,
+    #[cfg(feature = "cli-workflows")]
     pub next_event_random_hours: String,
+    #[cfg(feature = "cli-workflows")]
     pub next_event_trigger_for: String,
+    #[cfg(feature = "cli-workflows")]
     pub next_event_scope: String,
     pub next_events: Vec<EventOptionNextEvent>,
     pub random_next_events: Vec<EventOptionNextEvent>,
@@ -2153,13 +2181,21 @@ pub fn event_options(card: &Card) -> Vec<EventOption> {
                 effect_tooltip_effects,
                 hidden_effects,
                 trigger,
+                #[cfg(feature = "cli-workflows")]
                 next_event,
+                #[cfg(feature = "cli-workflows")]
                 next_event_type,
+                #[cfg(feature = "cli-workflows")]
                 next_event_days,
+                #[cfg(feature = "cli-workflows")]
                 next_event_hours,
+                #[cfg(feature = "cli-workflows")]
                 next_event_random_days,
+                #[cfg(feature = "cli-workflows")]
                 next_event_random_hours,
+                #[cfg(feature = "cli-workflows")]
                 next_event_trigger_for,
+                #[cfg(feature = "cli-workflows")]
                 next_event_scope,
                 next_events,
                 random_next_events,
@@ -2178,13 +2214,21 @@ pub fn event_options(card: &Card) -> Vec<EventOption> {
                 effect_tooltip_effects: String::new(),
                 hidden_effects: String::new(),
                 trigger: String::new(),
+                #[cfg(feature = "cli-workflows")]
                 next_event: String::new(),
+                #[cfg(feature = "cli-workflows")]
                 next_event_type: String::new(),
+                #[cfg(feature = "cli-workflows")]
                 next_event_days: String::new(),
+                #[cfg(feature = "cli-workflows")]
                 next_event_hours: String::new(),
+                #[cfg(feature = "cli-workflows")]
                 next_event_random_days: String::new(),
+                #[cfg(feature = "cli-workflows")]
                 next_event_random_hours: String::new(),
+                #[cfg(feature = "cli-workflows")]
                 next_event_trigger_for: String::new(),
+                #[cfg(feature = "cli-workflows")]
                 next_event_scope: String::new(),
                 next_events: Vec::new(),
                 random_next_events: Vec::new(),
@@ -2366,6 +2410,7 @@ pub fn event_option_random_next_event_condition(card: &Card, suffix: &str) -> St
         .unwrap_or_default()
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn event_option_next_events_json(entries: &[EventOptionNextEvent]) -> String {
     json::report_json(entries)
 }
@@ -2794,6 +2839,7 @@ pub fn event_timeout_days(card: &Card) -> Option<i64> {
     .find_map(|value| parse_int(value).filter(|days| *days > 0))
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn insert_event_localisation(
     card: &Card,
     event_id: &str,
@@ -3041,10 +3087,12 @@ pub fn replace_event_localisation_line(text: &mut String, key: &str, line: &str)
     None
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn parse_event_cards_json(text: &str, tag: &str, prefix: &str) -> String {
     parse_event_cards_json_with_chain(text, tag, prefix, None, None)
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn event_trigger_report_json(
     cards: &[Card],
     planned_ids: &[PlannedEventId],
@@ -3077,6 +3125,7 @@ pub fn event_trigger_report_json(
     })
 }
 
+#[cfg(feature = "cli-workflows")]
 fn trigger_options(options: &[EventOption]) -> Vec<json::Record> {
     options
         .iter()
@@ -3092,10 +3141,12 @@ fn trigger_options(options: &[EventOption]) -> Vec<json::Record> {
         .collect()
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn event_trigger_report_options_json(options: &[EventOption]) -> String {
     json::report_json(&trigger_options(options))
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn parse_event_cards_json_with_chain(
     text: &str,
     tag: &str,
@@ -3326,6 +3377,7 @@ pub fn parse_event_cards_json_with_chain(
     })
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn event_card_parse_blockers(text: &str, cards: &[Card]) -> Vec<String> {
     let mut blockers = duplicate_event_source_label_errors(cards);
     if !cards.is_empty() || text.trim().is_empty() {
@@ -3368,6 +3420,7 @@ pub fn duplicate_event_source_label_errors(cards: &[Card]) -> Vec<String> {
     errors
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn is_event_like_card_field_key(key: &str) -> bool {
     matches!(
         key,
@@ -3522,6 +3575,7 @@ pub fn is_event_like_card_field_key(key: &str) -> bool {
     })
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn event_card_command_parse_errors(text: &str, cards: &[Card]) -> Vec<String> {
     let mut errors = event_card_parse_blockers(text, cards);
     if cards.is_empty() && errors.is_empty() {
@@ -3537,6 +3591,7 @@ pub fn event_card_command_parse_errors(text: &str, cards: &[Card]) -> Vec<String
     errors
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn event_chain_cycles(
     cards: &[Card],
     planned_ids: &[PlannedEventId],
@@ -3546,6 +3601,7 @@ pub fn event_chain_cycles(
     find_event_chain_cycles(&adjacency)
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn event_chain_unsafe_cycles(
     cards: &[Card],
     planned_ids: &[PlannedEventId],
@@ -3555,6 +3611,7 @@ pub fn event_chain_unsafe_cycles(
     find_event_chain_unsafe_cycles(&edges)
 }
 
+#[cfg(feature = "cli-workflows")]
 #[derive(Default)]
 pub struct EventChainGraphSummary {
     pub edge_count: usize,
@@ -3570,6 +3627,7 @@ pub struct EventChainGraphSummary {
     pub merging_events: Vec<String>,
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn event_chain_graph_summary(
     cards: &[Card],
     planned_ids: &[PlannedEventId],
@@ -3585,6 +3643,7 @@ pub fn event_chain_graph_summary(
     summary
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn event_chain_graph_summary_from_adjacency(
     planned_ids: &[PlannedEventId],
     adjacency: &BTreeMap<String, Vec<String>>,
@@ -3641,6 +3700,7 @@ pub fn event_chain_graph_summary_from_adjacency(
     summary
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn event_chain_cycle_nodes(adjacency: &BTreeMap<String, Vec<String>>) -> BTreeSet<String> {
     find_event_chain_cycles(adjacency)
         .into_iter()
@@ -3648,6 +3708,7 @@ pub fn event_chain_cycle_nodes(adjacency: &BTreeMap<String, Vec<String>>) -> BTr
         .collect()
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn event_chain_layers_from_adjacency(
     planned_ids: &[PlannedEventId],
     adjacency: &BTreeMap<String, Vec<String>>,
@@ -3710,6 +3771,7 @@ pub fn event_chain_layers_from_adjacency(
     (layers, unlayered_events)
 }
 
+#[cfg(feature = "cli-workflows")]
 #[derive(Default)]
 pub struct EventChainEdgeStatusCounts {
     pub edge_count: usize,
@@ -3718,6 +3780,7 @@ pub struct EventChainEdgeStatusCounts {
     pub ambiguous_edge_count: usize,
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn event_chain_edge_status_counts(
     cards: &[Card],
     chain_index: &EventChainIndex,
@@ -3754,6 +3817,7 @@ pub fn event_chain_edge_status_counts(
     counts
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn collect_event_chain_edge_status_counts_from_text(
     counts: &mut EventChainEdgeStatusCounts,
     text: &str,
@@ -3774,6 +3838,7 @@ pub fn collect_event_chain_edge_status_counts_from_text(
     }
 }
 
+#[cfg(feature = "cli-workflows")]
 #[derive(serde::Serialize)]
 pub struct EventChainReviewItem {
     pub kind: &'static str,
@@ -3787,6 +3852,7 @@ pub struct EventChainReviewItem {
     pub fix: String,
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn event_chain_review_items(
     cards: &[Card],
     planned_ids: &[PlannedEventId],
@@ -3828,6 +3894,7 @@ pub fn event_chain_review_items(
     items
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn collect_event_chain_edge_review_items(
     items: &mut Vec<EventChainReviewItem>,
     cards: &[Card],
@@ -3876,6 +3943,7 @@ pub fn collect_event_chain_edge_review_items(
     }
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn collect_event_chain_edge_review_items_from_text(
     items: &mut Vec<EventChainReviewItem>,
     card: &Card,
@@ -3928,14 +3996,17 @@ pub fn collect_event_chain_edge_review_items_from_text(
     }
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn event_chain_review_items_json(items: &[EventChainReviewItem]) -> String {
     json::report_json(items)
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn event_chain_review_item_json(item: &EventChainReviewItem) -> String {
     json::report_json(item)
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn event_chain_resolved_adjacency(
     cards: &[Card],
     planned_ids: &[PlannedEventId],
@@ -3979,12 +4050,14 @@ pub fn event_chain_resolved_adjacency(
         .collect()
 }
 
+#[cfg(feature = "cli-workflows")]
 #[derive(Clone)]
 pub struct EventChainResolvedEdge {
     pub target_id: String,
     pub breaks_immediate_cycle: bool,
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn event_chain_resolved_edges(
     cards: &[Card],
     planned_ids: &[PlannedEventId],
@@ -4044,6 +4117,7 @@ pub fn event_chain_resolved_edges(
         .collect()
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn collect_resolved_event_chain_targets_from_text(
     adjacency: &mut BTreeMap<String, BTreeSet<String>>,
     source_id: &str,
@@ -4066,6 +4140,7 @@ pub fn collect_resolved_event_chain_targets_from_text(
     }
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn collect_resolved_event_chain_edges_from_text(
     edges: &mut BTreeMap<String, BTreeMap<String, bool>>,
     source_id: &str,
@@ -4095,6 +4170,7 @@ pub fn collect_resolved_event_chain_edges_from_text(
     }
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn event_chain_reference_breaks_immediate_cycle(
     reference: &EventChainReference,
     condition: Option<&str>,
@@ -4106,6 +4182,7 @@ pub fn event_chain_reference_breaks_immediate_cycle(
         || condition.is_some_and(|value| !value.trim().is_empty())
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn find_event_chain_cycles(adjacency: &BTreeMap<String, Vec<String>>) -> Vec<Vec<String>> {
     find_event_chain_cycles_checked(adjacency, &NeverCancel).expect("infallible probe")
 }
@@ -4163,6 +4240,7 @@ fn find_event_chain_cycles_from(
     Ok(())
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn find_event_chain_unsafe_cycles(
     edges: &BTreeMap<String, Vec<EventChainResolvedEdge>>,
 ) -> Vec<Vec<String>> {
@@ -4182,6 +4260,7 @@ pub fn find_event_chain_unsafe_cycles(
     cycles
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn find_event_chain_unsafe_cycles_from(
     start: &str,
     current: &str,
@@ -4236,18 +4315,22 @@ pub fn canonical_event_chain_cycle_key(cycle: &[String]) -> String {
     rotations.into_iter().min().unwrap_or_default()
 }
 
+#[cfg(any(test, feature = "cli-workflows"))]
 fn cycle_descriptions(cycles: &[Vec<String>]) -> Vec<String> {
     cycles.iter().map(|cycle| cycle.join(" -> ")).collect()
 }
 
+#[cfg(any(test, feature = "cli-workflows"))]
 pub fn event_chain_cycles_json(cycles: &[Vec<String>]) -> String {
     json::report_json(&cycle_descriptions(cycles))
 }
 
+#[cfg(any(test, feature = "cli-workflows"))]
 pub fn event_chain_layers_json(layers: &[Vec<String>]) -> String {
     json::report_json(layers)
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn event_chain_edges_json(
     cards: &[Card],
     planned_ids: &[PlannedEventId],
@@ -4256,6 +4339,7 @@ pub fn event_chain_edges_json(
     json::report_json(&chain_edges(cards, planned_ids, chain_index))
 }
 
+#[cfg(feature = "cli-workflows")]
 fn chain_edges(
     cards: &[Card],
     planned_ids: &[PlannedEventId],
@@ -4319,6 +4403,7 @@ fn chain_edges(
     edges
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn collect_event_chain_edges_from_text(
     edges: &mut Vec<String>,
     card: &Card,
@@ -4343,6 +4428,7 @@ pub fn collect_event_chain_edges_from_text(
     edges.extend(values.iter().map(json::report_json));
 }
 
+#[cfg(feature = "cli-workflows")]
 fn collect_chain_edges(
     edges: &mut Vec<json::Record>,
     card: &Card,
@@ -4370,6 +4456,7 @@ fn collect_chain_edges(
     }
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn event_chain_edge_json(
     card: &Card,
     planned: &PlannedEventId,
@@ -4392,6 +4479,7 @@ pub fn event_chain_edge_json(
     ))
 }
 
+#[cfg(feature = "cli-workflows")]
 fn chain_edge(
     card: &Card,
     planned: &PlannedEventId,
@@ -4426,6 +4514,7 @@ fn chain_edge(
     })
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn event_chain_edge_status<'a>(
     reference: &'a EventChainReference,
     chain_index: &'a EventChainIndex,
@@ -4457,18 +4546,22 @@ pub fn event_chain_edge_status<'a>(
     )
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn optional_json_str(value: Option<&str>) -> String {
     json_optional_str(value)
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn optional_i64_json(value: Option<i64>) -> String {
     json_optional_i64(value)
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn event_cards_safety_suggestions(cards: &[Card]) -> Vec<Suggestion> {
     event_cards_safety_suggestions_with_chain(cards, None)
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn event_cards_safety_suggestions_with_chain(
     cards: &[Card],
     chain_index: Option<&EventChainIndex>,
@@ -4520,6 +4613,7 @@ pub fn event_cards_safety_suggestions_with_chain(
     out
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn render_event_script_skeleton(namespace: &str, event_type: &str, event_id: &str) -> String {
     format!(
         "add_namespace = {namespace}\n\n{event_type} = {{\n\tid = {event_id}\n\ttitle = {event_id}.t\n\tdesc = {event_id}.d\n\tis_triggered_only = yes\n}}"

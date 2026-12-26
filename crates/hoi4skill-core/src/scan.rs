@@ -2,6 +2,7 @@
 
 use crate::*;
 
+#[cfg(feature = "cli-workflows")]
 pub fn scan_descriptor_metadata(text: &str) -> BTreeMap<String, String> {
     let mut metadata = BTreeMap::new();
     for key in [
@@ -67,6 +68,7 @@ pub fn quoted_values(text: &str) -> Vec<String> {
     values
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn find_launcher_mod_files(root: &Path) -> EngineResult<Vec<String>> {
     let Some(parent) = root.parent() else {
         return Ok(Vec::new());
@@ -94,6 +96,7 @@ pub fn find_launcher_mod_files(root: &Path) -> EngineResult<Vec<String>> {
     Ok(out)
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn scan_top_level_entries(root: &Path) -> EngineResult<BTreeMap<String, String>> {
     let mut entries = BTreeMap::new();
     for entry in fs::read_dir(root).map_err(|e| format!("read dir {}: {e}", root.display()))? {
@@ -113,6 +116,7 @@ pub fn scan_top_level_entries(root: &Path) -> EngineResult<BTreeMap<String, Stri
     Ok(entries)
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn scan_common_modules(root: &Path) -> EngineResult<BTreeMap<String, i64>> {
     let mut modules = BTreeMap::new();
     let common = root.join("common");
@@ -142,6 +146,7 @@ pub fn scan_common_modules(root: &Path) -> EngineResult<BTreeMap<String, i64>> {
     Ok(modules)
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn scan_extension_counts(root: &Path, files: &[PathBuf]) -> BTreeMap<String, i64> {
     let mut counts = BTreeMap::new();
     for file in files {
@@ -159,6 +164,7 @@ pub fn scan_extension_counts(root: &Path, files: &[PathBuf]) -> BTreeMap<String,
     counts
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn scan_focus_tree_styles(root: &Path) -> EngineResult<Vec<FocusTreeStyle>> {
     let focus_root = root.join("common").join("national_focus");
     let mut out = Vec::new();
@@ -202,6 +208,7 @@ pub fn scan_focus_tree_styles(root: &Path) -> EngineResult<Vec<FocusTreeStyle>> 
     Ok(out)
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn scan_focus_id_prefixes(root: &Path) -> EngineResult<BTreeMap<String, i64>> {
     let mut counts = BTreeMap::new();
     let focus_root = root.join("common").join("national_focus");
@@ -222,6 +229,7 @@ pub fn scan_focus_id_prefixes(root: &Path) -> EngineResult<BTreeMap<String, i64>
     Ok(counts)
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn id_prefix(id: &str) -> String {
     for sep in ['_', '.'] {
         if let Some(idx) = id.find(sep) {
@@ -233,6 +241,7 @@ pub fn id_prefix(id: &str) -> String {
         .collect::<String>()
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn scan_focus_icon_counts(root: &Path) -> EngineResult<BTreeMap<String, i64>> {
     let mut counts = BTreeMap::new();
     let focus_root = root.join("common").join("national_focus");
@@ -253,6 +262,7 @@ pub fn scan_focus_icon_counts(root: &Path) -> EngineResult<BTreeMap<String, i64>
     Ok(counts)
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn scan_event_namespace_styles(
     root: &Path,
 ) -> EngineResult<BTreeMap<String, EventNamespaceStats>> {
@@ -283,6 +293,7 @@ pub fn scan_event_namespace_styles(
     Ok(namespaces)
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn scan_event_kind_namespace_counts(
     text: &str,
     rel: &str,
@@ -314,6 +325,7 @@ pub fn event_id_namespace_number(id: &str) -> Option<(String, i64)> {
     Some((namespace.to_string(), number))
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn scan_localisation_file_styles(root: &Path) -> EngineResult<Vec<LocalisationFileStyle>> {
     let loc = root.join("localisation");
     let mut out = Vec::new();
@@ -373,6 +385,7 @@ pub fn scan_localisation_file_styles(root: &Path) -> EngineResult<Vec<Localisati
     Ok(out)
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn localisation_language_counts(files: &[LocalisationFileStyle]) -> BTreeMap<String, i64> {
     let mut counts = BTreeMap::new();
     for file in files {
@@ -383,6 +396,7 @@ pub fn localisation_language_counts(files: &[LocalisationFileStyle]) -> BTreeMap
     counts
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn scan_sprite_index(
     root: &Path,
     max_sprites: usize,
@@ -396,6 +410,7 @@ pub fn scan_sprite_index(
     Ok(sprites)
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn scan_assignment_counts_in_dir(
     root: &Path,
     rel_dir: &str,
@@ -418,6 +433,7 @@ pub fn scan_assignment_counts_in_dir(
     Ok(counts)
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn scan_decision_categories(root: &Path) -> EngineResult<Vec<String>> {
     let mut categories = BTreeSet::new();
     let dir = root.join("common").join("decisions").join("categories");
@@ -438,6 +454,7 @@ pub fn scan_decision_categories(root: &Path) -> EngineResult<Vec<String>> {
     Ok(categories.into_iter().collect())
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn scan_country_tag_styles(root: &Path) -> EngineResult<Vec<String>> {
     let mut tags = BTreeSet::new();
     let dir = root.join("common").join("country_tags");
@@ -460,6 +477,7 @@ pub fn scan_country_tag_styles(root: &Path) -> EngineResult<Vec<String>> {
     Ok(tags.into_iter().collect())
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn scan_history_country_styles(root: &Path) -> EngineResult<Vec<String>> {
     let mut countries = BTreeSet::new();
     let dir = root.join("history").join("countries");
@@ -479,6 +497,7 @@ pub fn scan_history_country_styles(root: &Path) -> EngineResult<Vec<String>> {
     Ok(countries.into_iter().collect())
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn scan_country_tag_mappings(root: &Path) -> EngineResult<Vec<CountryTagMapping>> {
     let mut mappings = Vec::new();
     for file in txt_files(root, "common/country_tags")? {
@@ -504,6 +523,7 @@ pub fn scan_country_tag_mappings(root: &Path) -> EngineResult<Vec<CountryTagMapp
     Ok(mappings)
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn scan_country_definition_files(root: &Path) -> EngineResult<Vec<String>> {
     let mut files = txt_files(root, "common/countries")?
         .iter()
@@ -513,6 +533,7 @@ pub fn scan_country_definition_files(root: &Path) -> EngineResult<Vec<String>> {
     Ok(files)
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn scan_country_leader_traits(root: &Path) -> EngineResult<Vec<String>> {
     let mut traits = BTreeSet::new();
     for file in txt_files(root, "common/country_leader")? {
@@ -526,6 +547,7 @@ pub fn scan_country_leader_traits(root: &Path) -> EngineResult<Vec<String>> {
     Ok(traits.into_iter().collect())
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn scan_character_styles(root: &Path, limit: usize) -> EngineResult<Vec<CharacterStyle>> {
     let mut out = Vec::new();
     for file in txt_files(root, "common/characters")? {
@@ -560,6 +582,7 @@ pub fn scan_character_styles(root: &Path, limit: usize) -> EngineResult<Vec<Char
     Ok(out)
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn character_roles(block: &str) -> Vec<String> {
     let mut roles = Vec::new();
     for role in [
@@ -578,6 +601,7 @@ pub fn character_roles(block: &str) -> Vec<String> {
     roles
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn traits_in_block(block: &str) -> Vec<String> {
     let mut traits = BTreeSet::new();
     for traits_block in blocks_named(block, "traits") {
@@ -590,6 +614,7 @@ pub fn traits_in_block(block: &str) -> Vec<String> {
     traits.into_iter().collect()
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn scan_history_character_uses(
     root: &Path,
     limit: usize,
@@ -617,6 +642,7 @@ pub fn scan_history_character_uses(
     Ok(out)
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn scan_legacy_country_leaders(
     root: &Path,
     limit: usize,
@@ -647,6 +673,7 @@ pub fn scan_legacy_country_leaders(
     Ok(out)
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn history_country_tag_from_path(path: &Path) -> String {
     let stem = path.file_stem().and_then(OsStr::to_str).unwrap_or("");
     let tag = stem.split([' ', '-']).next().unwrap_or("").trim();
@@ -657,6 +684,7 @@ pub fn history_country_tag_from_path(path: &Path) -> String {
     }
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn make_country_creation_syntax_summary(
     root: &Path,
     country_tag_mappings: usize,
@@ -678,6 +706,7 @@ pub fn make_country_creation_syntax_summary(
     }
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn scan_country_creation_syntax_summary(
     root: &Path,
 ) -> EngineResult<CountryCreationSyntaxSummary> {
@@ -698,6 +727,7 @@ pub fn scan_country_creation_syntax_summary(
     ))
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn scan_dependency_country_creation_styles(
     dependency_roots: &[PathBuf],
 ) -> EngineResult<Vec<CountryCreationSyntaxSummary>> {
@@ -710,6 +740,7 @@ pub fn scan_dependency_country_creation_styles(
     Ok(out)
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn infer_leader_style(characters: usize, legacy_country_leaders: usize) -> String {
     match (characters > 0, legacy_country_leaders > 0) {
         (true, true) => "mixed_modern_characters_and_legacy_create_country_leader".to_string(),
@@ -719,6 +750,7 @@ pub fn infer_leader_style(characters: usize, legacy_country_leaders: usize) -> S
     }
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn scan_history_state_files(root: &Path) -> EngineResult<Vec<String>> {
     let mut files = txt_files(root, "history/states")?
         .iter()
@@ -728,10 +760,12 @@ pub fn scan_history_state_files(root: &Path) -> EngineResult<Vec<String>> {
     Ok(files)
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn scan_history_state_styles(root: &Path) -> EngineResult<Vec<HistoryStateStyle>> {
     scan_history_state_styles_from_files(root, txt_files(root, "history/states")?)
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn scan_history_state_styles_from_files(
     root: &Path,
     files: Vec<PathBuf>,
@@ -792,6 +826,7 @@ pub fn scan_history_state_styles_from_files(
     Ok(out)
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn scan_province_definitions(root: &Path) -> EngineResult<Vec<ProvinceDefinitionSummary>> {
     let path = root.join("map").join("definition.csv");
     if !path.exists() {
@@ -845,6 +880,7 @@ pub fn scan_province_definitions(root: &Path) -> EngineResult<Vec<ProvinceDefini
     Ok(vec![summary])
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn state_province_ids(block: &str) -> Vec<i64> {
     let mut ids = BTreeSet::new();
     for provinces in direct_blocks_named(block, "provinces") {
@@ -853,6 +889,7 @@ pub fn state_province_ids(block: &str) -> Vec<i64> {
     ids.into_iter().collect()
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn first_direct_assignment(blocks: &[String], key: &str) -> Option<String> {
     for block in blocks {
         if let Some(value) = block_assignment(block, key) {
@@ -862,6 +899,7 @@ pub fn first_direct_assignment(blocks: &[String], key: &str) -> Option<String> {
     None
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn victory_point_province_ids(block: &str) -> Vec<i64> {
     let values = token_candidates(block)
         .into_iter()
@@ -876,6 +914,7 @@ pub fn victory_point_province_ids(block: &str) -> Vec<i64> {
     provinces.into_iter().collect()
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn collect_history_buildings(block: &str, out: &mut BTreeSet<String>) {
     for key in direct_block_keys(block) {
         collect_history_building_key(&key, out);
@@ -890,6 +929,7 @@ pub fn collect_history_buildings(block: &str, out: &mut BTreeSet<String>) {
     }
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn collect_history_building_key(key: &str, out: &mut BTreeSet<String>) {
     if key.parse::<i64>().is_ok() || is_common_definition_field(key) {
         return;
@@ -899,6 +939,7 @@ pub fn collect_history_building_key(key: &str, out: &mut BTreeSet<String>) {
     }
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn collect_state_resources(block: &str) -> Vec<String> {
     let mut resources = BTreeSet::new();
     for resources_block in direct_blocks_named(block, "resources") {
@@ -914,6 +955,7 @@ pub fn collect_state_resources(block: &str) -> Vec<String> {
     resources.into_iter().collect()
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn scan_non_ascii_paths(root: &Path, files: &[PathBuf], limit: usize) -> Vec<String> {
     let mut paths = files
         .iter()
@@ -925,14 +967,17 @@ pub fn scan_non_ascii_paths(root: &Path, files: &[PathBuf], limit: usize) -> Vec
     paths
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn focus_trees_json(values: &[FocusTreeStyle]) -> String {
     json::report_json(values)
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn country_tag_mappings_json(values: &[CountryTagMapping]) -> String {
     json::report_json(values)
 }
 
+#[cfg(any(test, feature = "cli-workflows"))]
 #[derive(serde::Serialize)]
 pub(crate) struct CharacterReport<'a> {
     file: &'a str,
@@ -942,6 +987,7 @@ pub(crate) struct CharacterReport<'a> {
     traits: &'a [String],
 }
 
+#[cfg(any(test, feature = "cli-workflows"))]
 pub(crate) fn character_reports(values: &[CharacterStyle]) -> Vec<CharacterReport<'_>> {
     values
         .iter()
@@ -955,34 +1001,42 @@ pub(crate) fn character_reports(values: &[CharacterStyle]) -> Vec<CharacterRepor
         .collect()
 }
 
+#[cfg(any(test, feature = "cli-workflows"))]
 pub fn character_styles_json(values: &[CharacterStyle]) -> String {
     json::report_json(&character_reports(values))
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn history_character_uses_json(values: &[HistoryCharacterUse]) -> String {
     json::report_json(values)
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn legacy_country_leaders_json(values: &[LegacyCountryLeaderStyle]) -> String {
     json::report_json(values)
 }
 
+#[cfg(any(test, feature = "cli-workflows"))]
 pub fn history_states_json(values: &[HistoryStateStyle]) -> String {
     json::report_json(values)
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn province_definitions_json(values: &[ProvinceDefinitionSummary]) -> String {
     json::report_json(values)
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn country_creation_syntax_json(summary: &CountryCreationSyntaxSummary) -> String {
     json::report_json(summary)
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn country_creation_syntax_array_json(values: &[CountryCreationSyntaxSummary]) -> String {
     json::report_json(values)
 }
 
+#[cfg(any(test, feature = "cli-workflows"))]
 #[derive(serde::Serialize)]
 pub(crate) struct NamespaceReport<'a> {
     namespace: &'a str,
@@ -993,6 +1047,7 @@ pub(crate) struct NamespaceReport<'a> {
     state_event: i64,
 }
 
+#[cfg(any(test, feature = "cli-workflows"))]
 pub(crate) fn namespace_reports(
     values: &BTreeMap<String, EventNamespaceStats>,
 ) -> Vec<NamespaceReport<'_>> {
@@ -1009,10 +1064,12 @@ pub(crate) fn namespace_reports(
         .collect()
 }
 
+#[cfg(any(test, feature = "cli-workflows"))]
 pub fn event_namespace_stats_json(values: &BTreeMap<String, EventNamespaceStats>) -> String {
     json::report_json(&namespace_reports(values))
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn localisation_files_json(values: &[LocalisationFileStyle]) -> String {
     json::report_json(values)
 }

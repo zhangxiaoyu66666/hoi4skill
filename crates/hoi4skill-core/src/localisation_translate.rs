@@ -7,6 +7,7 @@
 
 use crate::*;
 
+#[cfg(feature = "cli-workflows")]
 #[derive(Clone, Debug)]
 pub struct LocalisationTranslationEntry {
     pub key: String,
@@ -14,6 +15,7 @@ pub struct LocalisationTranslationEntry {
     pub source_file: String,
 }
 
+#[cfg(feature = "cli-workflows")]
 #[derive(Clone, Debug)]
 pub struct LocalisationSourceFile {
     pub path: PathBuf,
@@ -21,6 +23,7 @@ pub struct LocalisationSourceFile {
     pub entries: Vec<LocalisationTranslationEntry>,
 }
 
+#[cfg(feature = "cli-workflows")]
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum LocalisationTranslationFormat {
     Prompt,
@@ -28,6 +31,7 @@ pub enum LocalisationTranslationFormat {
     Json,
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn collect_translated_localisation_map(
     inputs: &[PathBuf],
 ) -> EngineResult<BTreeMap<String, String>> {
@@ -45,6 +49,7 @@ pub fn collect_translated_localisation_map(
     Ok(translations)
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn apply_localisation_translations_with_glossary(
     mod_root: &Path,
     source_files: &[LocalisationSourceFile],
@@ -184,6 +189,7 @@ pub fn apply_localisation_translations_with_glossary(
     }))
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn target_file_name_for_source(
     entry: &LocalisationTranslationEntry,
     from: &str,
@@ -196,12 +202,14 @@ pub fn target_file_name_for_source(
         .unwrap_or_else(|| format!("translated_l_{to}.yml"))
 }
 
+#[cfg(feature = "cli-workflows")]
 pub struct LocalisationUpsertResult {
     pub changed: bool,
     pub appended_keys: Vec<String>,
     pub updated_keys: Vec<String>,
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn upsert_localisation_entries(
     path: &Path,
     language: &str,
@@ -273,6 +281,7 @@ pub fn upsert_localisation_entries(
     })
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn parse_translation_format(raw: &str) -> EngineResult<LocalisationTranslationFormat> {
     match raw.trim().to_ascii_lowercase().as_str() {
         "prompt" | "md" | "markdown" => Ok(LocalisationTranslationFormat::Prompt),
@@ -284,6 +293,7 @@ pub fn parse_translation_format(raw: &str) -> EngineResult<LocalisationTranslati
     }
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn normalise_localisation_language(raw: &str) -> EngineResult<String> {
     let mut value = raw.trim().trim_start_matches("l_").replace('-', "_");
     value.make_ascii_lowercase();
@@ -299,6 +309,7 @@ pub fn normalise_localisation_language(raw: &str) -> EngineResult<String> {
     Ok(value)
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn target_existing_keys(mod_root: Option<&Path>, to: &str) -> EngineResult<BTreeSet<String>> {
     let Some(root) = mod_root else {
         return Ok(BTreeSet::new());
@@ -315,6 +326,7 @@ pub fn target_existing_keys(mod_root: Option<&Path>, to: &str) -> EngineResult<B
     Ok(keys)
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn collect_localisation_source_files(
     mod_root: Option<&Path>,
     source_roots: &[PathBuf],
@@ -372,6 +384,7 @@ pub fn collect_localisation_source_files(
     Ok(out)
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn collect_localisation_files(root: &Path) -> EngineResult<Vec<PathBuf>> {
     if !root.exists() {
         return Ok(Vec::new());
@@ -398,6 +411,7 @@ pub fn is_localisation_yml(path: &Path) -> bool {
         .unwrap_or(false)
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn all_translation_entries(
     source_files: &[LocalisationSourceFile],
 ) -> Vec<LocalisationTranslationEntry> {
@@ -407,6 +421,7 @@ pub fn all_translation_entries(
         .collect()
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn render_localisation_translation_prompt_with_glossary(
     from: &str,
     to: &str,
@@ -475,6 +490,7 @@ pub fn render_localisation_translation_prompt_with_glossary(
     out
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn render_localisation_translation_yml(
     to: &str,
     entries: &[LocalisationTranslationEntry],
@@ -495,6 +511,7 @@ pub fn render_localisation_translation_yml(
     out
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn write_translation_yml_files(
     source_files: &[LocalisationSourceFile],
     from: &str,
@@ -532,6 +549,7 @@ pub fn write_translation_yml_files(
     }))
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn target_localisation_output_name(name: &str, from: &str, to: &str) -> String {
     let from_suffix = format!("_l_{from}");
     let to_suffix = format!("_l_{to}");
@@ -543,6 +561,7 @@ pub fn target_localisation_output_name(name: &str, from: &str, to: &str) -> Stri
     name.replace(&from_suffix, &to_suffix)
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn localisation_translation_json_with_glossary(
     from: &str,
     to: &str,
@@ -585,6 +604,7 @@ pub fn localisation_translation_json_with_glossary(
     })
 }
 
+#[cfg(feature = "cli-workflows")]
 fn markdown_table_cell(value: &str) -> String {
     value.replace('|', "\\|").replace('\n', "<br>")
 }

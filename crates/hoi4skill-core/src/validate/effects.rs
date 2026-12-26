@@ -1,5 +1,6 @@
 use super::*;
 
+#[cfg(feature = "cli-workflows")]
 pub fn check_effect_contexts(
     path: &Path,
     text: &str,

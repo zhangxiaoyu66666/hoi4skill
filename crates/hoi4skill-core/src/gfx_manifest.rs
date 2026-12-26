@@ -2,13 +2,14 @@
 
 use crate::*;
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeMap, BTreeSet};
-use std::fs;
-use std::path::{Path, PathBuf};
-use std::time::UNIX_EPOCH;
+#[cfg(feature = "cli-workflows")]
+use std::{collections::BTreeMap, fs, path::PathBuf, time::UNIX_EPOCH};
+use std::{collections::BTreeSet, path::Path};
 
+#[cfg(feature = "cli-workflows")]
 const GFX_MANIFEST_SCHEMA: u32 = 4;
 
+#[cfg(feature = "cli-workflows")]
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub struct GfxFileStamp {
     len: u64,
@@ -22,6 +23,7 @@ pub struct GfxFileFragment {
     pub refs: BTreeSet<String>,
 }
 
+#[cfg(feature = "cli-workflows")]
 #[derive(Default)]
 pub struct GfxFragmentSet {
     pub files: BTreeMap<String, GfxFileFragment>,
@@ -29,12 +31,14 @@ pub struct GfxFragmentSet {
     pub changed_images: BTreeSet<String>,
 }
 
+#[cfg(feature = "cli-workflows")]
 #[derive(Serialize, Deserialize)]
 pub struct CachedGfxFileFragment {
     pub stamp: GfxFileStamp,
     pub fragment: GfxFileFragment,
 }
 
+#[cfg(feature = "cli-workflows")]
 #[derive(Default, Serialize, Deserialize)]
 pub struct GfxManifest {
     pub schema: u32,
@@ -44,10 +48,12 @@ pub struct GfxManifest {
     pub image_path_hashes: BTreeSet<u64>,
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn load_gfx_fragments(root: &Path, files: &[PathBuf]) -> EngineResult<GfxFragmentSet> {
     load_gfx_fragments_for_audit(root, files, None)
 }
 
+#[cfg(feature = "cli-workflows")]
 pub(crate) fn load_gfx_fragments_for_audit(
     root: &Path,
     files: &[PathBuf],
@@ -115,6 +121,7 @@ pub(crate) fn load_gfx_fragments_for_audit(
     })
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn load_changed_gfx_fragments(
     root: &Path,
     changed_files: &[String],
@@ -180,6 +187,7 @@ pub fn load_changed_gfx_fragments(
     Ok(set)
 }
 
+#[cfg(feature = "cli-workflows")]
 fn fragment_set_from_manifest(manifest: GfxManifest) -> GfxFragmentSet {
     GfxFragmentSet {
         files: manifest
@@ -211,6 +219,7 @@ pub(crate) fn is_gfx_image_path(relative: &str) -> bool {
     relative.starts_with("gfx/") && matches!(ext.as_str(), "dds" | "png" | "tga")
 }
 
+#[cfg(feature = "cli-workflows")]
 fn parse_gfx_file_fragment(root: &Path, file: &Path) -> EngineResult<GfxFileFragment> {
     let relative = rel_slash(root, file);
     let bytes = FsSourceOverlay::new(root).read(Path::new(&relative), &NeverCancel)?;
@@ -257,6 +266,7 @@ pub(crate) fn parse_gfx_fragment(
     Ok(fragment)
 }
 
+#[cfg(feature = "cli-workflows")]
 fn gfx_file_stamp(path: &Path) -> EngineResult<GfxFileStamp> {
     let metadata =
         fs::metadata(path).map_err(|error| format!("metadata {}: {error}", path.display()))?;
@@ -272,6 +282,7 @@ fn gfx_file_stamp(path: &Path) -> EngineResult<GfxFileStamp> {
     })
 }
 
+#[cfg(feature = "cli-workflows")]
 fn gfx_manifest_path(root: &Path) -> PathBuf {
     let base = std::env::var_os("LOCALAPPDATA")
         .map(PathBuf::from)
@@ -285,6 +296,7 @@ fn gfx_manifest_path(root: &Path) -> PathBuf {
     ))
 }
 
+#[cfg(feature = "cli-workflows")]
 fn stable_gfx_path_hash(value: &str) -> u64 {
     let mut hash = 0xcbf29ce484222325_u64;
     for byte in value.to_ascii_lowercase().bytes() {
@@ -294,11 +306,13 @@ fn stable_gfx_path_hash(value: &str) -> u64 {
     hash
 }
 
+#[cfg(feature = "cli-workflows")]
 fn read_manifest(path: &Path) -> Option<GfxManifest> {
     let mut file = fs::File::open(path).ok()?;
     bincode::serde::decode_from_std_read(&mut file, bincode::config::standard()).ok()
 }
 
+#[cfg(feature = "cli-workflows")]
 fn write_manifest_atomic(path: &Path, manifest: &GfxManifest) -> EngineResult<()> {
     let parent = path
         .parent()

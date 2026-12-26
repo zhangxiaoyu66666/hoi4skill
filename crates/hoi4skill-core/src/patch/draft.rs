@@ -17,6 +17,7 @@ pub(crate) struct Draft<'a> {
 impl<'a> Draft<'a> {
     // Path-only legacy writers can target a directory that the transaction
     // itself must create (and remove again on rollback).
+    #[cfg(any(test, feature = "cli-workflows"))]
     pub(crate) fn for_file(path: &Path) -> Self {
         Self::disk(
             path.ancestors()
@@ -209,6 +210,7 @@ impl<'a> Draft<'a> {
         patch.ordered()?;
         Ok(patch)
     }
+    #[cfg(any(test, feature = "cli-workflows"))]
     pub(crate) fn commit(self) -> EngineResult<Vec<PathBuf>> {
         let root = if self.root.as_os_str().is_empty() {
             PathBuf::from(".")

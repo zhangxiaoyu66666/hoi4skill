@@ -3,18 +3,21 @@
 use crate::patch::Draft;
 use crate::*;
 
+#[cfg(feature = "cli-workflows")]
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum FocusCopyPromptStyle {
     Full,
     Compact,
 }
 
+#[cfg(feature = "cli-workflows")]
 pub struct FocusCopyPromptOptions {
     pub title_examples: usize,
     pub sample_keys: usize,
     pub style: FocusCopyPromptStyle,
 }
 
+#[cfg(feature = "cli-workflows")]
 #[derive(Clone)]
 pub struct FocusCopyEntry {
     pub mod_name: String,
@@ -24,6 +27,7 @@ pub struct FocusCopyEntry {
     pub desc: Option<String>,
 }
 
+#[cfg(feature = "cli-workflows")]
 #[derive(Clone)]
 pub struct IdeaCopyEntry {
     pub mod_name: String,
@@ -35,6 +39,7 @@ pub struct IdeaCopyEntry {
     pub desc: Option<String>,
 }
 
+#[cfg(feature = "cli-workflows")]
 #[derive(Clone)]
 pub struct EventCopyEntry {
     pub mod_name: String,
@@ -47,6 +52,7 @@ pub struct EventCopyEntry {
     pub option_names: Vec<String>,
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn scan_focus_copy_entries(root: &Path) -> EngineResult<Vec<FocusCopyEntry>> {
     if !root.exists() {
         return Err(EngineError::Analysis(format!(
@@ -107,6 +113,7 @@ pub fn scan_focus_copy_entries(root: &Path) -> EngineResult<Vec<FocusCopyEntry>>
     Ok(entries)
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn scan_idea_copy_entries(
     root: &Path,
     all_categories: bool,
@@ -147,10 +154,12 @@ pub fn scan_idea_copy_entries(
         .collect())
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn scan_event_copy_entries(root: &Path) -> EngineResult<Vec<EventCopyEntry>> {
     scan_event_copy_entries_with_language(root, "simp_chinese")
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn scan_event_copy_entries_with_language(
     root: &Path,
     language: &str,
@@ -198,6 +207,7 @@ pub fn scan_event_copy_entries_with_language(
         .collect())
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn validate_copy_prompt_language(language: &str) -> EngineResult<()> {
     if language == "all"
         || (!language.is_empty()
@@ -213,6 +223,7 @@ pub fn validate_copy_prompt_language(language: &str) -> EngineResult<()> {
     }
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn validate_event_copy_prompt_template(template: &str) -> EngineResult<()> {
     if event_copy_template_specs()
         .iter()
@@ -230,6 +241,7 @@ pub fn validate_event_copy_prompt_template(template: &str) -> EngineResult<()> {
     )))
 }
 
+#[cfg(feature = "cli-workflows")]
 pub struct EventCopyTemplateSpec {
     pub id: &'static str,
     pub title: &'static str,
@@ -237,6 +249,7 @@ pub struct EventCopyTemplateSpec {
     pub structure: &'static str,
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn event_copy_template_specs() -> &'static [EventCopyTemplateSpec] {
     &[
         EventCopyTemplateSpec {
@@ -290,6 +303,7 @@ pub fn event_copy_template_specs() -> &'static [EventCopyTemplateSpec] {
     ]
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn push_event_builtin_templates(out: &mut String, selected_template: &str) {
     out.push_str("\n## Built-in Event Templates\n\n");
     out.push_str(
@@ -304,6 +318,7 @@ pub fn push_event_builtin_templates(out: &mut String, selected_template: &str) {
     }
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn collect_copy_localisation_map(
     root: &Path,
     language: &str,
@@ -337,10 +352,12 @@ pub fn collect_copy_localisation_map(
     Ok(map)
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn is_national_spirit_category(category: &str) -> bool {
     matches!(category, "country" | "hidden_ideas")
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn collect_focus_localisation_map(root: &Path) -> EngineResult<BTreeMap<String, String>> {
     let mut draft = Draft::disk(root);
     collect_focus_localisation_map_in(&mut draft, root)
@@ -371,6 +388,7 @@ pub(crate) fn collect_focus_localisation_map_in(
     Ok(map)
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn collect_localisation_map(text: &str, map: &mut BTreeMap<String, String>) {
     collect_localisation_map_checked(text, map, &NeverCancel).expect("infallible probe")
 }
@@ -437,6 +455,7 @@ pub fn parse_quoted_value(value: &str) -> Option<String> {
     None
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn render_focus_copy_prompt(
     roots: &[PathBuf],
     entries: &[FocusCopyEntry],
@@ -554,6 +573,7 @@ pub fn render_focus_copy_prompt(
     out
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn push_focus_copy_style_guide(out: &mut String) {
     out.push_str("\n## Learned Style Guide\n\n");
     out.push_str(
@@ -617,6 +637,7 @@ pub fn push_focus_copy_style_guide(out: &mut String) {
     out.push_str("- The text sounds like an in-universe faction justifying itself.\n");
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn render_idea_copy_prompt(
     roots: &[PathBuf],
     entries: &[IdeaCopyEntry],
@@ -755,6 +776,7 @@ pub fn render_idea_copy_prompt(
     out
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn push_idea_copy_style_guide(out: &mut String) {
     out.push_str("\n## Learned National Spirit Style Guide\n\n");
     out.push_str("Write the idea as a persistent condition, not a focus action.\n\n");
@@ -799,6 +821,7 @@ pub fn push_idea_copy_style_guide(out: &mut String) {
     out.push_str("- The text does not reuse the focus prompt's action-oriented ending.\n");
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn render_event_copy_prompt(
     roots: &[PathBuf],
     entries: &[EventCopyEntry],
@@ -1001,6 +1024,7 @@ r#"```text
     out
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn render_event_style_profile(
     roots: &[PathBuf],
     entries: &[EventCopyEntry],
@@ -1096,6 +1120,7 @@ pub fn render_event_style_profile(
     out
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn event_style_profile_json(
     roots: &[PathBuf],
     entries: &[EventCopyEntry],
@@ -1186,6 +1211,7 @@ pub fn event_style_profile_json(
     })
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn event_style_profile_rules() -> Vec<String> {
     vec![
         "Use built-in templates as the event skeleton; use the profile only to tune density, cadence, scene source, and option length.".to_string(),
@@ -1195,6 +1221,7 @@ pub fn event_style_profile_rules() -> Vec<String> {
     ]
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn render_work_package_style_context(
     roots: &[PathBuf],
     focus_entries: &[FocusCopyEntry],
@@ -1338,6 +1365,7 @@ pub fn render_work_package_style_context(
     out
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn push_event_copy_style_guide(out: &mut String) {
     out.push_str("\n## Learned Event Style Guide\n\n");
     out.push_str("Write events as moments, not as generic summaries.\n\n");
@@ -1373,6 +1401,7 @@ pub fn push_event_copy_style_guide(out: &mut String) {
     out.push_str("- The event can be converted by `apply-event-cards --final-check` without unresolved AI mapping comments.\n");
 }
 
+#[cfg(feature = "cli-workflows")]
 #[derive(Default)]
 pub struct FocusCopyModStat {
     pub mod_name: String,
@@ -1381,6 +1410,7 @@ pub struct FocusCopyModStat {
     pub avg_desc_len: f64,
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn focus_copy_mod_stats(entries: &[FocusCopyEntry]) -> Vec<FocusCopyModStat> {
     let mut grouped: BTreeMap<String, Vec<&FocusCopyEntry>> = BTreeMap::new();
     for entry in entries {
@@ -1406,6 +1436,7 @@ pub fn focus_copy_mod_stats(entries: &[FocusCopyEntry]) -> Vec<FocusCopyModStat>
         .collect()
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn idea_copy_mod_stats(entries: &[IdeaCopyEntry]) -> Vec<FocusCopyModStat> {
     let mut grouped: BTreeMap<String, Vec<&IdeaCopyEntry>> = BTreeMap::new();
     for entry in entries {
@@ -1431,6 +1462,7 @@ pub fn idea_copy_mod_stats(entries: &[IdeaCopyEntry]) -> Vec<FocusCopyModStat> {
         .collect()
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn event_copy_mod_stats(entries: &[EventCopyEntry]) -> Vec<FocusCopyModStat> {
     let mut grouped: BTreeMap<String, Vec<&EventCopyEntry>> = BTreeMap::new();
     for entry in entries {
@@ -1456,6 +1488,7 @@ pub fn event_copy_mod_stats(entries: &[EventCopyEntry]) -> Vec<FocusCopyModStat>
         .collect()
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn idea_category_counts(entries: &[IdeaCopyEntry]) -> BTreeMap<String, usize> {
     let mut counts = BTreeMap::new();
     for entry in entries {
@@ -1464,6 +1497,7 @@ pub fn idea_category_counts(entries: &[IdeaCopyEntry]) -> BTreeMap<String, usize
     counts
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn event_type_counts(entries: &[EventCopyEntry]) -> BTreeMap<String, usize> {
     let mut counts = BTreeMap::new();
     for entry in entries {
@@ -1472,6 +1506,7 @@ pub fn event_type_counts(entries: &[EventCopyEntry]) -> BTreeMap<String, usize> 
     counts
 }
 
+#[cfg(feature = "cli-workflows")]
 #[derive(Default)]
 pub struct EventCopyStyleProfile {
     pub total: usize,
@@ -1491,6 +1526,7 @@ pub struct EventCopyStyleProfile {
     pub scene_cues: BTreeMap<&'static str, usize>,
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn event_copy_style_profile(entries: &[EventCopyEntry]) -> EventCopyStyleProfile {
     let title_lengths = entries
         .iter()
@@ -1547,6 +1583,7 @@ pub fn event_copy_style_profile(entries: &[EventCopyEntry]) -> EventCopyStylePro
     profile
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn push_event_copy_style_profile(out: &mut String, profile: &EventCopyStyleProfile) {
     if profile.total == 0 {
         return;
@@ -1584,6 +1621,7 @@ pub fn push_event_copy_style_profile(out: &mut String, profile: &EventCopyStyleP
     out.push_str("```\n");
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn contains_event_quote_marker(text: &str) -> bool {
     text.contains('"')
         || text.contains('“')
@@ -1592,6 +1630,7 @@ pub fn contains_event_quote_marker(text: &str) -> bool {
         || text.contains('」')
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn event_scene_cues(text: &str) -> Vec<&'static str> {
     const CUES: &[(&str, &[&str])] = &[
         (
@@ -1622,6 +1661,7 @@ pub fn event_scene_cues(text: &str) -> Vec<&'static str> {
         .collect()
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn focus_title_examples(entries: &[FocusCopyEntry], limit: usize) -> Vec<String> {
     let mut seen = BTreeSet::new();
     let mut titles = Vec::new();
@@ -1643,6 +1683,7 @@ pub fn focus_title_examples(entries: &[FocusCopyEntry], limit: usize) -> Vec<Str
     titles
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn idea_title_examples(entries: &[IdeaCopyEntry], limit: usize) -> Vec<String> {
     let mut seen = BTreeSet::new();
     let mut titles = Vec::new();
@@ -1664,6 +1705,7 @@ pub fn idea_title_examples(entries: &[IdeaCopyEntry], limit: usize) -> Vec<Strin
     titles
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn event_title_examples(entries: &[EventCopyEntry], limit: usize) -> Vec<String> {
     let mut seen = BTreeSet::new();
     let mut titles = Vec::new();
@@ -1685,6 +1727,7 @@ pub fn event_title_examples(entries: &[EventCopyEntry], limit: usize) -> Vec<Str
     titles
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn event_option_examples(entries: &[EventCopyEntry], limit: usize) -> Vec<String> {
     let mut seen = BTreeSet::new();
     let mut options = Vec::new();
@@ -1703,6 +1746,7 @@ pub fn event_option_examples(entries: &[EventCopyEntry], limit: usize) -> Vec<St
     options
 }
 
+#[cfg(feature = "cli-workflows")]
 pub struct FocusCopySampleRow {
     pub id: String,
     pub file: String,
@@ -1710,6 +1754,7 @@ pub struct FocusCopySampleRow {
     pub desc_len: usize,
 }
 
+#[cfg(feature = "cli-workflows")]
 pub struct IdeaCopySampleRow {
     pub id: String,
     pub file: String,
@@ -1719,6 +1764,7 @@ pub struct IdeaCopySampleRow {
     pub desc_len: usize,
 }
 
+#[cfg(feature = "cli-workflows")]
 pub struct EventCopySampleRow {
     pub id: String,
     pub file: String,
@@ -1729,6 +1775,7 @@ pub struct EventCopySampleRow {
     pub desc_len: usize,
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn focus_sample_rows(entries: &[FocusCopyEntry], limit: usize) -> Vec<FocusCopySampleRow> {
     entries
         .iter()
@@ -1746,6 +1793,7 @@ pub fn focus_sample_rows(entries: &[FocusCopyEntry], limit: usize) -> Vec<FocusC
         .collect()
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn idea_sample_rows(entries: &[IdeaCopyEntry], limit: usize) -> Vec<IdeaCopySampleRow> {
     entries
         .iter()
@@ -1765,6 +1813,7 @@ pub fn idea_sample_rows(entries: &[IdeaCopyEntry], limit: usize) -> Vec<IdeaCopy
         .collect()
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn event_sample_rows(entries: &[EventCopyEntry], limit: usize) -> Vec<EventCopySampleRow> {
     entries
         .iter()
@@ -1785,6 +1834,7 @@ pub fn event_sample_rows(entries: &[EventCopyEntry], limit: usize) -> Vec<EventC
         .collect()
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn average_usize(values: &[usize]) -> f64 {
     if values.is_empty() {
         0.0
@@ -1793,6 +1843,7 @@ pub fn average_usize(values: &[usize]) -> f64 {
     }
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn median_usize(mut values: Vec<usize>) -> Option<usize> {
     if values.is_empty() {
         return None;
@@ -1801,6 +1852,7 @@ pub fn median_usize(mut values: Vec<usize>) -> Option<usize> {
     Some(values[values.len() / 2])
 }
 
+#[cfg(feature = "cli-workflows")]
 #[derive(Clone)]
 pub struct FocusCopyCard {
     pub title_hint: String,
@@ -1815,6 +1867,7 @@ pub struct FocusCopyCard {
     pub length: String,
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn parse_focus_copy_cards(text: &str) -> Vec<FocusCopyCard> {
     parse_cards(text, &["国策", "标题", "focus", "Focus"])
         .into_iter()
@@ -1823,6 +1876,7 @@ pub fn parse_focus_copy_cards(text: &str) -> Vec<FocusCopyCard> {
         .collect()
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn focus_copy_card_from_card(idx: usize, card: Card) -> FocusCopyCard {
     let fallback_id = format!("TAG_focus_copy_{}", idx + 1);
     FocusCopyCard {
@@ -1854,6 +1908,7 @@ pub fn focus_copy_card_from_card(idx: usize, card: Card) -> FocusCopyCard {
     }
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn first_field(fields: &BTreeMap<String, String>, keys: &[&str]) -> Option<String> {
     keys.iter()
         .find_map(|key| fields.get(*key))
@@ -1862,6 +1917,7 @@ pub fn first_field(fields: &BTreeMap<String, String>, keys: &[&str]) -> Option<S
         .map(str::to_string)
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn infer_focus_copy_tone(card: &Card) -> String {
     let text = format!(
         "{} {}",
@@ -1887,6 +1943,7 @@ pub fn contains_any(text: &str, needles: &[&str]) -> bool {
     needles.iter().any(|needle| text.contains(needle))
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn render_focus_copy_card_prompts(cards: &[FocusCopyCard]) -> String {
     let mut out = String::new();
     out.push_str("# Focus Copywriting Batch\n\n");

@@ -71,7 +71,7 @@ fn reports() -> Value {
         "cards": decode(cards.to_json()),
         "ir": decode(ir.to_json(&resolved)),
         "graph": decode(graph.to_json(&resolved.root)),
-        "impact": decode(mod_index::impact_report_json(&resolved, &impact)),
+        "impact": decode(impact_report_json(&resolved, &impact)),
     })
 }
 

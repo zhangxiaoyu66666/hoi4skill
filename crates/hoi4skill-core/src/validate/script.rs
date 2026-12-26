@@ -1,5 +1,6 @@
 use super::*;
 
+#[cfg(feature = "cli-workflows")]
 pub fn check_braces(path: &Path, text: &str, reporter: &mut Reporter) {
     let cleaned = strip_comments(text);
     check_braces_cleaned(path, text, &cleaned, reporter);
@@ -238,6 +239,7 @@ pub fn collect_localisation_keys(text: &str, keys: &mut BTreeSet<String>) {
     }
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn collect_localisation_refs(
     path: &Path,
     text: &str,

@@ -45,10 +45,12 @@ pub(super) const CRITICAL_FOCUS_FIELDS: &[&str] = &[
     "dynamic",
 ];
 
+#[cfg(feature = "cli-workflows")]
 pub fn check_national_focus_fields(path: &Path, text: &str, reporter: &mut Reporter) {
     check_national_focus_fields_for_purpose(path, text, ValidationPurpose::Authoring, reporter);
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn check_national_focus_fields_for_purpose(
     path: &Path,
     text: &str,
