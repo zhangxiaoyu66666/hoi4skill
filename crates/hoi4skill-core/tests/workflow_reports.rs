@@ -337,3 +337,112 @@ fn gui_probes_share_log_comparison_without_losing_case_sensitive_evidence() {
         json!(["unknown window type"])
     );
 }
+
+#[test]
+fn edit_context_checks_the_actual_v1_workflow_lanes() {
+    use hoi4skill_core::{edit_context_blocked_until_verified, run_workflow_json};
+
+    let blocked = |text: &str| {
+        edit_context_blocked_until_verified(&[], text, false, false)
+            .iter()
+            .any(|line| line.contains("not parsed into a focus layout"))
+    };
+    let workflow = run_workflow_json("", None, "AAA", "aaa", None, true, None).unwrap();
+    assert!(blocked(&workflow));
+    let mut parsed = decode(workflow);
+    assert_eq!(
+        parsed["detected"],
+        json!({
+            "focus_layout": false,
+            "feature_cards": 0,
+            "event_cards": 0,
+            "dynamic_modifier_intents": 0,
+            "localisation_entries": 0,
+            "localisation_token_issues": 0
+        })
+    );
+    assert!(blocked(&parsed.to_string()));
+    assert!(!blocked(&json!({"other": parsed}).to_string()));
+    parsed["detected"]["localisation_token_issues"] = json!(1);
+    assert!(blocked(&parsed.to_string()));
+    for lane in [
+        "feature_cards",
+        "event_cards",
+        "dynamic_modifier_intents",
+        "localisation_entries",
+    ] {
+        parsed["detected"][lane] = json!(1);
+        assert!(!blocked(&parsed.to_string()), "{lane}");
+        parsed["detected"][lane] = json!(0);
+    }
+    parsed["detected"]["focus_layout"] = json!(true);
+    assert!(!blocked(&parsed.to_string()));
+}
+
+#[test]
+fn context_sidecar_selects_the_top_level_contract_and_preserves_its_bytes() {
+    use hoi4skill_core::{markdown_fence, write_ai_context_contract_sidecar};
+
+    let dir =
+        std::env::temp_dir().join(format!("hoi4skill-context-sidecar-{}", std::process::id()));
+    std::fs::create_dir(&dir).unwrap();
+    let path = dir.join("contract.json");
+    let save = |context: &str| {
+        write_ai_context_contract_sidecar(context, &dir, Some(path.to_str().unwrap()), false)
+    };
+    let other = markdown_fence(
+        "json",
+        r#"{"nested": {"schema": "hoi4skill.ai_context_contract.v1"}}"#,
+    );
+    let payload = r#"{"unknown":1.2300,"schema":"hoi4skill.ai_context_contract.v1","ok":true}"#;
+    let context = format!("{other}{}", markdown_fence("json", payload));
+    assert_eq!(
+        save(&context.replace('\n', "\r\n")).unwrap(),
+        Some(path.clone())
+    );
+    assert!(save(&other).is_err());
+    assert_eq!(
+        std::fs::read_to_string(&path).unwrap(),
+        format!("{payload}\n")
+    );
+    std::fs::remove_file(path).unwrap();
+    std::fs::remove_dir(dir).unwrap();
+}
+
+#[test]
+fn alignment_gate_keeps_workflow_shape_separate_from_apply_evidence() {
+    let dir = std::env::temp_dir().join(format!("hoi4skill-alignment-{}", std::process::id()));
+    std::fs::create_dir(&dir).unwrap();
+    let workflow = dir.join("workflow.json");
+    for (schema, valid) in [
+        ("hoi4skill.gui_request_workflow.v1", true),
+        ("other", false),
+    ] {
+        let input = json!({
+            "schema": schema,
+            "ok": false,
+            "status": "intent_blocked",
+            "final_code_safety_status": "blocked_no_clausewitz_candidate"
+        });
+        std::fs::write(&workflow, input.to_string()).unwrap();
+        let (report, ok) = gui_text_alignment_gate_report_for_workflow(&workflow, &dir).unwrap();
+        let report = decode(report);
+        assert_eq!(ok, valid);
+        assert_eq!(report["workflow_shape_ok"], valid);
+        assert_eq!(report["ok"], true);
+        assert_eq!(report["status"], "text_alignment_not_required_blocked");
+    }
+    let (direct, ok) = gui_text_alignment_gate_report_for_apply(
+        &dir.join("apply_gui_intent.json"),
+        None,
+        "apply_report_only",
+        false,
+    )
+    .unwrap();
+    let direct = decode(direct);
+    assert_eq!(direct["workflow_shape_ok"], true);
+    assert_eq!(direct["ok"], ok);
+    assert!(!ok);
+    std::fs::remove_file(workflow).unwrap();
+    std::fs::remove_dir(dir).unwrap();
+}

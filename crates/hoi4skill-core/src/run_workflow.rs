@@ -1,5 +1,34 @@
 use crate::*;
 
+// The v1 workflow renderer and edit-context gate must agree on which lanes
+// contain authoring input. Token diagnostics are not an additional lane.
+#[derive(serde::Serialize, serde::Deserialize)]
+pub(crate) struct WorkflowDetection {
+    focus_layout: bool,
+    feature_cards: usize,
+    event_cards: usize,
+    #[serde(default)]
+    dynamic_modifier_intents: usize,
+    #[serde(default)]
+    localisation_entries: usize,
+    #[serde(default)]
+    localisation_token_issues: usize,
+}
+
+impl WorkflowDetection {
+    pub(crate) fn plan_count(&self) -> usize {
+        [
+            usize::from(self.focus_layout),
+            self.feature_cards,
+            self.event_cards,
+            self.dynamic_modifier_intents,
+            self.localisation_entries,
+        ]
+        .into_iter()
+        .fold(0, usize::saturating_add)
+    }
+}
+
 pub struct GenerateModRequest<'a> {
     pub text: &'a str,
     pub mod_root: &'a Path,
@@ -251,15 +280,19 @@ pub fn run_workflow_json_with_focus_layout_options(
     } else {
         None
     };
+    let detected = WorkflowDetection {
+        focus_layout: has_focus_layout,
+        feature_cards: feature_cards.len(),
+        event_cards: event_cards.len(),
+        dynamic_modifier_intents: dynamic_modifier_intents.len(),
+        localisation_entries: localisation_entries.len(),
+        localisation_token_issues: localisation_token_issues.len(),
+    };
     let next_steps = workflow_next_steps(
         mod_root.is_some(),
         dry_run,
         validation.as_ref(),
-        feature_cards.len()
-            + event_cards.len()
-            + dynamic_modifier_intents.len()
-            + localisation_entries.len()
-            + usize::from(has_focus_layout),
+        detected.plan_count(),
         !safety_blockers.is_empty(),
     );
 
@@ -269,14 +302,7 @@ pub fn run_workflow_json_with_focus_layout_options(
         "prefix" => prefix,
         "dry_run" => dry_run,
         "mod_root" => mod_root.map(|path| path.to_string_lossy()).as_deref(),
-        "detected" => json::record!({
-            "focus_layout": has_focus_layout,
-            "feature_cards": feature_cards.len(),
-            "event_cards": event_cards.len(),
-            "dynamic_modifier_intents": dynamic_modifier_intents.len(),
-            "localisation_entries": localisation_entries.len(),
-            "localisation_token_issues": localisation_token_issues.len(),
-        }),
+        "detected" => detected,
         "scope_contract" => json::embedded(&requirement_scope_contract_json(&scope_contract)),
         "safety" => json::embedded(&safety),
         "plans" => json::record!({

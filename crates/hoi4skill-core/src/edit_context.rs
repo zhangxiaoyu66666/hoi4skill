@@ -33,30 +33,37 @@ pub fn write_ai_context_contract_sidecar(
     Ok(Some(output))
 }
 
+const AI_CONTEXT_SCHEMA: &str = "hoi4skill.ai_context_contract.v1";
+
 fn extract_ai_context_contract_json(context: &str) -> EngineResult<String> {
-    let schema_marker = "\"schema\": \"hoi4skill.ai_context_contract.v1\"";
-    let schema_idx = context
-        .find(schema_marker)
-        .ok_or_else(|| "edit context is missing hoi4skill.ai_context_contract.v1".to_string())?;
-    let fence_start = context[..schema_idx]
-        .rfind("````json")
-        .ok_or_else(|| "edit context AI contract is missing a json fence".to_string())?;
-    let after_fence = &context[fence_start..];
-    let line_end = after_fence
-        .find('\n')
-        .ok_or_else(|| "edit context AI contract json fence is malformed".to_string())?;
-    let json_start = fence_start + line_end + 1;
-    let json_end = context[json_start..]
-        .find("\n````")
-        .map(|idx| json_start + idx)
-        .ok_or_else(|| "edit context AI contract json fence is not closed".to_string())?;
-    let contract = context[json_start..json_end].trim();
-    if !contract.starts_with('{') || !contract.ends_with('}') {
+    let mut remaining = context;
+    while let Some((_, after_fence)) = remaining.split_once("````json") {
+        let (_, body) = after_fence
+            .split_once('\n')
+            .ok_or_else(|| "edit context AI contract json fence is malformed".to_string())?;
+        let (block, rest) = body
+            .split_once("\n````")
+            .ok_or_else(|| "edit context AI contract json fence is not closed".to_string())?;
+        remaining = rest;
+        let contract = block.trim();
+        if json::top_field::<String>(contract, "schema").as_deref() == Some(AI_CONTEXT_SCHEMA) {
+            // Keep unknown fields, original order and numeric spelling intact.
+            return Ok(format!("{contract}\n"));
+        }
+        if contract.contains(AI_CONTEXT_SCHEMA) && !contract.starts_with('{') {
+            return Err(EngineError::Analysis(
+                "edit context AI contract is not a JSON object".to_string(),
+            ));
+        }
+    }
+    if remaining.contains(AI_CONTEXT_SCHEMA) {
         return Err(EngineError::Analysis(
-            "edit context AI contract is not a JSON object".to_string(),
+            "edit context AI contract is missing a json fence".to_string(),
         ));
     }
-    Ok(format!("{contract}\n"))
+    Err(EngineError::Analysis(format!(
+        "edit context is missing {AI_CONTEXT_SCHEMA}"
+    )))
 }
 
 pub fn dependency_command_args_from_roots(dependency_roots: &[PathBuf]) -> String {
@@ -904,7 +911,7 @@ pub fn prepare_edit_context_markdown_from_workflow_input(
     out.push_str("\n## Dry Run Plan\n\n");
     out.push_str("This is a non-writing `run-workflow` plan with validation against the target mod root. When a game/dependency index is available, this dry run uses strict code-index validation so the model sees final-gate failures before writing.\n\n");
     let workflow_json_for_context = edit_context_workflow_json_for_markdown(
-        &workflow_json,
+        workflow_json,
         allow_existing_target_validation_suppression,
         game_index.is_some(),
     );
@@ -978,7 +985,7 @@ pub fn edit_context_ai_context_contract_json(
         "Treat every unknown_fact and blocked_until_verified item as unresolved until current local evidence proves it.".to_string(),
     ];
     json::with_newline(json::report_object! {
-        "schema" => "hoi4skill.ai_context_contract.v1",
+        "schema" => AI_CONTEXT_SCHEMA,
         "mod_root" => mod_root.to_string_lossy(),
         "tag" => tag,
         "prefix" => prefix,
@@ -1540,9 +1547,9 @@ pub fn edit_context_blocked_until_verified(
     if json::has_value(workflow_json, "final_code_allowed", false) {
         blocked.push("Do not write final Clausewitz until dry-run safety allows final code; unresolved raw effects/triggers and placeholders must be mapped first.".to_string());
     }
-    if workflow_json.contains(
-        "\"detected\": {\"focus_layout\": false, \"feature_cards\": 0, \"event_cards\": 0}",
-    ) {
+    if json::top_field::<WorkflowDetection>(workflow_json, "detected")
+        .is_some_and(|input| input.plan_count() == 0)
+    {
         blocked.push("Do not write files yet; the request was not parsed into a focus layout, feature card, or event card plan.".to_string());
     }
     if blocked.is_empty() {
@@ -1554,26 +1561,27 @@ pub fn edit_context_blocked_until_verified(
 }
 
 fn edit_context_workflow_json_for_markdown(
-    workflow_json: &str,
+    mut workflow_json: String,
     allow_existing_target_validation_suppression: bool,
     has_game_index: bool,
 ) -> String {
     if has_suppressible_existing_target_validation_issues(
-        workflow_json,
+        &workflow_json,
         allow_existing_target_validation_suppression,
         has_game_index,
     ) {
         let replacement = json::report_object! {
             "ran" => true,
             "ok" => false,
-            "status" => workflow_validation_status(workflow_json),
+            "status" => workflow_validation_status(&workflow_json),
             "suppressed_existing_target_errors" => true,
             "detail" => "pre-existing target-mod validation errors omitted from edit context; prove this edit with changed-only strict validation for planned files",
         };
-        return replace_json_object_field(workflow_json, "validation", &replacement)
-            .unwrap_or_else(|| workflow_json.to_string());
+        if let Some(range) = json_object_field_range(&workflow_json, "validation") {
+            workflow_json.replace_range(range, &replacement);
+        }
     }
-    workflow_json.to_string()
+    workflow_json
 }
 
 fn workflow_validation_failed(workflow_json: &str) -> bool {
@@ -1597,7 +1605,7 @@ fn has_suppressible_existing_target_validation_issues(
         && json::has_value(workflow_json, "final_code_allowed", true)
 }
 
-fn replace_json_object_field(text: &str, field: &str, replacement: &str) -> Option<String> {
+fn json_object_field_range(text: &str, field: &str) -> Option<std::ops::Range<usize>> {
     let raw = json::fields(text, field).next()?.value;
     if !raw.starts_with('{') {
         return None;
@@ -1605,9 +1613,7 @@ fn replace_json_object_field(text: &str, field: &str, replacement: &str) -> Opti
     // RawValue borrows this exact occurrence, even when another field has
     // identical contents. Preserve all other v1 fields and their formatting.
     let start = (raw.as_ptr() as usize).checked_sub(text.as_ptr() as usize)?;
-    let mut output = text.to_owned();
-    output.replace_range(start..start + raw.len(), replacement);
-    Some(output)
+    Some(start..start + raw.len())
 }
 
 pub fn edit_context_repair_insurance_json(

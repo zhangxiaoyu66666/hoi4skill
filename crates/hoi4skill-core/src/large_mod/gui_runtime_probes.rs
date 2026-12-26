@@ -26,22 +26,13 @@ pub fn gui_text_alignment_gate_report_for_workflow(
         workflow_dir,
         "apply_gui_intent.json",
     );
-    let (report, ok) = gui_text_alignment_gate_report_for_apply(
+    Ok(render_text_alignment_gate(
         &apply_report,
         Some(workflow_report),
         &workflow_status,
         workflow_blocked_safe,
-    )?;
-    let workflow_shape_ok = workflow_json_valid && workflow_schema_ok;
-    if workflow_shape_ok {
-        Ok((report, ok))
-    } else {
-        let failed = report.replace(
-            "\"workflow_shape_ok\": true",
-            "\"workflow_shape_ok\": false",
-        );
-        Ok((failed, false))
-    }
+        workflow_json_valid && workflow_schema_ok,
+    ))
 }
 
 pub fn gui_text_alignment_gate_report_for_apply(
@@ -50,6 +41,22 @@ pub fn gui_text_alignment_gate_report_for_apply(
     workflow_status: &str,
     workflow_blocked_safe: bool,
 ) -> EngineResult<(String, bool)> {
+    Ok(render_text_alignment_gate(
+        apply_report,
+        workflow_report,
+        workflow_status,
+        workflow_blocked_safe,
+        true,
+    ))
+}
+
+fn render_text_alignment_gate(
+    apply_report: &Path,
+    workflow_report: Option<&Path>,
+    workflow_status: &str,
+    workflow_blocked_safe: bool,
+    workflow_shape_ok: bool,
+) -> (String, bool) {
     let apply_text = try_read_utf8_lossy(apply_report).unwrap_or_default();
     let apply_report_exists = !apply_text.is_empty();
     let apply_schema_ok = status_json_string_field(&apply_text, "schema").as_deref()
@@ -160,7 +167,7 @@ pub fn gui_text_alignment_gate_report_for_apply(
         "ok" => ok,
         "workflow_report" => workflow_report.map(|path| path.to_string_lossy()).as_deref(),
         "workflow_status" => workflow_status,
-        "workflow_shape_ok" => true,
+        "workflow_shape_ok" => workflow_shape_ok,
         "apply_report" => apply_report.to_string_lossy(),
         "apply_status" => apply_status,
         "apply_ok" => apply_ok,
@@ -190,7 +197,9 @@ pub fn gui_text_alignment_gate_report_for_apply(
             "If generation blocks before apply, text alignment may pass only as text_alignment_not_required_blocked with empty changed_files.",
         ],
     });
-    Ok((report, ok))
+    // The v1 report records apply evidence and workflow validity separately.
+    // The CLI gate requires both when a workflow was supplied.
+    (report, ok && workflow_shape_ok)
 }
 
 pub(super) fn gui_text_alignment_gate_blockers(
