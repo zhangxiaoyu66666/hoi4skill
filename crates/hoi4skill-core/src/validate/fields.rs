@@ -108,61 +108,64 @@ pub(super) fn check_focus_fields(
 }
 
 pub fn check_focus_tree_country_selectors(path: &Path, text: &str, reporter: &mut Reporter) {
-    for tree in blocks_named(text, "focus_tree") {
-        let tree_id = block_assignment(&tree, "id").unwrap_or_else(|| "<unknown>".to_string());
-        if block_assignment(&tree, "default_focus").is_some() {
-            reporter.emit(
-                "error",
-                "focus",
-                Site::symbol(path, "default_focus"),
-                format!(
-                    "{}: focus_tree {tree_id} uses unsupported `default_focus`; remove it",
-                    path.display()
-                ),
-            );
-        }
+    for (tree, _) in blocks_named_slices(text, "focus_tree") {
+        check_focus_selector(path, tree, reporter);
+    }
+}
+pub(super) fn check_focus_selector(path: &Path, tree: &str, reporter: &mut Reporter) {
+    let tree_id = block_assignment(tree, "id").unwrap_or_else(|| "<unknown>".to_string());
+    if block_assignment(tree, "default_focus").is_some() {
+        reporter.emit(
+            "error",
+            "focus",
+            Site::symbol(path, "default_focus"),
+            format!(
+                "{}: focus_tree {tree_id} uses unsupported `default_focus`; remove it",
+                path.display()
+            ),
+        );
+    }
 
-        let scalar_country = direct_assignment_value(&tree, "country")
-            .filter(|value| *value != "{")
-            .map(str::to_string);
-        if let Some(value) = scalar_country {
-            reporter.emit("error", "focus", Site::symbol(path, "country"), format!(
+    let scalar_country = direct_assignment_value(tree, "country")
+        .filter(|value| *value != "{")
+        .map(str::to_string);
+    if let Some(value) = scalar_country {
+        reporter.emit("error", "focus", Site::symbol(path, "country"), format!(
                 "{}: focus_tree {tree_id} must use `country = {{ factor = 0 modifier = {{ add = 10 tag = <TAG> }} }}`; scalar `country = {value}` is not loadable",
                 path.display()
             ));
-            continue;
-        }
+        return;
+    }
 
-        let countries = blocks_named(&tree, "country");
-        if countries.len() != 1 {
-            reporter.emit("error", "focus", Site::symbol(path, &tree_id), format!(
+    let countries = blocks_named(tree, "country");
+    if countries.len() != 1 {
+        reporter.emit("error", "focus", Site::symbol(path, &tree_id), format!(
                 "{}: focus_tree {tree_id} must use exactly one `country = {{ factor = 0 modifier = {{ add = 10 tag = <TAG> }} }}` selector",
                 path.display()
             ));
-            continue;
-        }
+        return;
+    }
 
-        let country = &countries[0];
-        let modifiers = blocks_named(country, "modifier");
-        let factor = block_assignment(country, "factor");
-        let add = modifiers
-            .first()
-            .and_then(|modifier| block_assignment(modifier, "add"));
-        let tag = modifiers
-            .first()
-            .and_then(|modifier| block_assignment(modifier, "tag"));
-        if factor.as_deref() != Some("0")
-            || modifiers.len() != 1
-            || add.as_deref() != Some("10")
-            || !tag.as_deref().is_some_and(looks_like_tag)
-        {
-            reporter.emit("error", "focus", Site::symbol(path, "country"), format!(
+    let country = &countries[0];
+    let modifiers = blocks_named(country, "modifier");
+    let factor = block_assignment(country, "factor");
+    let add = modifiers
+        .first()
+        .and_then(|modifier| block_assignment(modifier, "add"));
+    let tag = modifiers
+        .first()
+        .and_then(|modifier| block_assignment(modifier, "tag"));
+    if factor.as_deref() != Some("0")
+        || modifiers.len() != 1
+        || add.as_deref() != Some("10")
+        || !tag.as_deref().is_some_and(looks_like_tag)
+    {
+        reporter.emit("error", "focus", Site::symbol(path, "country"), format!(
                 "{}: focus_tree {tree_id} has an invalid country selector; use exactly `country = {{ factor = 0 modifier = {{ add = 10 tag = <TAG> }} }}`",
                 path.display()
             ));
-        }
-        check_focus_tree_position_anchor(path, &tree_id, &tree, reporter);
     }
+    check_focus_tree_position_anchor(path, &tree_id, tree, reporter);
 }
 
 pub fn check_focus_tree_position_anchor(
@@ -371,7 +374,7 @@ pub fn direct_assignment_keys(block: &str) -> Vec<String> {
                     j += 1;
                 }
                 if j < bytes.len() && bytes[j] == b'{' {
-                    if let Some((_, end)) = braced_content_at(block, j) {
+                    if let Some((_, end)) = braced_slice_at(block, j) {
                         i = end + 1;
                         continue;
                     }

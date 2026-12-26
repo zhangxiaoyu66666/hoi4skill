@@ -203,7 +203,7 @@ pub(super) fn report_unverifiable_effect_key_at(
     context: &str,
     key: &str,
     reporter: &mut Reporter,
-    field: Option<&crate::clausewitz_ast::ClausewitzField>,
+    field: Option<crate::clausewitz_ast::Field<'_>>,
 ) {
     if !is_effect_key_candidate(key) {
         return;
@@ -257,7 +257,7 @@ pub(super) fn report_unknown_effect_key_at(
     key: &str,
     index: &GameIndex,
     reporter: &mut Reporter,
-    field: Option<&crate::clausewitz_ast::ClausewitzField>,
+    field: Option<crate::clausewitz_ast::Field<'_>>,
 ) {
     if !is_effect_key_candidate(key) {
         return;

@@ -919,9 +919,9 @@ pub fn focus_tree_country_tag(tree: &str) -> Option<String> {
 }
 
 pub fn focus_tree_existing_ids(tree: &str) -> BTreeSet<String> {
-    blocks_named(tree, "focus")
+    blocks_named_slices(tree, "focus")
         .into_iter()
-        .filter_map(|block| block_assignment(&block, "id"))
+        .filter_map(|(block, _)| block_assignment(block, "id"))
         .collect()
 }
 

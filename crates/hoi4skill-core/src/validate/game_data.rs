@@ -9,44 +9,50 @@ pub(super) const DYNAMIC_FIELDS: [&str; 3] = [
 ];
 
 #[derive(Default)]
-pub struct GameDataRefs {
-    pub buildings: BTreeMap<String, BTreeSet<PathBuf>>,
-    pub building_levels: Vec<BuildingLevelRef>,
-    pub resources: BTreeMap<String, BTreeSet<PathBuf>>,
-    pub ideologies: BTreeMap<String, BTreeSet<PathBuf>>,
-    pub traits: BTreeMap<String, BTreeSet<PathBuf>>,
+pub struct GameDataRefs<P = PathBuf> {
+    pub buildings: BTreeMap<String, BTreeSet<P>>,
+    pub building_levels: Vec<BuildingLevelRef<P>>,
+    pub resources: BTreeMap<String, BTreeSet<P>>,
+    pub ideologies: BTreeMap<String, BTreeSet<P>>,
+    pub traits: BTreeMap<String, BTreeSet<P>>,
     pub advisor_slots: BTreeSet<String>,
-    pub equipment: BTreeMap<String, BTreeSet<PathBuf>>,
-    pub technologies: BTreeMap<String, BTreeSet<PathBuf>>,
-    pub technology_categories: BTreeMap<String, BTreeSet<PathBuf>>,
-    pub sub_units: BTreeMap<String, BTreeSet<PathBuf>>,
-    pub wargoal_types: BTreeMap<String, BTreeSet<PathBuf>>,
-    pub modifiers: BTreeMap<String, BTreeSet<PathBuf>>,
-    pub ideas: BTreeMap<String, BTreeSet<PathBuf>>,
-    pub dynamic_modifiers: BTreeMap<String, BTreeSet<PathBuf>>,
-    pub dynamic_modifier_variables: BTreeMap<String, BTreeSet<PathBuf>>,
+    pub equipment: BTreeMap<String, BTreeSet<P>>,
+    pub technologies: BTreeMap<String, BTreeSet<P>>,
+    pub technology_categories: BTreeMap<String, BTreeSet<P>>,
+    pub sub_units: BTreeMap<String, BTreeSet<P>>,
+    pub wargoal_types: BTreeMap<String, BTreeSet<P>>,
+    pub modifiers: BTreeMap<String, BTreeSet<P>>,
+    pub ideas: BTreeMap<String, BTreeSet<P>>,
+    pub dynamic_modifiers: BTreeMap<String, BTreeSet<P>>,
+    pub dynamic_modifier_variables: BTreeMap<String, BTreeSet<P>>,
 }
 
-impl GameDataRefs {
-    pub(super) fn merge(&mut self, other: Self) {
-        merge_validation_ref_map(&mut self.buildings, other.buildings);
+impl<P: Ord> GameDataRefs<P> {
+    pub(super) fn merge(&mut self, other: Self, cancel: &dyn CancelProbe) -> EngineResult<()> {
+        merge_validation_ref_map(&mut self.buildings, other.buildings, cancel)?;
         self.building_levels.extend(other.building_levels);
-        merge_validation_ref_map(&mut self.resources, other.resources);
-        merge_validation_ref_map(&mut self.ideologies, other.ideologies);
-        merge_validation_ref_map(&mut self.traits, other.traits);
+        merge_validation_ref_map(&mut self.resources, other.resources, cancel)?;
+        merge_validation_ref_map(&mut self.ideologies, other.ideologies, cancel)?;
+        merge_validation_ref_map(&mut self.traits, other.traits, cancel)?;
         self.advisor_slots.extend(other.advisor_slots);
-        merge_validation_ref_map(&mut self.equipment, other.equipment);
-        merge_validation_ref_map(&mut self.technologies, other.technologies);
-        merge_validation_ref_map(&mut self.technology_categories, other.technology_categories);
-        merge_validation_ref_map(&mut self.sub_units, other.sub_units);
-        merge_validation_ref_map(&mut self.wargoal_types, other.wargoal_types);
-        merge_validation_ref_map(&mut self.modifiers, other.modifiers);
-        merge_validation_ref_map(&mut self.ideas, other.ideas);
-        merge_validation_ref_map(&mut self.dynamic_modifiers, other.dynamic_modifiers);
+        merge_validation_ref_map(&mut self.equipment, other.equipment, cancel)?;
+        merge_validation_ref_map(&mut self.technologies, other.technologies, cancel)?;
+        merge_validation_ref_map(
+            &mut self.technology_categories,
+            other.technology_categories,
+            cancel,
+        )?;
+        merge_validation_ref_map(&mut self.sub_units, other.sub_units, cancel)?;
+        merge_validation_ref_map(&mut self.wargoal_types, other.wargoal_types, cancel)?;
+        merge_validation_ref_map(&mut self.modifiers, other.modifiers, cancel)?;
+        merge_validation_ref_map(&mut self.ideas, other.ideas, cancel)?;
+        merge_validation_ref_map(&mut self.dynamic_modifiers, other.dynamic_modifiers, cancel)?;
         merge_validation_ref_map(
             &mut self.dynamic_modifier_variables,
             other.dynamic_modifier_variables,
-        );
+            cancel,
+        )?;
+        Ok(())
     }
 }
 
@@ -260,7 +266,7 @@ pub(super) fn collect_game_data_refs_cleaned(path: &Path, cleaned: &str, refs: &
     }
 }
 
-fn is_equipment_block_metadata_key(key: &str) -> bool {
+pub(super) fn is_equipment_block_metadata_key(key: &str) -> bool {
     matches!(
         key,
         "type"

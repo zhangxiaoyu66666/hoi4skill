@@ -6,6 +6,7 @@ pub use driver::*;
 mod reference_sites;
 use reference_sites::*;
 mod inventory;
+pub(crate) use inventory::FileId;
 use inventory::*;
 mod references;
 #[cfg(feature = "cli-workflows")]
@@ -53,3 +54,4 @@ mod triggers;
 pub use triggers::*;
 
 mod ast_checks;
+mod fused;

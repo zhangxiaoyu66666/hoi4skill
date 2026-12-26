@@ -144,7 +144,7 @@ impl Reporter {
         level: &str,
         category: &str,
         symbol: &str,
-        paths: &BTreeSet<PathBuf>,
+        paths: &[&Path],
         raw: String,
     ) {
         let Some(first) = paths.first() else { return };
@@ -207,7 +207,7 @@ impl Reporter {
         category: &str,
         class: &str,
         path: &Path,
-        field: &crate::clausewitz_ast::ClausewitzField,
+        field: crate::clausewitz_ast::Field<'_>,
         detail: String,
         zh: String,
         suggestions: Vec<String>,
@@ -217,9 +217,9 @@ impl Reporter {
             level,
             category,
             Site {
-                span: field.span,
+                span: field.span(),
                 class: Some(class),
-                ..Site::symbol(path, &field.key)
+                ..Site::symbol(path, field.key)
             },
             raw,
         );

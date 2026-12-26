@@ -690,15 +690,12 @@ pub(crate) fn visit_event_ids(
     mut visit: impl FnMut(String, &str),
 ) -> EngineResult<()> {
     cancel.check()?;
-    if let Ok(ast) = crate::clausewitz_ast::ClausewitzAst::parse(text) {
-        for field in ast.fields {
+    if let Some(ast) = crate::clausewitz_ast::ScriptTape::parse(text, cancel)? {
+        for field in ast.fields() {
             cancel.check()?;
-            if matches!(
-                field.key.as_str(),
-                "country_event" | "news_event" | "state_event"
-            ) {
-                if let Some(id) = field.value.field_str("id") {
-                    visit(id.to_owned(), &field.key);
+            if matches!(field.key, "country_event" | "news_event" | "state_event") {
+                if let Some(id) = field.field_str("id") {
+                    visit(id.to_owned(), field.key);
                 }
             }
         }

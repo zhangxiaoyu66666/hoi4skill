@@ -197,19 +197,22 @@ pub fn check_unresolved_generation_markers(
         return;
     }
     for row in source_lines(text) {
-        let line = row.text;
-        let marker = unresolved_generation_marker(line);
-        if let Some(marker) = marker {
-            let evidence = line
-                .find(marker)
-                .map(|i| &line[i..i + marker.len()])
-                .unwrap_or_else(|| line.trim());
-            reporter.emit("error", "general", Site::symbol(path, marker).at(row.span(evidence)).explain("generation_marker_unresolved", "生成标记尚未替换为游戏脚本"), format!(
+        check_marker(path, row, reporter);
+    }
+}
+pub(super) fn check_marker(path: &Path, row: SourceLine, reporter: &mut Reporter) {
+    let line = row.text;
+    let marker = unresolved_generation_marker(line);
+    if let Some(marker) = marker {
+        let evidence = line
+            .find(marker)
+            .map(|i| &line[i..i + marker.len()])
+            .unwrap_or_else(|| line.trim());
+        reporter.emit("error", "general", Site::symbol(path, marker).at(row.span(evidence)).explain("generation_marker_unresolved", "生成标记尚未替换为游戏脚本"), format!(
                 "{}:{}: unresolved generated code marker `{marker}`; AI intent must be mapped to verified CLI output before final acceptance",
                 path.display(),
                 row.number
             ));
-        }
     }
 }
 

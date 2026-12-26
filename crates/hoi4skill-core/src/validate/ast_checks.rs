@@ -1,7 +1,7 @@
 //! Validate structured scopes in one traversal. Malformed scripts retain
 //! structural and best-effort checks through the existing text entry points.
 use super::*;
-use crate::clausewitz_ast::{ClausewitzAst, ClausewitzField, ClausewitzOp, ClausewitzVal};
+use crate::clausewitz_ast::{ClausewitzOp, Field, Fields, ScriptTape};
 
 struct ScopeCheck<'a> {
     path: &'a Path,
@@ -12,17 +12,9 @@ struct ScopeCheck<'a> {
     out: &'a mut Reporter,
 }
 
-fn children(field: &ClausewitzField) -> Option<&[ClausewitzField]> {
-    match &field.value {
-        ClausewitzVal::Object(fields) => Some(fields),
-        ClausewitzVal::Array(items) if items.is_empty() => Some(&[]),
-        _ => None,
-    }
-}
-
 // Popularity and building counts can be compared by their data-defined ID.
 // A plain assignment still needs to resolve as a trigger, even for a known ID.
-fn is_indexed_comparison(field: &ClausewitzField, index: &GameIndex) -> bool {
+fn is_indexed_comparison(field: Field<'_>, index: &GameIndex) -> bool {
     matches!(
         field.op,
         ClausewitzOp::Lt
@@ -31,8 +23,8 @@ fn is_indexed_comparison(field: &ClausewitzField, index: &GameIndex) -> bool {
             | ClausewitzOp::Ge
             | ClausewitzOp::Exact
             | ClausewitzOp::NotEq
-    ) && field.value.as_str().is_some()
-        && (index.ideologies.contains(&field.key) || index.buildings.contains(&field.key))
+    ) && field.scalar().is_some()
+        && (index.ideologies.contains(field.key) || index.buildings.contains(field.key))
 }
 
 pub(super) fn check_ast(
@@ -44,9 +36,35 @@ pub(super) fn check_ast(
     purpose: ValidationPurpose,
     out: &mut Reporter,
 ) -> bool {
-    let Ok(ast) = ClausewitzAst::parse(text) else {
+    let Ok(Some(tape)) = ScriptTape::parse(text, &NeverCancel) else {
         return false;
     };
+    walk(
+        &tape,
+        path,
+        norm,
+        index,
+        options,
+        purpose,
+        out,
+        &NeverCancel,
+        |_, _| Ok(()),
+    )
+    .expect("infallible probe");
+    true
+}
+
+pub(super) fn walk<'t>(
+    tape: &'t ScriptTape<'t>,
+    path: &Path,
+    norm: &str,
+    index: Option<&GameIndex>,
+    options: ValidationOptions,
+    purpose: ValidationPurpose,
+    out: &mut Reporter,
+    cancel: &dyn CancelProbe,
+    mut visit: impl FnMut(&[&'t str], Field<'t>) -> EngineResult<()>,
+) -> EngineResult<()> {
     let mut check = ScopeCheck {
         path,
         norm,
@@ -55,27 +73,36 @@ pub(super) fn check_ast(
         purpose,
         out,
     };
-    ast.walk_fields(&mut |ancestors, field| {
-        check.event_reference(ancestors, field);
-        if let Some(fields) = children(field) {
-            check.block(ancestors, field, fields);
+    let mut ancestors = Vec::new();
+    let mut stack = vec![tape.fields()];
+    while let Some(fields) = stack.last_mut() {
+        cancel.check()?;
+        if let Some(field) = fields.next() {
+            visit(&ancestors, field)?;
+            check.event_reference(&ancestors, field);
+            if let Some(child) = field.children() {
+                check.block(&ancestors, field, child);
+                ancestors.push(field.key);
+                stack.push(child);
+            }
+        } else {
+            stack.pop();
+            ancestors.pop();
         }
-    });
-    true
+    }
+    Ok(())
 }
 
 impl ScopeCheck<'_> {
-    fn event_reference(&mut self, ancestors: &[&str], field: &ClausewitzField) {
-        if !matches!(
-            field.key.as_str(),
-            "country_event" | "news_event" | "state_event"
-        ) || (ancestors.is_empty() && self.norm.contains("/events/"))
+    fn event_reference(&mut self, ancestors: &[&str], field: Field<'_>) {
+        if !matches!(field.key, "country_event" | "news_event" | "state_event")
+            || (ancestors.is_empty() && self.norm.contains("/events/"))
         {
             return;
         }
         let Some(index) = self.index else { return };
-        let value = field.value.field("id").unwrap_or(field);
-        let Some(id) = value.value.as_str() else {
+        let value = field.field("id").unwrap_or(field);
+        let Some(id) = value.scalar() else {
             return;
         };
         if event_id_namespace_number(id).is_none()
@@ -85,7 +112,7 @@ impl ScopeCheck<'_> {
             return;
         }
         let site = Site {
-            span: value.value_span,
+            span: value.value_span(),
             ..Site::symbol(self.path, id)
         };
         self.out.emit(
@@ -99,8 +126,8 @@ impl ScopeCheck<'_> {
         );
     }
 
-    fn block(&mut self, ancestors: &[&str], field: &ClausewitzField, fields: &[ClausewitzField]) {
-        let name = field.key.as_str();
+    fn block(&mut self, ancestors: &[&str], field: Field<'_>, fields: Fields<'_>) {
+        let name = field.key;
         if name == "focus" && self.norm.contains("/common/national_focus/") {
             self.typos("focus", field, fields, CRITICAL_FOCUS_FIELDS);
         }
@@ -112,10 +139,10 @@ impl ScopeCheck<'_> {
                 | "unit_leader_event"
                 | "operative_leader_event"
         ) && self.norm.contains("/events/")
-            && fields.iter().any(|f| {
-                EVENT_DEFINITION_FIELDS.contains(&f.key.as_str())
-                    || (!matches!(f.key.as_str(), "id" | "days")
-                        && closest_critical_field(&f.key, &EVENT_DEFINITION_FIELDS).is_some())
+            && fields.into_iter().any(|f| {
+                EVENT_DEFINITION_FIELDS.contains(&f.key)
+                    || (!matches!(f.key, "id" | "days")
+                        && closest_critical_field(f.key, &EVENT_DEFINITION_FIELDS).is_some())
             })
         {
             self.typos("event", field, fields, CRITICAL_EVENT_FIELDS);
@@ -149,7 +176,7 @@ impl ScopeCheck<'_> {
         };
         if matches!(name, "effects" | "triggers") && self.norm.contains("/common/scripted_guis/") {
             for callback in fields {
-                if let Some(body) = children(callback) {
+                if let Some(body) = callback.children() {
                     let kind = if effect { "effect" } else { "trigger" };
                     self.keys(
                         effect,
@@ -157,11 +184,7 @@ impl ScopeCheck<'_> {
                         body,
                     );
                 } else {
-                    self.keys(
-                        effect,
-                        &format!("scripted_gui {name}"),
-                        std::slice::from_ref(callback),
-                    );
+                    self.keys(effect, &format!("scripted_gui {name}"), callback.only());
                 }
             }
             return;
@@ -170,7 +193,7 @@ impl ScopeCheck<'_> {
             self.nested_effects(fields);
         }
         for key in fields {
-            let k = key.key.as_str();
+            let k = key.key;
             let (detail, zh, suggestion) = match (effect, k) {
                 (true, "has_war" | "has_completed_focus" | "has_idea") => (
                     format!("trigger-like condition `{k}` appears directly inside an effect context"),
@@ -212,16 +235,10 @@ impl ScopeCheck<'_> {
         self.keys(effect, name, fields);
     }
 
-    fn typos(
-        &mut self,
-        kind: &str,
-        block: &ClausewitzField,
-        fields: &[ClausewitzField],
-        expected: &[&str],
-    ) {
-        let id = block.value.field_str("id").unwrap_or("<unknown>");
+    fn typos(&mut self, kind: &str, block: Field<'_>, fields: Fields<'_>, expected: &[&str]) {
+        let id = block.field_str("id").unwrap_or("<unknown>");
         for field in fields {
-            let key = &field.key;
+            let key = field.key;
             if expected.iter().any(|k| k.eq_ignore_ascii_case(key)) {
                 continue;
             }
@@ -245,18 +262,15 @@ impl ScopeCheck<'_> {
         }
     }
 
-    fn nested_effects(&mut self, fields: &[ClausewitzField]) {
+    fn nested_effects(&mut self, fields: Fields<'_>) {
         for field in fields {
-            let Some(inner) = children(field) else {
+            let Some(inner) = field.children() else {
                 continue;
             };
             if field.key == "news_event"
-                && inner.iter().any(|f| {
-                    matches!(
-                        f.key.as_str(),
-                        "title" | "desc" | "picture" | "is_triggered_only"
-                    )
-                })
+                && inner
+                    .into_iter()
+                    .any(|f| matches!(f.key, "title" | "desc" | "picture" | "is_triggered_only"))
             {
                 self.out.script(
                     "warning",
@@ -285,10 +299,10 @@ impl ScopeCheck<'_> {
         }
     }
 
-    fn keys(&mut self, effect: bool, context: &str, fields: &[ClausewitzField]) {
+    fn keys(&mut self, effect: bool, context: &str, fields: Fields<'_>) {
         let Some(index) = self.index else { return };
         for field in fields {
-            let key = &field.key;
+            let key = field.key;
             if effect {
                 if index.effects.is_empty() {
                     if self.options.strict_code_index {
@@ -334,10 +348,10 @@ impl ScopeCheck<'_> {
             }
         }
         for field in fields {
-            let Some(body) = children(field) else {
+            let Some(body) = field.children() else {
                 continue;
             };
-            let key = &field.key;
+            let key = field.key;
             let recurse = if effect {
                 if index.effects.is_empty() {
                     self.options.strict_code_index
@@ -358,6 +372,7 @@ impl ScopeCheck<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::clausewitz_ast::ClausewitzAst;
 
     #[test]
     fn trigger_comparisons_resolve_mod_defined_operands_without_hiding_unknown_keys() {

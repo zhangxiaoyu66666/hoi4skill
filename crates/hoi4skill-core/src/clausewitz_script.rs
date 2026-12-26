@@ -10,6 +10,22 @@ pub fn direct_blocks_named(text: &str, name: &str) -> Vec<String> {
 }
 
 pub fn direct_block_ranges(text: &str) -> Vec<(String, NamedBlockRange)> {
+    direct_block_slices(text)
+        .into_iter()
+        .map(|(key, content, close)| {
+            (
+                key.to_owned(),
+                NamedBlockRange {
+                    content: content.to_owned(),
+                    close,
+                    end: close + 1,
+                },
+            )
+        })
+        .collect()
+}
+
+pub(crate) fn direct_block_slices(text: &str) -> Vec<(&str, &str, usize)> {
     let bytes = text.as_bytes();
     let mut out = Vec::new();
     let mut i = 0usize;
@@ -68,15 +84,8 @@ pub fn direct_block_ranges(text: &str) -> Vec<(String, NamedBlockRange)> {
                 j
             };
             if j < bytes.len() && bytes[j] == b'{' {
-                if let Some((content, close)) = braced_content_at(text, j) {
-                    out.push((
-                        key.to_string(),
-                        NamedBlockRange {
-                            close,
-                            end: close + 1,
-                            content,
-                        },
-                    ));
+                if let Some((content, close)) = braced_slice_at(text, j) {
+                    out.push((key, content, close));
                     i = close + 1;
                     continue;
                 }
@@ -96,7 +105,7 @@ pub fn direct_child_blocks(text: &str) -> Vec<(String, String)> {
         .collect()
 }
 
-fn skip_ws_and_comments(text: &str, mut idx: usize) -> usize {
+pub(crate) fn skip_ws_and_comments(text: &str, mut idx: usize) -> usize {
     let bytes = text.as_bytes();
     while idx < bytes.len() {
         if bytes[idx].is_ascii_whitespace() {
@@ -113,6 +122,9 @@ fn skip_ws_and_comments(text: &str, mut idx: usize) -> usize {
 }
 
 pub fn braced_content_at(text: &str, open_byte: usize) -> Option<(String, usize)> {
+    braced_slice_at(text, open_byte).map(|(block, end)| (block.to_owned(), end))
+}
+pub(crate) fn braced_slice_at(text: &str, open_byte: usize) -> Option<(&str, usize)> {
     if text.as_bytes().get(open_byte) != Some(&b'{') {
         return None;
     }
@@ -150,7 +162,7 @@ pub fn braced_content_at(text: &str, open_byte: usize) -> Option<(String, usize)
             depth -= 1;
             if depth == 0 {
                 let end = content_start + offset;
-                return Some((text[content_start..end].to_string(), end));
+                return Some((&text[content_start..end], end));
             }
         }
     }
@@ -176,6 +188,13 @@ pub fn quoted_value_end(text: &str, open_byte: usize) -> Option<usize> {
 }
 
 pub fn blocks_named(text: &str, name: &str) -> Vec<String> {
+    blocks_named_slices(text, name)
+        .into_iter()
+        .map(|(body, _)| body.to_owned())
+        .collect()
+}
+
+pub(crate) fn blocks_named_slices<'a>(text: &'a str, name: &str) -> Vec<(&'a str, usize)> {
     let bytes = text.as_bytes();
     let mut out = Vec::new();
     let mut i = 0usize;
@@ -229,8 +248,8 @@ pub fn blocks_named(text: &str, name: &str) -> Vec<String> {
             open
         };
         if open < bytes.len() && bytes[open] == b'{' {
-            if let Some((content, close)) = braced_content_at(text, open) {
-                out.push(content);
+            if let Some((content, close)) = braced_slice_at(text, open) {
+                out.push((content, close));
                 i = close + 1;
             }
         }
@@ -490,4 +509,21 @@ pub fn write_icon_preview(
         .map_err(|e| format!("write icon preview html: {e}"))?;
     fs::write(output.join("icons.tsv"), tsv).map_err(|e| format!("write icons.tsv: {e}"))?;
     Ok(())
+}
+
+#[cfg(test)]
+mod slices {
+    use super::*;
+    #[test]
+    fn nested_blocks_borrow_the_original_utf8_bytes() {
+        let text = "outer = { # comment }
+ inner = { key = \"汉字 }\" } }";
+        let (name, body, close) = direct_block_slices(text)[0];
+        assert_eq!(name, "outer");
+        assert_eq!(close, text.len() - 1);
+        let (inner, offset) = blocks_named_slices(body, "inner")[0];
+        assert_eq!(inner, " key = \"汉字 }\" ");
+        assert_eq!(inner.as_ptr(), text[text.find(" key").unwrap()..].as_ptr());
+        assert_eq!(body.as_bytes()[offset], b'}');
+    }
 }

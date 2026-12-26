@@ -329,7 +329,7 @@ fn validate_view(
     )?;
     reporter.append(std::mem::take(&mut scan.reporter));
     if let Some(snapshot) = context {
-        snapshot.extend_context(&mut scan.ids, &mut scan.namespaces, cancel)?;
+        snapshot.extend_context(&mut scan.files, &mut scan.ids, &mut scan.namespaces, cancel)?;
     }
     finish_validation(
         reporter,
@@ -359,6 +359,7 @@ fn finish_validation(
     let cross_reference_started = std::time::Instant::now();
 
     let ValidationScan {
+        files,
         textures: _,
         sites,
         ids,
@@ -396,8 +397,14 @@ fn finish_validation(
         );
     }
 
-    reporter.append(report_duplicate_ids_checked(&ids, &namespaces, cancel)?);
+    reporter.append(report_duplicate_ids_checked(
+        &files,
+        &ids,
+        &namespaces,
+        cancel,
+    )?);
     reporter.append(report_localisation_refs_checked(
+        &files,
         &localisation_refs,
         &optional_localisation_refs,
         &localisation_keys,
@@ -407,6 +414,7 @@ fn finish_validation(
         cancel,
     )?);
     reporter.append(report_picture_refs_checked(
+        &files,
         &gfx_refs,
         &idea_picture_refs,
         &event_picture_refs,
@@ -418,6 +426,7 @@ fn finish_validation(
         cancel,
     )?);
     reporter.append(report_indexed_game_data_refs_checked(
+        &files,
         &tag_refs,
         &game_data_refs,
         game_index,
@@ -425,6 +434,7 @@ fn finish_validation(
         cancel,
     )?);
     reporter.append(report_focus_refs_checked(
+        &files,
         &focus_refs,
         &local_focus_ids,
         game_index,

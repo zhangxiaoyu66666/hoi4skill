@@ -1,10 +1,10 @@
 use super::*;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct BuildingLevelRef {
+pub struct BuildingLevelRef<P = PathBuf> {
     pub building: String,
     pub level: i64,
-    pub path: PathBuf,
+    pub path: P,
 }
 
 pub fn add_ref(refs: &mut BTreeMap<String, BTreeSet<PathBuf>>, key: &str, path: &Path) {
@@ -23,6 +23,7 @@ pub fn report_unknown_index_refs(
     related_index: Option<(&GameIndex, &str)>,
 ) {
     report_unknown_index_refs_checked(
+        &[],
         &NeverCancel,
         label,
         refs,
@@ -34,10 +35,11 @@ pub fn report_unknown_index_refs(
     .expect("infallible probe");
 }
 
-pub(super) fn report_unknown_index_refs_checked(
+pub(super) fn report_unknown_index_refs_checked<P: PathRef>(
+    files: &[PathBuf],
     cancel: &dyn CancelProbe,
     label: &str,
-    refs: &BTreeMap<String, BTreeSet<PathBuf>>,
+    refs: &BTreeMap<String, BTreeSet<P>>,
     known: &BTreeSet<String>,
     reporter: &mut Reporter,
     as_error: bool,
@@ -54,6 +56,7 @@ pub(super) fn report_unknown_index_refs_checked(
                 .map(|(index, kind)| related_code_symbols_text(index, key, Some(kind)))
                 .unwrap_or_default();
             report_paths(
+                files,
                 reporter,
                 ref_category(label),
                 key,
@@ -77,6 +80,7 @@ pub fn report_unknown_index_refs_if_indexed(
     related_index: Option<(&GameIndex, &str)>,
 ) {
     report_unknown_index_refs_if_indexed_checked(
+        &[],
         &NeverCancel,
         label,
         refs,
@@ -89,10 +93,11 @@ pub fn report_unknown_index_refs_if_indexed(
     .expect("infallible probe");
 }
 
-pub(super) fn report_unknown_index_refs_if_indexed_checked(
+pub(super) fn report_unknown_index_refs_if_indexed_checked<P: PathRef>(
+    files: &[PathBuf],
     cancel: &dyn CancelProbe,
     label: &str,
-    refs: &BTreeMap<String, BTreeSet<PathBuf>>,
+    refs: &BTreeMap<String, BTreeSet<P>>,
     known: &BTreeSet<String>,
     reporter: &mut Reporter,
     as_error: bool,
@@ -103,7 +108,7 @@ pub(super) fn report_unknown_index_refs_if_indexed_checked(
         if strict_code_index && !refs.is_empty() {
             for (key, paths) in refs {
                 cancel.check()?;
-                report_paths(
+                report_paths(files,
                     reporter,
                     ref_category(label), key, true,
                     format!(
@@ -116,6 +121,7 @@ pub(super) fn report_unknown_index_refs_if_indexed_checked(
         return Ok(());
     }
     report_unknown_index_refs_checked(
+        files,
         cancel,
         label,
         refs,
@@ -135,6 +141,7 @@ pub fn report_dynamic_modifiers_used_as_ideas(
     strict_code_index: bool,
 ) {
     report_dynamic_modifiers_used_as_ideas_checked(
+        &[],
         &NeverCancel,
         refs,
         index,
@@ -144,9 +151,10 @@ pub fn report_dynamic_modifiers_used_as_ideas(
     .expect("infallible probe");
 }
 
-pub(super) fn report_dynamic_modifiers_used_as_ideas_checked(
+pub(super) fn report_dynamic_modifiers_used_as_ideas_checked<P: PathRef>(
+    files: &[PathBuf],
     cancel: &dyn CancelProbe,
-    refs: &BTreeMap<String, BTreeSet<PathBuf>>,
+    refs: &BTreeMap<String, BTreeSet<P>>,
     index: &GameIndex,
     reporter: &mut Reporter,
     strict_code_index: bool,
@@ -157,7 +165,7 @@ pub(super) fn report_dynamic_modifiers_used_as_ideas_checked(
     for (idea, paths) in refs {
         cancel.check()?;
         if index.dynamic_modifiers.contains(idea) && !index.ideas.contains(idea) {
-            report_paths(
+            report_paths(files,
                 reporter,
                 "idea", idea, true,
                 format!(
@@ -179,14 +187,18 @@ fn ref_category(label: &str) -> &'static str {
     }
 }
 
-pub(super) fn report_paths(
+pub(super) fn report_paths<P: PathRef>(
+    files: &[PathBuf],
     reporter: &mut Reporter,
     category: &str,
     symbol: &str,
     as_error: bool,
     message: String,
-    paths: &BTreeSet<PathBuf>,
+    paths: &BTreeSet<P>,
 ) {
+    let mut resolved = paths.iter().map(|p| p.path(files)).collect::<Vec<_>>();
+    resolved.sort_unstable();
+    let paths = &resolved;
     let rendered = format!(
         "{message}: {}",
         paths
@@ -204,17 +216,26 @@ pub(super) fn report_paths(
     );
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn warn_building_levels(refs: &[BuildingLevelRef], index: &GameIndex, reporter: &mut Reporter) {
+    warn_building_levels_in(&[], refs, index, reporter)
+}
+pub(super) fn warn_building_levels_in<P: PathRef>(
+    files: &[PathBuf],
+    refs: &[BuildingLevelRef<P>],
+    index: &GameIndex,
+    reporter: &mut Reporter,
+) {
     for reference in refs {
         if let Some(max_level) = index.building_max_levels.get(&reference.building) {
             if reference.level > *max_level {
                 reporter.emit(
                     "warning",
                     "reference",
-                    Site::symbol(&reference.path, &reference.building),
+                    Site::symbol(reference.path.path(files), &reference.building),
                     format!(
                         "{}: building type {} level {} exceeds game max_level {}",
-                        reference.path.display(),
+                        reference.path.path(files).display(),
                         reference.building,
                         reference.level,
                         max_level

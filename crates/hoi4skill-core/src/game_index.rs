@@ -1147,11 +1147,11 @@ pub(crate) fn finalize_localisation_icon_names_with_cancel(
 pub fn collect_idea_ids(text: &str, ideas: &mut BTreeSet<String>) {
     let cleaned = strip_comments(text);
     let parseable = close_unterminated_blocks_at_eof(&cleaned);
-    for ideas_block in blocks_named(&parseable, "ideas") {
-        for (_category, category_block) in direct_child_blocks(&ideas_block) {
-            for (idea, _idea_block) in direct_child_blocks(&category_block) {
-                if looks_like_idea_id(&idea) {
-                    ideas.insert(idea);
+    for (ideas_block, _) in blocks_named_slices(&parseable, "ideas") {
+        for (_, category_block, _) in direct_block_slices(ideas_block) {
+            for (idea, _, _) in direct_block_slices(category_block) {
+                if looks_like_idea_id(idea) {
+                    ideas.insert(idea.to_owned());
                 }
             }
         }

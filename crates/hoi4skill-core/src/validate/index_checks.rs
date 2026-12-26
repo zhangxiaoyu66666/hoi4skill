@@ -1,8 +1,9 @@
 use super::*;
 
-pub(super) fn report_indexed_game_data_refs_checked(
-    tag_refs: &BTreeMap<String, BTreeSet<PathBuf>>,
-    game_data_refs: &GameDataRefs,
+pub(super) fn report_indexed_game_data_refs_checked<P: PathRef>(
+    files: &[PathBuf],
+    tag_refs: &BTreeMap<String, BTreeSet<P>>,
+    game_data_refs: &GameDataRefs<P>,
     game_index: Option<&GameIndex>,
     options: ValidationOptions,
     cancel: &dyn CancelProbe,
@@ -16,6 +17,7 @@ pub(super) fn report_indexed_game_data_refs_checked(
         cancel.check()?;
         if !index.country_tags.contains(tag) && !is_dynamic_tag_ref(tag) {
             report_paths(
+                files,
                 &mut reporter,
                 "country_tag",
                 tag,
@@ -26,6 +28,7 @@ pub(super) fn report_indexed_game_data_refs_checked(
         }
     }
     report_unknown_index_refs_checked(
+        files,
         cancel,
         "building type",
         &game_data_refs.buildings,
@@ -34,8 +37,9 @@ pub(super) fn report_indexed_game_data_refs_checked(
         true,
         Some((index, "building")),
     )?;
-    warn_building_levels(&game_data_refs.building_levels, index, &mut reporter);
+    warn_building_levels_in(files, &game_data_refs.building_levels, index, &mut reporter);
     report_unknown_index_refs_checked(
+        files,
         cancel,
         "resource",
         &game_data_refs.resources,
@@ -60,6 +64,7 @@ pub(super) fn report_indexed_game_data_refs_checked(
         .map(|(ideology, paths)| (ideology.clone(), paths.clone()))
         .collect::<BTreeMap<_, _>>();
     report_unknown_index_refs_checked(
+        files,
         cancel,
         "ideology",
         &ideology_refs,
@@ -76,6 +81,7 @@ pub(super) fn report_indexed_game_data_refs_checked(
         .cloned()
         .collect::<BTreeSet<_>>();
     report_unknown_index_refs_if_indexed_checked(
+        files,
         cancel,
         "trait",
         &game_data_refs.traits,
@@ -126,6 +132,7 @@ pub(super) fn report_indexed_game_data_refs_checked(
     ] {
         cancel.check()?;
         report_unknown_index_refs_if_indexed_checked(
+            files,
             cancel,
             label,
             references,
@@ -137,6 +144,7 @@ pub(super) fn report_indexed_game_data_refs_checked(
         )?;
     }
     report_dynamic_modifiers_used_as_ideas_checked(
+        files,
         cancel,
         &game_data_refs.ideas,
         index,
@@ -144,6 +152,7 @@ pub(super) fn report_indexed_game_data_refs_checked(
         options.strict_code_index,
     )?;
     report_unknown_index_refs_if_indexed_checked(
+        files,
         cancel,
         "dynamic modifier",
         &game_data_refs.dynamic_modifiers,
@@ -154,6 +163,7 @@ pub(super) fn report_indexed_game_data_refs_checked(
         Some((index, "dynamic_modifier")),
     )?;
     report_unknown_index_refs_if_indexed_checked(
+        files,
         cancel,
         "dynamic modifier variable",
         &game_data_refs.dynamic_modifier_variables,
@@ -166,8 +176,9 @@ pub(super) fn report_indexed_game_data_refs_checked(
     Ok(reporter)
 }
 
-pub(super) fn report_focus_refs_checked(
-    focus_refs: &BTreeMap<String, BTreeSet<PathBuf>>,
+pub(super) fn report_focus_refs_checked<P: PathRef>(
+    files: &[PathBuf],
+    focus_refs: &BTreeMap<String, BTreeSet<P>>,
     local_focus_ids: &BTreeSet<String>,
     game_index: Option<&GameIndex>,
     cancel: &dyn CancelProbe,
@@ -180,6 +191,7 @@ pub(super) fn report_focus_refs_checked(
             || game_index.is_some_and(|index| index.focus_ids.contains(focus_id));
         if !known {
             report_paths(
+                files,
                 &mut reporter,
                 "reference",
                 focus_id,

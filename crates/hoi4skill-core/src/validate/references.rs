@@ -53,9 +53,10 @@ pub(super) fn report_localisation_vfs_shadowing(
     reporter
 }
 
-pub(super) fn report_duplicate_ids_checked(
-    ids: &BTreeMap<String, BTreeSet<PathBuf>>,
-    namespaces: &BTreeMap<String, BTreeSet<PathBuf>>,
+pub(super) fn report_duplicate_ids_checked<P: PathRef>(
+    files: &[PathBuf],
+    ids: &BTreeMap<String, BTreeSet<P>>,
+    namespaces: &BTreeMap<String, BTreeSet<P>>,
     cancel: &dyn CancelProbe,
 ) -> EngineResult<Reporter> {
     cancel.check()?;
@@ -63,6 +64,9 @@ pub(super) fn report_duplicate_ids_checked(
     for (id, paths) in ids {
         cancel.check()?;
         if paths.len() > 1 {
+            let mut resolved = paths.iter().map(|p| p.path(files)).collect::<Vec<_>>();
+            resolved.sort_unstable();
+            let paths = &resolved;
             reporter.for_paths(
                 "warning",
                 "general",
@@ -82,6 +86,9 @@ pub(super) fn report_duplicate_ids_checked(
     for (namespace, paths) in namespaces {
         cancel.check()?;
         if paths.len() > 1 {
+            let mut resolved = paths.iter().map(|p| p.path(files)).collect::<Vec<_>>();
+            resolved.sort_unstable();
+            let paths = &resolved;
             reporter.for_paths(
                 "warning",
                 "event",
@@ -111,6 +118,7 @@ pub(super) fn report_localisation_refs(
     options: ValidationOptions,
 ) -> Reporter {
     report_localisation_refs_checked(
+        &[],
         localisation_refs,
         optional_localisation_refs,
         localisation_keys,
@@ -122,9 +130,10 @@ pub(super) fn report_localisation_refs(
     .expect("infallible probe")
 }
 
-pub(super) fn report_localisation_refs_checked(
-    localisation_refs: &BTreeMap<String, BTreeSet<PathBuf>>,
-    optional_localisation_refs: &BTreeMap<String, BTreeSet<PathBuf>>,
+pub(super) fn report_localisation_refs_checked<P: PathRef>(
+    files: &[PathBuf],
+    localisation_refs: &BTreeMap<String, BTreeSet<P>>,
+    optional_localisation_refs: &BTreeMap<String, BTreeSet<P>>,
     localisation_keys: &BTreeSet<String>,
     game_index: Option<&GameIndex>,
     base_game_index: Option<&GameIndex>,
@@ -138,7 +147,7 @@ pub(super) fn report_localisation_refs_checked(
         if !is_known_localisation_key(key, localisation_keys, game_index)
             && !is_known_localisation_key(key, localisation_keys, base_game_index)
         {
-            report_paths(
+            report_paths(files,
                 &mut reporter,
                 "localisation", key, game_index.is_some() || options.strict_code_index,
                 format!(
@@ -154,6 +163,7 @@ pub(super) fn report_localisation_refs_checked(
             && !is_known_localisation_key(key, localisation_keys, base_game_index)
         {
             for path in paths {
+                let path = path.path(files);
                 cancel.check()?;
                 reporter.emit("warning", "localisation", Site::symbol(path, key), format!(
                     "{}: optional localisation key {key} is not defined; the object remains valid but its description will be missing",
@@ -177,6 +187,7 @@ pub fn report_picture_refs(
     purpose: ValidationPurpose,
 ) -> Reporter {
     report_picture_refs_checked(
+        &[],
         gfx_refs,
         idea_picture_refs,
         event_picture_refs,
@@ -190,10 +201,11 @@ pub fn report_picture_refs(
     .expect("infallible probe")
 }
 
-pub(super) fn report_picture_refs_checked(
-    gfx_refs: &BTreeMap<String, BTreeSet<PathBuf>>,
-    idea_picture_refs: &BTreeMap<String, BTreeSet<PathBuf>>,
-    event_picture_refs: &BTreeMap<String, BTreeSet<PathBuf>>,
+pub(super) fn report_picture_refs_checked<P: PathRef>(
+    files: &[PathBuf],
+    gfx_refs: &BTreeMap<String, BTreeSet<P>>,
+    idea_picture_refs: &BTreeMap<String, BTreeSet<P>>,
+    event_picture_refs: &BTreeMap<String, BTreeSet<P>>,
     sprite_names: &BTreeSet<String>,
     raw_gfx_names: &BTreeSet<String>,
     game_index: Option<&GameIndex>,
@@ -217,7 +229,7 @@ pub(super) fn report_picture_refs_checked(
             } else {
                 "confirmed_missing"
             };
-            report_paths(
+            report_paths(files,
                 &mut reporter,
                 "gfx", sprite, game_index.is_some() || options.strict_code_index,
                 format!(
@@ -251,7 +263,7 @@ pub(super) fn report_picture_refs_checked(
             })
             || (!options.strict_code_index && picture == "generic_production_bonus");
         if !known {
-            report_paths(
+            report_paths(files,
                 &mut reporter,
                 "gfx", picture, game_index.is_some() || options.strict_code_index,
                 format!(
@@ -280,7 +292,7 @@ pub(super) fn report_picture_refs_checked(
             let related = game_index
                 .map(|index| related_code_symbols_text(index, picture, Some("event_picture")))
                 .unwrap_or_default();
-            report_paths(
+            report_paths(files,
                 &mut reporter,
                 "gfx", picture, game_index.is_some() || options.strict_code_index,
                 format!(

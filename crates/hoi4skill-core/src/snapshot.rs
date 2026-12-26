@@ -455,21 +455,33 @@ impl IndexSnapshot {
 
     pub(crate) fn extend_context(
         &self,
-        ids: &mut BTreeMap<String, BTreeSet<PathBuf>>,
-        namespaces: &mut BTreeMap<String, BTreeSet<PathBuf>>,
+        files: &mut Vec<PathBuf>,
+        ids: &mut BTreeMap<String, BTreeSet<crate::validate::FileId>>,
+        namespaces: &mut BTreeMap<String, BTreeSet<crate::validate::FileId>>,
         cancel: &dyn CancelProbe,
     ) -> EngineResult<()> {
         if ids.is_empty() && namespaces.is_empty() {
             return cancel.check();
         }
         for (path, part) in self.parts.iter() {
+            let mut resolved = None;
+            let mut file_id = || {
+                *resolved.get_or_insert_with(|| {
+                    let full = Path::new(".").join(path);
+                    let pos = files.iter().position(|p| p == &full).unwrap_or_else(|| {
+                        files.push(full);
+                        files.len() - 1
+                    });
+                    crate::validate::FileId(pos as u32)
+                })
+            };
             cancel.check()?;
             for col in &part.columns {
                 if let Column::focus_ids(known) | Column::event_ids(known) = col {
                     for (id, paths) in ids.iter_mut() {
                         cancel.check()?;
                         if known.contains(id) {
-                            paths.insert(Path::new(".").join(path));
+                            paths.insert(file_id());
                         }
                     }
                 }
@@ -477,7 +489,7 @@ impl IndexSnapshot {
             for namespace in &part.namespaces {
                 cancel.check()?;
                 if let Some(paths) = namespaces.get_mut(namespace) {
-                    paths.insert(Path::new(".").join(path));
+                    paths.insert(file_id());
                 }
             }
         }

@@ -4,7 +4,7 @@ use super::*;
 
 pub(super) type ReferenceSites = BTreeMap<PathBuf, Vec<(Box<str>, SourceSpan)>>;
 
-impl ValidationScan {
+impl ValidationScan<PathBuf> {
     pub(super) fn capture_sites(
         &mut self,
         path: &Path,
@@ -117,7 +117,7 @@ impl ValidationScan {
     }
 }
 
-fn assigned_field(prefix: &str) -> Option<&str> {
+pub(super) fn assigned_field(prefix: &str) -> Option<&str> {
     let lhs = prefix
         .trim_end_matches('"')
         .trim_end()
