@@ -1135,7 +1135,7 @@ pub fn event_style_profile_json(
                 "mod_name": stat.mod_name,
                 "matched": stat.matched,
                 "with_desc": stat.with_desc,
-                "avg_desc_len": format!("{:.1}", stat.avg_desc_len).parse::<f64>().expect("formatted number"),
+                "avg_desc_len": json::decimal(stat.avg_desc_len, 1),
             })
         })
         .collect::<Vec<_>>();
@@ -1163,13 +1163,13 @@ pub fn event_style_profile_json(
         }),
         "title_shape" => json::record!({
             "matched": profile.title_count,
-            "avg_chars": format!("{:.1}", profile.avg_title_len).parse::<f64>().expect("formatted number"),
+            "avg_chars": json::decimal(profile.avg_title_len, 1),
         }),
         "option_shape" => json::record!({
             "matched": profile.option_count,
-            "avg_chars": format!("{:.1}", profile.avg_option_len).parse::<f64>().expect("formatted number"),
+            "avg_chars": json::decimal(profile.avg_option_len, 1),
             "median_chars": profile.median_option_len.unwrap_or(0),
-            "avg_options_per_event": format!("{:.1}", profile.avg_options_per_event).parse::<f64>().expect("formatted number"),
+            "avg_options_per_event": json::decimal(profile.avg_options_per_event, 1),
             "median_options_per_event": profile.median_options_per_event.unwrap_or(0),
         }),
         "voice_markers" => json::record!({

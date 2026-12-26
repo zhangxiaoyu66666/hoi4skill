@@ -1,0 +1,214 @@
+{
+  "apply_failure": [
+    {
+      "code": "No final Clausewitz GUI code is recommended while apply-gui-intent/final-check blockers are unresolved: `invalid \"asset\"`. Inspect `missing-workflow-evidence` and `missing-workflow-evidence` for exact blockers, indexed candidates, source snippets, and user questions. Repair the GUI intent or provide indexed evidence, then rerun gui-request-workflow; do not use earlier generic scripted_gui/interface/localisation candidates as final code.",
+      "must_rerun_final_check": true,
+      "reason": "apply_or_final_check_blockers_prevent_top_level_gui_code_candidates",
+      "relative_path": ".hoi4skill/apply_gui_evidence_required.md",
+      "role": "apply_gui_evidence_required",
+      "status": "blocked_no_clausewitz_candidate",
+      "written_to_mod": false
+    }
+  ],
+  "ir": {
+    "ai_boundary": "AI may provide AuthorIntent, candidates, questions, and repair suggestions; Rust writers assemble final HOI4 files from indexed local evidence only.",
+    "ir_types": [
+      {
+        "consumer": "mod-transaction-plan",
+        "must_include_evidence": true,
+        "name": "AuthorIntent",
+        "producer": "author-compiler-plan",
+        "role": "normalized user request, document row, or asset input"
+      },
+      {
+        "consumer": "writer-readiness-gate and mod-transaction-apply",
+        "must_include_evidence": true,
+        "name": "ModTransaction",
+        "producer": "mod-transaction-plan",
+        "role": "atomic dependency graph of operations and changed files"
+      },
+      {
+        "consumer": "system writer",
+        "must_include_evidence": true,
+        "name": "Operation",
+        "producer": "author compiler or schema-specific planner",
+        "role": "single focus/event/idea/history/map/gui/asset/localisation action"
+      },
+      {
+        "consumer": "scope-compat-audit and symbol-registration-audit",
+        "must_include_evidence": true,
+        "name": "ScopeContract",
+        "producer": "scope-container-contract",
+        "role": "container and scope compatibility rules from local indexed code"
+      },
+      {
+        "consumer": "mod-transaction-apply",
+        "must_include_evidence": true,
+        "name": "WriterPlan",
+        "producer": "writer-readiness-gate",
+        "role": "declared writer policy, apply flags, target files, and rollback record"
+      },
+      {
+        "consumer": "large-mod-release-gate",
+        "must_include_evidence": true,
+        "name": "RuntimeEvidence",
+        "producer": "runtime-evidence-gate",
+        "role": "validation, error-log, route, GUI, and map runtime acceptance layer"
+      },
+      {
+        "consumer": "large-mod-release-workflow",
+        "must_include_evidence": true,
+        "name": "ReleaseManifest",
+        "producer": "large-mod-release-gate",
+        "role": "reproducible release summary with inputs, knowledge version, reports, and rollback"
+      }
+    ],
+    "next_commands": [
+      "hoi4skill core-capability-audit --phase P81 --require-passed",
+      "hoi4skill author-compiler-plan --text <request> --game-root <hoi4> --mod-root <mod> --output .hoi4skill/author_plan.json",
+      "hoi4skill mod-transaction-plan --input .hoi4skill/author_plan.json --output .hoi4skill/transaction.json"
+    ],
+    "ok": true,
+    "phase": "P81",
+    "report_schemas": [
+      "hoi4skill.author_compiler_plan.v1",
+      "hoi4skill.mod_transaction_plan.v1",
+      "hoi4skill.scope_container_contract.v1",
+      "hoi4skill.writer_readiness_gate.v1",
+      "hoi4skill.runtime_evidence_gate.v1",
+      "hoi4skill.large_mod_release_gate.v1"
+    ],
+    "required_gate_fields": [
+      "schema",
+      "ok",
+      "status",
+      "blockers",
+      "next_commands",
+      "stop_conditions"
+    ],
+    "required_operation_fields": [
+      "operation_id",
+      "lane",
+      "source_kind",
+      "source_ref",
+      "target_file",
+      "changed_files",
+      "required_scopes",
+      "required_symbols",
+      "dependencies",
+      "rollback_record",
+      "questions"
+    ],
+    "runtime_acceptance_layers": [
+      "prewrite_evidence_ready",
+      "code_ready",
+      "runtime_log_ready",
+      "playable_ready"
+    ],
+    "schema": "hoi4skill.core_ir_contract.v1",
+    "status": "core_ir_contract_ready",
+    "writer_invariants": [
+      "writers only consume ModTransaction operations",
+      "apply requires --execute --final-check --atomic",
+      "writers may only change declared changed_files",
+      "unknown symbols, stale evidence, wrong scope, wrong container, missing assets, and runtime blockers stop release",
+      "prewrite_evidence_ready must not be treated as playable_ready"
+    ]
+  },
+  "lanes": {
+    "anti_hallucination_rule": "Each gameplay writer must consume only its lane_text field; unresolved or cross-lane lines must be repaired before weak-AI output is accepted.",
+    "blocker_count": 0,
+    "blockers": [],
+    "blocks": [
+      {
+        "lane": "focus",
+        "line": 1,
+        "reason": "explicit_lane",
+        "text": "国策：",
+        "warnings": []
+      },
+      {
+        "lane": "focus",
+        "line": 2,
+        "reason": "inherited",
+        "text": "标题：示例",
+        "warnings": []
+      },
+      {
+        "lane": "event_chain",
+        "line": 3,
+        "reason": "explicit_lane",
+        "text": "事件：",
+        "warnings": []
+      },
+      {
+        "lane": "event_chain",
+        "line": 4,
+        "reason": "contextual_field",
+        "text": "标题：测试",
+        "warnings": []
+      }
+    ],
+    "lane_count": 2,
+    "lane_text": {
+      "decisions_or_national_spirits": "",
+      "dynamic_modifiers": "",
+      "event_chain": "事件：\n标题：测试",
+      "focus": "国策：\n标题：示例",
+      "intent": "",
+      "localisation": ""
+    },
+    "lanes_present": [
+      "event_chain",
+      "focus"
+    ],
+    "line_count": 4,
+    "next_commands": [
+      "hoi4skill lane-isolation-audit --input <request> --require-passed",
+      "hoi4skill ingest-work-package-request --input <request> --mod-root <mod-root> --package <package>"
+    ],
+    "ok": true,
+    "schema": "hoi4skill.lane_isolation_audit.v1",
+    "status": "passed",
+    "warning_count": 0,
+    "warnings": []
+  },
+  "mount_failure": [
+    {
+      "code": "No final Clausewitz GUI code is recommended while gui-mount-audit blockers are unresolved: `no mount`. Inspect `missing-workflow-evidence` for exact missing window bindings, parent_window_token candidates, decision mounts, or map-window evidence. Repair the GUI intent or choose indexed parent/game code, then rerun gui-request-workflow.",
+      "must_rerun_final_check": true,
+      "reason": "gui_mount_audit_blockers_prevent_top_level_gui_code_candidates",
+      "relative_path": ".hoi4skill/gui_mount_evidence_required.md",
+      "role": "gui_mount_evidence_required",
+      "status": "blocked_no_clausewitz_candidate",
+      "written_to_mod": false
+    }
+  ],
+  "steps": {
+    "schema": "hoi4skill.work_package_run_steps.v1",
+    "steps": [
+      {
+        "command": "validate",
+        "error": "a\nb",
+        "kind": "audit",
+        "name": "步骤 \"1\"",
+        "status": "failed"
+      },
+      {
+        "command": "context",
+        "error": null,
+        "kind": "check",
+        "name": "next",
+        "status": "ok"
+      }
+    ]
+  },
+  "success": [],
+  "validation": {
+    "errors": [],
+    "ok": null,
+    "ran": false,
+    "status": null,
+    "warnings": []
+  }
+}

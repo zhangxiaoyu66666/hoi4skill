@@ -102,72 +102,40 @@ pub struct UiCosmeticReport<'a> {
 }
 
 pub fn ui_cosmetic_plan_json(report: UiCosmeticReport<'_>) -> String {
-    let mut map = BTreeMap::new();
-    map.insert(
-        "schema".to_string(),
-        json_str("hoi4skill.ui_cosmetic_common_plan.v1"),
-    );
-    map.insert("ok".to_string(), json_bool(report.ok).to_string());
-    map.insert(
-        "status".to_string(),
-        json_str(if report.ok {
-            "ui_cosmetic_plan_ready"
-        } else {
-            "ui_cosmetic_plan_blocked"
-        }),
-    );
-    map.insert("common_dir".to_string(), json_str(report.common_dir));
-    map.insert("id".to_string(), json_str(report.id));
-    map.insert(
-        "target_root".to_string(),
-        json_str(&report.target_root.display().to_string()),
-    );
-    map.insert(
-        "template_evidence".to_string(),
-        json_array(report.template_evidence),
-    );
-    map.insert(
-        "asset".to_string(),
-        ui_cosmetic_asset_json(report.asset_status),
-    );
-    map.insert("sprite".to_string(), json_optional_str(report.sprite));
-    map.insert(
-        "sprite_registered".to_string(),
-        json_optional_bool(report.sprite_registered),
-    );
-    map.insert(
-        "visual_runtime_smoke".to_string(),
-        json_array(&[
-            "gui-visual-smoke or gui-runtime-visual-probe for display changes".to_string(),
-            "runtime-error-regression before release gate".to_string(),
-            "release gate should warn but not block core content for cosmetic-only TODOs"
-                .to_string(),
-        ]),
-    );
-    map.insert("todos".to_string(), json_array(report.todos));
-    map.insert("blockers".to_string(), json_array(report.blockers));
-    map.insert(
-        "rules".to_string(),
-        json_array(&[
-            "P21 only registers resources, learns templates, and validates references".to_string(),
-            "missing template means TODO/plan only, no execute".to_string(),
-            "cosmetic risk must be visible in release gate but should not block core content generation".to_string(),
-        ]),
-    );
-    json_raw_object(&map) + "\n"
+    json::with_newline(json::report_object! {
+        "asset" => json::embedded(&ui_cosmetic_asset_json(report.asset_status)),
+        "blockers" => report.blockers,
+        "common_dir" => report.common_dir,
+        "id" => report.id,
+        "ok" => report.ok,
+        "rules" => [
+            "P21 only registers resources, learns templates, and validates references",
+            "missing template means TODO/plan only, no execute",
+            "cosmetic risk must be visible in release gate but should not block core content generation",
+        ],
+        "schema" => "hoi4skill.ui_cosmetic_common_plan.v1",
+        "sprite" => report.sprite,
+        "sprite_registered" => report.sprite_registered,
+        "status" => if report.ok { "ui_cosmetic_plan_ready" } else { "ui_cosmetic_plan_blocked" },
+        "target_root" => report.target_root.to_string_lossy(),
+        "template_evidence" => report.template_evidence,
+        "todos" => report.todos,
+        "visual_runtime_smoke" => [
+            "gui-visual-smoke or gui-runtime-visual-probe for display changes".to_string(), "runtime-error-regression before release gate".to_string(), "release gate should warn but not block core content for cosmetic-only TODOs".to_string(),
+        ],
+    })
 }
 
 fn ui_cosmetic_asset_json(status: Option<&UiCosmeticAssetStatus>) -> String {
     let Some(status) = status else {
         return "null".to_string();
     };
-    format!(
-        "{{\"requested\": {}, \"resolved\": {}, \"exists\": {}, \"extension\": {}}}",
-        json_str(&status.requested),
-        json_optional_str(status.resolved.as_deref()),
-        json_bool(status.exists),
-        json_optional_str(status.extension.as_deref())
-    )
+    json::report_object! {
+        "requested" => status.requested,
+        "resolved" => status.resolved.as_deref(),
+        "exists" => status.exists,
+        "extension" => status.extension.as_deref(),
+    }
 }
 
 pub fn sanitize_ui_cosmetic_file_stem(value: &str) -> String {
@@ -236,46 +204,18 @@ pub fn ui_cosmetic_apply_json(
     blockers: &[String],
     rollback_blockers: &[String],
 ) -> String {
-    let mut map = BTreeMap::new();
-    map.insert(
-        "schema".to_string(),
-        json_str("hoi4skill.ui_cosmetic_common_apply.v1"),
-    );
-    map.insert("ok".to_string(), json_bool(ok).to_string());
-    map.insert(
-        "status".to_string(),
-        json_str(if ok {
-            "ui_cosmetic_applied"
-        } else {
-            "ui_cosmetic_apply_blocked"
-        }),
-    );
-    map.insert("input".to_string(), json_str(&input.display().to_string()));
-    map.insert("common_dir".to_string(), json_str(common_dir));
-    map.insert("id".to_string(), json_str(id));
-    map.insert(
-        "transaction".to_string(),
-        json_str(if ok {
-            "committed_ui_cosmetic_skeleton_files"
-        } else if changed_files.is_empty() {
-            "not_started_no_files_changed"
-        } else {
-            "rollback_attempted"
-        }),
-    );
-    map.insert("changed_files".to_string(), json_array(changed_files));
-    map.insert(
-        "rollback_ok".to_string(),
-        json_bool(rollback_blockers.is_empty()).to_string(),
-    );
-    map.insert(
-        "rollback_blockers".to_string(),
-        json_array(rollback_blockers),
-    );
-    map.insert("blockers".to_string(), json_array(blockers));
-    map.insert(
-        "final_check".to_string(),
-        json_str("run gui-visual-smoke or gui-runtime-visual-probe plus runtime-error-regression after filling cosmetic skeletons"),
-    );
-    json_raw_object(&map) + "\n"
+    json::with_newline(json::report_object! {
+        "blockers" => blockers,
+        "changed_files" => changed_files,
+        "common_dir" => common_dir,
+        "final_check" => "run gui-visual-smoke or gui-runtime-visual-probe plus runtime-error-regression after filling cosmetic skeletons",
+        "id" => id,
+        "input" => input.to_string_lossy(),
+        "ok" => ok,
+        "rollback_blockers" => rollback_blockers,
+        "rollback_ok" => rollback_blockers.is_empty(),
+        "schema" => "hoi4skill.ui_cosmetic_common_apply.v1",
+        "status" => if ok { "ui_cosmetic_applied" } else { "ui_cosmetic_apply_blocked" },
+        "transaction" => if ok { "committed_ui_cosmetic_skeleton_files" } else if changed_files.is_empty() { "not_started_no_files_changed" } else { "rollback_attempted" },
+    })
 }

@@ -90,17 +90,16 @@ pub fn parse_popularity_pair(raw: &str) -> EngineResult<(String, i64)> {
 }
 
 pub fn render_popularity_rows(values: &[(String, i64)]) -> String {
-    values
+    let rows = values
         .iter()
         .map(|(ideology, value)| {
-            format!(
-                "{{\"ideology\": {}, \"value\": {}}}",
-                json_str(ideology),
-                value
-            )
+            json::record!({
+                "ideology": ideology,
+                "value": value,
+            })
         })
-        .collect::<Vec<_>>()
-        .join(", ")
+        .collect::<Vec<_>>();
+    json::report_entries(&rows, false)
 }
 
 pub fn cosmetic_localisation_state(index: &GameIndex, cosmetic: &str) -> Vec<(String, bool)> {
@@ -143,31 +142,29 @@ pub fn flag_triplet_state(game_root: &Path, flag_id: &str) -> Vec<(PathBuf, bool
 }
 
 pub fn render_key_state_rows(values: &[(String, bool)]) -> String {
-    values
+    let rows = values
         .iter()
         .map(|(key, exists)| {
-            format!(
-                "{{\"key\": {}, \"exists\": {}}}",
-                json_str(key),
-                json_bool(*exists)
-            )
+            json::record!({
+                "key": key,
+                "exists": *exists,
+            })
         })
-        .collect::<Vec<_>>()
-        .join(", ")
+        .collect::<Vec<_>>();
+    json::report_entries(&rows, false)
 }
 
 pub fn render_path_state_rows(values: &[(PathBuf, bool)]) -> String {
-    values
+    let rows = values
         .iter()
         .map(|(path, exists)| {
-            format!(
-                "{{\"path\": {}, \"exists\": {}}}",
-                json_str(&path.display().to_string()),
-                json_bool(*exists)
-            )
+            json::record!({
+                "path": path.to_string_lossy(),
+                "exists": *exists,
+            })
         })
-        .collect::<Vec<_>>()
-        .join(", ")
+        .collect::<Vec<_>>();
+    json::report_entries(&rows, false)
 }
 
 pub fn effect_available_or_unknown(index: &GameIndex, effect: &str) -> bool {
@@ -209,7 +206,7 @@ pub fn render_indexed_roots(index: Option<&GameIndex>) -> String {
                 .iter()
                 .map(|path| path.display().to_string())
                 .collect::<Vec<_>>();
-            json_array(&roots)
+            json::report_json(&roots)
         })
         .unwrap_or_else(|| "[]".to_string())
 }

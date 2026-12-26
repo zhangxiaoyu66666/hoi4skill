@@ -51,41 +51,27 @@ pub fn scan_dependency_province_definitions(
 }
 
 pub fn dependency_history_states_json(values: &[DependencyHistoryState]) -> String {
-    format!(
-        "[{}]",
-        values
+    json::report_json(&values
             .iter()
             .map(|value| {
-                format!(
-                    "{{\"root\": {}, \"state\": {}}}",
-                    json_str(&value.root),
-                    history_states_json(std::slice::from_ref(&value.state))
-                        .trim_start_matches('[')
-                        .trim_end_matches(']')
-                )
+                json::record!({
+                "root": value.root,
+                "state": json::embedded(history_states_json(std::slice::from_ref(&value.state)).trim_start_matches('[').trim_end_matches(']')),
             })
-            .collect::<Vec<_>>()
-            .join(", ")
-    )
+            })
+            .collect::<Vec<_>>())
 }
 
 pub fn dependency_province_definitions_json(values: &[DependencyProvinceDefinition]) -> String {
-    format!(
-        "[{}]",
-        values
+    json::report_json(&values
             .iter()
             .map(|value| {
-                format!(
-                    "{{\"root\": {}, \"definition\": {}}}",
-                    json_str(&value.root),
-                    province_definitions_json(std::slice::from_ref(&value.definition))
-                        .trim_start_matches('[')
-                        .trim_end_matches(']')
-                )
+                json::record!({
+                "root": value.root,
+                "definition": json::embedded(province_definitions_json(std::slice::from_ref(&value.definition)).trim_start_matches('[').trim_end_matches(']')),
             })
-            .collect::<Vec<_>>()
-            .join(", ")
-    )
+            })
+            .collect::<Vec<_>>())
 }
 
 pub fn first_labeled_number(text: &str, label: &str) -> Option<i64> {
@@ -379,53 +365,41 @@ pub fn plan_history_edit(
         recommended_strategy = "state_scoped_scripted_effect";
     }
 
-    let mut out = String::new();
-    out.push_str("{\n");
-    out.push_str("  \"schema\": \"hoi4skill.history_edit_plan.v1\",\n");
-    out.push_str(&format!(
-        "  \"mod_root\": {},\n",
-        json_str(&root.display().to_string())
-    ));
-    out.push_str(&format!("  \"request_text\": {},\n", json_str(text)));
-    out.push_str(&format!(
-        "  \"requested\": {{\"tag\": {}, \"target_hint\": {}, \"state_id\": {}, \"province_id\": {}, \"capital_province_id\": {}}},\n",
-        json_optional_str(requested_tag.as_deref()),
-        json_optional_str(target_name.as_deref()),
-        json_optional_i64(requested_state_id),
-        json_optional_i64(requested_province_id),
-        json_optional_i64(requested_capital_id)
-    ));
-    out.push_str(&format!(
-        "  \"evidence\": {{\"local_history_states\": {}, \"local_province_definitions\": {}, \"dependency_history_states\": {}, \"dependency_province_definitions\": {}, \"game_index_available\": {}, \"game_index_state_count\": {}, \"game_index_province_count\": {}}},\n",
-        history_states_json(&local_states),
-        province_definitions_json(&local_provinces),
-        dependency_history_states_json(&dependency_states),
-        dependency_province_definitions_json(&dependency_provinces),
-        json_bool(game_index.is_some()),
-        game_index.map(|index| index.state_ids.len()).unwrap_or(0),
-        game_index.map(|index| index.province_ids.len()).unwrap_or(0)
-    ));
-    out.push_str(&format!(
-        "  \"checks\": {{\"state_id_known\": {}, \"state_file_local\": {}, \"state_file_dependency\": {}, \"province_id_known\": {}, \"capital_province_id_known\": {}, \"capital_value_also_state_id\": {}}},\n",
-        json_bool(requested_state_id.is_some_and(|id| state_id_known(id, &local_states, &dependency_states, game_index))),
-        json_optional_str(local_state_match.map(|state| state.file.as_str())),
-        json_optional_str(dependency_state_match.as_ref().map(|state| state.state.file.as_str())),
-        json_bool(province_known),
-        json_bool(capital_known),
-        json_bool(capital_hits_state_id)
-    ));
-    out.push_str(&format!(
-        "  \"decision\": {{\"recommended_strategy\": {}, \"direct_history_edit_allowed\": {}, \"safe_generated_targets\": {}, \"warnings\": {}, \"skipped\": {}}},\n",
-        json_str(recommended_strategy),
-        json_bool(direct_history_edit_allowed),
-        json_array(&safe_history_targets(options.prefix.unwrap_or("mod"), recommended_strategy)),
-        json_array(&warnings),
-        json_array(&skipped)
-    ));
-    out.push_str(&format!(
-        "  \"prompt_rules\": {}\n",
-        json_array(&history_prompt_rules())
-    ));
-    out.push_str("}\n");
-    Ok(out)
+    Ok(json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.history_edit_plan.v1",
+        "mod_root" => root.to_string_lossy(),
+        "request_text" => text,
+        "requested" => json::record!({
+            "tag": requested_tag.as_deref(),
+            "target_hint": target_name.as_deref(),
+            "state_id": requested_state_id,
+            "province_id": requested_province_id,
+            "capital_province_id": requested_capital_id,
+        }),
+        "evidence" => json::record!({
+            "local_history_states": local_states,
+            "local_province_definitions": local_provinces,
+            "dependency_history_states": json::embedded(&dependency_history_states_json(&dependency_states)),
+            "dependency_province_definitions": json::embedded(&dependency_province_definitions_json(&dependency_provinces)),
+            "game_index_available": game_index.is_some(),
+            "game_index_state_count": game_index.map(|index| index.state_ids.len()).unwrap_or(0),
+            "game_index_province_count": game_index.map(|index| index.province_ids.len()).unwrap_or(0),
+        }),
+        "checks" => json::record!({
+            "state_id_known": requested_state_id.is_some_and(|id| state_id_known(id, &local_states, &dependency_states, game_index)),
+            "state_file_local": local_state_match.map(|state| state.file.as_str()),
+            "state_file_dependency": dependency_state_match.as_ref().map(|state| state.state.file.as_str()),
+            "province_id_known": province_known,
+            "capital_province_id_known": capital_known,
+            "capital_value_also_state_id": capital_hits_state_id,
+        }),
+        "decision" => json::record!({
+            "recommended_strategy": recommended_strategy,
+            "direct_history_edit_allowed": direct_history_edit_allowed,
+            "safe_generated_targets": safe_history_targets(options.prefix.unwrap_or("mod"), recommended_strategy),
+            "warnings": warnings,
+            "skipped": skipped,
+        }),
+        "prompt_rules" => history_prompt_rules(),
+    }))
 }

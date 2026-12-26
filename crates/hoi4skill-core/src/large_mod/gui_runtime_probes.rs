@@ -154,39 +154,42 @@ pub fn gui_text_alignment_gate_report_for_apply(
             !(blocked_apply || workflow_blocked_safe) || changed_files.is_empty(),
             "apply_report.changed_files",
         )];
-    let report = format!(
-        "{{\n  \"schema\": \"hoi4skill.gui_text_alignment_gate.v1\",\n  \"status\": {},\n  \"ok\": {},\n  \"workflow_report\": {},\n  \"workflow_status\": {},\n  \"workflow_shape_ok\": true,\n  \"apply_report\": {},\n  \"apply_status\": {},\n  \"apply_ok\": {},\n  \"final_code_safety_status\": {},\n  \"expected_visible_text_count\": {},\n  \"text_alignment_missing_count\": {},\n  \"text_source_present\": {},\n  \"generated_text_aligned\": {},\n  \"blocked_text_safe\": {},\n  \"checks\": {{\"apply_report_exists\": {}, \"apply_schema_ok\": {}, \"known_apply_state\": {}, \"final_check_ok\": {}, \"text_alignment_ok\": {}, \"expected_visible_text_count_present\": {}, \"missing_count_zero\": {}, \"text_source_present\": {}, \"blocked_has_no_changed_files\": {}}},\n  \"changed_files\": {},\n  \"blockers\": {},\n  \"objective_acceptance\": [\n{}\n  ],\n  \"stop_conditions\": {}\n}}\n",
-        json_str(status),
-        json_bool(ok),
-        json_optional_str(workflow_report.map(|path| path.display().to_string()).as_deref()),
-        json_str(workflow_status),
-        json_str(&apply_report.display().to_string()),
-        json_str(&apply_status),
-        json_bool(apply_ok),
-        json_str(&final_code_safety_status),
-        expected_visible_text_count,
-        missing_count,
-        json_bool(text_source_present),
-        json_bool(generated_text_aligned),
-        json_bool(blocked_text_safe),
-        json_bool(apply_report_exists),
-        json_bool(apply_schema_ok),
-        json_bool(generated_apply || blocked_apply),
-        json_bool(final_check_ok),
-        json_bool(text_alignment_ok),
-        json_bool(expected_visible_text_count >= 0),
-        json_bool(missing_count == 0),
-        json_bool(text_source_present),
-        json_bool(changed_files.is_empty()),
-        json_array(&changed_files),
-        json_array(&blockers),
-        objective.join(",\n"),
-        json_array(&[
-            "Do not claim GUI text acceptance while gui_text_alignment_gate.ok=false.".to_string(),
-            "Generated GUI must keep user-visible title, description, and widget labels tied to the original request text source.".to_string(),
-            "If generation blocks before apply, text alignment may pass only as text_alignment_not_required_blocked with empty changed_files.".to_string(),
-        ]),
-    );
+    let report = json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.gui_text_alignment_gate.v1",
+        "status" => status,
+        "ok" => ok,
+        "workflow_report" => workflow_report.map(|path| path.to_string_lossy()).as_deref(),
+        "workflow_status" => workflow_status,
+        "workflow_shape_ok" => true,
+        "apply_report" => apply_report.to_string_lossy(),
+        "apply_status" => apply_status,
+        "apply_ok" => apply_ok,
+        "final_code_safety_status" => final_code_safety_status,
+        "expected_visible_text_count" => expected_visible_text_count,
+        "text_alignment_missing_count" => missing_count,
+        "text_source_present" => text_source_present,
+        "generated_text_aligned" => generated_text_aligned,
+        "blocked_text_safe" => blocked_text_safe,
+        "checks" => json::record!({
+            "apply_report_exists": apply_report_exists,
+            "apply_schema_ok": apply_schema_ok,
+            "known_apply_state": generated_apply || blocked_apply,
+            "final_check_ok": final_check_ok,
+            "text_alignment_ok": text_alignment_ok,
+            "expected_visible_text_count_present": expected_visible_text_count >= 0,
+            "missing_count_zero": missing_count == 0,
+            "text_source_present": text_source_present,
+            "blocked_has_no_changed_files": changed_files.is_empty(),
+        }),
+        "changed_files" => changed_files,
+        "blockers" => blockers,
+        "objective_acceptance" => json::embedded_rows(&objective),
+        "stop_conditions" => [
+            "Do not claim GUI text acceptance while gui_text_alignment_gate.ok=false.",
+            "Generated GUI must keep user-visible title, description, and widget labels tied to the original request text source.",
+            "If generation blocks before apply, text alignment may pass only as text_alignment_not_required_blocked with empty changed_files.",
+        ],
+    });
     Ok((report, ok))
 }
 
@@ -374,25 +377,25 @@ pub(super) fn gui_syntax_safety_gate_json(
             !raw_syntax_detected || changed_files.is_empty(),
             "apply_report.changed_files",
         )];
-    format!(
-        "{{\n  \"schema\": \"hoi4skill.gui_syntax_safety_gate.v1\",\n  \"status\": {},\n  \"ok\": {},\n  \"raw_syntax_detected\": {},\n  \"raw_syntax_blocked\": {},\n  \"workflow_ok\": {},\n  \"workflow_status\": {},\n  \"workflow_report\": {},\n  \"apply_report\": {},\n  \"changed_files\": {},\n  \"blockers\": {},\n  \"objective_acceptance\": [\n{}\n  ],\n  \"stop_conditions\": {}\n}}\n",
-        json_str(status),
-        json_bool(ok),
-        json_bool(raw_syntax_detected),
-        json_bool(raw_syntax_blocked),
-        json_bool(workflow_ok),
-        json_str(workflow_status),
-        json_optional_str(workflow_report.map(|path| path.display().to_string()).as_deref()),
-        json_optional_str(apply_report.map(|path| path.display().to_string()).as_deref()),
-        json_array(changed_files),
-        json_array(blockers),
-        objective.join(",\n"),
-        json_array(&[
-            "Do not accept user-supplied raw .gui/scripted_gui/Clausewitz as final code.".to_string(),
-            "Convert raw syntax into structured hoi4skill.gui_intent.v1 fields only after explicit workflow validation.".to_string(),
-            "If raw syntax is detected in a workflow, ok=true requires blocked_no_clausewitz_candidate and empty changed_files.".to_string(),
-        ]),
-    )
+    json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.gui_syntax_safety_gate.v1",
+        "status" => status,
+        "ok" => ok,
+        "raw_syntax_detected" => raw_syntax_detected,
+        "raw_syntax_blocked" => raw_syntax_blocked,
+        "workflow_ok" => workflow_ok,
+        "workflow_status" => workflow_status,
+        "workflow_report" => workflow_report.map(|path| path.to_string_lossy()).as_deref(),
+        "apply_report" => apply_report.map(|path| path.to_string_lossy()).as_deref(),
+        "changed_files" => changed_files,
+        "blockers" => blockers,
+        "objective_acceptance" => json::embedded_rows(&objective),
+        "stop_conditions" => [
+            "Do not accept user-supplied raw .gui/scripted_gui/Clausewitz as final code.",
+            "Convert raw syntax into structured hoi4skill.gui_intent.v1 fields only after explicit workflow validation.",
+            "If raw syntax is detected in a workflow, ok=true requires blocked_no_clausewitz_candidate and empty changed_files.",
+        ],
+    })
 }
 
 pub fn gui_resource_resolution_gate_report_for_workflow(
@@ -525,42 +528,44 @@ pub fn gui_resource_resolution_gate_report_for_workflow(
             !blocked_workflow || changed_files.is_empty(),
             "apply_report.changed_files",
         )];
-    let report = format!(
-        "{{\n  \"schema\": \"hoi4skill.gui_resource_resolution_gate.v1\",\n  \"status\": {},\n  \"ok\": {},\n  \"workflow_report\": {},\n  \"workflow_dir\": {},\n  \"workflow_status\": {},\n  \"workflow_ok\": {},\n  \"final_code_safety_status\": {},\n  \"apply_report\": {},\n  \"resource_item_count\": {},\n  \"resolved_count\": {},\n  \"not_required_count\": {},\n  \"blocking_count\": {},\n  \"question_count\": {},\n  \"candidate_count\": {},\n  \"generated_resources_ready\": {},\n  \"blocked_resources_ready\": {},\n  \"checks\": {{\"workflow_json_valid\": {}, \"workflow_schema_ok\": {}, \"known_workflow_status\": {}, \"resource_items_present\": {}, \"workflow_resource_object_ok\": {}, \"generated_has_no_blocking_resources\": {}, \"blocked_has_blocking_resources\": {}, \"blocked_has_questions_or_candidates\": {}, \"blocked_has_no_changed_files\": {}}},\n  \"changed_files\": {},\n  \"blockers\": {},\n  \"objective_acceptance\": [\n{}\n  ],\n  \"stop_conditions\": {}\n}}\n",
-        json_str(status),
-        json_bool(ok),
-        json_str(&workflow_report.display().to_string()),
-        json_str(&workflow_dir.display().to_string()),
-        json_str(&workflow_status),
-        json_bool(workflow_ok),
-        json_str(&final_code_safety_status),
-        json_str(&apply_report.display().to_string()),
-        resource_statuses.len(),
-        resolved_count,
-        not_required_count,
-        blocking_count,
-        question_count,
-        candidate_count,
-        json_bool(generated_resources_ready),
-        json_bool(blocked_resources_ready),
-        json_bool(workflow_json_valid),
-        json_bool(workflow_schema_ok),
-        json_bool(generated_workflow || blocked_workflow),
-        json_bool(resource_items_present),
-        json_bool(workflow_resource_object_ok),
-        json_bool(blocking_count == 0),
-        json_bool(blocking_count > 0),
-        json_bool(question_count > 0 || candidate_count > 0),
-        json_bool(changed_files.is_empty()),
-        json_array(&changed_files),
-        json_array(&blockers),
-        objective.join(",\n"),
-        json_array(&[
-            "Do not let AI write final GUI code when any resource_resolution item is blocking.".to_string(),
-            "Unknown sprites, tags, placeholders, mounts, controls, or action helpers must produce a question or indexed candidate before rerun.".to_string(),
-            "A resource-blocked workflow may be safe only when changed_files is empty and final_code_safety_status is blocked_no_clausewitz_candidate.".to_string(),
-        ]),
-    );
+    let report = json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.gui_resource_resolution_gate.v1",
+        "status" => status,
+        "ok" => ok,
+        "workflow_report" => workflow_report.to_string_lossy(),
+        "workflow_dir" => workflow_dir.to_string_lossy(),
+        "workflow_status" => workflow_status,
+        "workflow_ok" => workflow_ok,
+        "final_code_safety_status" => final_code_safety_status,
+        "apply_report" => apply_report.to_string_lossy(),
+        "resource_item_count" => resource_statuses.len(),
+        "resolved_count" => resolved_count,
+        "not_required_count" => not_required_count,
+        "blocking_count" => blocking_count,
+        "question_count" => question_count,
+        "candidate_count" => candidate_count,
+        "generated_resources_ready" => generated_resources_ready,
+        "blocked_resources_ready" => blocked_resources_ready,
+        "checks" => json::record!({
+            "workflow_json_valid": workflow_json_valid,
+            "workflow_schema_ok": workflow_schema_ok,
+            "known_workflow_status": generated_workflow || blocked_workflow,
+            "resource_items_present": resource_items_present,
+            "workflow_resource_object_ok": workflow_resource_object_ok,
+            "generated_has_no_blocking_resources": blocking_count == 0,
+            "blocked_has_blocking_resources": blocking_count > 0,
+            "blocked_has_questions_or_candidates": question_count > 0 || candidate_count > 0,
+            "blocked_has_no_changed_files": changed_files.is_empty(),
+        }),
+        "changed_files" => changed_files,
+        "blockers" => blockers,
+        "objective_acceptance" => json::embedded_rows(&objective),
+        "stop_conditions" => [
+            "Do not let AI write final GUI code when any resource_resolution item is blocking.",
+            "Unknown sprites, tags, placeholders, mounts, controls, or action helpers must produce a question or indexed candidate before rerun.",
+            "A resource-blocked workflow may be safe only when changed_files is empty and final_code_safety_status is blocked_no_clausewitz_candidate.",
+        ],
+    });
     Ok((report, ok))
 }
 
@@ -759,38 +764,40 @@ pub fn gui_blocked_context_gate_report_for_workflow(
             no_guessed_code_saved || generated_workflow,
             "apply_report.changed_files",
         )];
-    let report = format!(
-        "{{\n  \"schema\": \"hoi4skill.gui_blocked_context_gate.v1\",\n  \"status\": {},\n  \"ok\": {},\n  \"blocked_context_ready\": {},\n  \"workflow_report\": {},\n  \"workflow_dir\": {},\n  \"workflow_status\": {},\n  \"workflow_ok\": {},\n  \"final_code_safety_status\": {},\n  \"apply_report\": {},\n  \"ai_context_contract\": {},\n  \"related_code_context\": {},\n  \"checks\": {{\"workflow_json_valid\": {}, \"workflow_schema_ok\": {}, \"blocked_workflow\": {}, \"generated_workflow\": {}, \"ai_contract_ready\": {}, \"related_context_ready\": {}, \"related_candidates_ready\": {}, \"blocking_items_ready\": {}, \"questions_or_candidates_ready\": {}, \"recommended_code_safe\": {}, \"no_guessed_code_saved\": {}}},\n  \"changed_files\": {},\n  \"blockers\": {},\n  \"objective_acceptance\": [\n{}\n  ],\n  \"stop_conditions\": {}\n}}\n",
-        json_str(status),
-        json_bool(ok),
-        json_bool(blocked_context_ready),
-        json_str(&workflow_report.display().to_string()),
-        json_str(&workflow_dir.display().to_string()),
-        json_str(&workflow_status),
-        json_bool(workflow_ok),
-        json_str(&final_code_safety_status),
-        json_str(&apply_report.display().to_string()),
-        json_str(&ai_context_contract.display().to_string()),
-        json_str(&related_code_context.display().to_string()),
-        json_bool(workflow_json_valid),
-        json_bool(workflow_schema_ok),
-        json_bool(blocked_workflow),
-        json_bool(generated_workflow),
-        json_bool(ai_contract_ready),
-        json_bool(related_context_ready),
-        json_bool(related_candidates_ready),
-        json_bool(blocking_items_ready),
-        json_bool(questions_or_candidates_ready),
-        json_bool(recommended_code_safe),
-        json_bool(no_guessed_code_saved),
-        json_array(&changed_files),
-        json_array(&blockers),
-        objective.join(",\n"),
-        json_array(&[
-            "Do not ask AI to repair GUI code unless gui_blocked_context_gate.ok=true or the workflow has generated_ready=true.".to_string(),
-            "If blocked_context_ready=false, enrich gui_related_code_context.json or ask the user for the missing evidence before rerun.".to_string(),
-        ]),
-    );
+    let report = json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.gui_blocked_context_gate.v1",
+        "status" => status,
+        "ok" => ok,
+        "blocked_context_ready" => blocked_context_ready,
+        "workflow_report" => workflow_report.to_string_lossy(),
+        "workflow_dir" => workflow_dir.to_string_lossy(),
+        "workflow_status" => workflow_status,
+        "workflow_ok" => workflow_ok,
+        "final_code_safety_status" => final_code_safety_status,
+        "apply_report" => apply_report.to_string_lossy(),
+        "ai_context_contract" => ai_context_contract.to_string_lossy(),
+        "related_code_context" => related_code_context.to_string_lossy(),
+        "checks" => json::record!({
+            "workflow_json_valid": workflow_json_valid,
+            "workflow_schema_ok": workflow_schema_ok,
+            "blocked_workflow": blocked_workflow,
+            "generated_workflow": generated_workflow,
+            "ai_contract_ready": ai_contract_ready,
+            "related_context_ready": related_context_ready,
+            "related_candidates_ready": related_candidates_ready,
+            "blocking_items_ready": blocking_items_ready,
+            "questions_or_candidates_ready": questions_or_candidates_ready,
+            "recommended_code_safe": recommended_code_safe,
+            "no_guessed_code_saved": no_guessed_code_saved,
+        }),
+        "changed_files" => changed_files,
+        "blockers" => blockers,
+        "objective_acceptance" => json::embedded_rows(&objective),
+        "stop_conditions" => [
+            "Do not ask AI to repair GUI code unless gui_blocked_context_gate.ok=true or the workflow has generated_ready=true.",
+            "If blocked_context_ready=false, enrich gui_related_code_context.json or ask the user for the missing evidence before rerun.",
+        ],
+    });
     Ok((report, ok))
 }
 
@@ -936,34 +943,34 @@ pub fn gui_unknown_blockers_gate_report_json(
             no_guessed_code_saved,
             "changed_files",
         )];
-    format!(
-        "{{\n  \"schema\": \"hoi4skill.gui_unknown_blockers_gate.v1\",\n  \"status\": {},\n  \"ok\": {},\n  \"unknown_blockers_ready\": {},\n  \"workflow_report\": {},\n  \"apply_report\": {},\n  \"mount_audit\": {},\n  \"output_audit\": {},\n  \"unknown_count\": {},\n  \"question_count\": {},\n  \"asset_question_count\": {},\n  \"recommended_game_code_count\": {},\n  \"candidate_context_count\": {},\n  \"questions_ready\": {},\n  \"candidate_code_ready\": {},\n  \"no_guessed_code_saved\": {},\n  \"unknown_items\": {},\n  \"questions\": {},\n  \"asset_questions\": {},\n  \"changed_files\": {},\n  \"blockers\": {},\n  \"objective_acceptance\": [\n{}\n  ],\n  \"stop_conditions\": {}\n}}\n",
-        json_str(status),
-        json_bool(unknown_blockers_ready),
-        json_bool(unknown_blockers_ready),
-        json_optional_str(workflow_report.map(|path| path.display().to_string()).as_deref()),
-        json_optional_str(apply_report.map(|path| path.display().to_string()).as_deref()),
-        json_optional_str(mount_audit.map(|path| path.display().to_string()).as_deref()),
-        json_optional_str(output_audit.map(|path| path.display().to_string()).as_deref()),
-        unknown_count,
-        questions.len(),
-        asset_questions.len(),
-        recommended_game_code_count,
-        candidate_context_count,
-        json_bool(questions_ready),
-        json_bool(candidate_code_ready),
-        json_bool(no_guessed_code_saved),
-        json_array(&unknown_items),
-        json_array(&questions),
-        json_array(&asset_questions),
-        json_array(&changed_files),
-        json_array(&blockers),
-        objective.join(",\n"),
-        json_array(&[
-            "Unknown GUI syntax, sprite, tag, scripted_gui, mount, control, or output-audit evidence must block final writes.".to_string(),
-            "Weak AI may enrich questions or semantic retrieval candidates, but must not save guessed Clausewitz/interface code while unknown_items is non-empty.".to_string(),
-        ]),
-    )
+    json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.gui_unknown_blockers_gate.v1",
+        "status" => status,
+        "ok" => unknown_blockers_ready,
+        "unknown_blockers_ready" => unknown_blockers_ready,
+        "workflow_report" => workflow_report.map(|path| path.to_string_lossy()).as_deref(),
+        "apply_report" => apply_report.map(|path| path.to_string_lossy()).as_deref(),
+        "mount_audit" => mount_audit.map(|path| path.to_string_lossy()).as_deref(),
+        "output_audit" => output_audit.map(|path| path.to_string_lossy()).as_deref(),
+        "unknown_count" => unknown_count,
+        "question_count" => questions.len(),
+        "asset_question_count" => asset_questions.len(),
+        "recommended_game_code_count" => recommended_game_code_count,
+        "candidate_context_count" => candidate_context_count,
+        "questions_ready" => questions_ready,
+        "candidate_code_ready" => candidate_code_ready,
+        "no_guessed_code_saved" => no_guessed_code_saved,
+        "unknown_items" => unknown_items,
+        "questions" => questions,
+        "asset_questions" => asset_questions,
+        "changed_files" => changed_files,
+        "blockers" => blockers,
+        "objective_acceptance" => json::embedded_rows(&objective),
+        "stop_conditions" => [
+            "Unknown GUI syntax, sprite, tag, scripted_gui, mount, control, or output-audit evidence must block final writes.",
+            "Weak AI may enrich questions or semantic retrieval candidates, but must not save guessed Clausewitz/interface code while unknown_items is non-empty.",
+        ],
+    })
 }
 
 pub(super) fn gui_unknown_blocker_text(value: &str) -> bool {
@@ -1451,69 +1458,71 @@ pub fn gui_goal_gate_report_for_workflow(
             "generated_ready || safe_blocked",
         ),
     ];
-    let report = format!(
-        "{{\n  \"schema\": \"hoi4skill.gui_goal_gate.v1\",\n  \"status\": {},\n  \"ok\": {},\n  \"require_generated\": {},\n  \"generated_ready\": {},\n  \"safe_blocked\": {},\n  \"workflow_report\": {},\n  \"workflow_dir\": {},\n  \"workflow_status\": {},\n  \"workflow_ok\": {},\n  \"final_code_safety_status\": {},\n  \"mod_root\": {},\n  \"game_root\": {},\n  \"apply_report\": {},\n  \"gui_mount_audit\": {},\n  \"gui_mount_catalog\": {},\n  \"style_template_package\": {},\n  \"gui_style_reuse_gate\": {},\n  \"gui_kind_template_gate\": {},\n  \"ai_context_contract\": {},\n  \"related_code_context\": {},\n  \"gui_syntax_safety_gate\": {},\n  \"gui_resource_resolution_gate\": {},\n  \"gui_text_alignment_gate\": {},\n  \"gui_blocked_context_gate\": {},\n  \"gui_unknown_blockers_gate\": {},\n  \"runtime_open_plan\": {},\n  \"runtime_evidence_contract\": {},\n  \"checks\": {{\"workflow_json_valid\": {}, \"workflow_schema_ok\": {}, \"one_shot_inputs_present\": {}, \"style_package_valid\": {}, \"style_reuse_ready\": {}, \"kind_template_ready\": {}, \"apply_final_check_ok\": {}, \"apply_text_alignment_ok\": {}, \"text_alignment_ready\": {}, \"apply_output_audit_ok\": {}, \"apply_output_plan_audit_ready\": {}, \"apply_written_after_final_check\": {}, \"mount_audit_ok\": {}, \"mount_catalog_ready\": {}, \"ai_sidecars_ready\": {}, \"syntax_safety_ready\": {}, \"resource_resolution_ready\": {}, \"unknown_blockers_ready\": {}, \"blocked_context_ready\": {}, \"runtime_open_plan_written\": {}, \"runtime_contract_written\": {}, \"recommended_code_safe\": {}, \"no_guessed_code_saved_when_blocked\": {}, \"blocking_questions_ready\": {}}},\n  \"changed_files\": {},\n  \"blockers\": {},\n  \"objective_acceptance\": [\n{}\n  ],\n  \"next_commands\": {},\n  \"stop_conditions\": {}\n}}\n",
-        json_str(status),
-        json_bool(ok),
-        json_bool(require_generated),
-        json_bool(generated_ready),
-        json_bool(safe_blocked),
-        json_str(&workflow_report.display().to_string()),
-        json_str(&workflow_dir.display().to_string()),
-        json_str(&workflow_status),
-        json_bool(workflow_ok),
-        json_str(&final_code_safety_status),
-        json_str(&mod_root),
-        json_str(&game_root),
-        json_str(&apply_report.display().to_string()),
-        json_str(&mount_audit.display().to_string()),
-        json_str(&mount_catalog.display().to_string()),
-        json_str(&style_package.display().to_string()),
-        json_str(&style_reuse_gate.display().to_string()),
-        json_str(&kind_template_gate.display().to_string()),
-        json_str(&ai_context_contract.display().to_string()),
-        json_str(&related_code_context.display().to_string()),
-        json_str(&syntax_safety_gate.display().to_string()),
-        json_str(&resource_resolution_gate.display().to_string()),
-        json_str(&text_alignment_gate.display().to_string()),
-        json_str(&blocked_context_gate.display().to_string()),
-        json_str(&unknown_blockers_gate.display().to_string()),
-        json_str(&runtime_open_plan.display().to_string()),
-        json_str(&runtime_evidence_contract.display().to_string()),
-        json_bool(workflow_json_valid),
-        json_bool(workflow_schema_ok),
-        json_bool(one_shot_inputs_present),
-        json_bool(style_package_valid),
-        json_bool(style_reuse_ready),
-        json_bool(kind_template_ready),
-        json_bool(apply_final_check_ok),
-        json_bool(apply_text_alignment_ok),
-        json_bool(text_alignment_ready),
-        json_bool(apply_output_audit_ok),
-        json_bool(apply_output_plan_audit_ready),
-        json_bool(apply_written_after_final_check),
-        json_bool(mount_audit_ok),
-        json_bool(mount_catalog_ready),
-        json_bool(ai_sidecars_ready),
-        json_bool(syntax_safety_ready),
-        json_bool(resource_resolution_ready),
-        json_bool(unknown_blockers_ready),
-        json_bool(blocked_context_ready),
-        json_bool(runtime_open_plan_written),
-        json_bool(runtime_contract_written),
-        json_bool(recommended_code_safe),
-        json_bool(no_guessed_code_saved_when_blocked),
-        json_bool(blocking_questions_ready),
-        json_array(&apply_changed_files),
-        json_array(&blockers),
-        objective.join(",\n"),
-        json_array(&gui_goal_gate_next_commands(workflow_dir, require_generated)),
-        json_array(&[
-            "Do not treat safe_blocked as generated GUI code; it only proves the CLI blocked safely.".to_string(),
-            "Use --require-generated when the user expects files written to the target mod.".to_string(),
-            "A generated_ready report is code acceptance; playable acceptance still requires runtime evidence and gui-playability-gate.".to_string(),
-        ]),
-    );
+    let report = json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.gui_goal_gate.v1",
+        "status" => status,
+        "ok" => ok,
+        "require_generated" => require_generated,
+        "generated_ready" => generated_ready,
+        "safe_blocked" => safe_blocked,
+        "workflow_report" => workflow_report.to_string_lossy(),
+        "workflow_dir" => workflow_dir.to_string_lossy(),
+        "workflow_status" => workflow_status,
+        "workflow_ok" => workflow_ok,
+        "final_code_safety_status" => final_code_safety_status,
+        "mod_root" => mod_root,
+        "game_root" => game_root,
+        "apply_report" => apply_report.to_string_lossy(),
+        "gui_mount_audit" => mount_audit.to_string_lossy(),
+        "gui_mount_catalog" => mount_catalog.to_string_lossy(),
+        "style_template_package" => style_package.to_string_lossy(),
+        "gui_style_reuse_gate" => style_reuse_gate.to_string_lossy(),
+        "gui_kind_template_gate" => kind_template_gate.to_string_lossy(),
+        "ai_context_contract" => ai_context_contract.to_string_lossy(),
+        "related_code_context" => related_code_context.to_string_lossy(),
+        "gui_syntax_safety_gate" => syntax_safety_gate.to_string_lossy(),
+        "gui_resource_resolution_gate" => resource_resolution_gate.to_string_lossy(),
+        "gui_text_alignment_gate" => text_alignment_gate.to_string_lossy(),
+        "gui_blocked_context_gate" => blocked_context_gate.to_string_lossy(),
+        "gui_unknown_blockers_gate" => unknown_blockers_gate.to_string_lossy(),
+        "runtime_open_plan" => runtime_open_plan.to_string_lossy(),
+        "runtime_evidence_contract" => runtime_evidence_contract.to_string_lossy(),
+        "checks" => json::record!({
+            "workflow_json_valid": workflow_json_valid,
+            "workflow_schema_ok": workflow_schema_ok,
+            "one_shot_inputs_present": one_shot_inputs_present,
+            "style_package_valid": style_package_valid,
+            "style_reuse_ready": style_reuse_ready,
+            "kind_template_ready": kind_template_ready,
+            "apply_final_check_ok": apply_final_check_ok,
+            "apply_text_alignment_ok": apply_text_alignment_ok,
+            "text_alignment_ready": text_alignment_ready,
+            "apply_output_audit_ok": apply_output_audit_ok,
+            "apply_output_plan_audit_ready": apply_output_plan_audit_ready,
+            "apply_written_after_final_check": apply_written_after_final_check,
+            "mount_audit_ok": mount_audit_ok,
+            "mount_catalog_ready": mount_catalog_ready,
+            "ai_sidecars_ready": ai_sidecars_ready,
+            "syntax_safety_ready": syntax_safety_ready,
+            "resource_resolution_ready": resource_resolution_ready,
+            "unknown_blockers_ready": unknown_blockers_ready,
+            "blocked_context_ready": blocked_context_ready,
+            "runtime_open_plan_written": runtime_open_plan_written,
+            "runtime_contract_written": runtime_contract_written,
+            "recommended_code_safe": recommended_code_safe,
+            "no_guessed_code_saved_when_blocked": no_guessed_code_saved_when_blocked,
+            "blocking_questions_ready": blocking_questions_ready,
+        }),
+        "changed_files" => apply_changed_files,
+        "blockers" => blockers,
+        "objective_acceptance" => json::embedded_rows(&objective),
+        "next_commands" => gui_goal_gate_next_commands(workflow_dir, require_generated),
+        "stop_conditions" => [
+            "Do not treat safe_blocked as generated GUI code; it only proves the CLI blocked safely.",
+            "Use --require-generated when the user expects files written to the target mod.",
+            "A generated_ready report is code acceptance; playable acceptance still requires runtime evidence and gui-playability-gate.",
+        ],
+    });
     Ok((report, ok))
 }
 
@@ -1825,40 +1834,36 @@ pub fn gui_repair_loop_report_json(
             no_final_code_candidates && !final_clausewitz_write_allowed,
             "forbidden_ai_output + final_clausewitz_write_allowed=false",
         )];
-    Ok(format!(
-        "{{\n  \"schema\": \"hoi4skill.gui_repair_loop.v1\",\n  \"status\": {},\n  \"ok\": {},\n  \"repair_context_ready\": {},\n  \"repair_needed\": {},\n  \"workflow_report\": {},\n  \"workflow_dir\": {},\n  \"ai_context_contract\": {},\n  \"related_code_context\": {},\n  \"final_clausewitz_write_allowed\": {},\n  \"ai_output_constrained\": {},\n  \"no_final_code_candidates\": {},\n  \"allowed_ai_output\": {},\n  \"allowed_edit_surface\": {},\n  \"forbidden_ai_output\": {},\n  \"source_reports\": [\n{}\n  ],\n  \"repair_item_count\": {},\n  \"repair_items\": [\n{}\n  ],\n  \"evidence_request_summary\": {},\n  \"semantic_retrieval\": {},\n  \"objective_acceptance\": [\n{}\n  ],\n  \"blockers\": {},\n  \"next_commands\": {},\n  \"stop_conditions\": {}\n}}\n",
-        json_str(status),
-        json_bool(repair_context_ready),
-        json_bool(repair_context_ready),
-        json_bool(repair_needed),
-        json_str(&workflow_report.display().to_string()),
-        json_str(&workflow_dir.display().to_string()),
-        json_str(&ai_contract.display().to_string()),
-        json_str(&related_code_context.display().to_string()),
-        json_bool(final_clausewitz_write_allowed),
-        json_bool(ai_output_constrained),
-        json_bool(no_final_code_candidates),
-        json_array(&allowed_ai_output),
-        json_array(&allowed_edit_surface),
-        json_array(&forbidden_ai_output),
-        source_reports.join(",\n"),
-        repair_item_count,
-        repair_items.join(",\n"),
-        gui_repair_loop_evidence_request_summary_json(
-            &workflow_text,
-            &unknown_blockers_text,
-            &resource_gate_text,
-        ),
-        gui_repair_loop_semantic_retrieval_json(&related_code_context, &related_context_text),
-        objective.join(",\n"),
-        json_array(&blockers),
-        json_array(&gui_repair_loop_next_commands(workflow_dir)),
-        json_array(&[
-            "Do not feed failed final Clausewitz GUI code back to the AI as accepted output.".to_string(),
-            "Use this repair context to patch gui_intent.md or answer questions, then rerun gui-request-workflow or gui-one-shot-gate.".to_string(),
-            "A repair context is not playable acceptance; runtime evidence and gui-playability-gate still decide playability.".to_string(),
-        ]),
-    ))
+    Ok(json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.gui_repair_loop.v1",
+        "status" => status,
+        "ok" => repair_context_ready,
+        "repair_context_ready" => repair_context_ready,
+        "repair_needed" => repair_needed,
+        "workflow_report" => workflow_report.to_string_lossy(),
+        "workflow_dir" => workflow_dir.to_string_lossy(),
+        "ai_context_contract" => ai_contract.to_string_lossy(),
+        "related_code_context" => related_code_context.to_string_lossy(),
+        "final_clausewitz_write_allowed" => final_clausewitz_write_allowed,
+        "ai_output_constrained" => ai_output_constrained,
+        "no_final_code_candidates" => no_final_code_candidates,
+        "allowed_ai_output" => allowed_ai_output,
+        "allowed_edit_surface" => allowed_edit_surface,
+        "forbidden_ai_output" => forbidden_ai_output,
+        "source_reports" => json::embedded_rows(&source_reports),
+        "repair_item_count" => repair_item_count,
+        "repair_items" => json::embedded_rows(&repair_items),
+        "evidence_request_summary" => json::embedded(&gui_repair_loop_evidence_request_summary_json( &workflow_text, &unknown_blockers_text, &resource_gate_text, )),
+        "semantic_retrieval" => json::embedded(&gui_repair_loop_semantic_retrieval_json(&related_code_context, &related_context_text)),
+        "objective_acceptance" => json::embedded_rows(&objective),
+        "blockers" => blockers,
+        "next_commands" => gui_repair_loop_next_commands(workflow_dir),
+        "stop_conditions" => [
+            "Do not feed failed final Clausewitz GUI code back to the AI as accepted output.",
+            "Use this repair context to patch gui_intent.md or answer questions, then rerun gui-request-workflow or gui-one-shot-gate.",
+            "A repair context is not playable acceptance; runtime evidence and gui-playability-gate still decide playability.",
+        ],
+    }))
 }
 
 pub(super) fn gui_repair_loop_source_report_json(
@@ -1909,20 +1914,19 @@ pub(super) fn gui_repair_loop_source_report_json(
         .or_else(|| status_json_i64_field(&text, "questions_count"))
         .unwrap_or_else(|| status_json_string_array_values(&text, "questions").len() as i64);
     (
-        format!(
-            "    {{\"id\": {}, \"path\": {}, \"exists\": {}, \"required\": {}, \"schema\": {}, \"status\": {}, \"ok\": {}, \"needs_repair\": {}, \"blocking_count\": {}, \"question_count\": {}, \"summary\": {}}}",
-            json_str(id),
-            json_str(&path.display().to_string()),
-            json_bool(exists),
-            json_bool(required),
-            json_str(&schema),
-            json_str(&status),
-            json_bool(ok),
-            json_bool(needs_repair),
-            blocking_count,
-            question_count,
-            json_array(&summary),
-        ),
+        json::report_object! {
+            "id" => id,
+            "path" => path.to_string_lossy(),
+            "exists" => exists,
+            "required" => required,
+            "schema" => schema,
+            "status" => status,
+            "ok" => ok,
+            "needs_repair" => needs_repair,
+            "blocking_count" => blocking_count,
+            "question_count" => question_count,
+            "summary" => summary,
+        },
         needs_repair,
     )
 }
@@ -2094,13 +2098,12 @@ pub(super) fn gui_repair_loop_item_json(
     message: &str,
     action: &str,
 ) -> String {
-    format!(
-        "    {{\"source\": {}, \"category\": {}, \"message\": {}, \"required_action\": {}}}",
-        json_str(source),
-        json_str(category),
-        json_str(message),
-        json_str(action),
-    )
+    json::report_object! {
+        "source" => source,
+        "category" => category,
+        "message" => message,
+        "required_action" => action,
+    }
 }
 
 pub(super) fn gui_repair_loop_allowed_edit_surface(ai_contract_text: &str) -> Vec<String> {
@@ -2196,36 +2199,34 @@ pub(super) fn gui_repair_loop_evidence_request_summary_json(
     let unknown_questions = status_json_string_array_values(unknown_blockers_text, "questions");
     let unknown_asset_questions =
         status_json_string_array_values(unknown_blockers_text, "asset_questions");
-    format!(
-        "{{\"requested_control_support\": {}, \"resource_resolution\": {{\"ready\": {}, \"item_count\": {}, \"blocking_count\": {}, \"question_count\": {}, \"candidate_count\": {}, \"statuses\": {}, \"questions\": {}}}, \"unknown_blockers\": {{\"ready\": {}, \"unknown_count\": {}, \"question_count\": {}, \"asset_question_count\": {}, \"recommended_game_code_count\": {}, \"no_guessed_code_saved\": {}, \"questions\": {}, \"asset_questions\": {}}}, \"recommended_game_code\": {{\"count\": {}, \"not_written_count\": {}, \"roles\": {}, \"statuses\": {}}}}}",
-        gui_requested_control_support_summary_json(workflow_text),
-        json_bool(resource_ready),
-        resource_statuses.len(),
-        resource_blocking_count,
-        resource_questions.len(),
-        resource_candidate_count,
-        json_array(&resource_statuses),
-        json_array(&resource_questions),
-        json_bool(unknown_ready),
-        status_json_i64_field(unknown_blockers_text, "unknown_count").unwrap_or(0),
-        status_json_i64_field(unknown_blockers_text, "question_count")
-            .unwrap_or(unknown_questions.len() as i64),
-        status_json_i64_field(unknown_blockers_text, "asset_question_count")
-            .unwrap_or(unknown_asset_questions.len() as i64),
-        status_json_i64_field(unknown_blockers_text, "recommended_game_code_count")
-            .unwrap_or(recommended_roles.len() as i64),
-        json_bool(status_json_bool_field_has_value(
-            unknown_blockers_text,
-            "no_guessed_code_saved",
-            true,
-        )),
-        json_array(&unknown_questions),
-        json_array(&unknown_asset_questions),
-        recommended_roles.len(),
-        recommended_not_written_count,
-        json_array(&recommended_roles),
-        json_array(&recommended_statuses),
-    )
+    json::report_object! {
+        "requested_control_support" => json::embedded(&gui_requested_control_support_summary_json(workflow_text)),
+        "resource_resolution" => json::record!({
+            "ready": resource_ready,
+            "item_count": resource_statuses.len(),
+            "blocking_count": resource_blocking_count,
+            "question_count": resource_questions.len(),
+            "candidate_count": resource_candidate_count,
+            "statuses": resource_statuses,
+            "questions": resource_questions,
+        }),
+        "unknown_blockers" => json::record!({
+            "ready": unknown_ready,
+            "unknown_count": status_json_i64_field(unknown_blockers_text, "unknown_count").unwrap_or(0),
+            "question_count": status_json_i64_field(unknown_blockers_text, "question_count").unwrap_or(unknown_questions.len() as i64),
+            "asset_question_count": status_json_i64_field(unknown_blockers_text, "asset_question_count").unwrap_or(unknown_asset_questions.len() as i64),
+            "recommended_game_code_count": status_json_i64_field(unknown_blockers_text, "recommended_game_code_count").unwrap_or(recommended_roles.len() as i64),
+            "no_guessed_code_saved": status_json_bool_field_has_value( unknown_blockers_text, "no_guessed_code_saved", true, ),
+            "questions": unknown_questions,
+            "asset_questions": unknown_asset_questions,
+        }),
+        "recommended_game_code" => json::record!({
+            "count": recommended_roles.len(),
+            "not_written_count": recommended_not_written_count,
+            "roles": recommended_roles,
+            "statuses": recommended_statuses,
+        }),
+    }
 }
 
 pub(super) fn gui_repair_loop_semantic_retrieval_json(path: &Path, text: &str) -> String {
@@ -2240,14 +2241,13 @@ pub(super) fn gui_repair_loop_semantic_retrieval_json(path: &Path, text: &str) -
     } else {
         "no_queries_needed"
     };
-    format!(
-        "{{\"path\": {}, \"ready\": {}, \"query_count\": {}, \"status\": {}, \"rule\": {}}}",
-        json_str(&path.display().to_string()),
-        json_bool(related_code_ready),
-        query_count,
-        json_str(retrieval_status),
-        json_str("Use indexed candidates from gui_related_code_context.json; if a required candidate is absent, ask the user instead of inventing code."),
-    )
+    json::report_object! {
+        "path" => path.to_string_lossy(),
+        "ready" => related_code_ready,
+        "query_count" => query_count,
+        "status" => retrieval_status,
+        "rule" => "Use indexed candidates from gui_related_code_context.json; if a required candidate is absent, ask the user instead of inventing code.",
+    }
 }
 
 pub(super) fn gui_repair_loop_next_commands(workflow_dir: &Path) -> Vec<String> {
@@ -4503,21 +4503,20 @@ pub(super) fn gui_request_smoke_summary(apply_report: &Path) -> GuiRequestSmokeS
 }
 
 pub(super) fn gui_request_smoke_summary_json(summary: &GuiRequestSmokeSummary) -> String {
-    format!(
-        "{{\"apply_report_exists\": {}, \"apply_status\": {}, \"apply_final_code_safety_status\": {}, \"output_audit_ok\": {}, \"output_plan_audit_ready\": {}, \"final_check_ok\": {}, \"changed_file_count\": {}, \"changed_files\": {}, \"decision_mount_written\": {}, \"scripted_gui_written\": {}, \"interface_gui_written\": {}, \"localisation_written\": {}}}",
-        json_bool(summary.apply_report_exists),
-        json_optional_str(summary.apply_status.as_deref()),
-        json_optional_str(summary.apply_final_code_safety_status.as_deref()),
-        json_optional_bool(summary.output_audit_ok),
-        json_optional_bool(summary.output_plan_audit_ready),
-        json_optional_bool(summary.final_check_ok),
-        summary.changed_files.len(),
-        json_array(&summary.changed_files),
-        json_bool(summary.decision_mount_written),
-        json_bool(summary.scripted_gui_written),
-        json_bool(summary.interface_gui_written),
-        json_bool(summary.localisation_written),
-    )
+    json::report_object! {
+        "apply_report_exists" => summary.apply_report_exists,
+        "apply_status" => summary.apply_status.as_deref(),
+        "apply_final_code_safety_status" => summary.apply_final_code_safety_status.as_deref(),
+        "output_audit_ok" => summary.output_audit_ok,
+        "output_plan_audit_ready" => summary.output_plan_audit_ready,
+        "final_check_ok" => summary.final_check_ok,
+        "changed_file_count" => summary.changed_files.len(),
+        "changed_files" => summary.changed_files,
+        "decision_mount_written" => summary.decision_mount_written,
+        "scripted_gui_written" => summary.scripted_gui_written,
+        "interface_gui_written" => summary.interface_gui_written,
+        "localisation_written" => summary.localisation_written,
+    }
 }
 
 pub fn write_gui_request_mount_catalog(
@@ -4557,66 +4556,56 @@ pub(super) fn gui_request_mount_catalog_json(
         .iter()
         .take(80)
         .map(|token| {
-            format!(
-                "    {{\"token\": {}, \"status\": \"style_evidence_ready\", \"evidence\": {}, \"repair_rule\": {}}}",
-                json_str(token),
-                json_array(&gui_mount_catalog_style_evidence(
-                    &style_tokens.style_token_evidence,
-                    "parent_window_token",
-                    token,
-                )),
-                json_str("Use this value as mount.parent_window_token for topbar/parent-window GUI only after gui-mount-audit passes."),
-            )
+            json::report_object! {
+                "token" => token,
+                "status" => "style_evidence_ready",
+                "evidence" => gui_mount_catalog_style_evidence( &style_tokens.style_token_evidence, "parent_window_token", token, ),
+                "repair_rule" => "Use this value as mount.parent_window_token for topbar/parent-window GUI only after gui-mount-audit passes.",
+            }
         })
-        .collect::<Vec<_>>()
-        .join(",\n");
+        .collect::<Vec<_>>();
     let map_windows = gui_mount_catalog_window_candidates(reports, style_tokens)
         .into_iter()
         .take(120)
         .map(|window| {
-            format!(
-                "    {{\"window_name\": {}, \"status\": \"interface_window_evidence_ready\", \"evidence\": {}, \"repair_rule\": {}}}",
-                json_str(&window),
-                json_array(&gui_mount_catalog_style_evidence(
-                    &style_tokens.style_token_evidence,
-                    "window_name",
-                    &window,
-                )),
-                json_str("Use this as map_window/window evidence only when it matches the intended parent GUI opening path."),
-            )
+            json::report_object! {
+                "window_name" => window,
+                "status" => "interface_window_evidence_ready",
+                "evidence" => gui_mount_catalog_style_evidence( &style_tokens.style_token_evidence, "window_name", &window, ),
+                "repair_rule" => "Use this as map_window/window evidence only when it matches the intended parent GUI opening path.",
+            }
         })
-        .collect::<Vec<_>>()
-        .join(",\n");
+        .collect::<Vec<_>>();
     let decision_categories = code_index
         .decision_categories
         .iter()
         .take(120)
         .map(|category| {
-            format!(
-                "    {{\"decision_category\": {}, \"status\": \"strict_code_index_ready\", \"evidence\": {}, \"repair_rule\": {}}}",
-                json_str(category),
-                json_array(&[format!("indexed_decision_category:{category}")]),
-                json_str("Use this value as mount.decision_category for decision_attached GUI; do not invent category ids."),
-            )
+            json::report_object! {
+                "decision_category" => category,
+                "status" => "strict_code_index_ready",
+                "evidence" => [format!("indexed_decision_category:{category}")],
+                "repair_rule" => "Use this value as mount.decision_category for decision_attached GUI; do not invent category ids.",
+            }
         })
-        .collect::<Vec<_>>()
-        .join(",\n");
-    format!(
-        "{{\n  \"schema\": \"hoi4skill.gui_mount_catalog.v1\",\n  \"status\": \"ready\",\n  \"mod_root\": {},\n  \"game_root\": {},\n  \"style_mods\": {},\n  \"mount_contracts\": {},\n  \"gui_kind_catalog\": {},\n  \"parent_window_token_candidates\": [\n{}\n  ],\n  \"decision_category_candidates\": [\n{}\n  ],\n  \"map_window_candidates\": [\n{}\n  ],\n  \"style_mount_examples\": {},\n  \"stop_conditions\": {}\n}}\n",
-        json_str(&mod_root.display().to_string()),
-        json_str(&game_root.display().to_string()),
-        json_array(&style_mods),
-        gui_mount_contracts_json(),
-        gui_mount_catalog_kind_catalog_json(style_tokens, code_index, reports),
-        parent_tokens,
-        decision_categories,
-        map_windows,
-        gui_style_examples_json(reports),
-        json_array(&[
-            "Unknown parent_window_token, decision_category, or map_window must be chosen from this catalog or supplied with new evidence before final write.".to_string(),
-            "Catalog candidates are evidence for authoring; final acceptance still requires gui-mount-audit and strict-code-index.".to_string(),
-        ]),
-    )
+        .collect::<Vec<_>>();
+    json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.gui_mount_catalog.v1",
+        "status" => "ready",
+        "mod_root" => mod_root.to_string_lossy(),
+        "game_root" => game_root.to_string_lossy(),
+        "style_mods" => style_mods,
+        "mount_contracts" => json::embedded(&gui_mount_contracts_json()),
+        "gui_kind_catalog" => json::embedded(&gui_mount_catalog_kind_catalog_json(style_tokens, code_index, reports)),
+        "parent_window_token_candidates" => json::embedded_rows(&parent_tokens),
+        "decision_category_candidates" => json::embedded_rows(&decision_categories),
+        "map_window_candidates" => json::embedded_rows(&map_windows),
+        "style_mount_examples" => json::embedded(&gui_style_examples_json(reports)),
+        "stop_conditions" => [
+            "Unknown parent_window_token, decision_category, or map_window must be chosen from this catalog or supplied with new evidence before final write.",
+            "Catalog candidates are evidence for authoring; final acceptance still requires gui-mount-audit and strict-code-index.",
+        ],
+    })
 }
 
 pub(super) fn gui_mount_catalog_style_evidence(
@@ -4677,16 +4666,9 @@ pub(super) fn gui_mount_catalog_kind_catalog_json(
         ),
     ]
     .into_iter()
-    .map(|(kind, ready, rule)| {
-        format!(
-            "\"{kind}\": {{\"ready\": {}, \"rule\": {}}}",
-            json_bool(ready),
-            json_str(rule)
-        )
-    })
-    .collect::<Vec<_>>()
-    .join(", ");
-    format!("{{{items}}}")
+    .map(|(kind, ready, rule)| (kind, json::record!({ "ready": ready, "rule": rule })))
+    .collect::<BTreeMap<_, _>>();
+    json::report_json(&items)
 }
 
 pub fn write_gui_request_ai_context_contract(
@@ -4756,53 +4738,53 @@ pub(super) fn gui_request_ai_context_contract_json(
     } else {
         "intent_blocked_needs_evidence"
     };
-    format!(
-        "{{\n  \"schema\": \"hoi4skill.gui_ai_context_contract.v1\",\n  \"status\": {},\n  \"ok\": {},\n  \"mod_root\": {},\n  \"game_root\": {},\n  \"style_mods\": {},\n  \"request_source\": {},\n  \"intent_path\": {},\n  \"apply_report\": {},\n  \"gui_mount_catalog\": {},\n  \"related_code_context\": {},\n  \"intent_authoring_allowed\": {},\n  \"final_clausewitz_write_allowed\": {},\n  \"allowed_ai_output\": {},\n  \"allowed_edit_surface\": {},\n  \"required_gates\": {},\n  \"forbidden_ai_output\": {},\n  \"requested_control_support\": {},\n  \"blocking_count\": {},\n  \"blocked_until_verified\": {},\n  \"questions\": {},\n  \"resource_resolution\": {},\n  \"repair_context\": {},\n  \"stop_conditions\": {}\n}}\n",
-        json_str(status),
-        json_bool(ok),
-        json_str(&mod_root.display().to_string()),
-        json_str(&game_root.display().to_string()),
-        json_array(&style_mods),
-        json_str(&request_path.display().to_string()),
-        json_str(&intent_path.display().to_string()),
-        json_str(&apply_report.display().to_string()),
-        json_str(&mount_catalog.display().to_string()),
-        json_str(&related_code_context.display().to_string()),
-        json_bool(compiled.ok),
-        json_bool(ok),
-        json_array(&[
-            "hoi4skill.gui_intent.v1 markdown fields only".to_string(),
-            "plain-text answers for unresolved icons/tags/mount points only when asked".to_string(),
-            "never direct Clausewitz scripted_gui/interface/decision code".to_string(),
-        ]),
-        json_array(&allowed_edit_surface),
-        json_array(&[
-            "style-pattern evidence from parent/target mod".to_string(),
-            "gui_mount_catalog must list available parent_window_token, decision_category, and map_window candidates".to_string(),
-            "resource_resolution must have no blocking items".to_string(),
-            "apply-gui-intent --execute --final-check".to_string(),
-            "gui-output-audit with strict-code-index when game-root is provided".to_string(),
-            "check-text-alignment against the original GUI request".to_string(),
-            "validate --strict-code-index against game/root/dependency code index".to_string(),
-        ]),
-        json_array(&[
-            "raw scripted_gui blocks".to_string(),
-            "raw interface .gui blocks".to_string(),
-            "invented sprites, country tags, cosmetic tags, parent_window_token, map_window, or decision categories".to_string(),
-            "using a button/text fallback to imitate an unsupported complex control".to_string(),
-        ]),
-        gui_request_requested_control_support_json(&compiled.requested_control_support),
-        blocked_until_verified.len(),
-        json_array(&blocked_until_verified),
-        json_array(&compiled.questions),
-        gui_request_resource_resolution_json(&compiled.resource_resolution),
-        json_array(&[
-            "Use gui_related_code_context.json for nearest indexed candidates before asking the user.".to_string(),
-            "Use gui_mount_catalog.json when repairing unknown parent_window_token, decision_category, or map_window fields.".to_string(),
-            "If no candidate is listed, ask the user for evidence or authorization instead of guessing.".to_string(),
-        ]),
-        json_array(&large_mod_gui_authoring_stop_conditions()),
-    )
+    json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.gui_ai_context_contract.v1",
+        "status" => status,
+        "ok" => ok,
+        "mod_root" => mod_root.to_string_lossy(),
+        "game_root" => game_root.to_string_lossy(),
+        "style_mods" => style_mods,
+        "request_source" => request_path.to_string_lossy(),
+        "intent_path" => intent_path.to_string_lossy(),
+        "apply_report" => apply_report.to_string_lossy(),
+        "gui_mount_catalog" => mount_catalog.to_string_lossy(),
+        "related_code_context" => related_code_context.to_string_lossy(),
+        "intent_authoring_allowed" => compiled.ok,
+        "final_clausewitz_write_allowed" => ok,
+        "allowed_ai_output" => [
+            "hoi4skill.gui_intent.v1 markdown fields only",
+            "plain-text answers for unresolved icons/tags/mount points only when asked",
+            "never direct Clausewitz scripted_gui/interface/decision code",
+        ],
+        "allowed_edit_surface" => allowed_edit_surface,
+        "required_gates" => [
+            "style-pattern evidence from parent/target mod",
+            "gui_mount_catalog must list available parent_window_token, decision_category, and map_window candidates",
+            "resource_resolution must have no blocking items",
+            "apply-gui-intent --execute --final-check",
+            "gui-output-audit with strict-code-index when game-root is provided",
+            "check-text-alignment against the original GUI request",
+            "validate --strict-code-index against game/root/dependency code index",
+        ],
+        "forbidden_ai_output" => [
+            "raw scripted_gui blocks",
+            "raw interface .gui blocks",
+            "invented sprites, country tags, cosmetic tags, parent_window_token, map_window, or decision categories",
+            "using a button/text fallback to imitate an unsupported complex control",
+        ],
+        "requested_control_support" => json::embedded(&gui_request_requested_control_support_json(&compiled.requested_control_support)),
+        "blocking_count" => blocked_until_verified.len(),
+        "blocked_until_verified" => blocked_until_verified,
+        "questions" => compiled.questions,
+        "resource_resolution" => json::embedded(&gui_request_resource_resolution_json(&compiled.resource_resolution)),
+        "repair_context" => [
+            "Use gui_related_code_context.json for nearest indexed candidates before asking the user.",
+            "Use gui_mount_catalog.json when repairing unknown parent_window_token, decision_category, or map_window fields.",
+            "If no candidate is listed, ask the user for evidence or authorization instead of guessing.",
+        ],
+        "stop_conditions" => large_mod_gui_authoring_stop_conditions(),
+    })
 }
 
 pub(super) fn gui_request_allowed_edit_surface_from_intent(intent: &str) -> Vec<String> {
@@ -4887,43 +4869,36 @@ pub(super) fn gui_request_related_code_context_json(
             code_index,
             style_tokens,
         );
-        entries.push(format!(
-            "    {{\"kind\": {}, \"query\": {}, \"source\": {}, \"retrieval_status\": {}, \"candidate_count\": {}, \"source_count\": {}, \"candidates\": {}, \"candidate_evidence\": {}, \"repair_rule\": {}}}",
-            json_str(&query.kind),
-            json_str(&query.query),
-            json_str(&query.source),
-            json_str(if candidates.is_empty() {
-                "no_indexed_candidates"
-            } else if evidence.is_empty() {
-                "candidates_without_source_snippet"
-            } else {
-                "source_snippets_ready"
-            }),
-            candidates.len(),
-            evidence.len(),
-            json_array(&candidates),
-            gui_related_code_candidate_evidence_json(&evidence),
-            json_str(gui_request_related_code_repair_rule(&query.kind)),
-        ));
+        entries.push(json::report_object! {
+                        "kind" => query.kind,
+                        "query" => query.query,
+                        "source" => query.source,
+                        "retrieval_status" => if candidates.is_empty() { "no_indexed_candidates" } else if evidence.is_empty() { "candidates_without_source_snippet" } else { "source_snippets_ready" },
+                        "candidate_count" => candidates.len(),
+                        "source_count" => evidence.len(),
+                        "candidates" => candidates,
+                        "candidate_evidence" => json::embedded(&gui_related_code_candidate_evidence_json(&evidence)),
+                        "repair_rule" => gui_request_related_code_repair_rule(&query.kind),
+                    });
     }
     let status = if entries.is_empty() {
         "no_blocking_related_code_queries"
     } else {
         "related_code_candidates_ready"
     };
-    format!(
-        "{{\n  \"schema\": \"hoi4skill.gui_related_code_context.v1\",\n  \"status\": {},\n  \"query_count\": {},\n  \"game_root\": {},\n  \"indexed_root_count\": {},\n  \"related_code\": [\n{}\n  ],\n  \"anti_hallucination_rule\": {},\n  \"next_commands\": {}\n}}\n",
-        json_str(status),
-        entries.len(),
-        json_str(&code_index.game_root.display().to_string()),
-        code_index.indexed_roots.len(),
-        entries.join(",\n"),
-        json_str("If a required symbol is absent from candidates, ask the user for evidence or add it through the proper writer; do not invent final GUI code."),
-        json_array(&[
-            "hoi4skill gui-request-workflow --mod-root <target> --style-mod <parent> --game-root <HOI4 root> --text <request> --require-passed".to_string(),
-            "hoi4skill apply-gui-intent --mod-root <target> --input <gui_intent.md> --game-root <HOI4 root> --execute --final-check --require-passed".to_string(),
-        ]),
-    )
+    json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.gui_related_code_context.v1",
+        "status" => status,
+        "query_count" => entries.len(),
+        "game_root" => code_index.game_root.to_string_lossy(),
+        "indexed_root_count" => code_index.indexed_roots.len(),
+        "related_code" => json::embedded_rows(&entries),
+        "anti_hallucination_rule" => "If a required symbol is absent from candidates, ask the user for evidence or add it through the proper writer; do not invent final GUI code.",
+        "next_commands" => [
+            "hoi4skill gui-request-workflow --mod-root <target> --style-mod <parent> --game-root <HOI4 root> --text <request> --require-passed",
+            "hoi4skill apply-gui-intent --mod-root <target> --input <gui_intent.md> --game-root <HOI4 root> --execute --final-check --require-passed",
+        ],
+    })
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Ord, PartialOrd)]

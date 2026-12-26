@@ -286,18 +286,16 @@ pub(super) fn gui_related_code_candidate_evidence_json(
     let entries = values
         .iter()
         .map(|item| {
-            format!(
-                "      {{\"value\": {}, \"source_root\": {}, \"relative_path\": {}, \"line\": {}, \"snippet\": {}}}",
-                json_str(&item.value),
-                json_str(&item.source_root),
-                json_str(&item.relative_path),
-                item.line,
-                json_str(&item.snippet),
-            )
+            json::report_object! {
+                "value" => item.value,
+                "source_root" => item.source_root,
+                "relative_path" => item.relative_path,
+                "line" => item.line,
+                "snippet" => item.snippet,
+            }
         })
-        .collect::<Vec<_>>()
-        .join(",\n");
-    format!("[\n{}\n    ]", entries)
+        .collect::<Vec<_>>();
+    json::report_json(&json::embedded_rows(&entries))
 }
 
 pub(super) fn gui_request_related_code_repair_rule(kind: &str) -> &'static str {
@@ -345,14 +343,14 @@ pub fn write_gui_workflow_stage_trace(
     started_at: Instant,
     note: Option<&str>,
 ) -> EngineResult<()> {
-    let text = format!(
-        "{{\n  \"schema\": \"hoi4skill.gui_workflow_stage_trace.v1\",\n  \"current_stage\": {},\n  \"completed_stage_count\": {},\n  \"completed_stages\": {},\n  \"elapsed_ms\": {},\n  \"note\": {}\n}}\n",
-        json_str(current_stage),
-        completed_stages.len(),
-        json_array(completed_stages),
-        started_at.elapsed().as_millis(),
-        json_optional_str(note),
-    );
+    let text = json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.gui_workflow_stage_trace.v1",
+        "current_stage" => current_stage,
+        "completed_stage_count" => completed_stages.len(),
+        "completed_stages" => completed_stages,
+        "elapsed_ms" => started_at.elapsed().as_millis(),
+        "note" => note,
+    });
     crate::io_util::write_bytes(path, text)
 }
 
@@ -402,22 +400,24 @@ pub fn gui_request_workflow_report_json(
         .map(|path| path.display().to_string())
         .collect::<Vec<_>>();
     let recommended = if ok {
-        String::new()
+        Vec::new()
     } else if apply_error.is_some() {
-        gui_request_apply_blocked_recommended_game_code_json(
+        vec![gui_request_apply_blocked_recommended_game_code_json(
             apply_report,
             related_code_context,
             apply_error,
-        )
+        )]
     } else if mount_audit_error.is_some() || !mount_audit_ok && compiled.ok {
-        gui_request_mount_blocked_recommended_game_code_json(mount_audit, mount_audit_error)
+        vec![gui_request_mount_blocked_recommended_game_code_json(
+            mount_audit,
+            mount_audit_error,
+        )]
     } else {
         compiled
             .recommended_game_code
             .iter()
             .map(gui_request_game_code_candidate_json)
             .collect::<Vec<_>>()
-            .join(",\n")
     };
     let final_code_safety_status = gui_request_final_code_safety_status(compiled, ok);
     let gui_kind = gui_request_workflow_report_gui_kind_from_compiled(compiled, request);
@@ -440,74 +440,66 @@ pub fn gui_request_workflow_report_json(
         mount_audit_error,
         ok,
     );
-    format!(
-        "{{\n  \"schema\": \"hoi4skill.gui_request_workflow.v1\",\n  \"status\": {},\n  \"ok\": {},\n  \"final_code_safety_status\": {},\n  \"smoke_summary\": {},\n  \"objective_acceptance\": {},\n  \"ai_context_contract\": {},\n  \"related_code_context\": {},\n  \"visual_smoke_plan\": {},\n  \"game_smoke_plan\": {},\n  \"runtime_launch_plan\": {},\n  \"runtime_open_plan\": {},\n  \"runtime_runner\": {},\n  \"runtime_collect_plan\": {},\n  \"runtime_evidence_contract\": {},\n  \"runtime_text_fit_matrix\": {},\n  \"gui_workflow_stage_trace\": {},\n  \"gui_syntax_safety_gate\": {},\n  \"gui_style_reuse_gate\": {},\n  \"gui_kind_template_gate\": {},\n  \"gui_resource_resolution_gate\": {},\n  \"gui_text_alignment_gate\": {},\n  \"gui_blocked_context_gate\": {},\n  \"gui_unknown_blockers_gate\": {},\n  \"gui_goal_gate\": {},\n  \"gui_mount_audit\": {},\n  \"gui_mount_catalog\": {},\n  \"style_template_package\": {},\n  \"style_template_package_source\": {},\n  \"mod_root\": {},\n  \"game_root\": {},\n  \"style_mods\": {},\n  \"gui_kind\": {},\n  \"request\": {},\n  \"intent_generated\": {},\n  \"intent_path\": {},\n  \"apply_report\": {},\n  \"apply_error\": {},\n  \"mount_audit_error\": {},\n  \"control_support_matrix\": {},\n  \"requested_control_support\": {},\n  \"component_template_plan\": {},\n  \"action_intent\": {},\n  \"asset_pipeline\": {},\n  \"blocking_count\": {},\n  \"blockers\": {},\n  \"questions\": {},\n  \"asset_question_count\": {},\n  \"asset_questions\": {},\n  \"asset_todo\": {},\n  \"resource_resolution\": {},\n  \"recommended_game_code\": [\n{}\n  ],\n  \"stop_conditions\": {}\n}}\n",
-        json_str(if ok {
-            "applied"
-        } else if compiled.ok && apply_error.is_none() && !mount_audit_ok {
-            "mount_blocked"
-        } else if compiled.ok {
-            "apply_blocked"
-        } else {
-            "intent_blocked"
-        }),
-        json_bool(ok),
-        json_str(final_code_safety_status),
-        gui_request_smoke_summary_json(&smoke_summary),
-        objective_acceptance,
-        json_str(&ai_context_contract.display().to_string()),
-        json_str(&related_code_context.display().to_string()),
-        json_str(&visual_smoke_plan.display().to_string()),
-        json_str(&game_smoke_plan.display().to_string()),
-        json_str(&runtime_launch_plan.display().to_string()),
-        json_str(&runtime_open_plan.display().to_string()),
-        json_str(&runtime_runner.display().to_string()),
-        json_str(&runtime_collect_plan.display().to_string()),
-        json_str(&runtime_evidence_contract.display().to_string()),
-        json_str(&runtime_text_fit_matrix.display().to_string()),
-        json_str(&stage_trace.display().to_string()),
-        json_str(&syntax_safety_gate.display().to_string()),
-        json_str(&style_reuse_gate.display().to_string()),
-        json_str(&kind_template_gate.display().to_string()),
-        json_str(&resource_resolution_gate.display().to_string()),
-        json_str(&text_alignment_gate.display().to_string()),
-        json_str(&blocked_context_gate.display().to_string()),
-        json_str(&unknown_blockers_gate.display().to_string()),
-        json_str(&goal_gate.display().to_string()),
-        json_str(&mount_audit.display().to_string()),
-        json_str(&mount_catalog.display().to_string()),
-        json_str(&style_template_package.manifest.display().to_string()),
-        gui_request_style_template_package_source_json(style_template_package),
-        json_str(&mod_root.display().to_string()),
-        json_str(&game_root.display().to_string()),
-        json_array(&style_mods),
-        json_str(&gui_kind),
-        json_str(request),
-        json_bool(compiled.ok),
-        json_str(&intent_path.display().to_string()),
-        json_str(&apply_report.display().to_string()),
-        json_optional_str(apply_error),
-        json_optional_str(mount_audit_error),
-        gui_control_support_matrix_json(),
-        gui_request_requested_control_support_json(&compiled.requested_control_support),
-        gui_request_component_template_plan_json(&compiled.component_template_plan),
-        gui_request_action_intent_json(&compiled.action_intent),
-        gui_request_asset_pipeline_json(&compiled.asset_pipeline),
-        compiled.blockers.len(),
-        json_array(&compiled.blockers),
-        json_array(&compiled.questions),
-        compiled.asset_questions.len(),
-        json_array(&compiled.asset_questions),
-        gui_request_asset_todo_json(&compiled.asset_todo),
-        gui_request_resource_resolution_json(&compiled.resource_resolution),
-        recommended,
-        json_array(&[
-            "Do not write final GUI files when intent_blocked or apply_blocked.".to_string(),
-            "Unknown icons, flags, leaders, cosmetic tags, sprites, or mount points must be resolved by indexed evidence or user choice before rerun.".to_string(),
-            "Recommended game code is candidate-only unless a subsequent apply-gui-intent --execute --final-check report passes.".to_string(),
-            "GUI code acceptance is not playable visual acceptance; run gui-visual-smoke with window, screenshot, text-fit, and click evidence before claiming in-game usability.".to_string(),
-        ]),
-    )
+    json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.gui_request_workflow.v1",
+        "status" => if ok { "applied" } else if compiled.ok && apply_error.is_none() && !mount_audit_ok { "mount_blocked" } else if compiled.ok { "apply_blocked" } else { "intent_blocked" },
+        "ok" => ok,
+        "final_code_safety_status" => final_code_safety_status,
+        "smoke_summary" => json::embedded(&gui_request_smoke_summary_json(&smoke_summary)),
+        "objective_acceptance" => json::embedded(&objective_acceptance),
+        "ai_context_contract" => ai_context_contract.to_string_lossy(),
+        "related_code_context" => related_code_context.to_string_lossy(),
+        "visual_smoke_plan" => visual_smoke_plan.to_string_lossy(),
+        "game_smoke_plan" => game_smoke_plan.to_string_lossy(),
+        "runtime_launch_plan" => runtime_launch_plan.to_string_lossy(),
+        "runtime_open_plan" => runtime_open_plan.to_string_lossy(),
+        "runtime_runner" => runtime_runner.to_string_lossy(),
+        "runtime_collect_plan" => runtime_collect_plan.to_string_lossy(),
+        "runtime_evidence_contract" => runtime_evidence_contract.to_string_lossy(),
+        "runtime_text_fit_matrix" => runtime_text_fit_matrix.to_string_lossy(),
+        "gui_workflow_stage_trace" => stage_trace.to_string_lossy(),
+        "gui_syntax_safety_gate" => syntax_safety_gate.to_string_lossy(),
+        "gui_style_reuse_gate" => style_reuse_gate.to_string_lossy(),
+        "gui_kind_template_gate" => kind_template_gate.to_string_lossy(),
+        "gui_resource_resolution_gate" => resource_resolution_gate.to_string_lossy(),
+        "gui_text_alignment_gate" => text_alignment_gate.to_string_lossy(),
+        "gui_blocked_context_gate" => blocked_context_gate.to_string_lossy(),
+        "gui_unknown_blockers_gate" => unknown_blockers_gate.to_string_lossy(),
+        "gui_goal_gate" => goal_gate.to_string_lossy(),
+        "gui_mount_audit" => mount_audit.to_string_lossy(),
+        "gui_mount_catalog" => mount_catalog.to_string_lossy(),
+        "style_template_package" => style_template_package.manifest.to_string_lossy(),
+        "style_template_package_source" => json::embedded(&gui_request_style_template_package_source_json(style_template_package)),
+        "mod_root" => mod_root.to_string_lossy(),
+        "game_root" => game_root.to_string_lossy(),
+        "style_mods" => style_mods,
+        "gui_kind" => gui_kind,
+        "request" => request,
+        "intent_generated" => compiled.ok,
+        "intent_path" => intent_path.to_string_lossy(),
+        "apply_report" => apply_report.to_string_lossy(),
+        "apply_error" => apply_error,
+        "mount_audit_error" => mount_audit_error,
+        "control_support_matrix" => json::embedded(&gui_control_support_matrix_json()),
+        "requested_control_support" => json::embedded(&gui_request_requested_control_support_json(&compiled.requested_control_support)),
+        "component_template_plan" => json::embedded(&gui_request_component_template_plan_json(&compiled.component_template_plan)),
+        "action_intent" => json::embedded(&gui_request_action_intent_json(&compiled.action_intent)),
+        "asset_pipeline" => json::embedded(&gui_request_asset_pipeline_json(&compiled.asset_pipeline)),
+        "blocking_count" => compiled.blockers.len(),
+        "blockers" => compiled.blockers,
+        "questions" => compiled.questions,
+        "asset_question_count" => compiled.asset_questions.len(),
+        "asset_questions" => compiled.asset_questions,
+        "asset_todo" => json::embedded(&gui_request_asset_todo_json(&compiled.asset_todo)),
+        "resource_resolution" => json::embedded(&gui_request_resource_resolution_json(&compiled.resource_resolution)),
+        "recommended_game_code" => json::embedded_rows(&recommended),
+        "stop_conditions" => [
+            "Do not write final GUI files when intent_blocked or apply_blocked.",
+            "Unknown icons, flags, leaders, cosmetic tags, sprites, or mount points must be resolved by indexed evidence or user choice before rerun.",
+            "Recommended game code is candidate-only unless a subsequent apply-gui-intent --execute --final-check report passes.",
+            "GUI code acceptance is not playable visual acceptance; run gui-visual-smoke with window, screenshot, text-fit, and click evidence before claiming in-game usability.",
+        ],
+    })
 }
 
 pub fn gui_request_workflow_report_gui_kind(report: &str, request: &str) -> String {
@@ -555,34 +547,35 @@ pub fn gui_request_visual_smoke_plan_json(
         "hoi4skill gui-runtime-text-fit-matrix --mod-root {} --visual-smoke .hoi4skill/gui_visual_smoke.json --text-fit-report .hoi4skill/gui_text_fit_report.json --require-resolution 1920x1080 --require-ui-scale 1.0 --require-text-fit-report --require-passed --output .hoi4skill/gui_runtime_text_fit_matrix.json",
         mod_root.display(),
     );
-    format!(
-        "{{\n  \"schema\": \"hoi4skill.gui_visual_smoke_plan.v1\",\n  \"status\": {},\n  \"code_passed\": {},\n  \"visual_passed\": false,\n  \"mod_root\": {},\n  \"game_root\": {},\n  \"apply_report\": {},\n  \"required_evidence\": {},\n  \"next_command\": {},\n  \"text_fit_matrix_command\": {},\n  \"playability_gate_command\": {},\n  \"release_gate_chain\": {},\n  \"stop_conditions\": {}\n}}\n",
-        json_str(status),
-        json_bool(code_passed),
-        json_str(&mod_root.display().to_string()),
-        json_str(&game_root.display().to_string()),
-        json_str(&apply_report.display().to_string()),
-        json_array(&[
-            "window_opened evidence from game log or human/automation run".to_string(),
-            "screenshot path or equivalent visual evidence".to_string(),
-            "resolution and UI scale evidence, starting with 1920x1080".to_string(),
-            "text-fit evidence proving visible text does not overflow".to_string(),
-            "click evidence for key buttons/effects".to_string(),
-        ]),
-        json_str(&next_command),
-        json_str(&text_fit_matrix_command),
-        json_str(&playability_gate_command),
-        json_array(&[
-            "run gui-error-regression with a baseline error report".to_string(),
-            "run gui-visual-smoke with window/screenshot/text/click evidence".to_string(),
-            "run gui-runtime-text-fit-matrix for required resolution/UI-scale text overflow coverage".to_string(),
-            "run gui-playability-gate and require playable_ready=true".to_string(),
-        ]),
-        json_array(&[
-            "Do not claim playable GUI acceptance while visual_passed=false.".to_string(),
-            "Code-passed GUI still requires in-game smoke evidence before release readiness.".to_string(),
-        ]),
-    )
+    json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.gui_visual_smoke_plan.v1",
+        "status" => status,
+        "code_passed" => code_passed,
+        "visual_passed" => false,
+        "mod_root" => mod_root.to_string_lossy(),
+        "game_root" => game_root.to_string_lossy(),
+        "apply_report" => apply_report.to_string_lossy(),
+        "required_evidence" => [
+            "window_opened evidence from game log or human/automation run",
+            "screenshot path or equivalent visual evidence",
+            "resolution and UI scale evidence, starting with 1920x1080",
+            "text-fit evidence proving visible text does not overflow",
+            "click evidence for key buttons/effects",
+        ],
+        "next_command" => next_command,
+        "text_fit_matrix_command" => text_fit_matrix_command,
+        "playability_gate_command" => playability_gate_command,
+        "release_gate_chain" => [
+            "run gui-error-regression with a baseline error report",
+            "run gui-visual-smoke with window/screenshot/text/click evidence",
+            "run gui-runtime-text-fit-matrix for required resolution/UI-scale text overflow coverage",
+            "run gui-playability-gate and require playable_ready=true",
+        ],
+        "stop_conditions" => [
+            "Do not claim playable GUI acceptance while visual_passed=false.",
+            "Code-passed GUI still requires in-game smoke evidence before release readiness.",
+        ],
+    })
 }
 
 pub fn gui_request_game_smoke_plan_json(
@@ -628,31 +621,28 @@ pub fn gui_request_game_smoke_plan_json(
             game_smoke_report,
         ),
     ];
-    format!(
-        "{{\n  \"schema\": \"hoi4skill.gui_game_smoke_plan.v1\",\n  \"status\": {},\n  \"code_passed\": {},\n  \"runtime_evidence_passed\": false,\n  \"mod_root\": {},\n  \"game_root\": {},\n  \"hoi4_exe\": {},\n  \"hoi4_exe_exists\": {},\n  \"apply_report\": {},\n  \"visual_smoke_plan\": {},\n  \"expected_error_log\": {},\n  \"required_runtime_evidence\": {},\n  \"runtime_report_target\": {},\n  \"next_commands\": {},\n  \"stop_conditions\": {}\n}}\n",
-        json_str(status),
-        json_bool(code_passed),
-        json_str(&mod_root.display().to_string()),
-        json_str(&game_root.display().to_string()),
-        json_str(&hoi4_exe.display().to_string()),
-        json_bool(exe_ok),
-        json_str(&apply_report.display().to_string()),
-        json_str(&visual_smoke_plan.display().to_string()),
-        json_str(&error_log.display().to_string()),
-        json_array(&[
-            "HOI4 launched with the target mod enabled".to_string(),
-            "target country/save opens the generated GUI window".to_string(),
-            "post-run error.log captured after opening and clicking the GUI".to_string(),
-            "runtime report sets game_smoke_passed=true only after the window path is proven"
-                .to_string(),
-        ]),
-        json_str(game_smoke_report),
-        json_array(&next_commands),
-        json_array(&[
-            "Do not claim runtime or playable acceptance from this plan alone.".to_string(),
-            "Convert actual launch, log, screenshot, text-fit, and click evidence into gui_game_smoke.json before requiring game smoke.".to_string(),
-        ]),
-    )
+    json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.gui_game_smoke_plan.v1",
+        "status" => status,
+        "code_passed" => code_passed,
+        "runtime_evidence_passed" => false,
+        "mod_root" => mod_root.to_string_lossy(),
+        "game_root" => game_root.to_string_lossy(),
+        "hoi4_exe" => hoi4_exe.to_string_lossy(),
+        "hoi4_exe_exists" => exe_ok,
+        "apply_report" => apply_report.to_string_lossy(),
+        "visual_smoke_plan" => visual_smoke_plan.to_string_lossy(),
+        "expected_error_log" => error_log.to_string_lossy(),
+        "required_runtime_evidence" => [
+            "HOI4 launched with the target mod enabled".to_string(), "target country/save opens the generated GUI window".to_string(), "post-run error.log captured after opening and clicking the GUI".to_string(), "runtime report sets game_smoke_passed=true only after the window path is proven".to_string(),
+        ],
+        "runtime_report_target" => game_smoke_report,
+        "next_commands" => next_commands,
+        "stop_conditions" => [
+            "Do not claim runtime or playable acceptance from this plan alone.",
+            "Convert actual launch, log, screenshot, text-fit, and click evidence into gui_game_smoke.json before requiring game smoke.",
+        ],
+    })
 }
 
 pub fn gui_runtime_launch_plan_json(
@@ -733,30 +723,30 @@ pub fn gui_runtime_launch_plan_json(
             "apply_report.ok + final_check_ok + strict_validation_ok when apply_report is supplied",
         ),
     ];
-    format!(
-        "{{\n  \"schema\": \"hoi4skill.gui_runtime_launch_plan.v1\",\n  \"status\": {},\n  \"ok\": {},\n  \"launch_plan_ready\": {},\n  \"mod_root\": {},\n  \"game_root\": {},\n  \"hoi4_exe\": {},\n  \"hoi4_exe_exists\": {},\n  \"descriptor\": {},\n  \"descriptor_exists\": {},\n  \"apply_report\": {},\n  \"code_passed\": {},\n  \"window_name\": {},\n  \"expected_error_log\": {},\n  \"launch_command\": {},\n  \"required_followup\": {},\n  \"objective_acceptance\": [\n{}\n  ],\n  \"stop_conditions\": {}\n}}\n",
-        json_str(status),
-        json_bool(launch_plan_ready),
-        json_bool(launch_plan_ready),
-        json_str(&mod_root.display().to_string()),
-        json_str(&game_root.display().to_string()),
-        json_str(&hoi4_exe.display().to_string()),
-        json_bool(exe_ok),
-        json_str(&descriptor.display().to_string()),
-        json_bool(descriptor_ok),
-        json_optional_str(apply_report.map(|path| path.display().to_string()).as_deref()),
-        code_passed.map(json_bool).unwrap_or("null"),
-        json_optional_str(resolved_window_name),
-        json_str(&error_log.display().to_string()),
-        json_str(&launch_command),
-        json_array(&followup),
-        objective.join(",\n"),
-        json_array(&[
-            "Do not claim runtime GUI evidence from this launch plan alone.".to_string(),
-            "Do not run gui-game-smoke-report with --require-launch-plan unless launch_plan_ready=true.".to_string(),
-            "If hoi4.exe, descriptor.mod, or code final-check is missing, fix that evidence before runtime testing.".to_string(),
-        ]),
-    )
+    json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.gui_runtime_launch_plan.v1",
+        "status" => status,
+        "ok" => launch_plan_ready,
+        "launch_plan_ready" => launch_plan_ready,
+        "mod_root" => mod_root.to_string_lossy(),
+        "game_root" => game_root.to_string_lossy(),
+        "hoi4_exe" => hoi4_exe.to_string_lossy(),
+        "hoi4_exe_exists" => exe_ok,
+        "descriptor" => descriptor.to_string_lossy(),
+        "descriptor_exists" => descriptor_ok,
+        "apply_report" => apply_report.map(|path| path.to_string_lossy()).as_deref(),
+        "code_passed" => code_passed,
+        "window_name" => resolved_window_name,
+        "expected_error_log" => error_log.to_string_lossy(),
+        "launch_command" => launch_command,
+        "required_followup" => followup,
+        "objective_acceptance" => json::embedded_rows(&objective),
+        "stop_conditions" => [
+            "Do not claim runtime GUI evidence from this launch plan alone.",
+            "Do not run gui-game-smoke-report with --require-launch-plan unless launch_plan_ready=true.",
+            "If hoi4.exe, descriptor.mod, or code final-check is missing, fix that evidence before runtime testing.",
+        ],
+    })
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -1545,85 +1535,83 @@ pub fn gui_runtime_open_plan_json(
             "indexed_evidence or candidate_* questions",
         ),
     ];
-    Ok(format!(
-        "{{\n  \"schema\": \"hoi4skill.gui_runtime_open_plan.v1\",\n  \"status\": {},\n  \"ok\": {},\n  \"open_plan_ready\": {},\n  \"require_country\": {},\n  \"require_decision_route\": {},\n  \"require_decision_id\": {},\n  \"strict_code_index\": {},\n  \"mod_root\": {},\n  \"apply_report\": {},\n  \"runtime_launch_plan\": {},\n  \"gui_kind\": {},\n  \"country_tag\": {},\n  \"window_name\": {},\n  \"parent_window_token\": {},\n  \"map_window\": {},\n  \"decision_category\": {},\n  \"decision_id\": {},\n  \"decision_scripted_gui\": {},\n  \"open_flag\": {},\n  \"open_effect\": {},\n  \"click_target\": {},\n  \"expected_runtime_tokens\": {},\n  \"inference_evidence\": {},\n  \"indexed_evidence\": {},\n  \"mount_index_evidence\": {},\n  \"decision_route_index_evidence\": {},\n  \"candidate_country_tags\": {},\n  \"candidate_open_effects\": {},\n  \"candidate_open_flags\": {},\n  \"candidate_click_targets\": {},\n  \"candidate_window_names\": {},\n  \"candidate_parent_window_tokens\": {},\n  \"candidate_map_windows\": {},\n  \"candidate_decision_categories\": {},\n  \"candidate_decision_ids\": {},\n  \"runtime_candidate_count\": {},\n  \"candidate_selection_allowed\": {},\n  \"runtime_repair_actions\": {},\n  \"recommended_runtime_code\": {},\n  \"checks\": {{\"code_passed\": {}, \"launch_plan_ready\": {}, \"gui_kind_ready\": {}, \"country_ready\": {}, \"window_ready\": {}, \"window_index_ready\": {}, \"parent_window_token_ready\": {}, \"parent_window_index_ready\": {}, \"map_window_ready\": {}, \"map_window_index_ready\": {}, \"mount_index_ready\": {}, \"decision_category_ready\": {}, \"decision_id_ready\": {}, \"decision_category_index_ready\": {}, \"decision_id_index_ready\": {}, \"decision_route_ready\": {}, \"decision_id_check_ready\": {}, \"decision_route_index_ready\": {}, \"open_trigger_ready\": {}, \"expected_state_ready\": {}, \"country_index_ready\": {}, \"open_effect_index_ready\": {}, \"click_target_index_ready\": {}, \"strict_code_index_ready\": {}}},\n  \"blockers\": {},\n  \"questions\": {},\n  \"objective_acceptance\": [\n{}\n  ],\n  \"next_commands\": {},\n  \"stop_conditions\": {}\n}}\n",
-        json_str(status),
-        json_bool(open_plan_ready),
-        json_bool(open_plan_ready),
-        json_bool(country_required),
-        json_bool(require_decision_route),
-        json_bool(require_decision_id),
-        json_bool(strict_code_index),
-        json_str(&mod_root.display().to_string()),
-        json_optional_str(apply_report.map(|path| path.display().to_string()).as_deref()),
-        json_optional_str(
-            runtime_launch_plan
-                .map(|path| path.display().to_string())
-                .as_deref()
-        ),
-        json_optional_str(resolved_gui_kind.as_deref()),
-        json_optional_str(resolved_country_tag.as_deref()),
-        json_optional_str(resolved_window_name.as_deref()),
-        json_optional_str(resolved_parent_window_token.as_deref()),
-        json_optional_str(resolved_map_window.as_deref()),
-        json_optional_str(resolved_decision_category.as_deref()),
-        json_optional_str(resolved_decision_id.as_deref()),
-        json_optional_str(inferred.decision_scripted_gui.as_deref()),
-        json_optional_str(resolved_open_flag.as_deref()),
-        json_optional_str(resolved_open_effect.as_deref()),
-        json_optional_str(resolved_click_target.as_deref()),
-        json_array(&runtime_tokens),
-        json_array(&inferred.evidence),
-        json_array(&indexed_evidence),
-        json_array(&mount_index_evidence),
-        json_array(&decision_route_index_evidence),
-        json_array(&candidate_country_tags),
-        json_array(&candidate_open_effects),
-        json_array(&candidate_open_flags),
-        json_array(&candidate_click_targets),
-        json_array(&candidate_window_names),
-        json_array(&candidate_parent_window_tokens),
-        json_array(&candidate_map_windows),
-        json_array(&candidate_decision_categories),
-        json_array(&candidate_decision_ids),
-        runtime_candidate_count,
-        json_bool(candidate_selection_allowed),
-        json_array(&runtime_repair_actions),
-        json_array(&recommended_runtime_code),
-        json_bool(code_passed),
-        json_bool(launch_plan_ready),
-        json_bool(gui_kind_ready),
-        json_bool(country_ready),
-        json_bool(window_ready),
-        json_bool(window_index_ready),
-        json_bool(parent_window_token_ready),
-        json_bool(parent_window_index_ready),
-        json_bool(map_window_ready),
-        json_bool(map_window_index_ready),
-        json_bool(mount_index_ready),
-        json_bool(decision_category_ready),
-        json_bool(decision_id_ready),
-        json_bool(decision_category_index_ready),
-        json_bool(decision_id_index_ready),
-        json_bool(decision_route_ready),
-        json_bool(decision_id_check_ready),
-        json_bool(decision_route_index_ready),
-        json_bool(open_trigger_ready),
-        json_bool(expected_state_ready),
-        json_bool(country_index_ready),
-        json_bool(open_effect_index_ready),
-        json_bool(click_target_index_ready),
-        json_bool(strict_code_index_ready),
-        json_array(&blockers),
-        json_array(&questions),
-        objective.join(",\n"),
-        json_array(&next_commands),
-        json_array(&[
-            "Do not claim a GUI is playable from launch_plan alone; open_plan must explain the in-game path.".to_string(),
-            "Do not invent country tags, open flags, scripted effects, or click targets; unresolved values must stay blocking.".to_string(),
-            "If open_plan_ready=false, ask the user for the missing runtime path evidence before collecting acceptance.".to_string(),
-        ]),
-    ))
+    Ok(json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.gui_runtime_open_plan.v1",
+        "status" => status,
+        "ok" => open_plan_ready,
+        "open_plan_ready" => open_plan_ready,
+        "require_country" => country_required,
+        "require_decision_route" => require_decision_route,
+        "require_decision_id" => require_decision_id,
+        "strict_code_index" => strict_code_index,
+        "mod_root" => mod_root.to_string_lossy(),
+        "apply_report" => apply_report.map(|path| path.to_string_lossy()).as_deref(),
+        "runtime_launch_plan" => runtime_launch_plan.map(|path| path.to_string_lossy()).as_deref(),
+        "gui_kind" => resolved_gui_kind.as_deref(),
+        "country_tag" => resolved_country_tag.as_deref(),
+        "window_name" => resolved_window_name.as_deref(),
+        "parent_window_token" => resolved_parent_window_token.as_deref(),
+        "map_window" => resolved_map_window.as_deref(),
+        "decision_category" => resolved_decision_category.as_deref(),
+        "decision_id" => resolved_decision_id.as_deref(),
+        "decision_scripted_gui" => inferred.decision_scripted_gui.as_deref(),
+        "open_flag" => resolved_open_flag.as_deref(),
+        "open_effect" => resolved_open_effect.as_deref(),
+        "click_target" => resolved_click_target.as_deref(),
+        "expected_runtime_tokens" => runtime_tokens,
+        "inference_evidence" => inferred.evidence,
+        "indexed_evidence" => indexed_evidence,
+        "mount_index_evidence" => mount_index_evidence,
+        "decision_route_index_evidence" => decision_route_index_evidence,
+        "candidate_country_tags" => candidate_country_tags,
+        "candidate_open_effects" => candidate_open_effects,
+        "candidate_open_flags" => candidate_open_flags,
+        "candidate_click_targets" => candidate_click_targets,
+        "candidate_window_names" => candidate_window_names,
+        "candidate_parent_window_tokens" => candidate_parent_window_tokens,
+        "candidate_map_windows" => candidate_map_windows,
+        "candidate_decision_categories" => candidate_decision_categories,
+        "candidate_decision_ids" => candidate_decision_ids,
+        "runtime_candidate_count" => runtime_candidate_count,
+        "candidate_selection_allowed" => candidate_selection_allowed,
+        "runtime_repair_actions" => runtime_repair_actions,
+        "recommended_runtime_code" => recommended_runtime_code,
+        "checks" => json::record!({
+            "code_passed": code_passed,
+            "launch_plan_ready": launch_plan_ready,
+            "gui_kind_ready": gui_kind_ready,
+            "country_ready": country_ready,
+            "window_ready": window_ready,
+            "window_index_ready": window_index_ready,
+            "parent_window_token_ready": parent_window_token_ready,
+            "parent_window_index_ready": parent_window_index_ready,
+            "map_window_ready": map_window_ready,
+            "map_window_index_ready": map_window_index_ready,
+            "mount_index_ready": mount_index_ready,
+            "decision_category_ready": decision_category_ready,
+            "decision_id_ready": decision_id_ready,
+            "decision_category_index_ready": decision_category_index_ready,
+            "decision_id_index_ready": decision_id_index_ready,
+            "decision_route_ready": decision_route_ready,
+            "decision_id_check_ready": decision_id_check_ready,
+            "decision_route_index_ready": decision_route_index_ready,
+            "open_trigger_ready": open_trigger_ready,
+            "expected_state_ready": expected_state_ready,
+            "country_index_ready": country_index_ready,
+            "open_effect_index_ready": open_effect_index_ready,
+            "click_target_index_ready": click_target_index_ready,
+            "strict_code_index_ready": strict_code_index_ready,
+        }),
+        "blockers" => blockers,
+        "questions" => questions,
+        "objective_acceptance" => json::embedded_rows(&objective),
+        "next_commands" => next_commands,
+        "stop_conditions" => [
+            "Do not claim a GUI is playable from launch_plan alone; open_plan must explain the in-game path.",
+            "Do not invent country tags, open flags, scripted effects, or click targets; unresolved values must stay blocking.",
+            "If open_plan_ready=false, ask the user for the missing runtime path evidence before collecting acceptance.",
+        ],
+    }))
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -3157,87 +3145,83 @@ pub fn gui_runtime_smoke_executor_report_json(
             "blockers",
         ),
     ];
-    format!(
-        "{{\n  \"schema\": \"hoi4skill.gui_runtime_smoke_executor.v1\",\n  \"status\": {},\n  \"ok\": {},\n  \"executor_ready\": {},\n  \"execute_requested\": {},\n  \"capture_requested\": {},\n  \"wait_window\": {},\n  \"window_attempts\": {},\n  \"wait_timeout_ms\": {},\n  \"require_open_plan\": {},\n  \"require_executed\": {},\n  \"require_window\": {},\n  \"require_log_window\": {},\n  \"require_screenshot\": {},\n  \"require_screenshot_delta\": {},\n  \"require_evidence_consistency\": {},\n  \"click_chain_requested\": {},\n  \"require_click_chain\": {},\n  \"runner_ready\": {},\n  \"open_plan_ready\": {},\n  \"open_plan_mount_index_ready\": {},\n  \"runner_executed\": {},\n  \"process_started\": {},\n  \"execution_ready\": {},\n  \"window_probe_ready\": {},\n  \"log_probe_ready\": {},\n  \"screenshot_ready\": {},\n  \"screenshot_delta_ready\": {},\n  \"capture_ready\": {},\n  \"open_plan_window_consistent\": {},\n  \"open_plan_target_consistent\": {},\n  \"window_consistency_ready\": {},\n  \"target_consistency_ready\": {},\n  \"evidence_consistency_ready\": {},\n  \"layout_probe_ready\": {},\n  \"click_plan_ready\": {},\n  \"click_probe_ready\": {},\n  \"state_probe_ready\": {},\n  \"evidence_bundle_ready\": {},\n  \"click_chain_ready\": {},\n  \"screenshot_pair_ready\": {},\n  \"screenshot_changed\": {},\n  \"mod_root\": {},\n  \"game_root\": {},\n  \"output_dir\": {},\n  \"apply_report\": {},\n  \"runtime_launch_plan\": {},\n  \"runtime_open_plan\": {},\n  \"runtime_session_plan\": {},\n  \"error_log\": {},\n  \"baseline_output\": {},\n  \"screenshot_output\": {},\n  \"before_screenshot_output\": {},\n  \"after_screenshot_output\": {},\n  \"before_screenshot_hash\": {},\n  \"after_screenshot_hash\": {},\n  \"window_name\": {},\n  \"target_widget\": {},\n  \"runner_report\": {},\n  \"window_probe_report\": {},\n  \"log_probe_report\": {},\n  \"screenshot_report\": {},\n  \"layout_probe_report\": {},\n  \"click_plan_report\": {},\n  \"click_probe_report\": {},\n  \"state_probe_report\": {},\n  \"evidence_bundle_report\": {},\n  \"blockers\": {},\n  \"objective_acceptance\": [\n{}\n  ],\n  \"next_commands\": {},\n  \"stop_conditions\": {}\n}}\n",
-        json_str(status),
-        json_bool(executor_ready),
-        json_bool(executor_ready),
-        json_bool(execute),
-        json_bool(capture),
-        json_bool(wait_window),
-        window_attempts,
-        wait_timeout_ms,
-        json_bool(require_open_plan),
-        json_bool(require_executed),
-        json_bool(require_window),
-        json_bool(require_log_window),
-        json_bool(require_screenshot),
-        json_bool(require_screenshot_delta),
-        json_bool(require_evidence_consistency),
-        json_bool(click_chain_requested),
-        json_bool(require_click_chain),
-        json_bool(runner_ready),
-        json_bool(open_plan_ready),
-        json_bool(open_plan_mount_index_ready),
-        json_bool(runner_executed),
-        json_bool(process_started),
-        json_bool(execution_ready),
-        json_bool(window_probe_ready),
-        json_bool(log_probe_ready),
-        json_bool(screenshot_ready),
-        json_bool(screenshot_delta_ready),
-        json_bool(capture_ready),
-        json_bool(open_plan_window_consistent),
-        json_bool(open_plan_target_consistent),
-        json_bool(window_consistency_ready),
-        json_bool(target_consistency_ready),
-        json_bool(evidence_consistency_ready),
-        json_bool(layout_probe_ready),
-        json_bool(click_plan_ready),
-        json_bool(click_probe_ready),
-        json_bool(state_probe_ready),
-        json_bool(evidence_bundle_ready),
-        json_bool(click_chain_ready),
-        json_bool(screenshot_pair_ready),
-        json_bool(screenshot_changed),
-        json_str(&mod_root.display().to_string()),
-        json_str(&game_root.display().to_string()),
-        json_str(&output_dir.display().to_string()),
-        json_str(&apply_report.display().to_string()),
-        json_str(&runtime_launch_plan.display().to_string()),
-        json_optional_str(runtime_open_plan.map(|path| path.display().to_string()).as_deref()),
-        json_optional_str(
-            runtime_session_plan
-                .map(|path| path.display().to_string())
-                .as_deref()
-        ),
-        json_str(&error_log.display().to_string()),
-        json_str(&baseline_output.display().to_string()),
-        json_str(&screenshot_output.display().to_string()),
-        json_str(&before_screenshot_output.display().to_string()),
-        json_str(&after_screenshot_output.display().to_string()),
-        json_optional_str(before_screenshot_hash.as_deref()),
-        json_optional_str(after_screenshot_hash.as_deref()),
-        json_optional_str(window_name),
-        json_optional_str(target_widget),
-        json_str(&runner_report.display().to_string()),
-        json_str(&window_probe_report.display().to_string()),
-        json_str(&log_probe_report.display().to_string()),
-        json_str(&screenshot_report.display().to_string()),
-        json_str(&layout_probe_report.display().to_string()),
-        json_str(&click_plan_report.display().to_string()),
-        json_str(&click_probe_report.display().to_string()),
-        json_str(&state_probe_report.display().to_string()),
-        json_str(&evidence_bundle_report.display().to_string()),
-        json_array(&blockers),
-        objective.join(",\n"),
-        json_array(&next_commands),
-        json_array(&[
-            "This executor is machine-evidence orchestration, not final playable acceptance.".to_string(),
-            "Do not claim playable GUI until gui-runtime-evidence-collect, gui-runtime-evidence-bundle, and gui-playability-gate pass.".to_string(),
-            "When executor_ready=false, a weak AI may only answer missing evidence questions or revise runtime intent.".to_string(),
-        ]),
-    )
+    json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.gui_runtime_smoke_executor.v1",
+        "status" => status,
+        "ok" => executor_ready,
+        "executor_ready" => executor_ready,
+        "execute_requested" => execute,
+        "capture_requested" => capture,
+        "wait_window" => wait_window,
+        "window_attempts" => window_attempts,
+        "wait_timeout_ms" => wait_timeout_ms,
+        "require_open_plan" => require_open_plan,
+        "require_executed" => require_executed,
+        "require_window" => require_window,
+        "require_log_window" => require_log_window,
+        "require_screenshot" => require_screenshot,
+        "require_screenshot_delta" => require_screenshot_delta,
+        "require_evidence_consistency" => require_evidence_consistency,
+        "click_chain_requested" => click_chain_requested,
+        "require_click_chain" => require_click_chain,
+        "runner_ready" => runner_ready,
+        "open_plan_ready" => open_plan_ready,
+        "open_plan_mount_index_ready" => open_plan_mount_index_ready,
+        "runner_executed" => runner_executed,
+        "process_started" => process_started,
+        "execution_ready" => execution_ready,
+        "window_probe_ready" => window_probe_ready,
+        "log_probe_ready" => log_probe_ready,
+        "screenshot_ready" => screenshot_ready,
+        "screenshot_delta_ready" => screenshot_delta_ready,
+        "capture_ready" => capture_ready,
+        "open_plan_window_consistent" => open_plan_window_consistent,
+        "open_plan_target_consistent" => open_plan_target_consistent,
+        "window_consistency_ready" => window_consistency_ready,
+        "target_consistency_ready" => target_consistency_ready,
+        "evidence_consistency_ready" => evidence_consistency_ready,
+        "layout_probe_ready" => layout_probe_ready,
+        "click_plan_ready" => click_plan_ready,
+        "click_probe_ready" => click_probe_ready,
+        "state_probe_ready" => state_probe_ready,
+        "evidence_bundle_ready" => evidence_bundle_ready,
+        "click_chain_ready" => click_chain_ready,
+        "screenshot_pair_ready" => screenshot_pair_ready,
+        "screenshot_changed" => screenshot_changed,
+        "mod_root" => mod_root.to_string_lossy(),
+        "game_root" => game_root.to_string_lossy(),
+        "output_dir" => output_dir.to_string_lossy(),
+        "apply_report" => apply_report.to_string_lossy(),
+        "runtime_launch_plan" => runtime_launch_plan.to_string_lossy(),
+        "runtime_open_plan" => runtime_open_plan.map(|path| path.to_string_lossy()).as_deref(),
+        "runtime_session_plan" => runtime_session_plan.map(|path| path.to_string_lossy()).as_deref(),
+        "error_log" => error_log.to_string_lossy(),
+        "baseline_output" => baseline_output.to_string_lossy(),
+        "screenshot_output" => screenshot_output.to_string_lossy(),
+        "before_screenshot_output" => before_screenshot_output.to_string_lossy(),
+        "after_screenshot_output" => after_screenshot_output.to_string_lossy(),
+        "before_screenshot_hash" => before_screenshot_hash.as_deref(),
+        "after_screenshot_hash" => after_screenshot_hash.as_deref(),
+        "window_name" => window_name,
+        "target_widget" => target_widget,
+        "runner_report" => runner_report.to_string_lossy(),
+        "window_probe_report" => window_probe_report.to_string_lossy(),
+        "log_probe_report" => log_probe_report.to_string_lossy(),
+        "screenshot_report" => screenshot_report.to_string_lossy(),
+        "layout_probe_report" => layout_probe_report.to_string_lossy(),
+        "click_plan_report" => click_plan_report.to_string_lossy(),
+        "click_probe_report" => click_probe_report.to_string_lossy(),
+        "state_probe_report" => state_probe_report.to_string_lossy(),
+        "evidence_bundle_report" => evidence_bundle_report.to_string_lossy(),
+        "blockers" => blockers,
+        "objective_acceptance" => json::embedded_rows(&objective),
+        "next_commands" => next_commands,
+        "stop_conditions" => [
+            "This executor is machine-evidence orchestration, not final playable acceptance.",
+            "Do not claim playable GUI until gui-runtime-evidence-collect, gui-runtime-evidence-bundle, and gui-playability-gate pass.",
+            "When executor_ready=false, a weak AI may only answer missing evidence questions or revise runtime intent.",
+        ],
+    })
 }
 
 pub fn gui_runtime_window_probe_report_json(
@@ -3318,38 +3302,36 @@ pub fn gui_runtime_window_probe_report_json(
             "window_title",
         ),
     ];
-    format!(
-        "{{\n  \"schema\": \"hoi4skill.gui_runtime_window_probe.v1\",\n  \"status\": {},\n  \"ok\": {},\n  \"window_probe_ready\": {},\n  \"mod_root\": {},\n  \"window_name\": {},\n  \"process_name\": {},\n  \"source\": {},\n  \"probe_error\": {},\n  \"candidate_count_hint\": {},\n  \"matched_process_id\": {},\n  \"matched_process_name\": {},\n  \"matched_window_title\": {},\n  \"matched_hwnd\": {},\n  \"checks\": {{\"candidates_present\": {}, \"process_match\": {}, \"title_match\": {}, \"require_window\": {}}},\n  \"blockers\": {},\n  \"candidates_raw\": {},\n  \"objective_acceptance\": [\n{}\n  ],\n  \"stop_conditions\": {}\n}}\n",
-        json_str(status),
-        json_bool(window_probe_ready),
-        json_bool(window_probe_ready),
-        json_str(&mod_root.display().to_string()),
-        json_optional_str(window_name),
-        json_str(process_name),
-        json_str(source),
-        json_optional_str(probe_error),
-        if candidates_present { 1 } else { 0 },
-        matched_process_id
-            .map(|id| id.to_string())
-            .unwrap_or_else(|| "null".to_string()),
-        json_optional_str(matched_process_name.as_deref()),
-        json_optional_str(matched_window_title.as_deref()),
-        matched_hwnd
-            .map(|id| id.to_string())
-            .unwrap_or_else(|| "null".to_string()),
-        json_bool(candidates_present),
-        json_bool(process_match),
-        json_bool(title_match),
-        json_bool(require_window),
-        json_array(&blockers),
-        json_str(candidates_trimmed),
-        objective.join(",\n"),
-        json_array(&[
-            "Do not claim window-bound screenshot capture while window_probe_ready=false.".to_string(),
-            "If no matching window is found, launch HOI4 and open the generated GUI before capture.".to_string(),
-            "A process/window probe is evidence for capture targeting, not visual acceptance by itself.".to_string(),
-        ]),
-    )
+    json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.gui_runtime_window_probe.v1",
+        "status" => status,
+        "ok" => window_probe_ready,
+        "window_probe_ready" => window_probe_ready,
+        "mod_root" => mod_root.to_string_lossy(),
+        "window_name" => window_name,
+        "process_name" => process_name,
+        "source" => source,
+        "probe_error" => probe_error,
+        "candidate_count_hint" => if candidates_present { 1 } else { 0 },
+        "matched_process_id" => matched_process_id,
+        "matched_process_name" => matched_process_name.as_deref(),
+        "matched_window_title" => matched_window_title.as_deref(),
+        "matched_hwnd" => matched_hwnd,
+        "checks" => json::record!({
+            "candidates_present": candidates_present,
+            "process_match": process_match,
+            "title_match": title_match,
+            "require_window": require_window,
+        }),
+        "blockers" => blockers,
+        "candidates_raw" => candidates_trimmed,
+        "objective_acceptance" => json::embedded_rows(&objective),
+        "stop_conditions" => [
+            "Do not claim window-bound screenshot capture while window_probe_ready=false.",
+            "If no matching window is found, launch HOI4 and open the generated GUI before capture.",
+            "A process/window probe is evidence for capture targeting, not visual acceptance by itself.",
+        ],
+    })
 }
 
 pub(super) fn gui_window_probe_first_string_field(text: &str, key: &str) -> Option<String> {
@@ -3484,34 +3466,36 @@ pub fn gui_runtime_window_capture_plan_json(
             "gui_runtime_log_probe.window_evidence",
         ),
     ];
-    Ok(format!(
-        "{{\n  \"schema\": \"hoi4skill.gui_runtime_window_capture_plan.v1\",\n  \"status\": {},\n  \"ok\": {},\n  \"capture_plan_ready\": {},\n  \"mod_root\": {},\n  \"runtime_runner\": {},\n  \"runtime_window_probe\": {},\n  \"runtime_log_probe\": {},\n  \"window_name\": {},\n  \"screenshot_output\": {},\n  \"require_runner\": {},\n  \"require_window_probe\": {},\n  \"require_window_log\": {},\n  \"checks\": {{\"runner_ready\": {}, \"window_probe_ready\": {}, \"window_name_ready\": {}, \"screenshot_target_ready\": {}, \"log_probe_window_ready\": {}}},\n  \"blockers\": {},\n  \"capture_command\": {},\n  \"objective_acceptance\": [\n{}\n  ],\n  \"stop_conditions\": {}\n}}\n",
-        json_str(status),
-        json_bool(capture_plan_ready),
-        json_bool(capture_plan_ready),
-        json_str(&mod_root.display().to_string()),
-        json_optional_str(runner_report.map(|path| path.display().to_string()).as_deref()),
-        json_optional_str(window_probe.map(|path| path.display().to_string()).as_deref()),
-        json_optional_str(log_probe.map(|path| path.display().to_string()).as_deref()),
-        json_optional_str(resolved_window_name.as_deref()),
-        json_optional_str(screenshot_display.as_deref()),
-        json_bool(require_runner),
-        json_bool(require_window_probe),
-        json_bool(require_window_log),
-        json_bool(runner_ready),
-        json_bool(window_probe_ready),
-        json_bool(window_name_ready),
-        json_bool(screenshot_target_ready),
-        json_bool(log_probe_window_ready),
-        json_array(&blockers),
-        json_str(&capture_command),
-        objective.join(",\n"),
-        json_array(&[
-            "Do not accept a runtime screenshot unless capture_plan_ready=true when capture planning is required.".to_string(),
-            "Primary-screen capture is allowed only as a capture step; visual/game smoke still need strict screenshot and hash checks.".to_string(),
-            "If window_name is missing, ask for the generated scripted_gui window_name instead of guessing.".to_string(),
-        ]),
-    ))
+    Ok(json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.gui_runtime_window_capture_plan.v1",
+        "status" => status,
+        "ok" => capture_plan_ready,
+        "capture_plan_ready" => capture_plan_ready,
+        "mod_root" => mod_root.to_string_lossy(),
+        "runtime_runner" => runner_report.map(|path| path.to_string_lossy()).as_deref(),
+        "runtime_window_probe" => window_probe.map(|path| path.to_string_lossy()).as_deref(),
+        "runtime_log_probe" => log_probe.map(|path| path.to_string_lossy()).as_deref(),
+        "window_name" => resolved_window_name.as_deref(),
+        "screenshot_output" => screenshot_display.as_deref(),
+        "require_runner" => require_runner,
+        "require_window_probe" => require_window_probe,
+        "require_window_log" => require_window_log,
+        "checks" => json::record!({
+            "runner_ready": runner_ready,
+            "window_probe_ready": window_probe_ready,
+            "window_name_ready": window_name_ready,
+            "screenshot_target_ready": screenshot_target_ready,
+            "log_probe_window_ready": log_probe_window_ready,
+        }),
+        "blockers" => blockers,
+        "capture_command" => capture_command,
+        "objective_acceptance" => json::embedded_rows(&objective),
+        "stop_conditions" => [
+            "Do not accept a runtime screenshot unless capture_plan_ready=true when capture planning is required.",
+            "Primary-screen capture is allowed only as a capture step; visual/game smoke still need strict screenshot and hash checks.",
+            "If window_name is missing, ask for the generated scripted_gui window_name instead of guessing.",
+        ],
+    }))
 }
 
 pub fn gui_runtime_log_probe_report_json(
@@ -3583,28 +3567,28 @@ pub fn gui_runtime_log_probe_report_json(
             "error.log + optional game.log keyword probe",
         ),
     ];
-    format!(
-        "{{\n  \"schema\": \"hoi4skill.gui_runtime_log_probe.v1\",\n  \"status\": {},\n  \"ok\": {},\n  \"log_probe_ready\": {},\n  \"mod_root\": {},\n  \"error_log\": {},\n  \"error_log_exists\": {},\n  \"game_log\": {},\n  \"game_log_exists\": {},\n  \"window_name\": {},\n  \"require_window\": {},\n  \"window_evidence\": {},\n  \"gui_error_free\": {},\n  \"matched_gui_error_keywords\": {},\n  \"objective_acceptance\": [\n{}\n  ],\n  \"stop_conditions\": {}\n}}\n",
-        json_str(status),
-        json_bool(log_probe_ready),
-        json_bool(log_probe_ready),
-        json_str(&mod_root.display().to_string()),
-        json_str(&error_log.display().to_string()),
-        json_bool(error_log_exists),
-        json_optional_str(game_log.map(|path| path.display().to_string()).as_deref()),
-        json_bool(game_log_exists),
-        json_optional_str(window_name),
-        json_bool(require_window),
-        json_bool(window_evidence),
-        json_bool(gui_error_free),
-        json_array(&matched_errors),
-        objective.join(",\n"),
-        json_array(&[
-            "Do not treat a log probe as visual acceptance without a screenshot report.".to_string(),
-            "If a window name is expected but absent from logs, collect stronger window or click evidence before passing runtime smoke.".to_string(),
-            "Known GUI runtime errors must be fixed before playable acceptance.".to_string(),
-        ]),
-    )
+    json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.gui_runtime_log_probe.v1",
+        "status" => status,
+        "ok" => log_probe_ready,
+        "log_probe_ready" => log_probe_ready,
+        "mod_root" => mod_root.to_string_lossy(),
+        "error_log" => error_log.to_string_lossy(),
+        "error_log_exists" => error_log_exists,
+        "game_log" => game_log.map(|path| path.to_string_lossy()).as_deref(),
+        "game_log_exists" => game_log_exists,
+        "window_name" => window_name,
+        "require_window" => require_window,
+        "window_evidence" => window_evidence,
+        "gui_error_free" => gui_error_free,
+        "matched_gui_error_keywords" => matched_errors,
+        "objective_acceptance" => json::embedded_rows(&objective),
+        "stop_conditions" => [
+            "Do not treat a log probe as visual acceptance without a screenshot report.",
+            "If a window name is expected but absent from logs, collect stronger window or click evidence before passing runtime smoke.",
+            "Known GUI runtime errors must be fixed before playable acceptance.",
+        ],
+    })
 }
 
 pub fn gui_runtime_screenshot_report_json(
@@ -3737,43 +3721,43 @@ pub fn gui_runtime_screenshot_report_json(
             "screenshot width/height",
         ),
     ];
-    format!(
-        "{{\n  \"schema\": \"hoi4skill.gui_runtime_screenshot.v1\",\n  \"status\": {},\n  \"ok\": {},\n  \"screenshot_ready\": {},\n  \"strict_image_required\": {},\n  \"strict_image_ready\": {},\n  \"require_window_probe\": {},\n  \"window_probe_ready\": {},\n  \"mod_root\": {},\n  \"screenshot\": {},\n  \"screenshot_hash\": {},\n  \"capture_requested\": {},\n  \"capture_mode\": {},\n  \"capture_error\": {},\n  \"runtime_window_probe\": {},\n  \"window_name\": {},\n  \"process_name\": {},\n  \"screenshot_exists\": {},\n  \"screenshot_nonempty\": {},\n  \"byte_len\": {},\n  \"min_byte_len\": {},\n  \"byte_len_ready\": {},\n  \"min_width\": {},\n  \"min_height\": {},\n  \"image_header_ready\": {},\n  \"image_probe\": {},\n  \"dimensions_ready\": {},\n  \"blockers\": {},\n  \"objective_acceptance\": [\n{}\n  ],\n  \"stop_conditions\": {}\n}}\n",
-        json_str(status),
-        json_bool(screenshot_ready),
-        json_bool(screenshot_ready),
-        json_bool(strict_image),
-        json_bool(strict_image_ready),
-        json_bool(require_window_probe),
-        json_bool(window_probe_ready),
-        json_str(&mod_root.display().to_string()),
-        json_str(&screenshot.display().to_string()),
-        json_optional_str(screenshot_hash.as_deref()),
-        json_bool(capture),
-        json_str(capture_mode),
-        json_optional_str(capture_error.as_deref()),
-        json_optional_str(window_probe.map(|path| path.display().to_string()).as_deref()),
-        json_optional_str(window_name),
-        json_str(process_name),
-        json_bool(screenshot_exists),
-        json_bool(screenshot_nonempty),
-        byte_len,
-        min_byte_len,
-        json_bool(byte_len_ready),
-        min_dimensions.0,
-        min_dimensions.1,
-        json_bool(image_header_ready),
-        gui_runtime_image_probe_json(image_probe.as_ref()),
-        json_bool(dimensions_ready),
-        json_array(&blockers),
-        objective.join(",\n"),
-        json_array(&[
-            "Do not claim visual smoke without a non-empty screenshot report.".to_string(),
-            "Use --strict-image when screenshot evidence must reject text files, corrupt images, or undersized placeholders.".to_string(),
-            "A screenshot proves only captured pixels; text-fit and click evidence still need gui-visual-smoke/game-smoke.".to_string(),
-            "Use --capture only when desktop screenshot capture is intentionally allowed.".to_string(),
-        ]),
-    )
+    json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.gui_runtime_screenshot.v1",
+        "status" => status,
+        "ok" => screenshot_ready,
+        "screenshot_ready" => screenshot_ready,
+        "strict_image_required" => strict_image,
+        "strict_image_ready" => strict_image_ready,
+        "require_window_probe" => require_window_probe,
+        "window_probe_ready" => window_probe_ready,
+        "mod_root" => mod_root.to_string_lossy(),
+        "screenshot" => screenshot.to_string_lossy(),
+        "screenshot_hash" => screenshot_hash.as_deref(),
+        "capture_requested" => capture,
+        "capture_mode" => capture_mode,
+        "capture_error" => capture_error.as_deref(),
+        "runtime_window_probe" => window_probe.map(|path| path.to_string_lossy()).as_deref(),
+        "window_name" => window_name,
+        "process_name" => process_name,
+        "screenshot_exists" => screenshot_exists,
+        "screenshot_nonempty" => screenshot_nonempty,
+        "byte_len" => byte_len,
+        "min_byte_len" => min_byte_len,
+        "byte_len_ready" => byte_len_ready,
+        "min_width" => min_dimensions.0,
+        "min_height" => min_dimensions.1,
+        "image_header_ready" => image_header_ready,
+        "image_probe" => json::embedded(&gui_runtime_image_probe_json(image_probe.as_ref())),
+        "dimensions_ready" => dimensions_ready,
+        "blockers" => blockers,
+        "objective_acceptance" => json::embedded_rows(&objective),
+        "stop_conditions" => [
+            "Do not claim visual smoke without a non-empty screenshot report.",
+            "Use --strict-image when screenshot evidence must reject text files, corrupt images, or undersized placeholders.",
+            "A screenshot proves only captured pixels; text-fit and click evidence still need gui-visual-smoke/game-smoke.",
+            "Use --capture only when desktop screenshot capture is intentionally allowed.",
+        ],
+    })
 }
 
 pub fn gui_runtime_visual_probe_report_json(
@@ -3879,31 +3863,31 @@ pub fn gui_runtime_visual_probe_report_json(
             widget_targets_ready,
             "expected_widget",
         )];
-    format!(
-        "{{\n  \"schema\": \"hoi4skill.gui_runtime_visual_probe.v1\",\n  \"status\": {},\n  \"ok\": {},\n  \"visual_probe_ready\": {},\n  \"mod_root\": {},\n  \"apply_report\": {},\n  \"runtime_screenshot\": {},\n  \"runtime_layout_probe\": {},\n  \"screenshot\": {},\n  \"window_name\": {},\n  \"expected_widgets\": {},\n  \"resolution\": {},\n  \"screenshot_report_ready\": {},\n  \"layout_probe_ready\": {},\n  \"screenshot_probe\": {},\n  \"screenshot_dimensions_ready\": {},\n  \"blockers\": {},\n  \"objective_acceptance\": [\n{}\n  ],\n  \"stop_conditions\": {}\n}}\n",
-        json_str(status),
-        json_bool(visual_probe_ready),
-        json_bool(visual_probe_ready),
-        json_str(&mod_root.display().to_string()),
-        json_optional_str(apply_report.map(|path| path.display().to_string()).as_deref()),
-        json_optional_str(screenshot_report.map(|path| path.display().to_string()).as_deref()),
-        json_optional_str(layout_probe.map(|path| path.display().to_string()).as_deref()),
-        json_optional_str(screenshot.map(|path| path.display().to_string()).as_deref()),
-        json_optional_str(window_name),
-        json_array(expected_widgets),
-        json_str(&format!("{}x{}", resolution.0, resolution.1)),
-        json_bool(screenshot_report_ready),
-        json_bool(layout_probe_ready),
-        gui_runtime_image_probe_json(image_probe.as_ref()),
-        json_bool(screenshot_dimensions_ready),
-        json_array(&blockers),
-        objective.join(",\n"),
-        json_array(&[
-            "Do not claim pixel/visual acceptance unless window and widget targets are explicit.".to_string(),
-            "A screenshot report without target widgets is not enough for complex GUI acceptance.".to_string(),
-            "If image dimensions cannot be read, use gui-runtime-screenshot plus explicit resolution evidence before final acceptance.".to_string(),
-        ]),
-    )
+    json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.gui_runtime_visual_probe.v1",
+        "status" => status,
+        "ok" => visual_probe_ready,
+        "visual_probe_ready" => visual_probe_ready,
+        "mod_root" => mod_root.to_string_lossy(),
+        "apply_report" => apply_report.map(|path| path.to_string_lossy()).as_deref(),
+        "runtime_screenshot" => screenshot_report.map(|path| path.to_string_lossy()).as_deref(),
+        "runtime_layout_probe" => layout_probe.map(|path| path.to_string_lossy()).as_deref(),
+        "screenshot" => screenshot.map(|path| path.to_string_lossy()).as_deref(),
+        "window_name" => window_name,
+        "expected_widgets" => expected_widgets,
+        "resolution" => format!("{}x{}", resolution.0, resolution.1),
+        "screenshot_report_ready" => screenshot_report_ready,
+        "layout_probe_ready" => layout_probe_ready,
+        "screenshot_probe" => json::embedded(&gui_runtime_image_probe_json(image_probe.as_ref())),
+        "screenshot_dimensions_ready" => screenshot_dimensions_ready,
+        "blockers" => blockers,
+        "objective_acceptance" => json::embedded_rows(&objective),
+        "stop_conditions" => [
+            "Do not claim pixel/visual acceptance unless window and widget targets are explicit.",
+            "A screenshot report without target widgets is not enough for complex GUI acceptance.",
+            "If image dimensions cannot be read, use gui-runtime-screenshot plus explicit resolution evidence before final acceptance.",
+        ],
+    })
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -4369,94 +4353,76 @@ pub fn gui_runtime_style_match_report_json(
             style_template_package.display(),
         ),
     ];
-    Ok(format!(
-        "{{\n  \"schema\": \"hoi4skill.gui_runtime_style_match.v1\",\n  \"status\": {},\n  \"ok\": {},\n  \"style_match_ready\": {},\n  \"mod_root\": {},\n  \"style_template_package\": {},\n  \"style_tokens\": {},\n  \"visual_template_examples\": {},\n  \"runtime_layout_probe\": {},\n  \"runtime_visual_probe\": {},\n  \"runtime_pixel_probe\": {},\n  \"require_layout_probe\": {},\n  \"require_visual_probe\": {},\n  \"require_pixel_probe\": {},\n  \"require_visual_tokens\": {},\n  \"require_fonts\": {},\n  \"require_structure\": {},\n  \"require_visual_template\": {},\n  \"layout_probe_ready\": {},\n  \"visual_probe_ready\": {},\n  \"pixel_probe_ready\": {},\n  \"visual_template_ready\": {},\n  \"parent_style_components\": {},\n  \"target_generated_components\": {},\n  \"expected_components\": {},\n  \"component_matches\": {},\n  \"component_missing\": {},\n  \"component_match_ready\": {},\n  \"parent_visual_template_roles\": {},\n  \"expected_visual_roles\": {},\n  \"visual_role_missing\": {},\n  \"visual_role_match_ready\": {},\n  \"parent_visual_tokens\": {},\n  \"target_visual_tokens\": {},\n  \"expected_visual_tokens\": {},\n  \"expected_visual_token_parent_missing\": {},\n  \"expected_visual_token_target_missing\": {},\n  \"expected_visual_token_match_ready\": {},\n  \"visual_token_matches\": {},\n  \"visual_token_missing\": {},\n  \"visual_token_match_ready\": {},\n  \"parent_fonts\": {},\n  \"target_fonts\": {},\n  \"expected_fonts\": {},\n  \"expected_font_parent_missing\": {},\n  \"expected_font_target_missing\": {},\n  \"expected_font_match_ready\": {},\n  \"font_matches\": {},\n  \"font_missing\": {},\n  \"font_match_ready\": {},\n  \"parent_structure_signatures\": {},\n  \"target_structure_signatures\": {},\n  \"expected_structures\": {},\n  \"expected_structure_parent_missing\": {},\n  \"expected_structure_target_missing\": {},\n  \"expected_structure_match_ready\": {},\n  \"structure_matches\": {},\n  \"structure_missing\": {},\n  \"structure_match_ready\": {},\n  \"blockers\": {},\n  \"questions\": {},\n  \"objective_acceptance\": [\n{}\n  ],\n  \"next_commands\": {},\n  \"stop_conditions\": {}\n}}\n",
-        json_str(status),
-        json_bool(style_match_ready),
-        json_bool(style_match_ready),
-        json_str(&mod_root.display().to_string()),
-        json_str(&style_template_package.display().to_string()),
-        json_str(&package.style_tokens.display().to_string()),
-        json_optional_str(
-            package
-                .visual_template_examples
-                .as_ref()
-                .map(|path| path.display().to_string())
-                .as_deref()
-        ),
-        json_optional_str(
-            runtime_layout_probe
-                .map(|path| path.display().to_string())
-                .as_deref()
-        ),
-        json_optional_str(
-            runtime_visual_probe
-                .map(|path| path.display().to_string())
-                .as_deref()
-        ),
-        json_optional_str(
-            runtime_pixel_probe
-                .map(|path| path.display().to_string())
-                .as_deref()
-        ),
-        json_bool(require_layout_probe),
-        json_bool(require_visual_probe),
-        json_bool(require_pixel_probe),
-        json_bool(require_visual_tokens),
-        json_bool(require_fonts),
-        json_bool(require_structure),
-        json_bool(require_visual_template),
-        json_bool(layout_probe_ready),
-        json_bool(visual_probe_ready),
-        json_bool(pixel_probe_ready),
-        json_bool(visual_template_ready),
-        json_array(&style_components),
-        json_array(&generated_components),
-        json_array(&expected),
-        json_array(&component_matches),
-        json_array(&component_missing),
-        json_bool(component_match_ready),
-        json_array(&parent_visual_template_roles),
-        json_array(&expected_roles),
-        json_array(&visual_role_missing),
-        json_bool(visual_role_match_ready),
-        json_array(&style_visual_tokens),
-        json_array(&generated_sprites),
-        json_array(&expected_visual_token_check.expected),
-        json_array(&expected_visual_token_check.parent_missing),
-        json_array(&expected_visual_token_check.target_missing),
-        json_bool(expected_visual_token_check.ready),
-        json_array(&visual_token_matches),
-        json_array(&visual_token_missing),
-        json_bool(visual_token_match_ready),
-        json_array(&style_fonts),
-        json_array(&generated_fonts),
-        json_array(&expected_font_check.expected),
-        json_array(&expected_font_check.parent_missing),
-        json_array(&expected_font_check.target_missing),
-        json_bool(expected_font_check.ready),
-        json_array(&font_matches),
-        json_array(&font_missing),
-        json_bool(font_match_ready),
-        json_array(&style_structures),
-        json_array(&generated_structures),
-        json_array(&expected_structure_check.expected),
-        json_array(&expected_structure_check.parent_missing),
-        json_array(&expected_structure_check.target_missing),
-        json_bool(expected_structure_check.ready),
-        json_array(&structure_matches),
-        json_array(&structure_missing),
-        json_bool(structure_match_ready),
-        json_array(&blockers),
-        json_array(&questions),
-        objective.join(",\n"),
-        json_array(&next_commands),
-        json_array(&[
-            "Do not claim parent GUI style reuse from sprite/font token overlap alone; component_templates must match target interface output.".to_string(),
-            "If expected components, sprites, fonts, or structures are missing, weak AI may revise structured gui_intent but must not handwrite .gui code.".to_string(),
-            "Runtime style acceptance can require layout, visual, pixel, visual-token, font, and structure probes before playable delivery.".to_string(),
-        ]),
-    ))
+    Ok(json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.gui_runtime_style_match.v1",
+        "status" => status,
+        "ok" => style_match_ready,
+        "style_match_ready" => style_match_ready,
+        "mod_root" => mod_root.to_string_lossy(),
+        "style_template_package" => style_template_package.to_string_lossy(),
+        "style_tokens" => package.style_tokens.to_string_lossy(),
+        "visual_template_examples" => package .visual_template_examples.as_ref().map(|path| path.to_string_lossy()).as_deref(),
+        "runtime_layout_probe" => runtime_layout_probe.map(|path| path.to_string_lossy()).as_deref(),
+        "runtime_visual_probe" => runtime_visual_probe.map(|path| path.to_string_lossy()).as_deref(),
+        "runtime_pixel_probe" => runtime_pixel_probe.map(|path| path.to_string_lossy()).as_deref(),
+        "require_layout_probe" => require_layout_probe,
+        "require_visual_probe" => require_visual_probe,
+        "require_pixel_probe" => require_pixel_probe,
+        "require_visual_tokens" => require_visual_tokens,
+        "require_fonts" => require_fonts,
+        "require_structure" => require_structure,
+        "require_visual_template" => require_visual_template,
+        "layout_probe_ready" => layout_probe_ready,
+        "visual_probe_ready" => visual_probe_ready,
+        "pixel_probe_ready" => pixel_probe_ready,
+        "visual_template_ready" => visual_template_ready,
+        "parent_style_components" => style_components,
+        "target_generated_components" => generated_components,
+        "expected_components" => expected,
+        "component_matches" => component_matches,
+        "component_missing" => component_missing,
+        "component_match_ready" => component_match_ready,
+        "parent_visual_template_roles" => parent_visual_template_roles,
+        "expected_visual_roles" => expected_roles,
+        "visual_role_missing" => visual_role_missing,
+        "visual_role_match_ready" => visual_role_match_ready,
+        "parent_visual_tokens" => style_visual_tokens,
+        "target_visual_tokens" => generated_sprites,
+        "expected_visual_tokens" => expected_visual_token_check.expected,
+        "expected_visual_token_parent_missing" => expected_visual_token_check.parent_missing,
+        "expected_visual_token_target_missing" => expected_visual_token_check.target_missing,
+        "expected_visual_token_match_ready" => expected_visual_token_check.ready,
+        "visual_token_matches" => visual_token_matches,
+        "visual_token_missing" => visual_token_missing,
+        "visual_token_match_ready" => visual_token_match_ready,
+        "parent_fonts" => style_fonts,
+        "target_fonts" => generated_fonts,
+        "expected_fonts" => expected_font_check.expected,
+        "expected_font_parent_missing" => expected_font_check.parent_missing,
+        "expected_font_target_missing" => expected_font_check.target_missing,
+        "expected_font_match_ready" => expected_font_check.ready,
+        "font_matches" => font_matches,
+        "font_missing" => font_missing,
+        "font_match_ready" => font_match_ready,
+        "parent_structure_signatures" => style_structures,
+        "target_structure_signatures" => generated_structures,
+        "expected_structures" => expected_structure_check.expected,
+        "expected_structure_parent_missing" => expected_structure_check.parent_missing,
+        "expected_structure_target_missing" => expected_structure_check.target_missing,
+        "expected_structure_match_ready" => expected_structure_check.ready,
+        "structure_matches" => structure_matches,
+        "structure_missing" => structure_missing,
+        "structure_match_ready" => structure_match_ready,
+        "blockers" => blockers,
+        "questions" => questions,
+        "objective_acceptance" => json::embedded_rows(&objective),
+        "next_commands" => next_commands,
+        "stop_conditions" => [
+            "Do not claim parent GUI style reuse from sprite/font token overlap alone; component_templates must match target interface output.",
+            "If expected components, sprites, fonts, or structures are missing, weak AI may revise structured gui_intent but must not handwrite .gui code.",
+            "Runtime style acceptance can require layout, visual, pixel, visual-token, font, and structure probes before playable delivery.",
+        ],
+    }))
 }
 
 #[derive(Clone, Debug, Default)]
@@ -4624,20 +4590,24 @@ pub fn gui_runtime_missing_style_match_report_json(
             true,
             "safe_blocked",
         )];
-    format!(
-        "{{\n  \"schema\": \"hoi4skill.gui_runtime_style_match.v1\",\n  \"status\": \"blocked_style_template_package\",\n  \"ok\": false,\n  \"style_match_ready\": false,\n  \"mod_root\": {},\n  \"workflow_dir\": {},\n  \"style_template_package\": null,\n  \"output\": {},\n  \"blockers\": {},\n  \"questions\": {},\n  \"objective_acceptance\": [\n{}\n  ],\n  \"next_commands\": {},\n  \"stop_conditions\": {}\n}}\n",
-        json_str(&mod_root.display().to_string()),
-        json_optional_str(workflow_dir.map(|path| path.display().to_string()).as_deref()),
-        json_str(&output.display().to_string()),
-        json_array(&blockers),
-        json_array(&questions),
-        objective.join(",\n"),
-        json_array(&next_commands),
-        json_array(&[
-            "Do not let weak AI claim runtime GUI style reuse without a parent style template package.".to_string(),
-            "Do not invent parent sprites, fonts, structures, or component templates when the style package is missing.".to_string(),
-        ]),
-    )
+    json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.gui_runtime_style_match.v1",
+        "status" => "blocked_style_template_package",
+        "ok" => false,
+        "style_match_ready" => false,
+        "mod_root" => mod_root.to_string_lossy(),
+        "workflow_dir" => workflow_dir.map(|path| path.to_string_lossy()).as_deref(),
+        "style_template_package" => serde_json::Value::Null,
+        "output" => output.to_string_lossy(),
+        "blockers" => blockers,
+        "questions" => questions,
+        "objective_acceptance" => json::embedded_rows(&objective),
+        "next_commands" => next_commands,
+        "stop_conditions" => [
+            "Do not let weak AI claim runtime GUI style reuse without a parent style template package.",
+            "Do not invent parent sprites, fonts, structures, or component templates when the style package is missing.",
+        ],
+    })
 }
 
 pub fn gui_runtime_layout_probe_report_json(
@@ -4736,36 +4706,31 @@ pub fn gui_runtime_layout_probe_report_json(
             layout_issues.is_empty(),
             "gui_output_layout_issues",
         )];
-    Ok(format!(
-        "{{\n  \"schema\": \"hoi4skill.gui_runtime_layout_probe.v1\",\n  \"status\": {},\n  \"ok\": {},\n  \"layout_probe_ready\": {},\n  \"mod_root\": {},\n  \"window_name\": {},\n  \"interface_files\": {},\n  \"expected_widgets\": {},\n  \"widget_count\": {},\n  \"target_widget_count\": {},\n  \"window_found\": {},\n  \"missing_widgets\": {},\n  \"target_rects_ready\": {},\n  \"layout_issues\": {},\n  \"widgets\": {},\n  \"click_targets\": {},\n  \"blockers\": {},\n  \"objective_acceptance\": [\n{}\n  ],\n  \"stop_conditions\": {}\n}}\n",
-        json_str(status),
-        json_bool(layout_probe_ready),
-        json_bool(layout_probe_ready),
-        json_str(&mod_root.display().to_string()),
-        json_optional_str(window_name),
-        json_array(
-            &interface_files
-                .iter()
-                .map(|path| path.display().to_string())
-                .collect::<Vec<_>>()
-        ),
-        json_array(expected_widgets),
-        widgets.len(),
-        target_widgets.len(),
-        json_bool(window_found),
-        json_array(&missing_widgets),
-        json_bool(target_rects_ready),
-        json_array(&layout_issues),
-        gui_layout_widgets_json(&widgets),
-        gui_layout_widgets_json(&target_widgets),
-        json_array(&blockers),
-        objective.join(",\n"),
-        json_array(&[
-            "Do not plan or execute clicks for widgets without position and size.".to_string(),
-            "Repair layout issues before runtime visual or click acceptance.".to_string(),
-            "If a target widget is absent from interface/*.gui, rerun apply-gui-intent rather than guessing coordinates.".to_string(),
-        ]),
-    ))
+    Ok(json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.gui_runtime_layout_probe.v1",
+        "status" => status,
+        "ok" => layout_probe_ready,
+        "layout_probe_ready" => layout_probe_ready,
+        "mod_root" => mod_root.to_string_lossy(),
+        "window_name" => window_name,
+        "interface_files" => interface_files.iter().map(|path| path.to_string_lossy()).collect::<Vec<_>>(),
+        "expected_widgets" => expected_widgets,
+        "widget_count" => widgets.len(),
+        "target_widget_count" => target_widgets.len(),
+        "window_found" => window_found,
+        "missing_widgets" => missing_widgets,
+        "target_rects_ready" => target_rects_ready,
+        "layout_issues" => layout_issues,
+        "widgets" => json::embedded(&gui_layout_widgets_json(&widgets)),
+        "click_targets" => json::embedded(&gui_layout_widgets_json(&target_widgets)),
+        "blockers" => blockers,
+        "objective_acceptance" => json::embedded_rows(&objective),
+        "stop_conditions" => [
+            "Do not plan or execute clicks for widgets without position and size.",
+            "Repair layout issues before runtime visual or click acceptance.",
+            "If a target widget is absent from interface/*.gui, rerun apply-gui-intent rather than guessing coordinates.",
+        ],
+    }))
 }
 
 #[derive(Clone, Debug)]
@@ -4906,29 +4871,28 @@ pub fn gui_pixel_probe_region(
 }
 
 pub fn gui_pixel_region_probes_json(probes: &[GuiPixelRegionProbe]) -> String {
-    probes
+    let rows = probes
         .iter()
         .map(|probe| {
-            format!(
-                "    {{\"target_widget\": {}, \"x\": {}, \"y\": {}, \"width\": {}, \"height\": {}, \"within_screenshot\": {}, \"sample_count\": {}, \"opaque_pixels\": {}, \"nonblank_pixels\": {}, \"opaque_ratio\": {:.6}, \"nonblank_ratio\": {:.6}, \"color_range\": {}, \"ready\": {}, \"blockers\": {}}}",
-                json_str(&probe.target.name),
-                probe.target.x,
-                probe.target.y,
-                probe.target.width,
-                probe.target.height,
-                json_bool(probe.within_screenshot),
-                probe.sample_count,
-                probe.opaque_pixels,
-                probe.nonblank_pixels,
-                probe.opaque_ratio,
-                probe.nonblank_ratio,
-                probe.color_range,
-                json_bool(probe.ready),
-                json_array(&probe.blockers),
-            )
+            json::record!({
+                "target_widget": probe.target.name,
+                "x": probe.target.x,
+                "y": probe.target.y,
+                "width": probe.target.width,
+                "height": probe.target.height,
+                "within_screenshot": probe.within_screenshot,
+                "sample_count": probe.sample_count,
+                "opaque_pixels": probe.opaque_pixels,
+                "nonblank_pixels": probe.nonblank_pixels,
+                "opaque_ratio": json::decimal(probe.opaque_ratio, 6),
+                "nonblank_ratio": json::decimal(probe.nonblank_ratio, 6),
+                "color_range": probe.color_range,
+                "ready": probe.ready,
+                "blockers": probe.blockers,
+            })
         })
-        .collect::<Vec<_>>()
-        .join(",\n")
+        .collect::<Vec<_>>();
+    json::report_entries(&rows, true)
 }
 
 pub(super) fn gui_layout_widget_has_click_point(widget: &GuiLayoutWidget) -> bool {
@@ -4955,35 +4919,26 @@ pub(super) fn gui_layout_widgets_json(widgets: &[GuiLayoutWidget]) -> String {
         .iter()
         .take(200)
         .map(|widget| {
-            let (click_x, click_y) = gui_layout_widget_click_point(widget)
-                .map(|(x, y)| (x.to_string(), y.to_string()))
-                .unwrap_or_else(|| ("null".to_string(), "null".to_string()));
-            format!(
-                "    {{\"relative_path\": {}, \"control_type\": {}, \"name\": {}, \"line\": {}, \"x\": {}, \"y\": {}, \"width\": {}, \"height\": {}, \"click_x\": {}, \"click_y\": {}}}",
-                json_str(&widget.relative_path),
-                json_str(&widget.control_type),
-                json_optional_str(widget.name.as_deref()),
-                widget.line,
-                gui_optional_i32_json(widget.x),
-                gui_optional_i32_json(widget.y),
-                gui_optional_i32_json(widget.width),
-                gui_optional_i32_json(widget.height),
-                click_x,
-                click_y,
-            )
+            let (click_x, click_y) = gui_layout_widget_click_point(widget).unzip();
+            json::report_object! {
+                "relative_path" => widget.relative_path,
+                "control_type" => widget.control_type,
+                "name" => widget.name.as_deref(),
+                "line" => widget.line,
+                "x" => widget.x,
+                "y" => widget.y,
+                "width" => widget.width,
+                "height" => widget.height,
+                "click_x" => click_x,
+                "click_y" => click_y,
+            }
         })
         .collect::<Vec<_>>();
     if entries.is_empty() {
         "[]".to_string()
     } else {
-        format!("[\n{}\n  ]", entries.join(",\n"))
+        json::report_json(&json::embedded_rows(&entries))
     }
-}
-
-pub(super) fn gui_optional_i32_json(value: Option<i32>) -> String {
-    value
-        .map(|value| value.to_string())
-        .unwrap_or_else(|| "null".to_string())
 }
 
 pub fn gui_runtime_click_probe_report_json(
@@ -5117,37 +5072,37 @@ pub fn gui_runtime_click_probe_report_json(
             log_change_ok && after_log_gui_error_free,
             "before_log/after_log",
         )];
-    format!(
-        "{{\n  \"schema\": \"hoi4skill.gui_runtime_click_probe.v1\",\n  \"status\": {},\n  \"ok\": {},\n  \"click_probe_ready\": {},\n  \"mod_root\": {},\n  \"target_widget\": {},\n  \"click_plan\": {},\n  \"require_executed_click\": {},\n  \"click_plan_ready\": {},\n  \"click_plan_executed\": {},\n  \"click_plan_target\": {},\n  \"click_plan_target_matches\": {},\n  \"executed_click_ready\": {},\n  \"click_evidence\": {},\n  \"before_log\": {},\n  \"after_log\": {},\n  \"require_log_change\": {},\n  \"target_ready\": {},\n  \"evidence_ready\": {},\n  \"after_log_exists\": {},\n  \"log_change_ok\": {},\n  \"after_log_gui_error_free\": {},\n  \"blockers\": {},\n  \"objective_acceptance\": [\n{}\n  ],\n  \"stop_conditions\": {}\n}}\n",
-        json_str(status),
-        json_bool(click_probe_ready),
-        json_bool(click_probe_ready),
-        json_str(&mod_root.display().to_string()),
-        json_optional_str(target_widget),
-        json_optional_str(click_plan.map(|path| path.display().to_string()).as_deref()),
-        json_bool(require_executed_click),
-        json_bool(click_plan_ready),
-        json_bool(click_plan_executed),
-        json_optional_str(click_plan_target.as_deref()),
-        json_bool(click_plan_target_matches),
-        json_bool(executed_click_ready),
-        json_str(click_evidence),
-        json_optional_str(before_log.map(|path| path.display().to_string()).as_deref()),
-        json_optional_str(after_log.map(|path| path.display().to_string()).as_deref()),
-        json_bool(require_log_change),
-        json_bool(target_ready),
-        json_bool(evidence_ready),
-        json_bool(after_log_exists),
-        json_bool(log_change_ok),
-        json_bool(after_log_gui_error_free),
-        json_array(&blockers),
-        objective.join(",\n"),
-        json_array(&[
-            "Do not accept generic click prose; the clicked widget id must be named.".to_string(),
-            "If clicking should change logs or state, provide before/after evidence and require log change.".to_string(),
-            "Post-click GUI errors must be fixed before runtime acceptance.".to_string(),
-        ]),
-    )
+    json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.gui_runtime_click_probe.v1",
+        "status" => status,
+        "ok" => click_probe_ready,
+        "click_probe_ready" => click_probe_ready,
+        "mod_root" => mod_root.to_string_lossy(),
+        "target_widget" => target_widget,
+        "click_plan" => click_plan.map(|path| path.to_string_lossy()).as_deref(),
+        "require_executed_click" => require_executed_click,
+        "click_plan_ready" => click_plan_ready,
+        "click_plan_executed" => click_plan_executed,
+        "click_plan_target" => click_plan_target.as_deref(),
+        "click_plan_target_matches" => click_plan_target_matches,
+        "executed_click_ready" => executed_click_ready,
+        "click_evidence" => click_evidence,
+        "before_log" => before_log.map(|path| path.to_string_lossy()).as_deref(),
+        "after_log" => after_log.map(|path| path.to_string_lossy()).as_deref(),
+        "require_log_change" => require_log_change,
+        "target_ready" => target_ready,
+        "evidence_ready" => evidence_ready,
+        "after_log_exists" => after_log_exists,
+        "log_change_ok" => log_change_ok,
+        "after_log_gui_error_free" => after_log_gui_error_free,
+        "blockers" => blockers,
+        "objective_acceptance" => json::embedded_rows(&objective),
+        "stop_conditions" => [
+            "Do not accept generic click prose; the clicked widget id must be named.",
+            "If clicking should change logs or state, provide before/after evidence and require log change.",
+            "Post-click GUI errors must be fixed before runtime acceptance.",
+        ],
+    })
 }
 
 pub fn gui_runtime_state_probe_report_json(
@@ -5286,53 +5241,41 @@ pub fn gui_runtime_state_probe_report_json(
             "after_log keyword probe",
         ),
     ];
-    format!(
-        "{{\n  \"schema\": \"hoi4skill.gui_runtime_state_probe.v1\",\n  \"status\": {},\n  \"ok\": {},\n  \"state_probe_ready\": {},\n  \"require_session_plan\": {},\n  \"session_plan_ready\": {},\n  \"mod_root\": {},\n  \"runtime_session_plan\": {},\n  \"target_widget\": {},\n  \"before_log\": {},\n  \"after_log\": {},\n  \"before_log_exists\": {},\n  \"after_log_exists\": {},\n  \"log_pair_ready\": {},\n  \"log_changed\": {},\n  \"before_screenshot\": {},\n  \"after_screenshot\": {},\n  \"before_screenshot_hash\": {},\n  \"after_screenshot_hash\": {},\n  \"screenshot_pair_ready\": {},\n  \"screenshot_changed\": {},\n  \"expected_tokens\": {},\n  \"expected_token_hits\": {},\n  \"expected_tokens_ready\": {},\n  \"machine_change_observed\": {},\n  \"after_log_gui_error_free\": {},\n  \"blockers\": {},\n  \"objective_acceptance\": [\n{}\n  ],\n  \"stop_conditions\": {}\n}}\n",
-        json_str(status),
-        json_bool(state_probe_ready),
-        json_bool(state_probe_ready),
-        json_bool(require_session_plan),
-        json_bool(session_plan_ready),
-        json_str(&mod_root.display().to_string()),
-        json_optional_str(
-            runtime_session_plan
-                .map(|path| path.display().to_string())
-                .as_deref()
-        ),
-        json_optional_str(target_widget),
-        json_optional_str(before_log.map(|path| path.display().to_string()).as_deref()),
-        json_optional_str(after_log.map(|path| path.display().to_string()).as_deref()),
-        json_bool(before_log_exists),
-        json_bool(after_log_exists),
-        json_bool(log_pair_ready),
-        json_bool(log_changed),
-        json_optional_str(
-            before_screenshot
-                .map(|path| path.display().to_string())
-                .as_deref()
-        ),
-        json_optional_str(
-            after_screenshot
-                .map(|path| path.display().to_string())
-                .as_deref()
-        ),
-        json_optional_str(before_screenshot_hash.as_deref()),
-        json_optional_str(after_screenshot_hash.as_deref()),
-        json_bool(screenshot_pair_ready),
-        json_bool(screenshot_changed),
-        json_array(expected_tokens),
-        json_array(&expected_token_hits),
-        json_bool(expected_tokens_ready),
-        json_bool(machine_change_observed),
-        json_bool(after_log_gui_error_free),
-        json_array(&blockers),
-        objective.join(",\n"),
-        json_array(&[
-            "Do not accept post-click state evidence that is only prose; provide before/after logs, screenshots, or expected state tokens.".to_string(),
-            "The clicked target widget must be named so AI cannot claim generic UI interaction.".to_string(),
-            "Post-click GUI runtime errors block playable acceptance even when a state delta is observed.".to_string(),
-        ]),
-    )
+    json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.gui_runtime_state_probe.v1",
+        "status" => status,
+        "ok" => state_probe_ready,
+        "state_probe_ready" => state_probe_ready,
+        "require_session_plan" => require_session_plan,
+        "session_plan_ready" => session_plan_ready,
+        "mod_root" => mod_root.to_string_lossy(),
+        "runtime_session_plan" => runtime_session_plan.map(|path| path.to_string_lossy()).as_deref(),
+        "target_widget" => target_widget,
+        "before_log" => before_log.map(|path| path.to_string_lossy()).as_deref(),
+        "after_log" => after_log.map(|path| path.to_string_lossy()).as_deref(),
+        "before_log_exists" => before_log_exists,
+        "after_log_exists" => after_log_exists,
+        "log_pair_ready" => log_pair_ready,
+        "log_changed" => log_changed,
+        "before_screenshot" => before_screenshot.map(|path| path.to_string_lossy()).as_deref(),
+        "after_screenshot" => after_screenshot.map(|path| path.to_string_lossy()).as_deref(),
+        "before_screenshot_hash" => before_screenshot_hash.as_deref(),
+        "after_screenshot_hash" => after_screenshot_hash.as_deref(),
+        "screenshot_pair_ready" => screenshot_pair_ready,
+        "screenshot_changed" => screenshot_changed,
+        "expected_tokens" => expected_tokens,
+        "expected_token_hits" => expected_token_hits,
+        "expected_tokens_ready" => expected_tokens_ready,
+        "machine_change_observed" => machine_change_observed,
+        "after_log_gui_error_free" => after_log_gui_error_free,
+        "blockers" => blockers,
+        "objective_acceptance" => json::embedded_rows(&objective),
+        "stop_conditions" => [
+            "Do not accept post-click state evidence that is only prose; provide before/after logs, screenshots, or expected state tokens.",
+            "The clicked target widget must be named so AI cannot claim generic UI interaction.",
+            "Post-click GUI runtime errors block playable acceptance even when a state delta is observed.",
+        ],
+    })
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -5677,84 +5620,56 @@ pub fn gui_runtime_evidence_bundle_report_json(
             after_log_gui_error_free && click_probe_no_gui_errors && state_probe_no_gui_errors,
             "after_log_gui_error_free",
         )];
-    format!(
-        "{{\n  \"schema\": \"hoi4skill.gui_runtime_evidence_bundle.v1\",\n  \"status\": {},\n  \"ok\": {},\n  \"bundle_ready\": {},\n  \"mod_root\": {},\n  \"runtime_session_plan\": {},\n  \"click_plan\": {},\n  \"click_probe\": {},\n  \"state_probe\": {},\n  \"runtime_style_match\": {},\n  \"require_session_plan\": {},\n  \"require_click_plan\": {},\n  \"require_click_probe\": {},\n  \"require_state_probe\": {},\n  \"require_style_match\": {},\n  \"session_plan_ready\": {},\n  \"click_plan_ready\": {},\n  \"click_probe_ready\": {},\n  \"state_probe_ready\": {},\n  \"style_match_ready\": {},\n  \"target_widget\": {},\n  \"before_log\": {},\n  \"after_log\": {},\n  \"before_log_exists\": {},\n  \"after_log_exists\": {},\n  \"log_pair_ready\": {},\n  \"log_changed\": {},\n  \"before_screenshot\": {},\n  \"after_screenshot\": {},\n  \"before_screenshot_hash\": {},\n  \"after_screenshot_hash\": {},\n  \"screenshot_pair_ready\": {},\n  \"screenshot_changed\": {},\n  \"post_click_after_evidence_ready\": {},\n  \"expected_tokens\": {},\n  \"expected_token_hits\": {},\n  \"expected_tokens_ready\": {},\n  \"machine_change_observed\": {},\n  \"after_log_gui_error_free\": {},\n  \"blockers\": {},\n  \"questions\": {},\n  \"objective_acceptance\": [\n{}\n  ],\n  \"next_commands\": {},\n  \"stop_conditions\": {}\n}}\n",
-        json_str(status),
-        json_bool(bundle_ready),
-        json_bool(bundle_ready),
-        json_str(&mod_root.display().to_string()),
-        json_optional_str(
-            runtime_session_plan
-                .map(|path| path.display().to_string())
-                .as_deref()
-        ),
-        json_optional_str(click_plan.map(|path| path.display().to_string()).as_deref()),
-        json_optional_str(click_probe.map(|path| path.display().to_string()).as_deref()),
-        json_optional_str(state_probe.map(|path| path.display().to_string()).as_deref()),
-        json_optional_str(
-            runtime_style_match
-                .map(|path| path.display().to_string())
-                .as_deref()
-        ),
-        json_bool(require_session_plan),
-        json_bool(require_click_plan),
-        json_bool(require_click_probe),
-        json_bool(require_state_probe),
-        json_bool(require_style_match),
-        json_bool(session_plan_ready),
-        json_bool(click_plan_ready),
-        json_bool(click_probe_ready),
-        json_bool(state_probe_ready),
-        json_bool(style_match_ready),
-        json_optional_str(resolved_target_widget.as_deref()),
-        json_optional_str(
-            resolved_before_log
-                .as_deref()
-                .map(|path| path.display().to_string())
-                .as_deref()
-        ),
-        json_optional_str(
-            resolved_after_log
-                .as_deref()
-                .map(|path| path.display().to_string())
-                .as_deref()
-        ),
-        json_bool(before_log_exists),
-        json_bool(after_log_exists),
-        json_bool(log_pair_ready),
-        json_bool(log_changed),
-        json_optional_str(
-            resolved_before_screenshot
-                .as_deref()
-                .map(|path| path.display().to_string())
-                .as_deref()
-        ),
-        json_optional_str(
-            resolved_after_screenshot
-                .as_deref()
-                .map(|path| path.display().to_string())
-                .as_deref()
-        ),
-        json_optional_str(before_screenshot_hash.as_deref()),
-        json_optional_str(after_screenshot_hash.as_deref()),
-        json_bool(screenshot_pair_ready),
-        json_bool(screenshot_changed),
-        json_bool(post_click_after_evidence_ready),
-        json_array(&resolved_tokens),
-        json_array(&expected_token_hits),
-        json_bool(expected_tokens_ready),
-        json_bool(machine_change_observed),
-        json_bool(after_log_gui_error_free && click_probe_no_gui_errors && state_probe_no_gui_errors),
-        json_array(&blockers),
-        json_array(&questions),
-        objective.join(",\n"),
-        json_array(&next_commands),
-        json_array(&[
-            "Do not claim GUI playability from prose-only click evidence; bundle_ready requires machine-observable after evidence and state change.".to_string(),
-            "Missing target widgets, logs, screenshots, or expected tokens must remain questions/blockers for the user or AI intent repair.".to_string(),
-            "A weak AI may consume this report only to answer evidence questions or revise structured runtime intent.".to_string(),
-        ]),
-    )
+    json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.gui_runtime_evidence_bundle.v1",
+        "status" => status,
+        "ok" => bundle_ready,
+        "bundle_ready" => bundle_ready,
+        "mod_root" => mod_root.to_string_lossy(),
+        "runtime_session_plan" => runtime_session_plan.map(|path| path.to_string_lossy()).as_deref(),
+        "click_plan" => click_plan.map(|path| path.to_string_lossy()).as_deref(),
+        "click_probe" => click_probe.map(|path| path.to_string_lossy()).as_deref(),
+        "state_probe" => state_probe.map(|path| path.to_string_lossy()).as_deref(),
+        "runtime_style_match" => runtime_style_match.map(|path| path.to_string_lossy()).as_deref(),
+        "require_session_plan" => require_session_plan,
+        "require_click_plan" => require_click_plan,
+        "require_click_probe" => require_click_probe,
+        "require_state_probe" => require_state_probe,
+        "require_style_match" => require_style_match,
+        "session_plan_ready" => session_plan_ready,
+        "click_plan_ready" => click_plan_ready,
+        "click_probe_ready" => click_probe_ready,
+        "state_probe_ready" => state_probe_ready,
+        "style_match_ready" => style_match_ready,
+        "target_widget" => resolved_target_widget.as_deref(),
+        "before_log" => resolved_before_log.as_deref().map(|path| path.to_string_lossy()).as_deref(),
+        "after_log" => resolved_after_log.as_deref().map(|path| path.to_string_lossy()).as_deref(),
+        "before_log_exists" => before_log_exists,
+        "after_log_exists" => after_log_exists,
+        "log_pair_ready" => log_pair_ready,
+        "log_changed" => log_changed,
+        "before_screenshot" => resolved_before_screenshot.as_deref().map(|path| path.to_string_lossy()).as_deref(),
+        "after_screenshot" => resolved_after_screenshot.as_deref().map(|path| path.to_string_lossy()).as_deref(),
+        "before_screenshot_hash" => before_screenshot_hash.as_deref(),
+        "after_screenshot_hash" => after_screenshot_hash.as_deref(),
+        "screenshot_pair_ready" => screenshot_pair_ready,
+        "screenshot_changed" => screenshot_changed,
+        "post_click_after_evidence_ready" => post_click_after_evidence_ready,
+        "expected_tokens" => resolved_tokens,
+        "expected_token_hits" => expected_token_hits,
+        "expected_tokens_ready" => expected_tokens_ready,
+        "machine_change_observed" => machine_change_observed,
+        "after_log_gui_error_free" => after_log_gui_error_free && click_probe_no_gui_errors && state_probe_no_gui_errors,
+        "blockers" => blockers,
+        "questions" => questions,
+        "objective_acceptance" => json::embedded_rows(&objective),
+        "next_commands" => next_commands,
+        "stop_conditions" => [
+            "Do not claim GUI playability from prose-only click evidence; bundle_ready requires machine-observable after evidence and state change.",
+            "Missing target widgets, logs, screenshots, or expected tokens must remain questions/blockers for the user or AI intent repair.",
+            "A weak AI may consume this report only to answer evidence questions or revise structured runtime intent.",
+        ],
+    })
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -5957,34 +5872,34 @@ pub fn gui_runtime_evidence_manifest_json(
             playable_ready,
             "gui_playability_gate.playable_ready",
         )];
-    Ok(format!(
-        "{{\n  \"schema\": \"hoi4skill.gui_runtime_evidence_manifest.v1\",\n  \"status\": {},\n  \"ok\": {},\n  \"runtime_manifest_ready\": {},\n  \"machine_runtime_evidence_ready\": {},\n  \"runtime_evidence_ready\": {},\n  \"bundle_ready\": {},\n  \"playable_ready\": {},\n  \"timeline_ready\": {},\n  \"screenshot_ready\": {},\n  \"click_ready\": {},\n  \"state_ready\": {},\n  \"log_ready\": {},\n  \"text_fit_ready\": {},\n  \"visual_ready\": {},\n  \"game_ready\": {},\n  \"mod_root\": {},\n  \"output_dir\": {},\n  \"blockers\": {},\n  \"artifacts\": [\n{}\n  ],\n  \"objective_acceptance\": [\n{}\n  ],\n  \"stop_conditions\": {}\n}}\n",
-        json_str(status),
-        json_bool(runtime_manifest_ready),
-        json_bool(runtime_manifest_ready),
-        json_bool(machine_runtime_ready),
-        json_bool(runtime_evidence_ready),
-        json_bool(bundle_ready),
-        json_bool(playable_ready),
-        json_bool(timeline_ready),
-        json_bool(screenshot_ready),
-        json_bool(click_ready),
-        json_bool(state_ready),
-        json_bool(log_ready),
-        json_bool(text_fit_ready),
-        json_bool(visual_ready),
-        json_bool(game_ready),
-        json_str(&mod_root.display().to_string()),
-        json_str(&output_dir.display().to_string()),
-        json_array(&blockers),
-        artifacts.join(",\n"),
-        objective.join(",\n"),
-        json_array(&[
-            "Do not claim playable GUI delivery from this manifest unless runtime_manifest_ready=true.".to_string(),
-            "Manifest summarizes machine-readable reports only; prose or AI guesses are not runtime evidence.".to_string(),
-            "Missing artifacts should be answered by running runtime probe commands, not by editing final GUI code.".to_string(),
-        ]),
-    ))
+    Ok(json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.gui_runtime_evidence_manifest.v1",
+        "status" => status,
+        "ok" => runtime_manifest_ready,
+        "runtime_manifest_ready" => runtime_manifest_ready,
+        "machine_runtime_evidence_ready" => machine_runtime_ready,
+        "runtime_evidence_ready" => runtime_evidence_ready,
+        "bundle_ready" => bundle_ready,
+        "playable_ready" => playable_ready,
+        "timeline_ready" => timeline_ready,
+        "screenshot_ready" => screenshot_ready,
+        "click_ready" => click_ready,
+        "state_ready" => state_ready,
+        "log_ready" => log_ready,
+        "text_fit_ready" => text_fit_ready,
+        "visual_ready" => visual_ready,
+        "game_ready" => game_ready,
+        "mod_root" => mod_root.to_string_lossy(),
+        "output_dir" => output_dir.to_string_lossy(),
+        "blockers" => blockers,
+        "artifacts" => json::embedded_rows(&artifacts),
+        "objective_acceptance" => json::embedded_rows(&objective),
+        "stop_conditions" => [
+            "Do not claim playable GUI delivery from this manifest unless runtime_manifest_ready=true.",
+            "Manifest summarizes machine-readable reports only; prose or AI guesses are not runtime evidence.",
+            "Missing artifacts should be answered by running runtime probe commands, not by editing final GUI code.",
+        ],
+    }))
 }
 
 pub(super) fn gui_runtime_manifest_artifact_json(
@@ -5997,16 +5912,15 @@ pub(super) fn gui_runtime_manifest_artifact_json(
     let status =
         top_level_json_string_field(text, "status").unwrap_or_else(|| "missing".to_string());
     let ready = status_json_top_level_bool_field_has_value(text, ready_field, true);
-    format!(
-        "    {{\"name\": {}, \"path\": {}, \"exists\": {}, \"schema\": {}, \"status\": {}, \"ready_field\": {}, \"ready\": {}}}",
-        json_str(name),
-        json_str(&path.display().to_string()),
-        json_bool(path.is_file()),
-        json_str(&schema),
-        json_str(&status),
-        json_str(ready_field),
-        json_bool(ready),
-    )
+    json::report_object! {
+        "name" => name,
+        "path" => path.to_string_lossy(),
+        "exists" => path.is_file(),
+        "schema" => schema,
+        "status" => status,
+        "ready_field" => ready_field,
+        "ready" => ready,
+    }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -6331,53 +6245,55 @@ pub fn gui_runtime_session_plan_json(
             !session_plan_ready || blockers.is_empty(),
             "blockers + questions",
         )];
-    Ok(format!(
-        "{{\n  \"schema\": \"hoi4skill.gui_runtime_session_plan.v1\",\n  \"status\": {},\n  \"ok\": {},\n  \"session_plan_ready\": {},\n  \"require_open_plan\": {},\n  \"require_country\": {},\n  \"mod_root\": {},\n  \"game_root\": {},\n  \"apply_report\": {},\n  \"runtime_launch_plan\": {},\n  \"runtime_open_plan\": {},\n  \"runtime_runner\": {},\n  \"baseline\": {},\n  \"error_log\": {},\n  \"screenshot\": {},\n  \"country_tag\": {},\n  \"window_name\": {},\n  \"open_flag\": {},\n  \"open_effect\": {},\n  \"click_target\": {},\n  \"expected_runtime_tokens\": {},\n  \"action_sequence\": {},\n  \"checks\": {{\"code_passed\": {}, \"game_root_ready\": {}, \"descriptor_ready\": {}, \"launch_plan_ready\": {}, \"open_plan_ready\": {}, \"open_plan_mount_index_ready\": {}, \"runner_ready\": {}, \"window_ready\": {}, \"country_ready\": {}, \"country_check_ready\": {}, \"open_trigger_ready\": {}, \"expected_tokens_ready\": {}, \"baseline_ready\": {}, \"screenshot_target_ready\": {}}},\n  \"blockers\": {},\n  \"questions\": {},\n  \"next_commands\": {},\n  \"objective_acceptance\": [\n{}\n  ],\n  \"stop_conditions\": {}\n}}\n",
-        json_str(status),
-        json_bool(session_plan_ready),
-        json_bool(session_plan_ready),
-        json_bool(require_open_plan),
-        json_bool(require_country),
-        json_str(&mod_root.display().to_string()),
-        json_optional_str(game_root.map(|path| path.display().to_string()).as_deref()),
-        json_optional_str(apply_report.map(|path| path.display().to_string()).as_deref()),
-        json_optional_str(launch_plan.map(|path| path.display().to_string()).as_deref()),
-        json_optional_str(open_plan.map(|path| path.display().to_string()).as_deref()),
-        json_optional_str(runner.map(|path| path.display().to_string()).as_deref()),
-        json_optional_str(baseline.map(|path| path.display().to_string()).as_deref()),
-        json_str(&error_log.display().to_string()),
-        json_optional_str(screenshot.map(|path| path.display().to_string()).as_deref()),
-        json_optional_str(resolved_country_tag.as_deref()),
-        json_optional_str(resolved_window_name.as_deref()),
-        json_optional_str(resolved_open_flag.as_deref()),
-        json_optional_str(resolved_open_effect.as_deref()),
-        json_optional_str(resolved_click_target.as_deref()),
-        json_array(&runtime_tokens),
-        json_array(&action_sequence),
-        json_bool(code_passed),
-        json_bool(game_root_ready),
-        json_bool(descriptor_ready),
-        json_bool(launch_plan_ready),
-        json_bool(open_plan_ready),
-        json_bool(open_plan_mount_index_ready),
-        json_bool(runner_ready),
-        json_bool(window_ready),
-        json_bool(country_ready),
-        json_bool(country_check_ready),
-        json_bool(open_trigger_ready),
-        json_bool(expected_tokens_ready),
-        json_bool(baseline_ready),
-        json_bool(screenshot_target_ready),
-        json_array(&blockers),
-        json_array(&questions),
-        json_array(&next_commands),
-        objective.join(",\n"),
-        json_array(&[
-            "Do not claim GUI playability from a session plan alone; collect runtime evidence and pass gui-playability-gate.".to_string(),
-            "Do not invent country tags, window names, open triggers, screenshots, or expected tokens when session_plan_ready=false.".to_string(),
-            "If a weak AI receives this report, it may only answer questions or revise structured runtime intent.".to_string(),
-        ]),
-    ))
+    Ok(json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.gui_runtime_session_plan.v1",
+        "status" => status,
+        "ok" => session_plan_ready,
+        "session_plan_ready" => session_plan_ready,
+        "require_open_plan" => require_open_plan,
+        "require_country" => require_country,
+        "mod_root" => mod_root.to_string_lossy(),
+        "game_root" => game_root.map(|path| path.to_string_lossy()).as_deref(),
+        "apply_report" => apply_report.map(|path| path.to_string_lossy()).as_deref(),
+        "runtime_launch_plan" => launch_plan.map(|path| path.to_string_lossy()).as_deref(),
+        "runtime_open_plan" => open_plan.map(|path| path.to_string_lossy()).as_deref(),
+        "runtime_runner" => runner.map(|path| path.to_string_lossy()).as_deref(),
+        "baseline" => baseline.map(|path| path.to_string_lossy()).as_deref(),
+        "error_log" => error_log.to_string_lossy(),
+        "screenshot" => screenshot.map(|path| path.to_string_lossy()).as_deref(),
+        "country_tag" => resolved_country_tag.as_deref(),
+        "window_name" => resolved_window_name.as_deref(),
+        "open_flag" => resolved_open_flag.as_deref(),
+        "open_effect" => resolved_open_effect.as_deref(),
+        "click_target" => resolved_click_target.as_deref(),
+        "expected_runtime_tokens" => runtime_tokens,
+        "action_sequence" => action_sequence,
+        "checks" => json::record!({
+            "code_passed": code_passed,
+            "game_root_ready": game_root_ready,
+            "descriptor_ready": descriptor_ready,
+            "launch_plan_ready": launch_plan_ready,
+            "open_plan_ready": open_plan_ready,
+            "open_plan_mount_index_ready": open_plan_mount_index_ready,
+            "runner_ready": runner_ready,
+            "window_ready": window_ready,
+            "country_ready": country_ready,
+            "country_check_ready": country_check_ready,
+            "open_trigger_ready": open_trigger_ready,
+            "expected_tokens_ready": expected_tokens_ready,
+            "baseline_ready": baseline_ready,
+            "screenshot_target_ready": screenshot_target_ready,
+        }),
+        "blockers" => blockers,
+        "questions" => questions,
+        "next_commands" => next_commands,
+        "objective_acceptance" => json::embedded_rows(&objective),
+        "stop_conditions" => [
+            "Do not claim GUI playability from a session plan alone; collect runtime evidence and pass gui-playability-gate.",
+            "Do not invent country tags, window names, open triggers, screenshots, or expected tokens when session_plan_ready=false.",
+            "If a weak AI receives this report, it may only answer questions or revise structured runtime intent.",
+        ],
+    }))
 }
 
 pub fn gui_file_hash_hex(path: &Path) -> Option<String> {
@@ -6392,13 +6308,12 @@ pub fn gui_file_hash_hex(path: &Path) -> Option<String> {
 
 pub(super) fn gui_runtime_image_probe_json(probe: Option<&GuiImageProbe>) -> String {
     match probe {
-        Some(probe) => format!(
-            "{{\"format\": {}, \"width\": {}, \"height\": {}, \"alpha_capable\": {}}}",
-            json_str(&probe.format),
-            probe.width,
-            probe.height,
-            json_bool(probe.alpha_capable),
-        ),
+        Some(probe) => json::report_object! {
+            "format" => probe.format,
+            "width" => probe.width,
+            "height" => probe.height,
+            "alpha_capable" => probe.alpha_capable,
+        },
         None => "null".to_string(),
     }
 }
@@ -7017,117 +6932,91 @@ pub fn gui_runtime_evidence_contract_json(
             "gui_game_smoke.game_smoke_passed + launch_plan_passed",
         ),
     ];
-    Ok(format!(
-        "{{\n  \"schema\": \"hoi4skill.gui_runtime_evidence_contract.v1\",\n  \"status\": {},\n  \"ok\": {},\n  \"runtime_evidence_ready\": {},\n  \"require_open_plan\": {},\n  \"require_executed_click\": {},\n  \"require_strict_screenshot\": {},\n  \"require_screenshot_consistency\": {},\n  \"require_style_match\": {},\n  \"require_visual_matrix\": {},\n  \"require_text_fit_matrix\": {},\n  \"require_runtime_smoke_executor\": {},\n  \"require_smoke_consistency\": {},\n  \"require_screenshot_delta\": {},\n  \"screenshot_hash\": {},\n  \"visual_screenshot_hash\": {},\n  \"game_screenshot_hash\": {},\n  \"mod_root\": {},\n  \"apply_report\": {},\n  \"runtime_launch_plan\": {},\n  \"runtime_open_plan\": {},\n  \"runtime_runner\": {},\n  \"runtime_log_probe\": {},\n  \"runtime_screenshot\": {},\n  \"runtime_layout_probe\": {},\n  \"runtime_click_plan\": {},\n  \"runtime_visual_probe\": {},\n  \"runtime_pixel_probe\": {},\n  \"runtime_style_match\": {},\n  \"runtime_visual_matrix\": {},\n  \"runtime_text_fit_matrix\": {},\n  \"runtime_smoke_executor\": {},\n  \"runtime_click_probe\": {},\n  \"runtime_state_probe\": {},\n  \"gui_error_regression\": {},\n  \"gui_visual_smoke\": {},\n  \"gui_game_smoke\": {},\n  \"checks\": {{\"code_passed\": {}, \"launch_plan_ready\": {}, \"open_plan_ready\": {}, \"open_plan_mount_index_ready\": {}, \"runner_ready\": {}, \"log_probe_ready\": {}, \"screenshot_ready\": {}, \"strict_screenshot_ready\": {}, \"screenshot_consistency_ready\": {}, \"layout_probe_ready\": {}, \"click_plan_ready\": {}, \"click_plan_executed\": {}, \"executed_click_ready\": {}, \"visual_probe_ready\": {}, \"pixel_probe_ready\": {}, \"style_match_ready\": {}, \"visual_matrix_ready\": {}, \"text_fit_matrix_ready\": {}, \"runtime_smoke_executor_ready\": {}, \"smoke_consistency_ready\": {}, \"smoke_screenshot_delta_ready\": {}, \"click_probe_ready\": {}, \"state_probe_ready\": {}, \"error_regression_passed\": {}, \"visual_passed\": {}, \"game_smoke_passed\": {}, \"game_smoke_launch_plan_passed\": {}}},\n  \"missing_evidence\": {},\n  \"allowed_ai_output\": {},\n  \"forbidden_ai_output\": {},\n  \"objective_acceptance\": [\n{}\n  ],\n  \"next_commands\": {},\n  \"stop_conditions\": {}\n}}\n",
-        json_str(status),
-        json_bool(runtime_evidence_ready),
-        json_bool(runtime_evidence_ready),
-        json_bool(require_open_plan),
-        json_bool(require_executed_click),
-        json_bool(require_strict_screenshot),
-        json_bool(require_screenshot_consistency),
-        json_bool(require_style_match),
-        json_bool(require_visual_matrix),
-        json_bool(require_text_fit_matrix),
-        json_bool(require_runtime_smoke_executor),
-        json_bool(require_smoke_consistency),
-        json_bool(require_screenshot_delta),
-        json_optional_str(screenshot_hash.as_deref()),
-        json_optional_str(visual_screenshot_hash.as_deref()),
-        json_optional_str(game_screenshot_hash.as_deref()),
-        json_str(&mod_root.display().to_string()),
-        json_optional_str(apply_report.map(|path| path.display().to_string()).as_deref()),
-        json_optional_str(
-            runtime_launch_plan
-                .map(|path| path.display().to_string())
-                .as_deref()
-        ),
-        json_optional_str(
-            runtime_open_plan
-                .map(|path| path.display().to_string())
-                .as_deref()
-        ),
-        json_optional_str(runtime_runner.map(|path| path.display().to_string()).as_deref()),
-        json_optional_str(runtime_log_probe.map(|path| path.display().to_string()).as_deref()),
-        json_optional_str(runtime_screenshot.map(|path| path.display().to_string()).as_deref()),
-        json_optional_str(runtime_layout_probe.map(|path| path.display().to_string()).as_deref()),
-        json_optional_str(runtime_click_plan.map(|path| path.display().to_string()).as_deref()),
-        json_optional_str(runtime_visual_probe.map(|path| path.display().to_string()).as_deref()),
-        json_optional_str(runtime_pixel_probe.map(|path| path.display().to_string()).as_deref()),
-        json_optional_str(
-            runtime_style_match
-                .map(|path| path.display().to_string())
-                .as_deref()
-        ),
-        json_optional_str(
-            runtime_visual_matrix
-                .map(|path| path.display().to_string())
-                .as_deref()
-        ),
-        json_optional_str(
-            runtime_text_fit_matrix
-                .map(|path| path.display().to_string())
-                .as_deref()
-        ),
-        json_optional_str(
-            runtime_smoke_executor
-                .map(|path| path.display().to_string())
-                .as_deref()
-        ),
-        json_optional_str(runtime_click_probe.map(|path| path.display().to_string()).as_deref()),
-        json_optional_str(runtime_state_probe.map(|path| path.display().to_string()).as_deref()),
-        json_optional_str(error_report.map(|path| path.display().to_string()).as_deref()),
-        json_optional_str(visual_report.map(|path| path.display().to_string()).as_deref()),
-        json_optional_str(
-            game_smoke_report
-                .map(|path| path.display().to_string())
-                .as_deref()
-        ),
-        json_bool(code_passed),
-        json_bool(launch_plan_ready),
-        json_bool(open_plan_ready),
-        json_bool(open_plan_mount_index_ready),
-        json_bool(runner_ready),
-        json_bool(log_probe_ready),
-        json_bool(screenshot_ready),
-        json_bool(strict_screenshot_ready),
-        json_bool(screenshot_consistency_ready),
-        json_bool(layout_probe_ready),
-        json_bool(click_plan_ready),
-        json_bool(click_plan_executed),
-        json_bool(executed_click_ready),
-        json_bool(visual_probe_ready),
-        json_bool(pixel_probe_ready),
-        json_bool(style_match_ready),
-        json_bool(visual_matrix_ready),
-        json_bool(text_fit_matrix_ready),
-        json_bool(runtime_smoke_executor_ready),
-        json_bool(smoke_consistency_ready),
-        json_bool(smoke_screenshot_delta_ready),
-        json_bool(click_probe_ready),
-        json_bool(state_probe_ready),
-        json_bool(error_regression_passed),
-        json_bool(visual_passed),
-        json_bool(game_smoke_passed),
-        json_bool(game_smoke_launch_plan_passed),
-        json_array(&missing),
-        json_array(&[
-            "evidence paths and user answers for missing runtime checks".to_string(),
-            "rerun commands that produce machine-readable reports".to_string(),
-        ]),
-        json_array(&[
-            "raw Clausewitz GUI code".to_string(),
-            "claims that generated GUI is playable while runtime_evidence_ready=false".to_string(),
-            "handwritten gui_game_smoke.json without launch_plan_passed=true".to_string(),
-        ]),
-        objective.join(",\n"),
-        json_array(&next_commands),
-        json_array(&[
-            "Do not claim playable GUI acceptance unless runtime_evidence_ready=true or gui-playability-gate.playable_ready=true.".to_string(),
-            "A weak AI may answer missing evidence questions, but Rust commands must write final reports.".to_string(),
-            "Do not accept gui_game_smoke reports that omit launch_plan_passed=true.".to_string(),
-        ]),
-    ))
+    Ok(json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.gui_runtime_evidence_contract.v1",
+        "status" => status,
+        "ok" => runtime_evidence_ready,
+        "runtime_evidence_ready" => runtime_evidence_ready,
+        "require_open_plan" => require_open_plan,
+        "require_executed_click" => require_executed_click,
+        "require_strict_screenshot" => require_strict_screenshot,
+        "require_screenshot_consistency" => require_screenshot_consistency,
+        "require_style_match" => require_style_match,
+        "require_visual_matrix" => require_visual_matrix,
+        "require_text_fit_matrix" => require_text_fit_matrix,
+        "require_runtime_smoke_executor" => require_runtime_smoke_executor,
+        "require_smoke_consistency" => require_smoke_consistency,
+        "require_screenshot_delta" => require_screenshot_delta,
+        "screenshot_hash" => screenshot_hash.as_deref(),
+        "visual_screenshot_hash" => visual_screenshot_hash.as_deref(),
+        "game_screenshot_hash" => game_screenshot_hash.as_deref(),
+        "mod_root" => mod_root.to_string_lossy(),
+        "apply_report" => apply_report.map(|path| path.to_string_lossy()).as_deref(),
+        "runtime_launch_plan" => runtime_launch_plan.map(|path| path.to_string_lossy()).as_deref(),
+        "runtime_open_plan" => runtime_open_plan.map(|path| path.to_string_lossy()).as_deref(),
+        "runtime_runner" => runtime_runner.map(|path| path.to_string_lossy()).as_deref(),
+        "runtime_log_probe" => runtime_log_probe.map(|path| path.to_string_lossy()).as_deref(),
+        "runtime_screenshot" => runtime_screenshot.map(|path| path.to_string_lossy()).as_deref(),
+        "runtime_layout_probe" => runtime_layout_probe.map(|path| path.to_string_lossy()).as_deref(),
+        "runtime_click_plan" => runtime_click_plan.map(|path| path.to_string_lossy()).as_deref(),
+        "runtime_visual_probe" => runtime_visual_probe.map(|path| path.to_string_lossy()).as_deref(),
+        "runtime_pixel_probe" => runtime_pixel_probe.map(|path| path.to_string_lossy()).as_deref(),
+        "runtime_style_match" => runtime_style_match.map(|path| path.to_string_lossy()).as_deref(),
+        "runtime_visual_matrix" => runtime_visual_matrix.map(|path| path.to_string_lossy()).as_deref(),
+        "runtime_text_fit_matrix" => runtime_text_fit_matrix.map(|path| path.to_string_lossy()).as_deref(),
+        "runtime_smoke_executor" => runtime_smoke_executor.map(|path| path.to_string_lossy()).as_deref(),
+        "runtime_click_probe" => runtime_click_probe.map(|path| path.to_string_lossy()).as_deref(),
+        "runtime_state_probe" => runtime_state_probe.map(|path| path.to_string_lossy()).as_deref(),
+        "gui_error_regression" => error_report.map(|path| path.to_string_lossy()).as_deref(),
+        "gui_visual_smoke" => visual_report.map(|path| path.to_string_lossy()).as_deref(),
+        "gui_game_smoke" => game_smoke_report.map(|path| path.to_string_lossy()).as_deref(),
+        "checks" => json::record!({
+            "code_passed": code_passed,
+            "launch_plan_ready": launch_plan_ready,
+            "open_plan_ready": open_plan_ready,
+            "open_plan_mount_index_ready": open_plan_mount_index_ready,
+            "runner_ready": runner_ready,
+            "log_probe_ready": log_probe_ready,
+            "screenshot_ready": screenshot_ready,
+            "strict_screenshot_ready": strict_screenshot_ready,
+            "screenshot_consistency_ready": screenshot_consistency_ready,
+            "layout_probe_ready": layout_probe_ready,
+            "click_plan_ready": click_plan_ready,
+            "click_plan_executed": click_plan_executed,
+            "executed_click_ready": executed_click_ready,
+            "visual_probe_ready": visual_probe_ready,
+            "pixel_probe_ready": pixel_probe_ready,
+            "style_match_ready": style_match_ready,
+            "visual_matrix_ready": visual_matrix_ready,
+            "text_fit_matrix_ready": text_fit_matrix_ready,
+            "runtime_smoke_executor_ready": runtime_smoke_executor_ready,
+            "smoke_consistency_ready": smoke_consistency_ready,
+            "smoke_screenshot_delta_ready": smoke_screenshot_delta_ready,
+            "click_probe_ready": click_probe_ready,
+            "state_probe_ready": state_probe_ready,
+            "error_regression_passed": error_regression_passed,
+            "visual_passed": visual_passed,
+            "game_smoke_passed": game_smoke_passed,
+            "game_smoke_launch_plan_passed": game_smoke_launch_plan_passed,
+        }),
+        "missing_evidence" => missing,
+        "allowed_ai_output" => [
+            "evidence paths and user answers for missing runtime checks",
+            "rerun commands that produce machine-readable reports",
+        ],
+        "forbidden_ai_output" => [
+            "raw Clausewitz GUI code",
+            "claims that generated GUI is playable while runtime_evidence_ready=false",
+            "handwritten gui_game_smoke.json without launch_plan_passed=true",
+        ],
+        "objective_acceptance" => json::embedded_rows(&objective),
+        "next_commands" => next_commands,
+        "stop_conditions" => [
+            "Do not claim playable GUI acceptance unless runtime_evidence_ready=true or gui-playability-gate.playable_ready=true.",
+            "A weak AI may answer missing evidence questions, but Rust commands must write final reports.",
+            "Do not accept gui_game_smoke reports that omit launch_plan_passed=true.",
+        ],
+    }))
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -7552,43 +7441,43 @@ pub fn gui_runtime_evidence_timeline_json(
             "runtime_contract + playability_gate",
         ),
     ];
-    Ok(format!(
-        "{{\n  \"schema\": \"hoi4skill.gui_runtime_evidence_timeline.v1\",\n  \"status\": {},\n  \"ok\": {},\n  \"timeline_ready\": {},\n  \"require_open_plan\": {},\n  \"require_executed_click\": {},\n  \"require_strict_screenshot\": {},\n  \"require_screenshot_consistency\": {},\n  \"require_capture_plan\": {},\n  \"require_session_plan\": {},\n  \"require_style_match\": {},\n  \"require_visual_matrix\": {},\n  \"require_runtime_smoke_executor\": {},\n  \"open_plan_ready\": {},\n  \"open_plan_mount_index_ready\": {},\n  \"session_plan_ready\": {},\n  \"window_probe_ready\": {},\n  \"capture_plan_ready\": {},\n  \"style_match_ready\": {},\n  \"visual_matrix_ready\": {},\n  \"runtime_smoke_executor_ready\": {},\n  \"screenshot_hash\": {},\n  \"visual_screenshot_hash\": {},\n  \"game_screenshot_hash\": {},\n  \"screenshot_hash_consistent\": {},\n  \"first_blocker\": {},\n  \"mod_root\": {},\n  \"events\": [\n{}\n  ],\n  \"objective_acceptance\": [\n{}\n  ],\n  \"stop_conditions\": {}\n}}\n",
-        json_str(status),
-        json_bool(timeline_ready),
-        json_bool(timeline_ready),
-        json_bool(require_open_plan),
-        json_bool(require_executed_click),
-        json_bool(require_strict_screenshot),
-        json_bool(require_screenshot_consistency),
-        json_bool(require_capture_plan),
-        json_bool(require_session_plan),
-        json_bool(require_style_match),
-        json_bool(require_visual_matrix),
-        json_bool(require_runtime_smoke_executor),
-        json_bool(open_plan_ready),
-        json_bool(open_plan_mount_index_ready),
-        json_bool(session_plan_ready),
-        json_bool(window_probe_ready),
-        json_bool(capture_plan_ready),
-        json_bool(style_match_ready),
-        json_bool(visual_matrix_ready),
-        json_bool(runtime_smoke_executor_ready),
-        json_optional_str(screenshot_hash.as_deref()),
-        json_optional_str(visual_hash.as_deref()),
-        json_optional_str(game_hash.as_deref()),
-        json_bool(screenshot_hash_consistent),
-        json_optional_str(first_blocker.as_deref()),
-        json_str(&mod_root.display().to_string()),
-        events.join(",\n"),
-        objective.join(",\n"),
-        json_array(&[
-            "Do not claim runtime GUI playability while timeline_ready=false.".to_string(),
-            "If open_plan_mount_index_ready=false, repair the indexed GUI mount/window route before collecting later runtime proof.".to_string(),
-            "If first_blocker is present, repair that report before changing generated GUI code.".to_string(),
-            "Screenshot hash mismatches mean the visual/game evidence is not the same runtime observation.".to_string(),
-        ]),
-    ))
+    Ok(json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.gui_runtime_evidence_timeline.v1",
+        "status" => status,
+        "ok" => timeline_ready,
+        "timeline_ready" => timeline_ready,
+        "require_open_plan" => require_open_plan,
+        "require_executed_click" => require_executed_click,
+        "require_strict_screenshot" => require_strict_screenshot,
+        "require_screenshot_consistency" => require_screenshot_consistency,
+        "require_capture_plan" => require_capture_plan,
+        "require_session_plan" => require_session_plan,
+        "require_style_match" => require_style_match,
+        "require_visual_matrix" => require_visual_matrix,
+        "require_runtime_smoke_executor" => require_runtime_smoke_executor,
+        "open_plan_ready" => open_plan_ready,
+        "open_plan_mount_index_ready" => open_plan_mount_index_ready,
+        "session_plan_ready" => session_plan_ready,
+        "window_probe_ready" => window_probe_ready,
+        "capture_plan_ready" => capture_plan_ready,
+        "style_match_ready" => style_match_ready,
+        "visual_matrix_ready" => visual_matrix_ready,
+        "runtime_smoke_executor_ready" => runtime_smoke_executor_ready,
+        "screenshot_hash" => screenshot_hash.as_deref(),
+        "visual_screenshot_hash" => visual_hash.as_deref(),
+        "game_screenshot_hash" => game_hash.as_deref(),
+        "screenshot_hash_consistent" => screenshot_hash_consistent,
+        "first_blocker" => first_blocker.as_deref(),
+        "mod_root" => mod_root.to_string_lossy(),
+        "events" => json::embedded_rows(&events),
+        "objective_acceptance" => json::embedded_rows(&objective),
+        "stop_conditions" => [
+            "Do not claim runtime GUI playability while timeline_ready=false.",
+            "If open_plan_mount_index_ready=false, repair the indexed GUI mount/window route before collecting later runtime proof.",
+            "If first_blocker is present, repair that report before changing generated GUI code.",
+            "Screenshot hash mismatches mean the visual/game evidence is not the same runtime observation.",
+        ],
+    }))
 }
 
 pub(super) fn gui_runtime_timeline_event_json(
@@ -7605,14 +7494,13 @@ pub(super) fn gui_runtime_timeline_event_json(
             "missing".to_string()
         }
     });
-    format!(
-        "    {{\"id\": {}, \"ready\": {}, \"path\": {}, \"status\": {}, \"requirement\": {}}}",
-        json_str(id),
-        json_bool(ready),
-        json_str(&path.display().to_string()),
-        json_str(&status),
-        json_str(requirement),
-    )
+    json::report_object! {
+        "id" => id,
+        "ready" => ready,
+        "path" => path.to_string_lossy(),
+        "status" => status,
+        "requirement" => requirement,
+    }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -7833,69 +7721,65 @@ pub fn gui_runtime_evidence_collect_report_json(
             "gui_runtime_evidence_timeline.timeline_ready",
         ),
     ];
-    format!(
-        "{{\n  \"schema\": \"hoi4skill.gui_runtime_evidence_collect.v1\",\n  \"status\": {},\n  \"ok\": {},\n  \"runtime_evidence_ready\": {},\n  \"runtime_evidence_bundle_ready\": {},\n  \"runtime_evidence_manifest_ready\": {},\n  \"machine_runtime_evidence_ready\": {},\n  \"require_style_match\": {},\n  \"style_match_ready\": {},\n  \"require_visual_matrix\": {},\n  \"visual_matrix_ready\": {},\n  \"require_text_fit_matrix\": {},\n  \"text_fit_matrix_ready\": {},\n  \"require_runtime_smoke_executor\": {},\n  \"runtime_smoke_executor_ready\": {},\n  \"playable_ready\": {},\n  \"timeline_ready\": {},\n  \"mod_root\": {},\n  \"game_root\": {},\n  \"output_dir\": {},\n  \"apply_report\": {},\n  \"runtime_launch_plan\": {},\n  \"runtime_open_plan\": {},\n  \"runtime_runner\": {},\n  \"error_log\": {},\n  \"baseline\": {},\n  \"screenshot\": {},\n  \"gui_runtime_session_plan\": {},\n  \"gui_runtime_log_probe\": {},\n  \"gui_runtime_window_probe\": {},\n  \"gui_runtime_window_capture_plan\": {},\n  \"gui_runtime_screenshot\": {},\n  \"gui_runtime_layout_probe\": {},\n  \"gui_runtime_click_plan\": {},\n  \"gui_runtime_visual_probe\": {},\n  \"gui_runtime_pixel_probe\": {},\n  \"gui_runtime_style_match\": {},\n  \"gui_runtime_visual_matrix\": {},\n  \"gui_runtime_text_fit_matrix\": {},\n  \"gui_runtime_click_probe\": {},\n  \"gui_runtime_state_probe\": {},\n  \"gui_error_regression\": {},\n  \"gui_visual_smoke\": {},\n  \"gui_game_smoke\": {},\n  \"runtime_evidence_contract\": {},\n  \"runtime_evidence_bundle\": {},\n  \"runtime_evidence_manifest\": {},\n  \"runtime_smoke_executor\": {},\n  \"playability_gate\": {},\n  \"runtime_evidence_timeline\": {},\n  \"steps\": [\n{}\n  ],\n  \"objective_acceptance\": [\n{}\n  ],\n  \"stop_conditions\": {}\n}}\n",
-        json_str(status),
-        json_bool(ok),
-        json_bool(runtime_evidence_ready),
-        json_bool(evidence_bundle_ready),
-        json_bool(manifest_ready),
-        json_bool(manifest_machine_ready),
-        json_bool(require_style_match),
-        json_bool(style_match_ready),
-        json_bool(require_visual_matrix),
-        json_bool(visual_matrix_ready),
-        json_bool(require_text_fit_matrix),
-        json_bool(text_fit_matrix_ready),
-        json_bool(require_runtime_smoke_executor),
-        json_bool(runtime_smoke_executor_ready),
-        json_bool(playable_ready),
-        json_bool(timeline_ready),
-        json_str(&mod_root.display().to_string()),
-        json_str(&game_root.display().to_string()),
-        json_str(&output_dir.display().to_string()),
-        json_str(&apply_report.display().to_string()),
-        json_str(&runtime_launch_plan.display().to_string()),
-        json_str(&runtime_open_plan.display().to_string()),
-        json_str(&runtime_runner.display().to_string()),
-        json_str(&error_log.display().to_string()),
-        json_optional_str(baseline.map(|path| path.display().to_string()).as_deref()),
-        json_optional_str(screenshot.map(|path| path.display().to_string()).as_deref()),
-        json_str(&session_plan_report.display().to_string()),
-        json_str(&log_probe_report.display().to_string()),
-        json_str(&window_probe_report.display().to_string()),
-        json_str(&capture_plan_report.display().to_string()),
-        json_str(&screenshot_report.display().to_string()),
-        json_str(&layout_probe_report.display().to_string()),
-        json_str(&click_plan_report.display().to_string()),
-        json_str(&visual_probe_report.display().to_string()),
-        json_str(&pixel_probe_report.display().to_string()),
-        json_str(&style_match_report.display().to_string()),
-        json_str(&visual_matrix_report.display().to_string()),
-        json_str(&text_fit_matrix_report.display().to_string()),
-        json_str(&click_probe_report.display().to_string()),
-        json_str(&state_probe_report.display().to_string()),
-        json_str(&error_report.display().to_string()),
-        json_str(&visual_report.display().to_string()),
-        json_str(&game_smoke_report.display().to_string()),
-        json_str(&contract_report.display().to_string()),
-        json_str(&evidence_bundle_report.display().to_string()),
-        json_str(&evidence_manifest_report.display().to_string()),
-        json_optional_str(
-            runtime_smoke_executor
-                .map(|path| path.display().to_string())
-                .as_deref()
-        ),
-        json_str(&playability_report.display().to_string()),
-        json_str(&timeline_report.display().to_string()),
-        steps.join(",\n"),
-        objective.join(",\n"),
-        json_array(&[
-            "Do not accept collected evidence unless runtime_evidence_ready=true and playable_ready=true.".to_string(),
-            "This command aggregates machine reports; it does not authorize raw AI Clausewitz GUI edits.".to_string(),
-            "If a step failed, inspect that step report before rerunning collect.".to_string(),
-        ]),
-    )
+    json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.gui_runtime_evidence_collect.v1",
+        "status" => status,
+        "ok" => ok,
+        "runtime_evidence_ready" => runtime_evidence_ready,
+        "runtime_evidence_bundle_ready" => evidence_bundle_ready,
+        "runtime_evidence_manifest_ready" => manifest_ready,
+        "machine_runtime_evidence_ready" => manifest_machine_ready,
+        "require_style_match" => require_style_match,
+        "style_match_ready" => style_match_ready,
+        "require_visual_matrix" => require_visual_matrix,
+        "visual_matrix_ready" => visual_matrix_ready,
+        "require_text_fit_matrix" => require_text_fit_matrix,
+        "text_fit_matrix_ready" => text_fit_matrix_ready,
+        "require_runtime_smoke_executor" => require_runtime_smoke_executor,
+        "runtime_smoke_executor_ready" => runtime_smoke_executor_ready,
+        "playable_ready" => playable_ready,
+        "timeline_ready" => timeline_ready,
+        "mod_root" => mod_root.to_string_lossy(),
+        "game_root" => game_root.to_string_lossy(),
+        "output_dir" => output_dir.to_string_lossy(),
+        "apply_report" => apply_report.to_string_lossy(),
+        "runtime_launch_plan" => runtime_launch_plan.to_string_lossy(),
+        "runtime_open_plan" => runtime_open_plan.to_string_lossy(),
+        "runtime_runner" => runtime_runner.to_string_lossy(),
+        "error_log" => error_log.to_string_lossy(),
+        "baseline" => baseline.map(|path| path.to_string_lossy()).as_deref(),
+        "screenshot" => screenshot.map(|path| path.to_string_lossy()).as_deref(),
+        "gui_runtime_session_plan" => session_plan_report.to_string_lossy(),
+        "gui_runtime_log_probe" => log_probe_report.to_string_lossy(),
+        "gui_runtime_window_probe" => window_probe_report.to_string_lossy(),
+        "gui_runtime_window_capture_plan" => capture_plan_report.to_string_lossy(),
+        "gui_runtime_screenshot" => screenshot_report.to_string_lossy(),
+        "gui_runtime_layout_probe" => layout_probe_report.to_string_lossy(),
+        "gui_runtime_click_plan" => click_plan_report.to_string_lossy(),
+        "gui_runtime_visual_probe" => visual_probe_report.to_string_lossy(),
+        "gui_runtime_pixel_probe" => pixel_probe_report.to_string_lossy(),
+        "gui_runtime_style_match" => style_match_report.to_string_lossy(),
+        "gui_runtime_visual_matrix" => visual_matrix_report.to_string_lossy(),
+        "gui_runtime_text_fit_matrix" => text_fit_matrix_report.to_string_lossy(),
+        "gui_runtime_click_probe" => click_probe_report.to_string_lossy(),
+        "gui_runtime_state_probe" => state_probe_report.to_string_lossy(),
+        "gui_error_regression" => error_report.to_string_lossy(),
+        "gui_visual_smoke" => visual_report.to_string_lossy(),
+        "gui_game_smoke" => game_smoke_report.to_string_lossy(),
+        "runtime_evidence_contract" => contract_report.to_string_lossy(),
+        "runtime_evidence_bundle" => evidence_bundle_report.to_string_lossy(),
+        "runtime_evidence_manifest" => evidence_manifest_report.to_string_lossy(),
+        "runtime_smoke_executor" => runtime_smoke_executor.map(|path| path.to_string_lossy()).as_deref(),
+        "playability_gate" => playability_report.to_string_lossy(),
+        "runtime_evidence_timeline" => timeline_report.to_string_lossy(),
+        "steps" => json::embedded_rows(steps),
+        "objective_acceptance" => json::embedded_rows(&objective),
+        "stop_conditions" => [
+            "Do not accept collected evidence unless runtime_evidence_ready=true and playable_ready=true.",
+            "This command aggregates machine reports; it does not authorize raw AI Clausewitz GUI edits.",
+            "If a step failed, inspect that step report before rerunning collect.",
+        ],
+    })
 }
 
 pub fn gui_runtime_one_shot_gate_report_json(
@@ -8136,53 +8020,53 @@ pub fn gui_runtime_one_shot_gate_report_json(
             "gui_runtime_repair_context.json",
         ),
     ];
-    Ok(format!(
-        "{{\n  \"schema\": \"hoi4skill.gui_runtime_one_shot_gate.v1\",\n  \"status\": {},\n  \"ok\": {},\n  \"require_playable\": {},\n  \"require_open_plan\": {},\n  \"require_timeline\": {},\n  \"require_text_fit_matrix\": {},\n  \"contract_requires_open_plan\": {},\n  \"open_plan_ready\": {},\n  \"open_plan_mount_index_ready\": {},\n  \"open_plan_gate_ready\": {},\n  \"runtime_evidence_ready\": {},\n  \"playable_ready\": {},\n  \"runtime_manifest_ready\": {},\n  \"machine_runtime_evidence_ready\": {},\n  \"text_fit_matrix_ready\": {},\n  \"timeline_ready\": {},\n  \"repair_context_ready\": {},\n  \"repair_needed\": {},\n  \"repair_status\": {},\n  \"mod_root\": {},\n  \"output_dir\": {},\n  \"collect_report\": {},\n  \"runtime_evidence_contract\": {},\n  \"playability_gate\": {},\n  \"runtime_evidence_timeline\": {},\n  \"runtime_evidence_manifest\": {},\n  \"repair_context\": {},\n  \"repair_context_markdown\": {},\n  \"runtime_checks\": {},\n  \"timeline_checks\": {},\n  \"manifest_summary\": {},\n  \"playability_checks\": {},\n  \"runtime_evidence_summary\": {},\n  \"final_runtime_acceptance\": {},\n  \"anti_hallucination_boundary\": {},\n  \"missing_evidence\": {},\n  \"blockers\": {},\n  \"next_commands\": {},\n  \"objective_acceptance\": [\n{}\n  ],\n  \"stop_conditions\": {}\n}}\n",
-        json_str(status),
-        json_bool(ok),
-        json_bool(require_playable),
-        json_bool(require_open_plan),
-        json_bool(require_timeline),
-        json_bool(require_text_fit_matrix),
-        json_bool(contract_requires_open_plan),
-        json_bool(open_plan_ready),
-        json_bool(open_plan_mount_index_ready),
-        json_bool(open_plan_gate_ready),
-        json_bool(runtime_evidence_ready),
-        json_bool(playable_ready),
-        json_bool(runtime_manifest_ready),
-        json_bool(machine_runtime_evidence_ready),
-        json_bool(text_fit_matrix_ready),
-        json_bool(timeline_ready),
-        json_bool(repair_context_ready),
-        json_bool(repair_needed),
-        json_str(&repair_status),
-        json_str(&mod_root.display().to_string()),
-        json_str(&output_dir.display().to_string()),
-        json_str(&collect_report.display().to_string()),
-        json_str(&contract_report.display().to_string()),
-        json_str(&playability_report.display().to_string()),
-        json_str(&timeline_report.display().to_string()),
-        json_str(&manifest_report.display().to_string()),
-        json_optional_str(repair_context.map(|path| path.display().to_string()).as_deref()),
-        json_optional_str(repair_markdown.map(|path| path.display().to_string()).as_deref()),
-        runtime_checks,
-        timeline_checks,
-        manifest_summary,
-        playability_checks,
-        evidence_summary,
-        final_runtime_acceptance,
-        boundary,
-        missing_evidence,
-        json_array(&blockers),
-        next_commands,
-        objective.join(",\n"),
-        json_array(&[
-            "Do not claim GUI playability unless gui_runtime_one_shot_gate.playable_ready=true.".to_string(),
-            "Runtime one-shot consumes machine-readable reports; it does not accept prose claims as evidence.".to_string(),
-            "If runtime evidence is missing, run gui-runtime-evidence-collect or the listed probe commands before release.".to_string(),
-        ]),
-    ))
+    Ok(json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.gui_runtime_one_shot_gate.v1",
+        "status" => status,
+        "ok" => ok,
+        "require_playable" => require_playable,
+        "require_open_plan" => require_open_plan,
+        "require_timeline" => require_timeline,
+        "require_text_fit_matrix" => require_text_fit_matrix,
+        "contract_requires_open_plan" => contract_requires_open_plan,
+        "open_plan_ready" => open_plan_ready,
+        "open_plan_mount_index_ready" => open_plan_mount_index_ready,
+        "open_plan_gate_ready" => open_plan_gate_ready,
+        "runtime_evidence_ready" => runtime_evidence_ready,
+        "playable_ready" => playable_ready,
+        "runtime_manifest_ready" => runtime_manifest_ready,
+        "machine_runtime_evidence_ready" => machine_runtime_evidence_ready,
+        "text_fit_matrix_ready" => text_fit_matrix_ready,
+        "timeline_ready" => timeline_ready,
+        "repair_context_ready" => repair_context_ready,
+        "repair_needed" => repair_needed,
+        "repair_status" => repair_status,
+        "mod_root" => mod_root.to_string_lossy(),
+        "output_dir" => output_dir.to_string_lossy(),
+        "collect_report" => collect_report.to_string_lossy(),
+        "runtime_evidence_contract" => contract_report.to_string_lossy(),
+        "playability_gate" => playability_report.to_string_lossy(),
+        "runtime_evidence_timeline" => timeline_report.to_string_lossy(),
+        "runtime_evidence_manifest" => manifest_report.to_string_lossy(),
+        "repair_context" => repair_context.map(|path| path.to_string_lossy()).as_deref(),
+        "repair_context_markdown" => repair_markdown.map(|path| path.to_string_lossy()).as_deref(),
+        "runtime_checks" => json::embedded(&runtime_checks),
+        "timeline_checks" => json::embedded(&timeline_checks),
+        "manifest_summary" => json::embedded(&manifest_summary),
+        "playability_checks" => json::embedded(&playability_checks),
+        "runtime_evidence_summary" => json::embedded(&evidence_summary),
+        "final_runtime_acceptance" => json::embedded(&final_runtime_acceptance),
+        "anti_hallucination_boundary" => json::embedded(&boundary),
+        "missing_evidence" => json::embedded(&missing_evidence),
+        "blockers" => blockers,
+        "next_commands" => json::embedded(&next_commands),
+        "objective_acceptance" => json::embedded_rows(&objective),
+        "stop_conditions" => [
+            "Do not claim GUI playability unless gui_runtime_one_shot_gate.playable_ready=true.",
+            "Runtime one-shot consumes machine-readable reports; it does not accept prose claims as evidence.",
+            "If runtime evidence is missing, run gui-runtime-evidence-collect or the listed probe commands before release.",
+        ],
+    }))
 }
 
 pub(super) fn gui_runtime_one_shot_evidence_summary_json(
@@ -8200,16 +8084,15 @@ pub(super) fn gui_runtime_one_shot_evidence_summary_json(
     let collect_status =
         top_level_json_string_field(collect_text, "status").unwrap_or_else(|| "missing".into());
     let missing_count = status_json_string_array_values(contract_text, "missing_evidence").len();
-    format!(
-        "{{\"collect_exists\": {}, \"collect_status\": {}, \"contract_exists\": {}, \"contract_status\": {}, \"playability_gate_exists\": {}, \"playability_gate_status\": {}, \"missing_evidence_count\": {}}}",
-        json_bool(collect_exists),
-        json_str(&collect_status),
-        json_bool(contract_exists),
-        json_str(&contract_status),
-        json_bool(gate_exists),
-        json_str(&gate_status),
-        missing_count,
-    )
+    json::report_object! {
+        "collect_exists" => collect_exists,
+        "collect_status" => collect_status,
+        "contract_exists" => contract_exists,
+        "contract_status" => contract_status,
+        "playability_gate_exists" => gate_exists,
+        "playability_gate_status" => gate_status,
+        "missing_evidence_count" => missing_count,
+    }
 }
 
 pub(super) fn gui_runtime_one_shot_final_acceptance_json(
@@ -8268,35 +8151,34 @@ pub(super) fn gui_runtime_one_shot_final_acceptance_json(
             && open_plan_gate_ready
             && text_fit_matrix_ready
     };
-    format!(
-        "{{\"acceptable\": {}, \"code_passed\": {}, \"runtime_evidence_ready\": {}, \"playable_ready\": {}, \"runtime_manifest_ready\": {}, \"machine_runtime_evidence_ready\": {}, \"require_open_plan\": {}, \"contract_requires_open_plan\": {}, \"open_plan_ready\": {}, \"open_plan_mount_index_ready\": {}, \"open_plan_gate_ready\": {}, \"require_text_fit_matrix\": {}, \"text_fit_matrix_ready\": {}, \"launch_plan_ready\": {}, \"runner_ready\": {}, \"log_probe_ready\": {}, \"screenshot_ready\": {}, \"layout_probe_ready\": {}, \"click_plan_ready\": {}, \"visual_probe_ready\": {}, \"pixel_probe_ready\": {}, \"click_probe_ready\": {}, \"state_probe_ready\": {}, \"error_regression_passed\": {}, \"visual_passed\": {}, \"game_smoke_passed\": {}}}",
-        json_bool(acceptable),
-        json_bool(code_passed),
-        json_bool(runtime_evidence_ready),
-        json_bool(playable_ready),
-        json_bool(runtime_manifest_ready),
-        json_bool(machine_runtime_evidence_ready),
-        json_bool(require_open_plan),
-        json_bool(contract_requires_open_plan),
-        json_bool(open_plan_ready),
-        json_bool(open_plan_mount_index_ready),
-        json_bool(open_plan_gate_ready),
-        json_bool(require_text_fit_matrix),
-        json_bool(text_fit_matrix_ready),
-        json_bool(launch_plan_ready),
-        json_bool(runner_ready),
-        json_bool(log_probe_ready),
-        json_bool(screenshot_ready),
-        json_bool(layout_probe_ready),
-        json_bool(click_plan_ready),
-        json_bool(visual_probe_ready),
-        json_bool(pixel_probe_ready),
-        json_bool(click_probe_ready),
-        json_bool(state_probe_ready),
-        json_bool(error_regression_passed),
-        json_bool(visual_passed),
-        json_bool(game_smoke_passed),
-    )
+    json::report_object! {
+        "acceptable" => acceptable,
+        "code_passed" => code_passed,
+        "runtime_evidence_ready" => runtime_evidence_ready,
+        "playable_ready" => playable_ready,
+        "runtime_manifest_ready" => runtime_manifest_ready,
+        "machine_runtime_evidence_ready" => machine_runtime_evidence_ready,
+        "require_open_plan" => require_open_plan,
+        "contract_requires_open_plan" => contract_requires_open_plan,
+        "open_plan_ready" => open_plan_ready,
+        "open_plan_mount_index_ready" => open_plan_mount_index_ready,
+        "open_plan_gate_ready" => open_plan_gate_ready,
+        "require_text_fit_matrix" => require_text_fit_matrix,
+        "text_fit_matrix_ready" => text_fit_matrix_ready,
+        "launch_plan_ready" => launch_plan_ready,
+        "runner_ready" => runner_ready,
+        "log_probe_ready" => log_probe_ready,
+        "screenshot_ready" => screenshot_ready,
+        "layout_probe_ready" => layout_probe_ready,
+        "click_plan_ready" => click_plan_ready,
+        "visual_probe_ready" => visual_probe_ready,
+        "pixel_probe_ready" => pixel_probe_ready,
+        "click_probe_ready" => click_probe_ready,
+        "state_probe_ready" => state_probe_ready,
+        "error_regression_passed" => error_regression_passed,
+        "visual_passed" => visual_passed,
+        "game_smoke_passed" => game_smoke_passed,
+    }
 }
 
 pub(super) fn gui_runtime_one_shot_boundary_json(
@@ -8314,28 +8196,28 @@ pub(super) fn gui_runtime_one_shot_boundary_json(
         && runtime_manifest_ready
         && open_plan_gate_ready
         && text_fit_matrix_ready;
-    format!(
-        "{{\"must_not_claim_playable_without_runtime_evidence\": {}, \"runtime_manifest_ready\": {}, \"machine_runtime_evidence_ready\": {}, \"require_open_plan\": {}, \"open_plan_gate_ready\": {}, \"require_text_fit_matrix\": {}, \"text_fit_matrix_ready\": {}, \"allowed_claim\": {}, \"forbidden_claim\": {}}}",
-        json_bool(!can_claim_playable),
-        json_bool(runtime_manifest_ready),
-        json_bool(machine_runtime_evidence_ready),
-        json_bool(require_open_plan),
-        json_bool(open_plan_gate_ready),
-        json_bool(require_text_fit_matrix),
-        json_bool(text_fit_matrix_ready),
-        json_str(if can_claim_playable {
-            "GUI runtime/playability evidence passed."
-        } else if require_open_plan && !open_plan_gate_ready {
-            "Runtime open-plan evidence is missing or was not required by the contract."
-        } else if require_text_fit_matrix && !text_fit_matrix_ready {
-            "Runtime text-fit matrix evidence is missing or failed required resolution/UI-scale coverage."
-        } else if !runtime_manifest_ready {
-            "Runtime evidence manifest is missing or does not prove playable machine evidence."
-        } else {
-            "Only code generation or partial runtime evidence may be claimed."
-        }),
-        json_str("Generated GUI is playable in HOI4 without runtime_evidence_ready=true and playable_ready=true."),
-    )
+    let allowed_claim = if can_claim_playable {
+        "GUI runtime/playability evidence passed."
+    } else if require_open_plan && !open_plan_gate_ready {
+        "Runtime open-plan evidence is missing or was not required by the contract."
+    } else if require_text_fit_matrix && !text_fit_matrix_ready {
+        "Runtime text-fit matrix evidence is missing or failed required resolution/UI-scale coverage."
+    } else if !runtime_manifest_ready {
+        "Runtime evidence manifest is missing or does not prove playable machine evidence."
+    } else {
+        "Only code generation or partial runtime evidence may be claimed."
+    };
+    json::report_object! {
+        "must_not_claim_playable_without_runtime_evidence" => !can_claim_playable,
+        "runtime_manifest_ready" => runtime_manifest_ready,
+        "machine_runtime_evidence_ready" => machine_runtime_evidence_ready,
+        "require_open_plan" => require_open_plan,
+        "open_plan_gate_ready" => open_plan_gate_ready,
+        "require_text_fit_matrix" => require_text_fit_matrix,
+        "text_fit_matrix_ready" => text_fit_matrix_ready,
+        "allowed_claim" => allowed_claim,
+        "forbidden_claim" => "Generated GUI is playable in HOI4 without runtime_evidence_ready=true and playable_ready=true.",
+    }
 }
 
 pub fn gui_delivery_report_json(
@@ -8526,75 +8408,54 @@ pub fn gui_delivery_report_json(
             "delivery_ready",
         ),
     ];
-    Ok(format!(
-        "{{\n  \"schema\": \"hoi4skill.gui_delivery_report.v1\",\n  \"status\": {},\n  \"ok\": {},\n  \"delivery_ready\": {},\n  \"require_generated\": {},\n  \"require_playable\": {},\n  \"require_open_plan\": {},\n  \"require_text_fit_matrix\": {},\n  \"code_delivery_ready\": {},\n  \"safe_blocked_ready\": {},\n  \"playable_delivery_ready\": {},\n  \"repair_needed\": {},\n  \"runtime_repair_needed\": {},\n  \"workflow_dir\": {},\n  \"one_shot\": {},\n  \"goal_gate\": {},\n  \"repair_context\": {},\n  \"runtime_one_shot\": {},\n  \"runtime_repair_context\": {},\n  \"checks\": {{\"one_shot_schema_ok\": {}, \"goal_gate_schema_ok\": {}, \"static_hard_gates_ready\": {}, \"runtime_schema_ok\": {}, \"generation_ok\": {}, \"generated_ready\": {}, \"safe_blocked\": {}, \"repair_ready\": {}, \"runtime_evidence_ready\": {}, \"playable_ready\": {}, \"runtime_open_plan_gate_ready\": {}, \"runtime_text_fit_matrix_ready\": {}, \"runtime_repair_ready\": {}}},\n  \"static_hard_gates\": {},\n  \"delivery_summary\": {},\n  \"anti_hallucination_boundary\": {},\n  \"delivery_artifacts\": {},\n  \"blockers\": {},\n  \"objective_acceptance\": [\n{}\n  ],\n  \"next_commands\": {},\n  \"stop_conditions\": {}\n}}\n",
-        json_str(status),
-        json_bool(delivery_ready),
-        json_bool(delivery_ready),
-        json_bool(require_generated),
-        json_bool(require_playable),
-        json_bool(require_open_plan),
-        json_bool(require_text_fit_matrix),
-        json_bool(code_delivery_ready),
-        json_bool(safe_blocked_ready),
-        json_bool(playable_delivery_ready),
-        json_bool(repair_needed),
-        json_bool(runtime_repair_needed),
-        json_str(&workflow_dir.display().to_string()),
-        json_str(&one_shot.display().to_string()),
-        json_str(&goal_gate.display().to_string()),
-        json_str(&repair_context.display().to_string()),
-        json_optional_str(runtime_one_shot.map(|path| path.display().to_string()).as_deref()),
-        json_str(&runtime_repair_context.display().to_string()),
-        json_bool(one_schema_ok),
-        json_bool(goal_schema_ok),
-        json_bool(static_gate.ready),
-        json_bool(runtime_schema_ok),
-        json_bool(generation_ok),
-        json_bool(generated_ready),
-        json_bool(safe_blocked),
-        json_bool(repair_ready),
-        json_bool(runtime_evidence_ready),
-        json_bool(playable_ready),
-        json_bool(runtime_open_plan_gate_ready),
-        json_bool(runtime_text_fit_matrix_ready),
-        json_bool(runtime_repair_ready),
-        gui_delivery_static_gate_json(&static_gate),
-        gui_delivery_summary_json(
-            status,
-            code_delivery_ready,
-            safe_blocked_ready,
-            playable_delivery_ready,
-        ),
-        gui_delivery_boundary_json(
-            require_playable,
-            runtime_evidence_ready,
-            playable_ready,
-            require_open_plan,
-            runtime_open_plan_gate_ready,
-            require_text_fit_matrix,
-            runtime_text_fit_matrix_ready,
-        ),
-        gui_delivery_artifacts_json(
-            one_shot,
-            goal_gate,
-            repair_context,
-            runtime_one_shot,
-            runtime_repair_context,
-        ),
-        json_array(&blockers),
-        objective.join(",\n"),
-        json_array(&gui_delivery_next_commands(
-            workflow_dir,
-            require_playable,
-            require_text_fit_matrix,
-        )),
-        json_array(&[
-            "Do not claim GUI code delivery unless code_delivery_ready=true or safe_blocked_ready=true.".to_string(),
-            "Do not claim playable delivery unless playable_delivery_ready=true.".to_string(),
-            "Safe-blocked is a valid anti-hallucination result, not generated code.".to_string(),
-        ]),
-    ))
+    Ok(json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.gui_delivery_report.v1",
+        "status" => status,
+        "ok" => delivery_ready,
+        "delivery_ready" => delivery_ready,
+        "require_generated" => require_generated,
+        "require_playable" => require_playable,
+        "require_open_plan" => require_open_plan,
+        "require_text_fit_matrix" => require_text_fit_matrix,
+        "code_delivery_ready" => code_delivery_ready,
+        "safe_blocked_ready" => safe_blocked_ready,
+        "playable_delivery_ready" => playable_delivery_ready,
+        "repair_needed" => repair_needed,
+        "runtime_repair_needed" => runtime_repair_needed,
+        "workflow_dir" => workflow_dir.to_string_lossy(),
+        "one_shot" => one_shot.to_string_lossy(),
+        "goal_gate" => goal_gate.to_string_lossy(),
+        "repair_context" => repair_context.to_string_lossy(),
+        "runtime_one_shot" => runtime_one_shot.map(|path| path.to_string_lossy()).as_deref(),
+        "runtime_repair_context" => runtime_repair_context.to_string_lossy(),
+        "checks" => json::record!({
+            "one_shot_schema_ok": one_schema_ok,
+            "goal_gate_schema_ok": goal_schema_ok,
+            "static_hard_gates_ready": static_gate.ready,
+            "runtime_schema_ok": runtime_schema_ok,
+            "generation_ok": generation_ok,
+            "generated_ready": generated_ready,
+            "safe_blocked": safe_blocked,
+            "repair_ready": repair_ready,
+            "runtime_evidence_ready": runtime_evidence_ready,
+            "playable_ready": playable_ready,
+            "runtime_open_plan_gate_ready": runtime_open_plan_gate_ready,
+            "runtime_text_fit_matrix_ready": runtime_text_fit_matrix_ready,
+            "runtime_repair_ready": runtime_repair_ready,
+        }),
+        "static_hard_gates" => json::embedded(&gui_delivery_static_gate_json(&static_gate)),
+        "delivery_summary" => json::embedded(&gui_delivery_summary_json( status, code_delivery_ready, safe_blocked_ready, playable_delivery_ready, )),
+        "anti_hallucination_boundary" => json::embedded(&gui_delivery_boundary_json( require_playable, runtime_evidence_ready, playable_ready, require_open_plan, runtime_open_plan_gate_ready, require_text_fit_matrix, runtime_text_fit_matrix_ready, )),
+        "delivery_artifacts" => json::embedded(&gui_delivery_artifacts_json( one_shot, goal_gate, repair_context, runtime_one_shot, runtime_repair_context, )),
+        "blockers" => blockers,
+        "objective_acceptance" => json::embedded_rows(&objective),
+        "next_commands" => gui_delivery_next_commands( workflow_dir, require_playable, require_text_fit_matrix, ),
+        "stop_conditions" => [
+            "Do not claim GUI code delivery unless code_delivery_ready=true or safe_blocked_ready=true.",
+            "Do not claim playable delivery unless playable_delivery_ready=true.",
+            "Safe-blocked is a valid anti-hallucination result, not generated code.",
+        ],
+    }))
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -8742,21 +8603,20 @@ pub(super) fn gui_delivery_static_gate_status(
 }
 
 pub(super) fn gui_delivery_static_gate_json(status: &GuiDeliveryStaticGateStatus) -> String {
-    format!(
-        "{{\"ready\": {}, \"goal_gate_ok\": {}, \"style_reuse_ready\": {}, \"resource_resolution_ready\": {}, \"text_alignment_ready\": {}, \"syntax_safety_ready\": {}, \"output_audit_ready\": {}, \"output_plan_audit_ready\": {}, \"strict_code_index_ready\": {}, \"mount_audit_ready\": {}, \"no_guessed_code_saved_when_blocked\": {}, \"blockers\": {}}}",
-        json_bool(status.ready),
-        json_bool(status.goal_gate_ok),
-        json_bool(status.style_reuse_ready),
-        json_bool(status.resource_resolution_ready),
-        json_bool(status.text_alignment_ready),
-        json_bool(status.syntax_safety_ready),
-        json_bool(status.output_audit_ready),
-        json_bool(status.output_plan_audit_ready),
-        json_bool(status.strict_code_index_ready),
-        json_bool(status.mount_audit_ready),
-        json_bool(status.no_guessed_code_saved_when_blocked),
-        json_array(&status.blockers),
-    )
+    json::report_object! {
+        "ready" => status.ready,
+        "goal_gate_ok" => status.goal_gate_ok,
+        "style_reuse_ready" => status.style_reuse_ready,
+        "resource_resolution_ready" => status.resource_resolution_ready,
+        "text_alignment_ready" => status.text_alignment_ready,
+        "syntax_safety_ready" => status.syntax_safety_ready,
+        "output_audit_ready" => status.output_audit_ready,
+        "output_plan_audit_ready" => status.output_plan_audit_ready,
+        "strict_code_index_ready" => status.strict_code_index_ready,
+        "mount_audit_ready" => status.mount_audit_ready,
+        "no_guessed_code_saved_when_blocked" => status.no_guessed_code_saved_when_blocked,
+        "blockers" => status.blockers,
+    }
 }
 
 pub(super) fn gui_delivery_summary_json(
@@ -8774,14 +8634,13 @@ pub(super) fn gui_delivery_summary_json(
     } else {
         "GUI delivery is blocked; inspect blockers and repair context."
     };
-    format!(
-        "{{\"decision\": {}, \"user_facing\": {}, \"code_claim_allowed\": {}, \"playable_claim_allowed\": {}, \"safe_blocked_claim_allowed\": {}}}",
-        json_str(status),
-        json_str(user_facing),
-        json_bool(code_delivery_ready),
-        json_bool(playable_delivery_ready),
-        json_bool(safe_blocked_ready),
-    )
+    json::report_object! {
+        "decision" => status,
+        "user_facing" => user_facing,
+        "code_claim_allowed" => code_delivery_ready,
+        "playable_claim_allowed" => playable_delivery_ready,
+        "safe_blocked_claim_allowed" => safe_blocked_ready,
+    }
 }
 
 pub(super) fn gui_delivery_boundary_json(
@@ -8797,24 +8656,24 @@ pub(super) fn gui_delivery_boundary_json(
         && playable_ready
         && runtime_open_plan_gate_ready
         && runtime_text_fit_matrix_ready;
-    format!(
-        "{{\"require_playable\": {}, \"require_open_plan\": {}, \"runtime_open_plan_gate_ready\": {}, \"require_text_fit_matrix\": {}, \"runtime_text_fit_matrix_ready\": {}, \"must_not_claim_playable\": {}, \"reason\": {}}}",
-        json_bool(require_playable),
-        json_bool(require_open_plan),
-        json_bool(runtime_open_plan_gate_ready),
-        json_bool(require_text_fit_matrix),
-        json_bool(runtime_text_fit_matrix_ready),
-        json_bool(!can_claim_playable),
-        json_str(if can_claim_playable {
-            "runtime and playability evidence passed"
-        } else if require_open_plan && !runtime_open_plan_gate_ready {
-            "runtime open-plan evidence is missing or failed"
-        } else if require_text_fit_matrix && !runtime_text_fit_matrix_ready {
-            "runtime text-fit matrix evidence is missing or failed"
-        } else {
-            "runtime/playability evidence is missing or failed"
-        }),
-    )
+    let reason = if can_claim_playable {
+        "runtime and playability evidence passed"
+    } else if require_open_plan && !runtime_open_plan_gate_ready {
+        "runtime open-plan evidence is missing or failed"
+    } else if require_text_fit_matrix && !runtime_text_fit_matrix_ready {
+        "runtime text-fit matrix evidence is missing or failed"
+    } else {
+        "runtime/playability evidence is missing or failed"
+    };
+    json::report_object! {
+        "require_playable" => require_playable,
+        "require_open_plan" => require_open_plan,
+        "runtime_open_plan_gate_ready" => runtime_open_plan_gate_ready,
+        "require_text_fit_matrix" => require_text_fit_matrix,
+        "runtime_text_fit_matrix_ready" => runtime_text_fit_matrix_ready,
+        "must_not_claim_playable" => !can_claim_playable,
+        "reason" => reason,
+    }
 }
 
 pub(super) fn gui_delivery_artifacts_json(
@@ -8824,17 +8683,14 @@ pub(super) fn gui_delivery_artifacts_json(
     runtime_one_shot: Option<&Path>,
     runtime_repair_context: &Path,
 ) -> String {
-    let runtime = runtime_one_shot
-        .map(|path| json_str(&path.display().to_string()))
-        .unwrap_or_else(|| "null".to_string());
-    format!(
-        "{{\"one_shot\": {}, \"goal_gate\": {}, \"repair_context\": {}, \"runtime_one_shot\": {}, \"runtime_repair_context\": {}}}",
-        json_str(&one_shot.display().to_string()),
-        json_str(&goal_gate.display().to_string()),
-        json_str(&repair_context.display().to_string()),
-        runtime,
-        json_str(&runtime_repair_context.display().to_string()),
-    )
+    let runtime = runtime_one_shot.map(|path| path.to_string_lossy());
+    json::report_object! {
+        "one_shot" => one_shot.to_string_lossy(),
+        "goal_gate" => goal_gate.to_string_lossy(),
+        "repair_context" => repair_context.to_string_lossy(),
+        "runtime_one_shot" => runtime,
+        "runtime_repair_context" => runtime_repair_context.to_string_lossy(),
+    }
 }
 
 pub(super) fn gui_delivery_next_commands(
@@ -8964,7 +8820,7 @@ pub(super) fn gui_runtime_one_shot_missing_evidence_json(
     }
     missing.sort();
     missing.dedup();
-    json_array(&missing)
+    json::report_json(&missing)
 }
 
 pub(super) fn gui_runtime_one_shot_next_commands_json(
@@ -8975,7 +8831,7 @@ pub(super) fn gui_runtime_one_shot_next_commands_json(
     commands.extend(status_json_string_array_values(gate_text, "next_commands"));
     commands.sort();
     commands.dedup();
-    json_array(&commands)
+    json::report_json(&commands)
 }
 
 pub(super) fn gui_runtime_one_shot_blockers(
@@ -9057,16 +8913,15 @@ pub(super) fn gui_runtime_one_shot_timeline_summary_json(
         "open_plan_mount_index_ready",
         true,
     );
-    format!(
-        "{{\"timeline_exists\": {}, \"timeline_status\": {}, \"timeline_ready\": {}, \"first_blocker\": {}, \"open_plan_ready\": {}, \"open_plan_mount_index_ready\": {}, \"screenshot_hash_consistent\": {}}}",
-        json_bool(timeline_exists),
-        json_str(&status),
-        json_bool(timeline_ready),
-        json_optional_str(first_blocker.as_deref()),
-        json_bool(open_plan_ready),
-        json_bool(open_plan_mount_index_ready),
-        json_bool(screenshot_hash_consistent),
-    )
+    json::report_object! {
+        "timeline_exists" => timeline_exists,
+        "timeline_status" => status,
+        "timeline_ready" => timeline_ready,
+        "first_blocker" => first_blocker.as_deref(),
+        "open_plan_ready" => open_plan_ready,
+        "open_plan_mount_index_ready" => open_plan_mount_index_ready,
+        "screenshot_hash_consistent" => screenshot_hash_consistent,
+    }
 }
 
 pub(super) fn gui_runtime_one_shot_manifest_summary_json(
@@ -9083,15 +8938,14 @@ pub(super) fn gui_runtime_one_shot_manifest_summary_json(
         true,
     );
     let blockers = status_json_string_array_values(manifest_text, "blockers");
-    format!(
-        "{{\"exists\": {}, \"status\": {}, \"runtime_manifest_ready\": {}, \"machine_runtime_evidence_ready\": {}, \"blocker_count\": {}, \"blockers\": {}}}",
-        json_bool(manifest_exists),
-        json_str(&status),
-        json_bool(runtime_manifest_ready),
-        json_bool(machine_runtime_evidence_ready),
-        blockers.len(),
-        json_array(&blockers),
-    )
+    json::report_object! {
+        "exists" => manifest_exists,
+        "status" => status,
+        "runtime_manifest_ready" => runtime_manifest_ready,
+        "machine_runtime_evidence_ready" => machine_runtime_evidence_ready,
+        "blocker_count" => blockers.len(),
+        "blockers" => blockers,
+    }
 }
 
 pub fn gui_runtime_evidence_collect_plan_json(
@@ -9124,63 +8978,56 @@ pub fn gui_runtime_evidence_collect_plan_json(
         window_name.unwrap_or("<generated window>"),
         style_match_args,
     );
-    format!(
-        "{{\n  \"schema\": \"hoi4skill.gui_runtime_evidence_collect_plan.v1\",\n  \"status\": \"needs_post_run_evidence\",\n  \"ok\": false,\n  \"runtime_evidence_collected\": false,\n  \"require_style_match\": {},\n  \"mod_root\": {},\n  \"game_root\": {},\n  \"apply_report\": {},\n  \"runtime_launch_plan\": {},\n  \"runtime_open_plan\": {},\n  \"runtime_runner\": {},\n  \"style_template_package\": {},\n  \"window_name\": {},\n  \"required_evidence\": {},\n  \"next_command\": {},\n  \"produces\": {},\n  \"stop_conditions\": {}\n}}\n",
-        json_bool(style_template_package.is_some()),
-        json_str(&mod_root.display().to_string()),
-        json_str(&game_root.display().to_string()),
-        json_str(&apply_report.display().to_string()),
-        json_str(&runtime_launch_plan.display().to_string()),
-        json_str(&runtime_open_plan.display().to_string()),
-        json_str(&runtime_runner.display().to_string()),
-        json_optional_str(style_template_package.map(|path| path.display().to_string()).as_deref()),
-        json_optional_str(window_name),
-        json_array(&[
-            "post-run Hearts of Iron IV error.log".to_string(),
-            "baseline error.log captured before opening the generated GUI".to_string(),
-            "screenshot of the generated GUI window".to_string(),
-            "window-opened evidence for the generated window".to_string(),
-            "runtime open-plan evidence with country tag, open trigger, and expected token"
-                .to_string(),
-            "runtime style-match evidence proving generated components reuse parent GUI style"
-                .to_string(),
-            "text-fit matrix evidence across required resolution/UI scale and key button click evidence"
-                .to_string(),
-        ]),
-        json_str(&command),
-        json_array(&[
-            "gui_runtime_log_probe.json".to_string(),
-            "gui_runtime_open_plan.json".to_string(),
-            "gui_runtime_screenshot.json".to_string(),
-            "gui_runtime_layout_probe.json".to_string(),
-            "gui_runtime_click_plan.json".to_string(),
-            "gui_runtime_visual_probe.json".to_string(),
-            "gui_runtime_pixel_probe.json".to_string(),
-            "gui_runtime_style_match.json".to_string(),
-            "gui_runtime_click_probe.json".to_string(),
-            "gui_runtime_state_probe.json".to_string(),
-            "gui_error_regression.json".to_string(),
-            "gui_visual_smoke.json".to_string(),
-            "gui_runtime_text_fit_matrix.json".to_string(),
-            "gui_game_smoke.json".to_string(),
-            "gui_runtime_evidence_contract.json".to_string(),
-            "gui_runtime_evidence_bundle.json".to_string(),
-            "gui_playability_gate.json".to_string(),
-            "gui_runtime_evidence_timeline.json".to_string(),
-        ]),
-        json_array(&[
-            "Do not claim runtime_evidence_collected from this plan alone.".to_string(),
-            "Run gui-runtime-evidence-collect after the game window has been opened and evidence exists.".to_string(),
-        ]),
-    )
+    json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.gui_runtime_evidence_collect_plan.v1",
+        "status" => "needs_post_run_evidence",
+        "ok" => false,
+        "runtime_evidence_collected" => false,
+        "require_style_match" => style_template_package.is_some(),
+        "mod_root" => mod_root.to_string_lossy(),
+        "game_root" => game_root.to_string_lossy(),
+        "apply_report" => apply_report.to_string_lossy(),
+        "runtime_launch_plan" => runtime_launch_plan.to_string_lossy(),
+        "runtime_open_plan" => runtime_open_plan.to_string_lossy(),
+        "runtime_runner" => runtime_runner.to_string_lossy(),
+        "style_template_package" => style_template_package.map(|path| path.to_string_lossy()).as_deref(),
+        "window_name" => window_name,
+        "required_evidence" => [
+            "post-run Hearts of Iron IV error.log".to_string(), "baseline error.log captured before opening the generated GUI".to_string(), "screenshot of the generated GUI window".to_string(), "window-opened evidence for the generated window".to_string(), "runtime open-plan evidence with country tag, open trigger, and expected token".to_string(), "runtime style-match evidence proving generated components reuse parent GUI style".to_string(), "text-fit matrix evidence across required resolution/UI scale and key button click evidence".to_string(),
+        ],
+        "next_command" => command,
+        "produces" => [
+            "gui_runtime_log_probe.json",
+            "gui_runtime_open_plan.json",
+            "gui_runtime_screenshot.json",
+            "gui_runtime_layout_probe.json",
+            "gui_runtime_click_plan.json",
+            "gui_runtime_visual_probe.json",
+            "gui_runtime_pixel_probe.json",
+            "gui_runtime_style_match.json",
+            "gui_runtime_click_probe.json",
+            "gui_runtime_state_probe.json",
+            "gui_error_regression.json",
+            "gui_visual_smoke.json",
+            "gui_runtime_text_fit_matrix.json",
+            "gui_game_smoke.json",
+            "gui_runtime_evidence_contract.json",
+            "gui_runtime_evidence_bundle.json",
+            "gui_playability_gate.json",
+            "gui_runtime_evidence_timeline.json",
+        ],
+        "stop_conditions" => [
+            "Do not claim runtime_evidence_collected from this plan alone.",
+            "Run gui-runtime-evidence-collect after the game window has been opened and evidence exists.",
+        ],
+    })
 }
 
 pub fn gui_runtime_collect_step_json(id: &str, report: &Path, error: Option<&str>) -> String {
-    format!(
-        "    {{\"id\": {}, \"ok\": {}, \"report\": {}, \"error\": {}}}",
-        json_str(id),
-        json_bool(error.is_none() && report.is_file()),
-        json_str(&report.display().to_string()),
-        json_optional_str(error),
-    )
+    json::report_object! {
+        "id" => id,
+        "ok" => error.is_none() && report.is_file(),
+        "report" => report.to_string_lossy(),
+        "error" => error,
+    }
 }

@@ -9,7 +9,7 @@ pub struct OobStateProvinceSet {
     pub provinces: Vec<i64>,
 }
 
-#[derive(Clone)]
+#[derive(Clone, serde::Serialize)]
 pub struct OobRegimentSpec {
     pub sub_unit: String,
     pub count: i64,
@@ -48,68 +48,40 @@ pub fn oob_relocation_plan_json(view: OobRelocationPlanView<'_>) -> String {
     let source_file_abs = view
         .oob_source
         .map(|source| source.file.display().to_string());
-    format!(
-        "{{\n  \"schema\": {},\n  \"ok\": {},\n  \"status\": {},\n  \"tag\": {},\n  \"text\": {},\n  \"target_root\": {},\n  \"oob_id\": {},\n  \"source_file\": {},\n  \"source_file_abs\": {},\n  \"source_kind\": {},\n  \"target_file_abs\": {},\n  \"target_state_id\": {},\n  \"target_state_file\": {},\n  \"target_provinces\": {},\n  \"source_state_id\": {},\n  \"source_provinces\": {},\n  \"division_name\": {},\n  \"division_count\": {},\n  \"regiments\": {},\n  \"operations\": {},\n  \"blockers\": {},\n  \"questions\": {},\n  \"rules\": {}\n}}\n",
-        json_str("hoi4skill.oob_relocation_plan.v1"),
-        json_bool(view.ok),
-        json_str(if view.ok { "oob_relocation_ready" } else { "blocked" }),
-        json_str(view.tag),
-        json_str(view.text),
-        json_str(&view.target_root.display().to_string()),
-        json_str(view.oob_id),
-        json_optional_str(view.oob_source.map(|source| source.rel.as_str())),
-        json_optional_str(source_file_abs.as_deref()),
-        json_optional_str(view.oob_source.map(|source| source.source.as_str())),
-        json_str(&view.target_oob_file.display().to_string()),
-        json_optional_i64(view.target_state.map(|state| state.id)),
-        json_optional_str(view.target_state.map(|state| state.file.as_str())),
-        json_i64_array(
-            &view
-                .target_state
-                .map(|state| state.provinces.clone())
-                .unwrap_or_default()
-        ),
-        json_optional_i64(view.source_state.map(|state| state.id)),
-        json_i64_array(
-            &view
-                .source_state
-                .map(|state| state.provinces.clone())
-                .unwrap_or_default()
-        ),
-        json_str(view.division_name),
-        view.division_count,
-        oob_regiments_json(view.regiments),
-        json_array(&[
-            "rewrite existing division location = <province> values to target province IDs".to_string(),
-            "append or preserve a verified division_template for the requested structure".to_string(),
-            "append requested division instances using the verified template and target provinces".to_string(),
-        ]),
-        json_array(view.blockers),
-        json_array(view.questions),
-        json_array(&[
-            "target_provinces must come from the verified target state".to_string(),
-            "source_provinces narrows replacement; if omitted, every location in the OOB file is rewritten".to_string(),
-            "regiment sub-units must be indexed before division_template code can be written".to_string(),
-            "apply writes only under the target mod history/units path and saves a backup for existing target files".to_string(),
-        ])
-    )
-}
-
-fn oob_regiments_json(regiments: &[OobRegimentSpec]) -> String {
-    format!(
-        "[{}]",
-        regiments
-            .iter()
-            .map(|regiment| {
-                format!(
-                    "{{\"sub_unit\": {}, \"count\": {}}}",
-                    json_str(&regiment.sub_unit),
-                    regiment.count
-                )
-            })
-            .collect::<Vec<_>>()
-            .join(", ")
-    )
+    json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.oob_relocation_plan.v1",
+        "ok" => view.ok,
+        "status" => if view.ok { "oob_relocation_ready" } else { "blocked" },
+        "tag" => view.tag,
+        "text" => view.text,
+        "target_root" => view.target_root.to_string_lossy(),
+        "oob_id" => view.oob_id,
+        "source_file" => view.oob_source.map(|source| source.rel.as_str()),
+        "source_file_abs" => source_file_abs.as_deref(),
+        "source_kind" => view.oob_source.map(|source| source.source.as_str()),
+        "target_file_abs" => view.target_oob_file.to_string_lossy(),
+        "target_state_id" => view.target_state.map(|state| state.id),
+        "target_state_file" => view.target_state.map(|state| state.file.as_str()),
+        "target_provinces" => view.target_state.map(|state| state.provinces.as_slice()).unwrap_or_default(),
+        "source_state_id" => view.source_state.map(|state| state.id),
+        "source_provinces" => view.source_state.map(|state| state.provinces.as_slice()).unwrap_or_default(),
+        "division_name" => view.division_name,
+        "division_count" => view.division_count,
+        "regiments" => view.regiments,
+        "operations" => [
+            "rewrite existing division location = <province> values to target province IDs",
+            "append or preserve a verified division_template for the requested structure",
+            "append requested division instances using the verified template and target provinces",
+        ],
+        "blockers" => view.blockers,
+        "questions" => view.questions,
+        "rules" => [
+            "target_provinces must come from the verified target state",
+            "source_provinces narrows replacement; if omitted, every location in the OOB file is rewritten",
+            "regiment sub-units must be indexed before division_template code can be written",
+            "apply writes only under the target mod history/units path and saves a backup for existing target files",
+        ],
+    })
 }
 
 pub fn infer_oob_relocation_tag(text: &str, index: &GameIndex) -> Option<String> {

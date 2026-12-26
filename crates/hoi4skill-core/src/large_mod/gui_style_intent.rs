@@ -243,52 +243,56 @@ pub fn gui_style_reuse_gate_report_for_package(
             "workflow objective_acceptance.style_reuse",
         ),
     ];
-    let report = format!(
-        "{{\n  \"schema\": \"hoi4skill.gui_style_reuse_gate.v1\",\n  \"status\": {},\n  \"ok\": {},\n  \"workflow_report\": {},\n  \"workflow_status\": {},\n  \"workflow_ok\": {},\n  \"style_template_package\": {},\n  \"package_error\": {},\n  \"counts\": {{\"style_token_evidence\": {}, \"fonts\": {}, \"sprites\": {}, \"window_names\": {}, \"parent_window_tokens\": {}, \"structure_signatures\": {}, \"component_templates\": {}, \"usable_controls\": {}, \"control_evidence\": {}, \"resource_evidence\": {}, \"resource_tokens\": {}, \"visual_templates\": {}, \"visual_template_evidence\": {}, \"requested_controls\": {}, \"requested_control_blockers\": {}}},\n  \"checks\": {{\"workflow_shape_ok\": {}, \"package_files_ready\": {}, \"parent_mods_present\": {}, \"token_evidence_ready\": {}, \"control_evidence_ready\": {}, \"structure_evidence_ready\": {}, \"component_template_ready\": {}, \"mount_contract_ready\": {}, \"mount_example_ready\": {}, \"visual_template_ready\": {}, \"resource_index_ready\": {}, \"requested_control_style_ready\": {}, \"workflow_style_object_ok\": {}}},\n  \"requested_control_support_summary\": {},\n  \"blockers\": {},\n  \"objective_acceptance\": [\n{}\n  ],\n  \"stop_conditions\": {}\n}}\n",
-        json_str(status),
-        json_bool(ok),
-        json_optional_str(workflow_report.map(|path| path.display().to_string()).as_deref()),
-        json_str(workflow_status),
-        json_bool(workflow_ok),
-        json_str(&manifest.display().to_string()),
-        json_optional_str(package_error.as_deref()),
-        style_token_evidence_count,
-        font_count,
-        sprite_count,
-        window_name_count,
-        parent_window_token_count,
-        structure_signature_count,
-        component_template_count,
-        usable_control_count,
-        control_evidence_count,
-        resource_evidence_count,
-        resource_token_count,
-        visual_template_count,
-        visual_template_evidence_count,
-        requested_control_count,
-        requested_control_blocking_count,
-        json_bool(workflow_shape_ok),
-        json_bool(package_files_ready),
-        json_bool(parent_mods_present),
-        json_bool(token_evidence_ready),
-        json_bool(control_evidence_ready),
-        json_bool(structure_evidence_ready),
-        json_bool(component_template_ready),
-        json_bool(mount_contract_ready),
-        json_bool(mount_example_ready),
-        json_bool(visual_template_ready),
-        json_bool(resource_index_ready),
-        json_bool(workflow_requested_control_style_ready),
-        json_bool(workflow_style_object_ok),
-        gui_requested_control_support_summary_json(&workflow_text),
-        json_array(&blockers),
-        objective.join(",\n"),
-        json_array(&[
-            "Do not claim parent-mod style reuse when gui_style_reuse_gate.ok=false.".to_string(),
-            "A style package with only schemas and empty evidence is not enough for final GUI generation.".to_string(),
-            "If this gate blocks, rerun gui-style-template with a parent mod that contains interface/*.gui and common/scripted_guis evidence.".to_string(),
-        ]),
-    );
+    let report = json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.gui_style_reuse_gate.v1",
+        "status" => status,
+        "ok" => ok,
+        "workflow_report" => workflow_report.map(|path| path.to_string_lossy()).as_deref(),
+        "workflow_status" => workflow_status,
+        "workflow_ok" => workflow_ok,
+        "style_template_package" => manifest.to_string_lossy(),
+        "package_error" => package_error.as_deref(),
+        "counts" => json::record!({
+            "style_token_evidence": style_token_evidence_count,
+            "fonts": font_count,
+            "sprites": sprite_count,
+            "window_names": window_name_count,
+            "parent_window_tokens": parent_window_token_count,
+            "structure_signatures": structure_signature_count,
+            "component_templates": component_template_count,
+            "usable_controls": usable_control_count,
+            "control_evidence": control_evidence_count,
+            "resource_evidence": resource_evidence_count,
+            "resource_tokens": resource_token_count,
+            "visual_templates": visual_template_count,
+            "visual_template_evidence": visual_template_evidence_count,
+            "requested_controls": requested_control_count,
+            "requested_control_blockers": requested_control_blocking_count,
+        }),
+        "checks" => json::record!({
+            "workflow_shape_ok": workflow_shape_ok,
+            "package_files_ready": package_files_ready,
+            "parent_mods_present": parent_mods_present,
+            "token_evidence_ready": token_evidence_ready,
+            "control_evidence_ready": control_evidence_ready,
+            "structure_evidence_ready": structure_evidence_ready,
+            "component_template_ready": component_template_ready,
+            "mount_contract_ready": mount_contract_ready,
+            "mount_example_ready": mount_example_ready,
+            "visual_template_ready": visual_template_ready,
+            "resource_index_ready": resource_index_ready,
+            "requested_control_style_ready": workflow_requested_control_style_ready,
+            "workflow_style_object_ok": workflow_style_object_ok,
+        }),
+        "requested_control_support_summary" => json::embedded(&gui_requested_control_support_summary_json(&workflow_text)),
+        "blockers" => blockers,
+        "objective_acceptance" => json::embedded_rows(&objective),
+        "stop_conditions" => [
+            "Do not claim parent-mod style reuse when gui_style_reuse_gate.ok=false.",
+            "A style package with only schemas and empty evidence is not enough for final GUI generation.",
+            "If this gate blocks, rerun gui-style-template with a parent mod that contains interface/*.gui and common/scripted_guis evidence.",
+        ],
+    });
     Ok((report, ok))
 }
 
@@ -430,34 +434,35 @@ pub fn gui_kind_template_gate_report_json(
             visual_template_ready,
             "visual_template_examples.visual_roles + evidence",
         )];
-    format!(
-        "{{\n  \"schema\": \"hoi4skill.gui_kind_template_gate.v1\",\n  \"status\": {},\n  \"ok\": {},\n  \"kind_template_ready\": {},\n  \"gui_kind\": {},\n  \"workflow_report\": {},\n  \"style_template\": {},\n  \"style_template_package\": {},\n  \"package_error\": {},\n  \"checks\": {{\"workflow_kind_ready\": {}, \"style_template_schema_ok\": {}, \"style_template_kind_ready\": {}, \"package_mount_contract_ready\": {}, \"package_kind_example_ready\": {}, \"visual_template_ready\": {}, \"package_ready\": {}}},\n  \"blockers\": {},\n  \"objective_acceptance\": [\n{}\n  ],\n  \"next_commands\": {},\n  \"stop_conditions\": {}\n}}\n",
-        json_str(status),
-        json_bool(kind_template_ready),
-        json_bool(kind_template_ready),
-        json_str(&normalized_kind),
-        json_optional_str(workflow_report.map(|path| path.display().to_string()).as_deref()),
-        json_optional_str(style_template.map(|path| path.display().to_string()).as_deref()),
-        json_optional_str(style_template_package.map(|path| path.display().to_string()).as_deref()),
-        json_optional_str(package_error.as_deref()),
-        json_bool(workflow_kind_ready),
-        json_bool(style_template_schema_ok),
-        json_bool(style_template_kind_ready),
-        json_bool(package_mount_contract_ready),
-        json_bool(package_kind_example_ready),
-        json_bool(visual_template_ready),
-        json_bool(package_ready),
-        json_array(&blockers),
-        objective.join(",\n"),
-        json_array(&[
-            format!("hoi4skill gui-style-template --gui-kind {} --style-mod <parent mod> --output-dir .hoi4skill/gui_style", normalized_kind),
-            "hoi4skill gui-style-template-package --style-mod <parent mod> --output-dir .hoi4skill/gui_style_template_package".to_string(),
-        ]),
-        json_array(&[
-            "Do not generate a GUI kind whose mount/window template is absent from learned parent style evidence.".to_string(),
-            "If the requested kind is missing, ask the user for a parent-mod example or choose an indexed supported kind.".to_string(),
-        ]),
-    )
+    json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.gui_kind_template_gate.v1",
+        "status" => status,
+        "ok" => kind_template_ready,
+        "kind_template_ready" => kind_template_ready,
+        "gui_kind" => normalized_kind,
+        "workflow_report" => workflow_report.map(|path| path.to_string_lossy()).as_deref(),
+        "style_template" => style_template.map(|path| path.to_string_lossy()).as_deref(),
+        "style_template_package" => style_template_package.map(|path| path.to_string_lossy()).as_deref(),
+        "package_error" => package_error.as_deref(),
+        "checks" => json::record!({
+            "workflow_kind_ready": workflow_kind_ready,
+            "style_template_schema_ok": style_template_schema_ok,
+            "style_template_kind_ready": style_template_kind_ready,
+            "package_mount_contract_ready": package_mount_contract_ready,
+            "package_kind_example_ready": package_kind_example_ready,
+            "visual_template_ready": visual_template_ready,
+            "package_ready": package_ready,
+        }),
+        "blockers" => blockers,
+        "objective_acceptance" => json::embedded_rows(&objective),
+        "next_commands" => [
+            format!("hoi4skill gui-style-template --gui-kind {} --style-mod <parent mod> --output-dir .hoi4skill/gui_style", normalized_kind), "hoi4skill gui-style-template-package --style-mod <parent mod> --output-dir .hoi4skill/gui_style_template_package".to_string(),
+        ],
+        "stop_conditions" => [
+            "Do not generate a GUI kind whose mount/window template is absent from learned parent style evidence.",
+            "If the requested kind is missing, ask the user for a parent-mod example or choose an indexed supported kind.",
+        ],
+    })
 }
 
 pub(super) fn gui_kind_template_package_example_ready(
@@ -1501,128 +1506,128 @@ pub(super) fn gui_objective_audit_report_json(
     let requirement_json = requirements
         .iter()
         .map(|(id, ready, evidence)| {
-            format!(
-                "    {{\"id\": {}, \"ready\": {}, \"evidence\": {}}}",
-                json_str(id),
-                json_bool(*ready),
-                json_str(evidence)
-            )
+            json::report_object! {
+                "id" => id,
+                "ready" => *ready,
+                "evidence" => evidence,
+            }
         })
-        .collect::<Vec<_>>()
-        .join(",\n");
-    format!(
-        "{{\n  \"schema\": \"hoi4skill.gui_objective_audit.v1\",\n  \"status\": {},\n  \"ok\": {},\n  \"require_generated\": {},\n  \"require_playable\": {},\n  \"completion_percent\": {},\n  \"passed_requirement_count\": {},\n  \"total_requirement_count\": {},\n  \"workflow_dir\": {},\n  \"one_shot\": {},\n  \"workflow_report\": {},\n  \"goal_gate\": {},\n  \"gui_output_audit\": {},\n  \"text_alignment\": {},\n  \"strict_validation\": {},\n  \"runtime_open_plan\": {},\n  \"runtime_evidence_contract\": {},\n  \"playability_gate\": {},\n  \"runtime_evidence_manifest\": {},\n  \"gfx_audit\": {},\n  \"ai_context_contract\": {},\n  \"related_code_context\": {},\n  \"repair_context\": {},\n  \"schemas\": {{\"one_shot_schema_ok\": {}, \"workflow_schema_ok\": {}, \"goal_schema_ok\": {}, \"gfx_audit_schema_ok\": {}, \"ai_context_contract_schema_ok\": {}, \"related_code_context_schema_ok\": {}, \"repair_context_schema_ok\": {}, \"runtime_open_plan_schema_ok\": {}, \"runtime_contract_schema_ok\": {}, \"playability_gate_schema_ok\": {}, \"runtime_manifest_schema_ok\": {}}},\n  \"input_contract_ready\": {},\n  \"target_mod_ready\": {},\n  \"target_mod_root\": {},\n  \"game_root_ready\": {},\n  \"game_root\": {},\n  \"parent_style_source_ready\": {},\n  \"parent_style_source_count\": {},\n  \"parent_style_sources\": {},\n  \"gui_request_ready\": {},\n  \"gui_request_source\": {},\n  \"missing_inputs\": {},\n  \"generated_ready\": {},\n  \"safe_blocked\": {},\n  \"output_bundle_ready\": {},\n  \"gui_file_ready\": {},\n  \"gfx_file_ready\": {},\n  \"gfx_audit_ready\": {},\n  \"gfx_audit_report_available\": {},\n  \"gfx_audit_ok_from_apply_report\": {},\n  \"gfx_audit_problem_count\": {},\n  \"gfx_missing_sprites_count\": {},\n  \"gfx_missing_textures_count\": {},\n  \"gfx_orphan_sprites_count\": {},\n  \"gfx_unregistered_images_count\": {},\n  \"ai_context_contract_ready\": {},\n  \"ai_context_contract_report_available\": {},\n  \"ai_context_final_write_allowed\": {},\n  \"ai_context_blocking_count\": {},\n  \"related_code_context_ready\": {},\n  \"related_code_context_report_available\": {},\n  \"related_code_context_query_count\": {},\n  \"related_code_context_candidate_count\": {},\n  \"repair_context_ready\": {},\n  \"repair_context_report_available\": {},\n  \"repair_needed\": {},\n  \"repair_item_count\": {},\n  \"gui_output_audit_ready\": {},\n  \"gui_output_audit_report_available\": {},\n  \"gui_output_audit_ok_from_apply_report\": {},\n  \"text_alignment_ready\": {},\n  \"text_alignment_report_available\": {},\n  \"text_alignment_ok_from_apply_report\": {},\n  \"text_alignment_missing_count\": {},\n  \"strict_code_index_ready\": {},\n  \"strict_validation_report_available\": {},\n  \"strict_validation_ok_from_apply_report\": {},\n  \"runtime_open_plan_ready\": {},\n  \"runtime_open_plan_report_available\": {},\n  \"runtime_mount_index_ready\": {},\n  \"runtime_open_trigger_ready\": {},\n  \"runtime_open_window_ready\": {},\n  \"runtime_contract_ready\": {},\n  \"runtime_contract_report_available\": {},\n  \"runtime_evidence_ready\": {},\n  \"runtime_contract_forbids_playable_claim\": {},\n  \"playable_ready\": {},\n  \"playability_gate_ready\": {},\n  \"playability_gate_report_available\": {},\n  \"runtime_manifest_ready\": {},\n  \"runtime_manifest_report_available\": {},\n  \"machine_runtime_evidence_ready\": {},\n  \"runtime_manifest_playable_ready\": {},\n  \"script_file_ready\": {},\n  \"scripted_gui_ready\": {},\n  \"scripted_effect_ready\": {},\n  \"syntax_and_file_error_diagnostics_ready\": {},\n  \"recommended_syntax_ready\": {},\n  \"no_guessed_code_saved\": {},\n  \"changed_files\": {},\n  \"recommended_syntax\": {},\n  \"requirements\": [\n{}\n  ],\n  \"blockers\": {},\n  \"stop_conditions\": {}\n}}\n",
-        json_str(status),
-        json_bool(ok),
-        json_bool(require_generated),
-        json_bool(require_playable),
-        completion_percent,
-        passed,
-        total,
-        json_str(&workflow_dir.display().to_string()),
-        json_optional_str(one_shot.map(|path| path.display().to_string()).as_deref()),
-        json_optional_str(workflow_report.map(|path| path.display().to_string()).as_deref()),
-        json_optional_str(goal_gate.map(|path| path.display().to_string()).as_deref()),
-        json_optional_str(output_audit_evidence_path.as_deref()),
-        json_optional_str(text_alignment_path.as_deref()),
-        json_optional_str(strict_validation_path.as_deref()),
-        json_optional_str(runtime_open_plan_path.as_deref()),
-        json_optional_str(runtime_contract_path.as_deref()),
-        json_optional_str(playability_gate_path.as_deref()),
-        json_optional_str(runtime_manifest_path.as_deref()),
-        json_optional_str(gfx_audit_path.as_deref()),
-        json_optional_str(ai_context_contract_path.as_deref()),
-        json_optional_str(related_code_context_path.as_deref()),
-        json_optional_str(repair_context_path.as_deref()),
-        json_bool(one_shot_schema_ok),
-        json_bool(workflow_schema_ok),
-        json_bool(goal_schema_ok),
-        json_bool(gfx_audit_schema_ok),
-        json_bool(ai_context_contract_schema_ok),
-        json_bool(related_code_context_schema_ok),
-        json_bool(repair_context_schema_ok),
-        json_bool(runtime_open_plan_schema_ok),
-        json_bool(runtime_contract_schema_ok),
-        json_bool(playability_gate_schema_ok),
-        json_bool(runtime_manifest_schema_ok),
-        json_bool(input_contract.ready),
-        json_bool(input_contract.target_mod_ready),
-        json_optional_str(input_contract.target_mod_root.as_deref()),
-        json_bool(input_contract.game_root_ready),
-        json_optional_str(input_contract.game_root.as_deref()),
-        json_bool(input_contract.parent_style_source_ready),
-        input_contract.parent_style_sources.len(),
-        json_array(&input_contract.parent_style_sources),
-        json_bool(input_contract.gui_request_ready),
-        json_optional_str(input_contract.gui_request_source.as_deref()),
-        json_array(&input_contract.missing_inputs),
-        json_bool(generated_ready),
-        json_bool(safe_blocked),
-        json_bool(output_bundle_ready),
-        json_bool(gui_file_ready),
-        json_bool(gfx_file_ready),
-        json_bool(gfx_audit_ready),
-        json_bool(gfx_audit_report_available),
-        json_bool(gfx_audit_ok_from_apply_report),
-        gfx_audit_problem_count,
-        gfx_missing_sprites_count,
-        gfx_missing_textures_count,
-        gfx_orphan_sprites_count,
-        gfx_unregistered_images_count,
-        json_bool(ai_context_contract_ready),
-        json_bool(ai_context_contract_report_available),
-        json_bool(ai_context_final_write_allowed),
-        ai_context_blocking_count,
-        json_bool(related_code_context_ready),
-        json_bool(related_code_context_report_available),
-        related_code_context_query_count,
-        related_code_context_candidate_count,
-        json_bool(repair_context_ready),
-        json_bool(repair_context_report_available),
-        json_bool(repair_needed),
-        repair_item_count,
-        json_bool(output_audit_ready),
-        json_bool(output_audit_report_available),
-        json_bool(output_audit_ok_from_apply_report),
-        json_bool(text_alignment_ready),
-        json_bool(text_alignment_report_available),
-        json_bool(text_alignment_ok_from_apply_report),
-        text_alignment_missing_count,
-        json_bool(strict_code_index_ready),
-        json_bool(strict_validation_report_available),
-        json_bool(strict_validation_ok_from_apply_report),
-        json_bool(runtime_open_plan_ready),
-        json_bool(runtime_open_plan_report_available),
-        json_bool(runtime_mount_index_ready),
-        json_bool(runtime_open_trigger_ready),
-        json_bool(runtime_open_window_ready),
-        json_bool(runtime_contract_ready),
-        json_bool(runtime_contract_report_available),
-        json_bool(runtime_evidence_ready),
-        json_bool(runtime_contract_forbids_playable_claim),
-        json_bool(playable_ready),
-        json_bool(playability_gate_ready),
-        json_bool(playability_gate_report_available),
-        json_bool(runtime_manifest_ready),
-        json_bool(runtime_manifest_report_available),
-        json_bool(machine_runtime_evidence_ready),
-        json_bool(runtime_manifest_playable_ready),
-        json_bool(script_file_ready),
-        json_bool(scripted_gui_ready),
-        json_bool(scripted_effect_ready),
-        json_bool(syntax_and_file_error_diagnostics_ready),
-        json_bool(recommended_syntax_ready),
-        json_bool(no_guess_write_ready),
-        json_array(&changed_files),
-        json_array(&recommended_syntax),
-        requirement_json,
-        json_array(&blockers),
-        json_array(&[
-            "Do not claim the updated GUI objective unless gui_objective_audit.ok=true.".to_string(),
-            "If output_bundle_ready=false, inspect recommended_syntax and changed_files before asking AI to edit intent.".to_string(),
-            "Safe-blocked means diagnostics are ready; it is not a generated GUI bundle.".to_string(),
-        ]),
-    )
+        .collect::<Vec<_>>();
+    json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.gui_objective_audit.v1",
+        "status" => status,
+        "ok" => ok,
+        "require_generated" => require_generated,
+        "require_playable" => require_playable,
+        "completion_percent" => completion_percent,
+        "passed_requirement_count" => passed,
+        "total_requirement_count" => total,
+        "workflow_dir" => workflow_dir.to_string_lossy(),
+        "one_shot" => one_shot.map(|path| path.to_string_lossy()).as_deref(),
+        "workflow_report" => workflow_report.map(|path| path.to_string_lossy()).as_deref(),
+        "goal_gate" => goal_gate.map(|path| path.to_string_lossy()).as_deref(),
+        "gui_output_audit" => output_audit_evidence_path.as_deref(),
+        "text_alignment" => text_alignment_path.as_deref(),
+        "strict_validation" => strict_validation_path.as_deref(),
+        "runtime_open_plan" => runtime_open_plan_path.as_deref(),
+        "runtime_evidence_contract" => runtime_contract_path.as_deref(),
+        "playability_gate" => playability_gate_path.as_deref(),
+        "runtime_evidence_manifest" => runtime_manifest_path.as_deref(),
+        "gfx_audit" => gfx_audit_path.as_deref(),
+        "ai_context_contract" => ai_context_contract_path.as_deref(),
+        "related_code_context" => related_code_context_path.as_deref(),
+        "repair_context" => repair_context_path.as_deref(),
+        "schemas" => json::record!({
+            "one_shot_schema_ok": one_shot_schema_ok,
+            "workflow_schema_ok": workflow_schema_ok,
+            "goal_schema_ok": goal_schema_ok,
+            "gfx_audit_schema_ok": gfx_audit_schema_ok,
+            "ai_context_contract_schema_ok": ai_context_contract_schema_ok,
+            "related_code_context_schema_ok": related_code_context_schema_ok,
+            "repair_context_schema_ok": repair_context_schema_ok,
+            "runtime_open_plan_schema_ok": runtime_open_plan_schema_ok,
+            "runtime_contract_schema_ok": runtime_contract_schema_ok,
+            "playability_gate_schema_ok": playability_gate_schema_ok,
+            "runtime_manifest_schema_ok": runtime_manifest_schema_ok,
+        }),
+        "input_contract_ready" => input_contract.ready,
+        "target_mod_ready" => input_contract.target_mod_ready,
+        "target_mod_root" => input_contract.target_mod_root.as_deref(),
+        "game_root_ready" => input_contract.game_root_ready,
+        "game_root" => input_contract.game_root.as_deref(),
+        "parent_style_source_ready" => input_contract.parent_style_source_ready,
+        "parent_style_source_count" => input_contract.parent_style_sources.len(),
+        "parent_style_sources" => input_contract.parent_style_sources,
+        "gui_request_ready" => input_contract.gui_request_ready,
+        "gui_request_source" => input_contract.gui_request_source.as_deref(),
+        "missing_inputs" => input_contract.missing_inputs,
+        "generated_ready" => generated_ready,
+        "safe_blocked" => safe_blocked,
+        "output_bundle_ready" => output_bundle_ready,
+        "gui_file_ready" => gui_file_ready,
+        "gfx_file_ready" => gfx_file_ready,
+        "gfx_audit_ready" => gfx_audit_ready,
+        "gfx_audit_report_available" => gfx_audit_report_available,
+        "gfx_audit_ok_from_apply_report" => gfx_audit_ok_from_apply_report,
+        "gfx_audit_problem_count" => gfx_audit_problem_count,
+        "gfx_missing_sprites_count" => gfx_missing_sprites_count,
+        "gfx_missing_textures_count" => gfx_missing_textures_count,
+        "gfx_orphan_sprites_count" => gfx_orphan_sprites_count,
+        "gfx_unregistered_images_count" => gfx_unregistered_images_count,
+        "ai_context_contract_ready" => ai_context_contract_ready,
+        "ai_context_contract_report_available" => ai_context_contract_report_available,
+        "ai_context_final_write_allowed" => ai_context_final_write_allowed,
+        "ai_context_blocking_count" => ai_context_blocking_count,
+        "related_code_context_ready" => related_code_context_ready,
+        "related_code_context_report_available" => related_code_context_report_available,
+        "related_code_context_query_count" => related_code_context_query_count,
+        "related_code_context_candidate_count" => related_code_context_candidate_count,
+        "repair_context_ready" => repair_context_ready,
+        "repair_context_report_available" => repair_context_report_available,
+        "repair_needed" => repair_needed,
+        "repair_item_count" => repair_item_count,
+        "gui_output_audit_ready" => output_audit_ready,
+        "gui_output_audit_report_available" => output_audit_report_available,
+        "gui_output_audit_ok_from_apply_report" => output_audit_ok_from_apply_report,
+        "text_alignment_ready" => text_alignment_ready,
+        "text_alignment_report_available" => text_alignment_report_available,
+        "text_alignment_ok_from_apply_report" => text_alignment_ok_from_apply_report,
+        "text_alignment_missing_count" => text_alignment_missing_count,
+        "strict_code_index_ready" => strict_code_index_ready,
+        "strict_validation_report_available" => strict_validation_report_available,
+        "strict_validation_ok_from_apply_report" => strict_validation_ok_from_apply_report,
+        "runtime_open_plan_ready" => runtime_open_plan_ready,
+        "runtime_open_plan_report_available" => runtime_open_plan_report_available,
+        "runtime_mount_index_ready" => runtime_mount_index_ready,
+        "runtime_open_trigger_ready" => runtime_open_trigger_ready,
+        "runtime_open_window_ready" => runtime_open_window_ready,
+        "runtime_contract_ready" => runtime_contract_ready,
+        "runtime_contract_report_available" => runtime_contract_report_available,
+        "runtime_evidence_ready" => runtime_evidence_ready,
+        "runtime_contract_forbids_playable_claim" => runtime_contract_forbids_playable_claim,
+        "playable_ready" => playable_ready,
+        "playability_gate_ready" => playability_gate_ready,
+        "playability_gate_report_available" => playability_gate_report_available,
+        "runtime_manifest_ready" => runtime_manifest_ready,
+        "runtime_manifest_report_available" => runtime_manifest_report_available,
+        "machine_runtime_evidence_ready" => machine_runtime_evidence_ready,
+        "runtime_manifest_playable_ready" => runtime_manifest_playable_ready,
+        "script_file_ready" => script_file_ready,
+        "scripted_gui_ready" => scripted_gui_ready,
+        "scripted_effect_ready" => scripted_effect_ready,
+        "syntax_and_file_error_diagnostics_ready" => syntax_and_file_error_diagnostics_ready,
+        "recommended_syntax_ready" => recommended_syntax_ready,
+        "no_guessed_code_saved" => no_guess_write_ready,
+        "changed_files" => changed_files,
+        "recommended_syntax" => recommended_syntax,
+        "requirements" => json::embedded_rows(&requirement_json),
+        "blockers" => blockers,
+        "stop_conditions" => [
+            "Do not claim the updated GUI objective unless gui_objective_audit.ok=true.",
+            "If output_bundle_ready=false, inspect recommended_syntax and changed_files before asking AI to edit intent.",
+            "Safe-blocked means diagnostics are ready; it is not a generated GUI bundle.",
+        ],
+    })
 }
 
 pub(super) fn gui_objective_audit_changed_files(
@@ -2164,30 +2169,31 @@ pub fn gui_one_shot_apply_probe_cleanup(
         staging_skipped = true;
     }
     let ok = blockers.is_empty();
-    Ok(format!(
-        "{{\n  \"schema\": \"hoi4skill.gui_probe_cleanup.v1\",\n  \"status\": {},\n  \"ok\": {},\n  \"requested\": true,\n  \"prefix\": {},\n  \"apply_report\": {},\n  \"changed_file_count\": {},\n  \"restored_count\": {},\n  \"deleted_count\": {},\n  \"skipped_count\": {},\n  \"blocker_count\": {},\n  \"restored_files\": {},\n  \"deleted_files\": {},\n  \"skipped_files\": {},\n  \"blockers\": {},\n  \"staging_root\": {},\n  \"staging_root_existed_before\": {},\n  \"staging_removed\": {},\n  \"staging_skipped\": {},\n  \"stop_conditions\": {}\n}}\n",
-        json_str(if ok { "cleaned" } else { "cleanup_blocked" }),
-        json_bool(ok),
-        json_str(&snapshot.prefix),
-        json_str(&apply_report.display().to_string()),
-        changed_files.len(),
-        restored_files.len(),
-        deleted_files.len(),
-        skipped_files.len(),
-        blockers.len(),
-        json_array(&restored_files),
-        json_array(&deleted_files),
-        json_array(&skipped_files),
-        json_array(&blockers),
-        json_str(&snapshot.staging_root.display().to_string()),
-        json_bool(snapshot.staging_root_existed_before),
-        json_bool(staging_removed),
-        json_bool(staging_skipped),
-        json_array(&[
-            "Probe cleanup only restores or deletes paths captured before running gui-one-shot-gate.".to_string(),
-            "Unexpected changed_files remain blocked instead of being deleted by guess.".to_string(),
-        ]),
-    ))
+    Ok(json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.gui_probe_cleanup.v1",
+        "status" => if ok { "cleaned" } else { "cleanup_blocked" },
+        "ok" => ok,
+        "requested" => true,
+        "prefix" => snapshot.prefix,
+        "apply_report" => apply_report.to_string_lossy(),
+        "changed_file_count" => changed_files.len(),
+        "restored_count" => restored_files.len(),
+        "deleted_count" => deleted_files.len(),
+        "skipped_count" => skipped_files.len(),
+        "blocker_count" => blockers.len(),
+        "restored_files" => restored_files,
+        "deleted_files" => deleted_files,
+        "skipped_files" => skipped_files,
+        "blockers" => blockers,
+        "staging_root" => snapshot.staging_root.to_string_lossy(),
+        "staging_root_existed_before" => snapshot.staging_root_existed_before,
+        "staging_removed" => staging_removed,
+        "staging_skipped" => staging_skipped,
+        "stop_conditions" => [
+            "Probe cleanup only restores or deletes paths captured before running gui-one-shot-gate.",
+            "Unexpected changed_files remain blocked instead of being deleted by guess.",
+        ],
+    }))
 }
 
 pub(super) fn gui_probe_cleanup_relative_path_safe(path: &str) -> bool {
@@ -2527,48 +2533,43 @@ pub fn gui_runtime_automation_pack_artifacts(
         click_evidence_input,
         &blockers,
     );
-    let report = format!(
-        "{{\n  \"schema\": \"hoi4skill.gui_runtime_automation_pack.v1\",\n  \"status\": {},\n  \"ok\": true,\n  \"automation_ready\": {},\n  \"command_chain_ready\": {},\n  \"script_ready\": {},\n  \"evidence_input_ready\": {},\n  \"mod_root\": {},\n  \"game_root\": {},\n  \"workflow_dir\": {},\n  \"runtime_output_dir\": {},\n  \"script_output\": {},\n  \"evidence_input\": {},\n  \"evidence_input_template\": {},\n  \"window_name\": {},\n  \"country_tag\": {},\n  \"open_flag\": {},\n  \"open_effect\": {},\n  \"click_target\": {},\n  \"click_evidence_supplied\": {},\n  \"blocker_count\": {},\n  \"blockers\": {},\n  \"manual_or_external_evidence\": {},\n  \"commands\": [\n{}\n  ],\n  \"produces\": {},\n  \"stop_conditions\": {}\n}}\n",
-        json_str(if automation_ready { "automation_ready" } else { "automation_blocked" }),
-        json_bool(automation_ready),
-        json_bool(automation_ready),
-        json_bool(true),
-        json_bool(evidence_input_ready),
-        json_str(&mod_root.display().to_string()),
-        json_str(&game_root.display().to_string()),
-        json_str(&workflow_dir.display().to_string()),
-        json_str(&runtime_output_dir.display().to_string()),
-        json_str(&script_output.display().to_string()),
-        json_optional_str(evidence_input.map(|path| path.display().to_string()).as_deref()),
-        json_str(&evidence_input_template.display().to_string()),
-        json_optional_str((!window_name.is_empty()).then_some(window_name.as_str())),
-        json_optional_str(country_tag.as_deref()),
-        json_optional_str(open_flag.as_deref()),
-        json_optional_str(open_effect.as_deref()),
-        json_optional_str(click_target.as_deref()),
-        json_bool(click_evidence != "<button/log evidence>"),
-        blockers.len(),
-        json_array(&blockers),
-        json_array(&[
+    let report = json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.gui_runtime_automation_pack.v1",
+        "status" => if automation_ready { "automation_ready" } else { "automation_blocked" },
+        "ok" => true,
+        "automation_ready" => automation_ready,
+        "command_chain_ready" => automation_ready,
+        "script_ready" => true,
+        "evidence_input_ready" => evidence_input_ready,
+        "mod_root" => mod_root.to_string_lossy(),
+        "game_root" => game_root.to_string_lossy(),
+        "workflow_dir" => workflow_dir.to_string_lossy(),
+        "runtime_output_dir" => runtime_output_dir.to_string_lossy(),
+        "script_output" => script_output.to_string_lossy(),
+        "evidence_input" => evidence_input.map(|path| path.to_string_lossy()).as_deref(),
+        "evidence_input_template" => evidence_input_template.to_string_lossy(),
+        "window_name" => (!window_name.is_empty()).then_some(window_name.as_str()),
+        "country_tag" => country_tag.as_deref(),
+        "open_flag" => open_flag.as_deref(),
+        "open_effect" => open_effect.as_deref(),
+        "click_target" => click_target.as_deref(),
+        "click_evidence_supplied" => click_evidence != "<button/log evidence>",
+        "blocker_count" => blockers.len(),
+        "blockers" => blockers,
+        "manual_or_external_evidence" => [
             baseline.display().to_string(),
             screenshot.display().to_string(),
             click_evidence.to_string(),
-        ]),
-        commands.join(",\n"),
-        json_array(&[
-            smoke_executor.display().to_string(),
-            collect_report.display().to_string(),
-            manifest_report.display().to_string(),
-            runtime_one_shot.display().to_string(),
-            delivery_report.display().to_string(),
-            delivery_markdown.display().to_string(),
-            evidence_input_template.display().to_string(),
-        ]),
-        json_array(&[
-            "Do not run the generated script while automation_ready=false; answer blockers first.".to_string(),
-            "Do not claim playable_delivery_ready until gui-runtime-one-shot-gate and gui-delivery-report pass.".to_string(),
-        ]),
-    );
+        ],
+        "commands" => json::embedded_rows(&commands),
+        "produces" => [
+            smoke_executor.to_string_lossy(), collect_report.to_string_lossy(), manifest_report.to_string_lossy(), runtime_one_shot.to_string_lossy(), delivery_report.to_string_lossy(), delivery_markdown.to_string_lossy(), evidence_input_template.to_string_lossy(),
+        ],
+        "stop_conditions" => [
+            "Do not run the generated script while automation_ready=false; answer blockers first.",
+            "Do not claim playable_delivery_ready until gui-runtime-one-shot-gate and gui-delivery-report pass.",
+        ],
+    });
     (report, script, evidence_template)
 }
 
@@ -2578,29 +2579,29 @@ pub(super) fn gui_runtime_evidence_input_template_json(
     click_evidence: Option<&str>,
     blockers: &[String],
 ) -> String {
-    format!(
-        "{{\n  \"schema\": \"hoi4skill.gui_runtime_evidence_input.v1\",\n  \"status\": {},\n  \"ready\": {},\n  \"baseline\": {},\n  \"screenshot\": {},\n  \"click_evidence\": {},\n  \"required_fields\": [\"baseline\", \"screenshot\", \"click_evidence\"],\n  \"blockers\": {},\n  \"instructions\": {}\n}}\n",
-        json_str(if blockers.is_empty() { "ready" } else { "needs_evidence" }),
-        json_bool(blockers.is_empty()),
-        json_str(&baseline.display().to_string()),
-        json_str(&screenshot.display().to_string()),
-        json_str(click_evidence.unwrap_or("")),
-        json_array(blockers),
-        json_array(&[
-            "Fill baseline with the pre-open HOI4 error.log snapshot path.".to_string(),
-            "Fill screenshot with the generated GUI window screenshot path.".to_string(),
-            "Fill click_evidence with a concise proof that the target widget was clicked and produced log/state/visual evidence.".to_string(),
-            "Rerun gui-runtime-automation-pack --evidence-input <this file> --require-passed before executing the generated script.".to_string(),
-        ]),
-    )
+    json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.gui_runtime_evidence_input.v1",
+        "status" => if blockers.is_empty() { "ready" } else { "needs_evidence" },
+        "ready" => blockers.is_empty(),
+        "baseline" => baseline.to_string_lossy(),
+        "screenshot" => screenshot.to_string_lossy(),
+        "click_evidence" => click_evidence.unwrap_or(""),
+        "required_fields" => ["baseline", "screenshot", "click_evidence"],
+        "blockers" => blockers,
+        "instructions" => [
+            "Fill baseline with the pre-open HOI4 error.log snapshot path.",
+            "Fill screenshot with the generated GUI window screenshot path.",
+            "Fill click_evidence with a concise proof that the target widget was clicked and produced log/state/visual evidence.",
+            "Rerun gui-runtime-automation-pack --evidence-input <this file> --require-passed before executing the generated script.",
+        ],
+    })
 }
 
 pub(super) fn gui_runtime_automation_command_json(step: &str, args: &[String]) -> String {
-    format!(
-        "    {{\"step\": {}, \"command\": {}}}",
-        json_str(step),
-        json_str(&gui_runtime_automation_command_line(args)),
-    )
+    json::report_object! {
+        "step" => step,
+        "command" => gui_runtime_automation_command_line(args),
+    }
 }
 
 pub(super) fn gui_runtime_automation_command_line(args: &[String]) -> String {
@@ -2825,69 +2826,77 @@ pub fn gui_runtime_evidence_runbook_json(
     } else {
         "runtime_evidence_optional"
     };
-    format!(
-        "{{\n  \"schema\": \"hoi4skill.gui_runtime_evidence_runbook.v1\",\n  \"status\": {},\n  \"ok\": true,\n  \"runtime_evidence_ready\": false,\n  \"runtime_command_chain_ready\": {},\n  \"runtime_input_blocking_count\": {},\n  \"runtime_input_blockers\": {},\n  \"runtime_input_questions\": {},\n  \"manual_evidence_placeholders\": {},\n  \"require_playable\": {},\n  \"require_open_plan\": {},\n  \"require_text_fit_matrix\": {},\n  \"mod_root\": {},\n  \"game_root\": {},\n  \"workflow_dir\": {},\n  \"runtime_output_dir\": {},\n  \"apply_report\": {},\n  \"runtime_launch_plan\": {},\n  \"runtime_open_plan\": {},\n  \"runtime_runner\": {},\n  \"runtime_automation_pack\": {},\n  \"runtime_automation_script\": {},\n  \"runtime_evidence_manifest\": {},\n  \"runtime_one_shot\": {},\n  \"delivery_report\": {},\n  \"window_name\": {},\n  \"country_tag\": {},\n  \"open_flag\": {},\n  \"open_effect\": {},\n  \"click_target\": {},\n  \"required_manual_or_automation_evidence\": {},\n  \"commands\": [\n    {{\"step\": \"runtime_automation_pack\", \"command\": {}}},\n    {{\"step\": \"smoke_executor\", \"command\": {}}},\n    {{\"step\": \"collect_runtime_evidence\", \"command\": {}}},\n    {{\"step\": \"runtime_evidence_manifest\", \"command\": {}}},\n    {{\"step\": \"runtime_one_shot_gate\", \"command\": {}}},\n    {{\"step\": \"delivery_report\", \"command\": {}}}\n  ],\n  \"produces\": {},\n  \"stop_conditions\": {}\n}}\n",
-        json_str(status),
-        json_bool(runtime_command_chain_ready),
-        runtime_input_blockers.len(),
-        json_array(&runtime_input_blockers),
-        json_array(&runtime_input_questions),
-        json_array(&[
+    json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.gui_runtime_evidence_runbook.v1",
+        "status" => status,
+        "ok" => true,
+        "runtime_evidence_ready" => false,
+        "runtime_command_chain_ready" => runtime_command_chain_ready,
+        "runtime_input_blocking_count" => runtime_input_blockers.len(),
+        "runtime_input_blockers" => runtime_input_blockers,
+        "runtime_input_questions" => runtime_input_questions,
+        "manual_evidence_placeholders" => [
             "<baseline error log>".to_string(),
             "<button/log evidence>".to_string(),
             screenshot.display().to_string(),
-        ]),
-        json_bool(requirements.require_playable),
-        json_bool(requirements.require_open_plan),
-        json_bool(requirements.require_text_fit_matrix),
-        json_str(&mod_root.display().to_string()),
-        json_str(&game_root.display().to_string()),
-        json_str(&workflow_dir.display().to_string()),
-        json_str(&runtime_output_dir.display().to_string()),
-        json_str(&apply_report.display().to_string()),
-        json_str(&runtime_launch_plan.display().to_string()),
-        json_str(&runtime_open_plan.display().to_string()),
-        json_str(&runtime_runner.display().to_string()),
-        json_str(&automation_pack.display().to_string()),
-        json_str(&automation_script.display().to_string()),
-        json_str(&runtime_manifest.display().to_string()),
-        json_str(&runtime_gate.display().to_string()),
-        json_str(&delivery_report.display().to_string()),
-        json_optional_str(window_name_value.as_deref()),
-        json_optional_str(country_tag_value.as_deref()),
-        json_optional_str(open_flag_value.as_deref()),
-        json_optional_str(open_effect_value.as_deref()),
-        json_optional_str(click_target_value.as_deref()),
-        json_array(&[
-            "HOI4 process launched with target mod enabled".to_string(),
-            "generated GUI window opened through the runtime open plan".to_string(),
-            "post-open error.log and baseline error.log".to_string(),
-            "screenshot of the generated GUI window".to_string(),
-            "button/click evidence for the target widget".to_string(),
-            "text-fit confirmation for requested resolution and UI scale".to_string(),
-        ]),
-        json_str(&automation_pack_command),
-        json_str(&smoke_command),
-        json_str(&collect_command),
-        json_str(&manifest_command),
-        json_str(&runtime_gate_command),
-        json_str(&delivery_command),
-        json_array(&[
-            smoke_executor.display().to_string(),
-            automation_pack.display().to_string(),
-            automation_script.display().to_string(),
-            collect_report.display().to_string(),
-            runtime_manifest.display().to_string(),
-            runtime_gate.display().to_string(),
-            delivery_report.display().to_string(),
-            delivery_markdown.display().to_string(),
-        ]),
-        json_array(&[
-            "This runbook is an execution plan; it is not runtime evidence.".to_string(),
-            "Do not claim playable_delivery_ready until gui-runtime-one-shot-gate passes.".to_string(),
-            "If any command blocks, inspect gui_runtime_repair_context.json and answer the missing evidence instead of editing final GUI code.".to_string(),
-        ]),
-    )
+        ],
+        "require_playable" => requirements.require_playable,
+        "require_open_plan" => requirements.require_open_plan,
+        "require_text_fit_matrix" => requirements.require_text_fit_matrix,
+        "mod_root" => mod_root.to_string_lossy(),
+        "game_root" => game_root.to_string_lossy(),
+        "workflow_dir" => workflow_dir.to_string_lossy(),
+        "runtime_output_dir" => runtime_output_dir.to_string_lossy(),
+        "apply_report" => apply_report.to_string_lossy(),
+        "runtime_launch_plan" => runtime_launch_plan.to_string_lossy(),
+        "runtime_open_plan" => runtime_open_plan.to_string_lossy(),
+        "runtime_runner" => runtime_runner.to_string_lossy(),
+        "runtime_automation_pack" => automation_pack.to_string_lossy(),
+        "runtime_automation_script" => automation_script.to_string_lossy(),
+        "runtime_evidence_manifest" => runtime_manifest.to_string_lossy(),
+        "runtime_one_shot" => runtime_gate.to_string_lossy(),
+        "delivery_report" => delivery_report.to_string_lossy(),
+        "window_name" => window_name_value.as_deref(),
+        "country_tag" => country_tag_value.as_deref(),
+        "open_flag" => open_flag_value.as_deref(),
+        "open_effect" => open_effect_value.as_deref(),
+        "click_target" => click_target_value.as_deref(),
+        "required_manual_or_automation_evidence" => [
+            "HOI4 process launched with target mod enabled",
+            "generated GUI window opened through the runtime open plan",
+            "post-open error.log and baseline error.log",
+            "screenshot of the generated GUI window",
+            "button/click evidence for the target widget",
+            "text-fit confirmation for requested resolution and UI scale",
+        ],
+        "commands" => [json::record!({
+            "step": "runtime_automation_pack",
+            "command": automation_pack_command,
+        }), json::record!({
+            "step": "smoke_executor",
+            "command": smoke_command,
+        }), json::record!({
+            "step": "collect_runtime_evidence",
+            "command": collect_command,
+        }), json::record!({
+            "step": "runtime_evidence_manifest",
+            "command": manifest_command,
+        }), json::record!({
+            "step": "runtime_one_shot_gate",
+            "command": runtime_gate_command,
+        }), json::record!({
+            "step": "delivery_report",
+            "command": delivery_command,
+        })],
+        "produces" => [
+            smoke_executor.to_string_lossy(), automation_pack.to_string_lossy(), automation_script.to_string_lossy(), collect_report.to_string_lossy(), runtime_manifest.to_string_lossy(), runtime_gate.to_string_lossy(), delivery_report.to_string_lossy(), delivery_markdown.to_string_lossy(),
+        ],
+        "stop_conditions" => [
+            "This runbook is an execution plan; it is not runtime evidence.",
+            "Do not claim playable_delivery_ready until gui-runtime-one-shot-gate passes.",
+            "If any command blocks, inspect gui_runtime_repair_context.json and answer the missing evidence instead of editing final GUI code.",
+        ],
+    })
 }
 
 pub fn gui_one_shot_gate_report_json(
@@ -3152,85 +3161,79 @@ pub fn gui_one_shot_gate_report_json(
             delivery_ready,
             "gui_delivery_report.delivery_ready",
         )];
-    format!(
-        "{{\n  \"schema\": \"hoi4skill.gui_one_shot_gate.v1\",\n  \"status\": {},\n  \"ok\": {},\n  \"require_generated\": {},\n  \"require_playable\": {},\n  \"require_open_plan\": {},\n  \"require_text_fit_matrix\": {},\n  \"delivery_ready\": {},\n  \"code_delivery_ready\": {},\n  \"playable_delivery_ready\": {},\n  \"runtime_one_shot\": {},\n  \"runtime_repair_context\": {},\n  \"generated_ready\": {},\n  \"safe_blocked\": {},\n  \"repair_context_ready\": {},\n  \"repair_needed\": {},\n  \"repair_status\": {},\n  \"mod_root\": {},\n  \"game_root\": {},\n  \"output_dir\": {},\n  \"workflow_report\": {},\n  \"repair_context\": {},\n  \"repair_context_markdown\": {},\n  \"delivery_report\": {},\n  \"delivery_report_markdown\": {},\n  \"workflow_exists\": {},\n  \"workflow_status\": {},\n  \"workflow_ok\": {},\n  \"workflow_error\": {},\n  \"goal_status\": {},\n  \"goal_ok\": {},\n  \"user_input_contract\": {},\n  \"four_input_contract_audit\": {},\n  \"parent_style_source_audit\": {},\n  \"write_policy\": {},\n  \"next_action_summary\": {},\n  \"one_shot_delivery_decision\": {},\n  \"apply_summary\": {},\n  \"generated_file_manifest\": {},\n  \"static_validation_trace\": {},\n  \"delivery_artifact_bundle\": {},\n  \"final_acceptance\": {},\n  \"acceptance_summary\": {},\n  \"playability_boundary\": {},\n  \"runtime_open_plan_summary\": {},\n  \"runtime_evidence_runbook_summary\": {},\n  \"runtime_automation_pack_summary\": {},\n  \"probe_cleanup_summary\": {},\n  \"runtime_mount_entry_audit\": {},\n  \"requested_control_support_summary\": {},\n  \"candidate_code_summary\": {},\n  \"unknown_symbol_safety_summary\": {},\n  \"required_sidecar_audit\": {},\n  \"gate_readiness_summary\": {},\n  \"objective_requirement_matrix\": {},\n  \"evidence_paths\": {},\n  \"goal_checks\": {},\n  \"goal_changed_files\": {},\n  \"sidecars\": {},\n  \"questions\": {},\n  \"asset_questions\": {},\n  \"resource_resolution\": {},\n  \"recommended_game_code\": {},\n  \"next_commands\": {},\n  \"blockers\": {},\n  \"objective_acceptance\": [\n{}\n  ],\n  \"stop_conditions\": {}\n}}\n",
-        json_str(status),
-        json_bool(ok),
-        json_bool(require_generated),
-        json_bool(delivery_requirements.require_playable),
-        json_bool(delivery_requirements.require_open_plan),
-        json_bool(delivery_requirements.require_text_fit_matrix),
-        json_bool(delivery_ready),
-        json_bool(code_delivery_ready),
-        json_bool(playable_delivery_ready),
-        json_optional_str(
-            delivery_requirements
-                .runtime_one_shot
-                .as_ref()
-                .map(|path| path.display().to_string())
-                .as_deref()
-        ),
-        json_str(&delivery_requirements.runtime_repair_context.display().to_string()),
-        json_bool(generated_ready),
-        json_bool(safe_blocked),
-        json_bool(repair_context_ready),
-        json_bool(repair_needed),
-        json_str(&repair_status),
-        json_str(&mod_root.display().to_string()),
-        json_str(&game_root.display().to_string()),
-        json_str(&output_dir.display().to_string()),
-        json_str(&workflow_report.display().to_string()),
-        json_str(&repair_context.display().to_string()),
-        json_str(&repair_context_markdown.display().to_string()),
-        json_str(&delivery_report.display().to_string()),
-        json_str(&delivery_report_markdown.display().to_string()),
-        json_bool(workflow_exists),
-        json_str(&workflow_status),
-        json_bool(workflow_ok),
-        json_optional_str(workflow_error),
-        json_str(&goal_status),
-        json_bool(goal_ok),
-        user_input_contract,
-        four_input_contract_audit,
-        parent_style_source_audit,
-        write_policy,
-        next_action_summary,
-        one_shot_delivery_decision,
-        apply_summary,
-        generated_file_manifest,
-        static_validation_trace,
-        delivery_artifact_bundle,
-        final_acceptance,
-        acceptance_summary,
-        playability_boundary,
-        runtime_open_plan_summary,
-        runtime_evidence_runbook_summary,
-        runtime_automation_pack_summary,
-        probe_cleanup_summary,
-        runtime_mount_entry_audit,
-        requested_control_support_summary,
-        candidate_code_summary,
-        unknown_symbol_safety_summary,
-        required_sidecar_audit,
-        gate_readiness_summary,
-        objective_requirement_matrix,
-        evidence_paths,
-        goal_checks,
-        goal_changed_files,
-        sidecars,
-        questions,
-        asset_questions,
-        resource_resolution,
-        recommended_game_code,
-        next_commands,
-        json_array(&blockers),
-        objective.join(",\n"),
-        json_array(&[
-            "Do not claim one-shot GUI generation unless gui_one_shot_gate.ok=true.".to_string(),
-            "Default ok may mean safe_blocked; use --require-generated when the user expects files written.".to_string(),
-            "One-shot wraps the existing Rust workflow and final gates; it does not allow AI-authored raw Clausewitz output.".to_string(),
-        ]),
-    )
+    json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.gui_one_shot_gate.v1",
+        "status" => status,
+        "ok" => ok,
+        "require_generated" => require_generated,
+        "require_playable" => delivery_requirements.require_playable,
+        "require_open_plan" => delivery_requirements.require_open_plan,
+        "require_text_fit_matrix" => delivery_requirements.require_text_fit_matrix,
+        "delivery_ready" => delivery_ready,
+        "code_delivery_ready" => code_delivery_ready,
+        "playable_delivery_ready" => playable_delivery_ready,
+        "runtime_one_shot" => delivery_requirements .runtime_one_shot.as_ref().map(|path| path.to_string_lossy()).as_deref(),
+        "runtime_repair_context" => delivery_requirements.runtime_repair_context.to_string_lossy(),
+        "generated_ready" => generated_ready,
+        "safe_blocked" => safe_blocked,
+        "repair_context_ready" => repair_context_ready,
+        "repair_needed" => repair_needed,
+        "repair_status" => repair_status,
+        "mod_root" => mod_root.to_string_lossy(),
+        "game_root" => game_root.to_string_lossy(),
+        "output_dir" => output_dir.to_string_lossy(),
+        "workflow_report" => workflow_report.to_string_lossy(),
+        "repair_context" => repair_context.to_string_lossy(),
+        "repair_context_markdown" => repair_context_markdown.to_string_lossy(),
+        "delivery_report" => delivery_report.to_string_lossy(),
+        "delivery_report_markdown" => delivery_report_markdown.to_string_lossy(),
+        "workflow_exists" => workflow_exists,
+        "workflow_status" => workflow_status,
+        "workflow_ok" => workflow_ok,
+        "workflow_error" => workflow_error,
+        "goal_status" => goal_status,
+        "goal_ok" => goal_ok,
+        "user_input_contract" => json::embedded(&user_input_contract),
+        "four_input_contract_audit" => json::embedded(&four_input_contract_audit),
+        "parent_style_source_audit" => json::embedded(&parent_style_source_audit),
+        "write_policy" => json::embedded(&write_policy),
+        "next_action_summary" => json::embedded(&next_action_summary),
+        "one_shot_delivery_decision" => json::embedded(&one_shot_delivery_decision),
+        "apply_summary" => json::embedded(&apply_summary),
+        "generated_file_manifest" => json::embedded(&generated_file_manifest),
+        "static_validation_trace" => json::embedded(&static_validation_trace),
+        "delivery_artifact_bundle" => json::embedded(&delivery_artifact_bundle),
+        "final_acceptance" => json::embedded(&final_acceptance),
+        "acceptance_summary" => json::embedded(&acceptance_summary),
+        "playability_boundary" => json::embedded(&playability_boundary),
+        "runtime_open_plan_summary" => json::embedded(&runtime_open_plan_summary),
+        "runtime_evidence_runbook_summary" => json::embedded(&runtime_evidence_runbook_summary),
+        "runtime_automation_pack_summary" => json::embedded(&runtime_automation_pack_summary),
+        "probe_cleanup_summary" => json::embedded(&probe_cleanup_summary),
+        "runtime_mount_entry_audit" => json::embedded(&runtime_mount_entry_audit),
+        "requested_control_support_summary" => json::embedded(&requested_control_support_summary),
+        "candidate_code_summary" => json::embedded(&candidate_code_summary),
+        "unknown_symbol_safety_summary" => json::embedded(&unknown_symbol_safety_summary),
+        "required_sidecar_audit" => json::embedded(&required_sidecar_audit),
+        "gate_readiness_summary" => json::embedded(&gate_readiness_summary),
+        "objective_requirement_matrix" => json::embedded(&objective_requirement_matrix),
+        "evidence_paths" => json::embedded(&evidence_paths),
+        "goal_checks" => json::embedded(&goal_checks),
+        "goal_changed_files" => json::embedded(&goal_changed_files),
+        "sidecars" => json::embedded(&sidecars),
+        "questions" => json::embedded(&questions),
+        "asset_questions" => json::embedded(&asset_questions),
+        "resource_resolution" => json::embedded(&resource_resolution),
+        "recommended_game_code" => json::embedded(&recommended_game_code),
+        "next_commands" => json::embedded(&next_commands),
+        "blockers" => blockers,
+        "objective_acceptance" => json::embedded_rows(&objective),
+        "stop_conditions" => [
+            "Do not claim one-shot GUI generation unless gui_one_shot_gate.ok=true.",
+            "Default ok may mean safe_blocked; use --require-generated when the user expects files written.",
+            "One-shot wraps the existing Rust workflow and final gates; it does not allow AI-authored raw Clausewitz output.",
+        ],
+    })
 }
 
 pub(super) fn gui_one_shot_final_acceptance_json(
@@ -3292,28 +3295,27 @@ pub(super) fn gui_one_shot_final_acceptance_json(
     } else {
         release_code_ready || safe_blocking_ready
     };
-    format!(
-        "{{\"acceptable\": {}, \"release_code_ready\": {}, \"safe_blocking_ready\": {}, \"one_shot_inputs_present\": {}, \"structured_intent_generated\": {}, \"gui_files_written\": {}, \"style_reuse_ready\": {}, \"resource_resolution_ready\": {}, \"text_alignment_ready\": {}, \"strict_code_index_ready\": {}, \"gui_output_audit_ready\": {}, \"gui_output_plan_audit_ready\": {}, \"mount_audit_ready\": {}, \"syntax_safety_ready\": {}, \"ai_context_ready\": {}, \"runtime_contract_written\": {}, \"no_guessed_code_saved_when_blocked\": {}, \"blocking_questions_ready\": {}, \"recommended_code_safe\": {}}}",
-        json_bool(acceptable),
-        json_bool(release_code_ready),
-        json_bool(safe_blocking_ready),
-        json_bool(one_shot_inputs_present),
-        json_bool(structured_intent_generated),
-        json_bool(gui_files_written),
-        json_bool(style_reuse_ready),
-        json_bool(resource_resolution_ready),
-        json_bool(text_alignment_ready),
-        json_bool(strict_code_index_ready),
-        json_bool(gui_output_audit_ready),
-        json_bool(gui_output_plan_audit_ready),
-        json_bool(mount_audit_ready),
-        json_bool(syntax_safety_ready),
-        json_bool(ai_context_ready),
-        json_bool(runtime_contract_written),
-        json_bool(no_guessed_code_saved_when_blocked),
-        json_bool(blocking_questions_ready),
-        json_bool(recommended_code_safe),
-    )
+    json::report_object! {
+        "acceptable" => acceptable,
+        "release_code_ready" => release_code_ready,
+        "safe_blocking_ready" => safe_blocking_ready,
+        "one_shot_inputs_present" => one_shot_inputs_present,
+        "structured_intent_generated" => structured_intent_generated,
+        "gui_files_written" => gui_files_written,
+        "style_reuse_ready" => style_reuse_ready,
+        "resource_resolution_ready" => resource_resolution_ready,
+        "text_alignment_ready" => text_alignment_ready,
+        "strict_code_index_ready" => strict_code_index_ready,
+        "gui_output_audit_ready" => gui_output_audit_ready,
+        "gui_output_plan_audit_ready" => gui_output_plan_audit_ready,
+        "mount_audit_ready" => mount_audit_ready,
+        "syntax_safety_ready" => syntax_safety_ready,
+        "ai_context_ready" => ai_context_ready,
+        "runtime_contract_written" => runtime_contract_written,
+        "no_guessed_code_saved_when_blocked" => no_guessed_code_saved_when_blocked,
+        "blocking_questions_ready" => blocking_questions_ready,
+        "recommended_code_safe" => recommended_code_safe,
+    }
 }
 
 pub(super) fn gui_one_shot_acceptance_summary_json(
@@ -3347,17 +3349,17 @@ pub(super) fn gui_one_shot_acceptance_summary_json(
         "failed_needs_repair"
     };
     let must_ask_user = safe_blocked && (question_count > 0 || asset_question_count > 0);
-    format!(
-        "{{\"decision\": {}, \"generated_file_count\": {}, \"blocking_count\": {}, \"question_count\": {}, \"asset_question_count\": {}, \"resource_item_count\": {}, \"recommended_game_code_count\": {}, \"must_ask_user\": {}, \"must_not_write_guess_code\": true}}",
-        json_str(decision),
-        changed_file_count,
-        blocking_count,
-        question_count,
-        asset_question_count,
-        resource_item_count,
-        recommended_game_code_count,
-        json_bool(must_ask_user),
-    )
+    json::report_object! {
+        "decision" => decision,
+        "generated_file_count" => changed_file_count,
+        "blocking_count" => blocking_count,
+        "question_count" => question_count,
+        "asset_question_count" => asset_question_count,
+        "resource_item_count" => resource_item_count,
+        "recommended_game_code_count" => recommended_game_code_count,
+        "must_ask_user" => must_ask_user,
+        "must_not_write_guess_code" => true,
+    }
 }
 
 pub(super) fn gui_one_shot_playability_boundary_json(goal_report: &str) -> String {
@@ -3373,14 +3375,13 @@ pub(super) fn gui_one_shot_playability_boundary_json(goal_report: &str) -> Strin
     } else {
         "runtime_evidence_missing"
     };
-    format!(
-        "{{\"status\": {}, \"runtime_contract_written\": {}, \"runtime_evidence_ready\": {}, \"playable_ready\": {}, \"must_not_claim_playable_without_runtime_evidence\": {}}}",
-        json_str(status),
-        json_bool(runtime_contract_written),
-        json_bool(runtime_evidence_ready),
-        json_bool(playable_ready),
-        json_bool(!(playable_ready && runtime_evidence_ready)),
-    )
+    json::report_object! {
+        "status" => status,
+        "runtime_contract_written" => runtime_contract_written,
+        "runtime_evidence_ready" => runtime_evidence_ready,
+        "playable_ready" => playable_ready,
+        "must_not_claim_playable_without_runtime_evidence" => !(playable_ready && runtime_evidence_ready),
+    }
 }
 
 pub(super) fn gui_one_shot_candidate_code_summary_json(workflow_text: &str) -> String {
@@ -3412,20 +3413,19 @@ pub(super) fn gui_one_shot_candidate_code_summary_json(workflow_text: &str) -> S
     } else {
         "unsafe_candidate_state"
     };
-    format!(
-        "{{\"status\": {}, \"count\": {}, \"safe_for_ai_selection\": {}, \"written_count\": {}, \"not_written_count\": {}, \"unverified_count\": {}, \"must_rerun_final_check\": {}, \"roles\": {}, \"statuses\": {}, \"relative_paths\": {}, \"rule\": {}}}",
-        json_str(status),
-        roles.len(),
-        json_bool(safe_for_ai_selection),
-        written_count,
-        not_written_count,
-        unverified_count,
-        json_bool(must_rerun_final_check),
-        json_array(&roles),
-        json_array(&statuses),
-        json_array(&relative_paths),
-        json_str("Candidate game code is context for user/AI selection only; Rust writers must rerun validation before anything is saved."),
-    )
+    json::report_object! {
+        "status" => status,
+        "count" => roles.len(),
+        "safe_for_ai_selection" => safe_for_ai_selection,
+        "written_count" => written_count,
+        "not_written_count" => not_written_count,
+        "unverified_count" => unverified_count,
+        "must_rerun_final_check" => must_rerun_final_check,
+        "roles" => roles,
+        "statuses" => statuses,
+        "relative_paths" => relative_paths,
+        "rule" => "Candidate game code is context for user/AI selection only; Rust writers must rerun validation before anything is saved.",
+    }
 }
 
 pub fn gui_one_shot_unknown_symbol_safety_summary_json(
@@ -3525,33 +3525,32 @@ pub fn gui_one_shot_unknown_symbol_safety_summary_json(
     };
     unknown_items.sort();
     unknown_items.dedup();
-    format!(
-        "{{\"ready\": {}, \"decision\": {}, \"generated_ready\": {}, \"safe_blocked\": {}, \"unknown_count\": {}, \"tag_unknown_count\": {}, \"mount_unknown_count\": {}, \"sprite_or_placeholder_unknown_count\": {}, \"raw_syntax_count\": {}, \"unsupported_control_count\": {}, \"resource_blocking_count\": {}, \"question_count\": {}, \"asset_question_count\": {}, \"related_query_count\": {}, \"related_candidate_count\": {}, \"recommended_game_code_count\": {}, \"recommended_written_count\": {}, \"changed_file_count\": {}, \"candidate_selection_allowed\": {}, \"must_ask_user\": {}, \"must_not_write_final_code\": {}, \"related_code_context\": {}, \"unknown_items\": {}, \"repair_rule\": {}}}",
-        json_bool(ready),
-        json_str(decision),
-        json_bool(generated_ready),
-        json_bool(safe_blocked),
-        unknown_count,
-        tag_unknown_count,
-        mount_unknown_count,
-        sprite_or_placeholder_unknown_count,
-        raw_syntax_count,
-        unsupported_control_count,
-        resource_blocking_count,
-        question_count,
-        asset_questions.len(),
-        related_query_count,
-        related_candidate_count,
-        recommended_roles.len(),
-        recommended_written_count,
-        changed_file_count,
-        json_bool(candidate_selection_allowed),
-        json_bool(unknown_count > 0 && !candidate_selection_allowed),
-        json_bool(!generated_ready || unknown_count > 0),
-        json_str(&related_code_context.display().to_string()),
-        json_array(&unknown_items),
-        json_str("Unknown tag, sprite, placeholder, mount, control, or raw GUI syntax must resolve through indexed candidates or user answers before Rust writers may save final GUI files."),
-    )
+    json::report_object! {
+        "ready" => ready,
+        "decision" => decision,
+        "generated_ready" => generated_ready,
+        "safe_blocked" => safe_blocked,
+        "unknown_count" => unknown_count,
+        "tag_unknown_count" => tag_unknown_count,
+        "mount_unknown_count" => mount_unknown_count,
+        "sprite_or_placeholder_unknown_count" => sprite_or_placeholder_unknown_count,
+        "raw_syntax_count" => raw_syntax_count,
+        "unsupported_control_count" => unsupported_control_count,
+        "resource_blocking_count" => resource_blocking_count,
+        "question_count" => question_count,
+        "asset_question_count" => asset_questions.len(),
+        "related_query_count" => related_query_count,
+        "related_candidate_count" => related_candidate_count,
+        "recommended_game_code_count" => recommended_roles.len(),
+        "recommended_written_count" => recommended_written_count,
+        "changed_file_count" => changed_file_count,
+        "candidate_selection_allowed" => candidate_selection_allowed,
+        "must_ask_user" => unknown_count > 0 && !candidate_selection_allowed,
+        "must_not_write_final_code" => !generated_ready || unknown_count > 0,
+        "related_code_context" => related_code_context.to_string_lossy(),
+        "unknown_items" => unknown_items,
+        "repair_rule" => "Unknown tag, sprite, placeholder, mount, control, or raw GUI syntax must resolve through indexed candidates or user answers before Rust writers may save final GUI files.",
+    }
 }
 
 pub(super) fn gui_one_shot_unknown_symbol_blocker_kind(blocker: &str) -> Option<&'static str> {
@@ -3605,25 +3604,21 @@ pub(super) fn gui_one_shot_user_input_contract_json(
         && request_source != "missing"
         && status_json_string_field(workflow_text, "schema").as_deref()
             == Some("hoi4skill.gui_request_workflow.v1");
-    format!(
-        "{{\"ready\": {}, \"required_inputs\": {}, \"mod_root\": {}, \"mod_root_exists\": {}, \"game_root\": {}, \"game_root_exists\": {}, \"style_source_count\": {}, \"style_sources\": {}, \"request_source\": {}, \"request_present\": {}, \"only_user_inputs_required\": {}, \"rust_writers_required\": true, \"raw_clausewitz_input_authorized\": false}}",
-        json_bool(contract_ready),
-        json_array(&[
-            "mod_root".to_string(),
-            "parent_style_source".to_string(),
-            "game_root".to_string(),
-            "gui_request_text_or_input".to_string(),
-        ]),
-        json_str(&mod_root.display().to_string()),
-        json_bool(mod_root.is_dir()),
-        json_str(&game_root.display().to_string()),
-        json_bool(game_root.is_dir()),
-        style_mods.len(),
-        json_array(&style_mods),
-        json_str(request_source),
-        json_bool(request_source != "missing"),
-        json_bool(contract_ready),
-    )
+    json::report_object! {
+        "ready" => contract_ready,
+        "required_inputs" => [ "mod_root", "parent_style_source", "game_root", "gui_request_text_or_input", ],
+        "mod_root" => mod_root.to_string_lossy(),
+        "mod_root_exists" => mod_root.is_dir(),
+        "game_root" => game_root.to_string_lossy(),
+        "game_root_exists" => game_root.is_dir(),
+        "style_source_count" => style_mods.len(),
+        "style_sources" => style_mods,
+        "request_source" => request_source,
+        "request_present" => request_source != "missing",
+        "only_user_inputs_required" => contract_ready,
+        "rust_writers_required" => true,
+        "raw_clausewitz_input_authorized" => false,
+    }
 }
 
 pub(super) fn gui_one_shot_four_input_contract_audit_json(
@@ -3668,24 +3663,23 @@ pub(super) fn gui_one_shot_four_input_contract_audit_json(
     .into_iter()
     .filter_map(|(missing, id)| if missing { Some(id.to_string()) } else { None })
     .collect::<Vec<_>>();
-    format!(
-        "{{\"ready\": {}, \"all_four_inputs_ready\": {}, \"target_mod_root\": {}, \"target_mod_exists\": {}, \"game_root\": {}, \"game_root_exists\": {}, \"parent_style_source_count\": {}, \"existing_parent_style_source_count\": {}, \"missing_parent_style_source_count\": {}, \"parent_style_sources\": {}, \"missing_parent_style_sources\": {}, \"gui_request_present\": {}, \"workflow_schema_ok\": {}, \"missing_inputs\": {}, \"rule\": {}}}",
-        json_bool(all_inputs_ready),
-        json_bool(all_inputs_ready),
-        json_str(&mod_root.display().to_string()),
-        json_bool(mod_root.is_dir()),
-        json_str(&game_root.display().to_string()),
-        json_bool(game_root.is_dir()),
-        style_sources.len(),
-        existing_style_sources.len(),
-        missing_style_sources.len(),
-        json_array(&style_sources),
-        json_array(&missing_style_sources),
-        json_bool(request_present),
-        json_bool(workflow_schema_ok),
-        json_array(&missing_inputs),
-        json_str("The one-shot GUI workflow is valid only when the user supplied exactly the required surface: target mod, parent/style source, game root, and GUI request text/input."),
-    )
+    json::report_object! {
+        "ready" => all_inputs_ready,
+        "all_four_inputs_ready" => all_inputs_ready,
+        "target_mod_root" => mod_root.to_string_lossy(),
+        "target_mod_exists" => mod_root.is_dir(),
+        "game_root" => game_root.to_string_lossy(),
+        "game_root_exists" => game_root.is_dir(),
+        "parent_style_source_count" => style_sources.len(),
+        "existing_parent_style_source_count" => existing_style_sources.len(),
+        "missing_parent_style_source_count" => missing_style_sources.len(),
+        "parent_style_sources" => style_sources,
+        "missing_parent_style_sources" => missing_style_sources,
+        "gui_request_present" => request_present,
+        "workflow_schema_ok" => workflow_schema_ok,
+        "missing_inputs" => missing_inputs,
+        "rule" => "The one-shot GUI workflow is valid only when the user supplied exactly the required surface: target mod, parent/style source, game root, and GUI request text/input.",
+    }
 }
 
 pub(super) fn gui_one_shot_style_sources_for_audit(
@@ -3838,39 +3832,29 @@ pub(super) fn gui_one_shot_parent_style_source_audit_json(
         }
     })
     .collect::<Vec<_>>();
-    format!(
-        "{{\"ready\": {}, \"status\": {}, \"style_source_count\": {}, \"style_sources\": {}, \"style_template_package\": {}, \"style_template_source_manifest\": {}, \"style_template_parent_mods\": {}, \"source_manifest_parent_mods\": {}, \"style_template_package_valid\": {}, \"style_source_match_ready\": {}, \"style_reuse_ready\": {}, \"kind_template_ready\": {}, \"style_token_evidence_count\": {}, \"font_count\": {}, \"sprite_count\": {}, \"parent_window_token_count\": {}, \"structure_signature_count\": {}, \"component_template_count\": {}, \"visual_template_ready\": {}, \"blockers\": {}, \"rule\": {}}}",
-        json_bool(ready),
-        json_str(if ready {
-            "parent_style_source_reusable"
-        } else {
-            "parent_style_source_not_ready"
-        }),
-        style_sources.len(),
-        json_array(&style_sources),
-        json_str(&style_package_path.display().to_string()),
-        json_optional_str(
-            source_manifest_path
-                .as_ref()
-                .map(|path| path.display().to_string())
-                .as_deref()
-        ),
-        json_array(&manifest_parent_mods),
-        json_array(&source_parent_mods),
-        json_bool(package_valid),
-        json_bool(style_source_match_ready),
-        json_bool(style_reuse_ready),
-        json_bool(kind_template_ready),
-        token_evidence_count,
-        font_count,
-        sprite_count,
-        parent_window_token_count,
-        structure_count,
-        component_count,
-        json_bool(visual_template_ready),
-        json_array(&blockers),
-        json_str("One-shot GUI code may reuse a parent-mod style only when the package, reuse gate, kind template gate, and non-empty token evidence are all present."),
-    )
+    json::report_object! {
+        "ready" => ready,
+        "status" => if ready { "parent_style_source_reusable" } else { "parent_style_source_not_ready" },
+        "style_source_count" => style_sources.len(),
+        "style_sources" => style_sources,
+        "style_template_package" => style_package_path.to_string_lossy(),
+        "style_template_source_manifest" => source_manifest_path.as_ref().map(|path| path.to_string_lossy()).as_deref(),
+        "style_template_parent_mods" => manifest_parent_mods,
+        "source_manifest_parent_mods" => source_parent_mods,
+        "style_template_package_valid" => package_valid,
+        "style_source_match_ready" => style_source_match_ready,
+        "style_reuse_ready" => style_reuse_ready,
+        "kind_template_ready" => kind_template_ready,
+        "style_token_evidence_count" => token_evidence_count,
+        "font_count" => font_count,
+        "sprite_count" => sprite_count,
+        "parent_window_token_count" => parent_window_token_count,
+        "structure_signature_count" => structure_count,
+        "component_template_count" => component_count,
+        "visual_template_ready" => visual_template_ready,
+        "blockers" => blockers,
+        "rule" => "One-shot GUI code may reuse a parent-mod style only when the package, reuse gate, kind template gate, and non-empty token evidence are all present.",
+    }
 }
 
 pub(super) fn gui_one_shot_style_source_manifest_path(
@@ -4033,41 +4017,34 @@ pub fn gui_one_shot_runtime_mount_entry_audit_json(
         }
     })
     .collect::<Vec<_>>();
-    format!(
-        "{{\"ready\": {}, \"status\": {}, \"generated_mount_ready\": {}, \"safe_block_mount_ready\": {}, \"exists\": {}, \"schema_ok\": {}, \"open_plan_ready\": {}, \"mount_index_ready\": {}, \"runtime_contract_written\": {}, \"runtime_repair_context_ready\": {}, \"runtime_blocker_count\": {}, \"runtime_question_count\": {}, \"country_tag\": {}, \"window_name\": {}, \"open_flag\": {}, \"open_effect\": {}, \"click_target\": {}, \"parent_window_token\": {}, \"map_window\": {}, \"decision_category\": {}, \"mount_entry_named\": {}, \"open_route_named\": {}, \"runtime_blockers\": {}, \"runtime_questions\": {}, \"blockers\": {}, \"rule\": {}}}",
-        json_bool(ready),
-        json_str(if generated_mount_ready {
-            "runtime_mount_entry_ready"
-        } else if safe_block_mount_ready {
-            "runtime_mount_entry_safe_blocked"
-        } else {
-            "runtime_mount_entry_not_ready"
-        }),
-        json_bool(generated_mount_ready),
-        json_bool(safe_block_mount_ready),
-        json_bool(exists),
-        json_bool(schema_ok),
-        json_bool(open_plan_ready),
-        json_bool(mount_index_ready),
-        json_bool(runtime_contract_written),
-        json_bool(runtime_repair_context_ready),
-        runtime_blockers.len(),
-        runtime_questions.len(),
-        json_str(&country_tag),
-        json_str(&window_name),
-        json_str(&open_flag),
-        json_str(&open_effect),
-        json_str(&click_target),
-        json_str(&parent_window_token),
-        json_str(&map_window),
-        json_str(&decision_category),
-        json_bool(mount_entry_named),
-        json_bool(open_route_named),
-        json_array(&runtime_blockers),
-        json_array(&runtime_questions),
-        json_array(&blockers),
-        json_str("Generated GUI files are not a delivery unless the runtime open plan names a mount entry and an opening route; safe-blocked runs only prove that the sidecar and runtime contract exist."),
-    )
+    json::report_object! {
+        "ready" => ready,
+        "status" => if generated_mount_ready { "runtime_mount_entry_ready" } else if safe_block_mount_ready { "runtime_mount_entry_safe_blocked" } else { "runtime_mount_entry_not_ready" },
+        "generated_mount_ready" => generated_mount_ready,
+        "safe_block_mount_ready" => safe_block_mount_ready,
+        "exists" => exists,
+        "schema_ok" => schema_ok,
+        "open_plan_ready" => open_plan_ready,
+        "mount_index_ready" => mount_index_ready,
+        "runtime_contract_written" => runtime_contract_written,
+        "runtime_repair_context_ready" => runtime_repair_context_ready,
+        "runtime_blocker_count" => runtime_blockers.len(),
+        "runtime_question_count" => runtime_questions.len(),
+        "country_tag" => country_tag,
+        "window_name" => window_name,
+        "open_flag" => open_flag,
+        "open_effect" => open_effect,
+        "click_target" => click_target,
+        "parent_window_token" => parent_window_token,
+        "map_window" => map_window,
+        "decision_category" => decision_category,
+        "mount_entry_named" => mount_entry_named,
+        "open_route_named" => open_route_named,
+        "runtime_blockers" => runtime_blockers,
+        "runtime_questions" => runtime_questions,
+        "blockers" => blockers,
+        "rule" => "Generated GUI files are not a delivery unless the runtime open plan names a mount entry and an opening route; safe-blocked runs only prove that the sidecar and runtime contract exist.",
+    }
 }
 
 pub(super) fn gui_one_shot_delivery_artifact_bundle_json(
@@ -4133,28 +4110,26 @@ pub(super) fn gui_one_shot_delivery_artifact_bundle_json(
     } else {
         "artifact_bundle_incomplete"
     };
-    format!(
-        "{{\"ready\": {}, \"status\": {}, \"code_artifacts_ready\": {}, \"repair_artifacts_ready\": {}, \"generated_ready\": {}, \"safe_blocked\": {}, \"changed_file_count\": {}, \"changed_files\": {}, \"artifacts\": [\n{}\n  ], \"rule\": {}}}",
-        json_bool(code_artifacts_ready || repair_artifacts_ready),
-        json_str(status),
-        json_bool(code_artifacts_ready),
-        json_bool(repair_artifacts_ready),
-        json_bool(generated_ready),
-        json_bool(safe_blocked),
-        changed_files.len(),
-        json_array(&changed_files),
-        artifacts.join(",\n"),
-        json_str("A one-shot run must leave either a verified code delivery bundle or a repair bundle; generated Clausewitz/interface files are accepted only through changed_files after final-check."),
-    )
+    json::report_object! {
+        "ready" => code_artifacts_ready || repair_artifacts_ready,
+        "status" => status,
+        "code_artifacts_ready" => code_artifacts_ready,
+        "repair_artifacts_ready" => repair_artifacts_ready,
+        "generated_ready" => generated_ready,
+        "safe_blocked" => safe_blocked,
+        "changed_file_count" => changed_files.len(),
+        "changed_files" => changed_files,
+        "artifacts" => json::embedded_rows(&artifacts),
+        "rule" => "A one-shot run must leave either a verified code delivery bundle or a repair bundle; generated Clausewitz/interface files are accepted only through changed_files after final-check.",
+    }
 }
 
 pub(super) fn gui_one_shot_delivery_artifact_entry_json(name: &str, path: &Path) -> String {
-    format!(
-        "    {{\"name\": {}, \"path\": {}, \"exists\": {}}}",
-        json_str(name),
-        json_str(&path.display().to_string()),
-        json_bool(path.is_file()),
-    )
+    json::report_object! {
+        "name" => name,
+        "path" => path.to_string_lossy(),
+        "exists" => path.is_file(),
+    }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -4286,29 +4261,28 @@ pub fn gui_one_shot_delivery_decision_json(
         }
     })
     .collect::<Vec<_>>();
-    format!(
-        "{{\"ready\": {}, \"status\": {}, \"action\": {}, \"require_generated\": {}, \"code_delivery_ready\": {}, \"safe_block_delivery_ready\": {}, \"inputs_ready\": {}, \"parent_style_ready\": {}, \"generated_ready\": {}, \"safe_blocked\": {}, \"repair_context_ready\": {}, \"repair_needed\": {}, \"manifest_ready\": {}, \"static_trace_ready\": {}, \"code_bundle_ready\": {}, \"repair_bundle_ready\": {}, \"runtime_mount_ready\": {}, \"unknown_symbol_safety_ready\": {}, \"blocking_reasons\": {}, \"rule\": {}}}",
-        json_bool(ready),
-        json_str(status),
-        json_str(action),
-        json_bool(require_generated),
-        json_bool(code_delivery_ready),
-        json_bool(safe_block_delivery_ready),
-        json_bool(inputs_ready),
-        json_bool(parent_style_ready),
-        json_bool(generated_ready),
-        json_bool(safe_blocked),
-        json_bool(repair_context_ready),
-        json_bool(repair_needed),
-        json_bool(manifest_ready),
-        json_bool(static_trace_ready),
-        json_bool(code_bundle_ready),
-        json_bool(repair_bundle_ready),
-        json_bool(runtime_mount_ready),
-        json_bool(unknown_symbol_safety_ready),
-        json_array(&blocking_reasons),
-        json_str("The user-facing one-shot result is either verified code delivery, safe repair-ready blocking, or not ready; safe-blocked is not generated code when --require-generated is set."),
-    )
+    json::report_object! {
+        "ready" => ready,
+        "status" => status,
+        "action" => action,
+        "require_generated" => require_generated,
+        "code_delivery_ready" => code_delivery_ready,
+        "safe_block_delivery_ready" => safe_block_delivery_ready,
+        "inputs_ready" => inputs_ready,
+        "parent_style_ready" => parent_style_ready,
+        "generated_ready" => generated_ready,
+        "safe_blocked" => safe_blocked,
+        "repair_context_ready" => repair_context_ready,
+        "repair_needed" => repair_needed,
+        "manifest_ready" => manifest_ready,
+        "static_trace_ready" => static_trace_ready,
+        "code_bundle_ready" => code_bundle_ready,
+        "repair_bundle_ready" => repair_bundle_ready,
+        "runtime_mount_ready" => runtime_mount_ready,
+        "unknown_symbol_safety_ready" => unknown_symbol_safety_ready,
+        "blocking_reasons" => blocking_reasons,
+        "rule" => "The user-facing one-shot result is either verified code delivery, safe repair-ready blocking, or not ready; safe-blocked is not generated code when --require-generated is set.",
+    }
 }
 
 pub(super) fn gui_one_shot_write_policy_json(
@@ -4369,25 +4343,24 @@ pub(super) fn gui_one_shot_write_policy_json(
     } else {
         "no_final_write"
     };
-    format!(
-        "{{\"decision\": {}, \"final_write_permitted\": {}, \"blocked_without_write\": {}, \"require_generated\": {}, \"apply_report\": {}, \"changed_file_count\": {}, \"changed_files\": {}, \"written_after_final_check\": {}, \"final_check_ok\": {}, \"strict_validation_ok\": {}, \"output_audit_ok\": {}, \"candidate_code_safe\": {}, \"candidate_count\": {}, \"candidate_written_count\": {}, \"no_guessed_code_saved_when_blocked\": {}, \"must_not_save_guess_code\": {}}}",
-        json_str(decision),
-        json_bool(final_write_permitted),
-        json_bool(blocked_without_write),
-        json_bool(require_generated),
-        json_str(&apply_report.display().to_string()),
-        changed_files.len(),
-        json_array(&changed_files),
-        json_bool(written_after_final_check),
-        json_bool(final_check_ok),
-        json_bool(strict_validation_ok),
-        json_bool(output_audit_ok),
-        json_bool(candidate_code_safe),
-        candidate_count,
-        candidate_written_count,
-        json_bool(no_guessed_code_saved),
-        json_bool(!final_write_permitted),
-    )
+    json::report_object! {
+        "decision" => decision,
+        "final_write_permitted" => final_write_permitted,
+        "blocked_without_write" => blocked_without_write,
+        "require_generated" => require_generated,
+        "apply_report" => apply_report.to_string_lossy(),
+        "changed_file_count" => changed_files.len(),
+        "changed_files" => changed_files,
+        "written_after_final_check" => written_after_final_check,
+        "final_check_ok" => final_check_ok,
+        "strict_validation_ok" => strict_validation_ok,
+        "output_audit_ok" => output_audit_ok,
+        "candidate_code_safe" => candidate_code_safe,
+        "candidate_count" => candidate_count,
+        "candidate_written_count" => candidate_written_count,
+        "no_guessed_code_saved_when_blocked" => no_guessed_code_saved,
+        "must_not_save_guess_code" => !final_write_permitted,
+    }
 }
 
 pub(super) fn gui_one_shot_next_action_summary_json(
@@ -4459,22 +4432,21 @@ pub(super) fn gui_one_shot_next_action_summary_json(
             output_dir.display()
         )],
     };
-    format!(
-        "{{\"action\": {}, \"generated_ready\": {}, \"safe_blocked\": {}, \"require_generated\": {}, \"repair_context_ready\": {}, \"repair_needed\": {}, \"question_count\": {}, \"asset_question_count\": {}, \"evidence_candidate_count\": {}, \"candidate_selection_allowed\": {}, \"runtime_contract_written\": {}, \"runtime_evidence_ready\": {}, \"commands\": {}}}",
-        json_str(action),
-        json_bool(generated_ready),
-        json_bool(safe_blocked),
-        json_bool(require_generated),
-        json_bool(repair_context_ready),
-        json_bool(repair_needed),
-        question_count,
-        asset_question_count,
-        evidence_candidate_count,
-        json_bool(candidate_selection_allowed),
-        json_bool(runtime_contract_written),
-        json_bool(runtime_evidence_ready),
-        json_array(&commands),
-    )
+    json::report_object! {
+        "action" => action,
+        "generated_ready" => generated_ready,
+        "safe_blocked" => safe_blocked,
+        "require_generated" => require_generated,
+        "repair_context_ready" => repair_context_ready,
+        "repair_needed" => repair_needed,
+        "question_count" => question_count,
+        "asset_question_count" => asset_question_count,
+        "evidence_candidate_count" => evidence_candidate_count,
+        "candidate_selection_allowed" => candidate_selection_allowed,
+        "runtime_contract_written" => runtime_contract_written,
+        "runtime_evidence_ready" => runtime_evidence_ready,
+        "commands" => commands,
+    }
 }
 
 pub(super) fn gui_one_shot_runtime_open_plan_summary_json(
@@ -4498,22 +4470,21 @@ pub(super) fn gui_one_shot_runtime_open_plan_summary_json(
         status_json_top_level_bool_field_has_value(&text, "open_plan_ready", true);
     let mount_index_ready = status_json_bool_field_has_value(&text, "mount_index_ready", true);
     let blockers = status_json_string_array_values(&text, "blockers");
-    format!(
-        "{{\"path\": {}, \"exists\": {}, \"status\": {}, \"open_plan_ready\": {}, \"mount_index_ready\": {}, \"country_tag\": {}, \"window_name\": {}, \"open_flag\": {}, \"open_effect\": {}, \"click_target\": {}, \"expected_runtime_tokens\": {}, \"blocker_count\": {}, \"blockers\": {}}}",
-        json_str(&path.display().to_string()),
-        json_bool(exists),
-        json_str(&status),
-        json_bool(open_plan_ready),
-        json_bool(mount_index_ready),
-        json_optional_str(top_level_json_string_field(&text, "country_tag").as_deref()),
-        json_optional_str(top_level_json_string_field(&text, "window_name").as_deref()),
-        json_optional_str(top_level_json_string_field(&text, "open_flag").as_deref()),
-        json_optional_str(top_level_json_string_field(&text, "open_effect").as_deref()),
-        json_optional_str(top_level_json_string_field(&text, "click_target").as_deref()),
-        gui_one_shot_top_level_array_json(&text, "expected_runtime_tokens"),
-        blockers.len(),
-        json_array(&blockers),
-    )
+    json::report_object! {
+        "path" => path.to_string_lossy(),
+        "exists" => exists,
+        "status" => status,
+        "open_plan_ready" => open_plan_ready,
+        "mount_index_ready" => mount_index_ready,
+        "country_tag" => top_level_json_string_field(&text, "country_tag").as_deref(),
+        "window_name" => top_level_json_string_field(&text, "window_name").as_deref(),
+        "open_flag" => top_level_json_string_field(&text, "open_flag").as_deref(),
+        "open_effect" => top_level_json_string_field(&text, "open_effect").as_deref(),
+        "click_target" => top_level_json_string_field(&text, "click_target").as_deref(),
+        "expected_runtime_tokens" => json::embedded(&gui_one_shot_top_level_array_json(&text, "expected_runtime_tokens")),
+        "blocker_count" => blockers.len(),
+        "blockers" => blockers,
+    }
 }
 
 pub(super) fn gui_one_shot_runtime_evidence_runbook_summary_json(output_dir: &Path) -> String {
@@ -4531,30 +4502,33 @@ pub(super) fn gui_one_shot_runtime_evidence_runbook_summary_json(output_dir: &Pa
     let questions = status_json_string_array_values(&text, "runtime_input_questions");
     let manual_evidence_placeholders =
         status_json_string_array_values(&text, "manual_evidence_placeholders");
-    format!(
-        "{{\"path\": {}, \"exists\": {}, \"status\": {}, \"runtime_command_chain_ready\": {}, \"runtime_evidence_ready\": {}, \"runtime_input_blocking_count\": {}, \"runtime_input_blockers\": {}, \"runtime_input_questions\": {}, \"manual_evidence_placeholders\": {}, \"rule\": {}}}",
-        json_str(&path.display().to_string()),
-        json_bool(exists),
-        json_str(&status),
-        json_bool(runtime_command_chain_ready),
-        json_bool(runtime_evidence_ready),
-        blocking_count,
-        json_array(&blockers),
-        json_array(&questions),
-        json_array(&manual_evidence_placeholders),
-        json_str("Runbook readiness only proves the runtime evidence commands have concrete inputs; playable delivery still requires gui-runtime-one-shot-gate runtime_evidence_ready=true."),
-    )
+    json::report_object! {
+        "path" => path.to_string_lossy(),
+        "exists" => exists,
+        "status" => status,
+        "runtime_command_chain_ready" => runtime_command_chain_ready,
+        "runtime_evidence_ready" => runtime_evidence_ready,
+        "runtime_input_blocking_count" => blocking_count,
+        "runtime_input_blockers" => blockers,
+        "runtime_input_questions" => questions,
+        "manual_evidence_placeholders" => manual_evidence_placeholders,
+        "rule" => "Runbook readiness only proves the runtime evidence commands have concrete inputs; playable delivery still requires gui-runtime-one-shot-gate runtime_evidence_ready=true.",
+    }
 }
 
 pub(super) fn gui_one_shot_runtime_automation_pack_summary_json(output_dir: &Path) -> String {
     let path = output_dir.join("gui_runtime_automation_pack.json");
     let text = try_read_utf8_lossy(&path).unwrap_or_default();
     if text.is_empty() {
-        return format!(
-            "{{\"path\": {}, \"exists\": false, \"automation_ready\": false, \"script_ready\": false, \"blocker_count\": 1, \"blockers\": [\"runtime_automation_pack_missing\"], \"rule\": {}}}",
-            json_str(&path.display().to_string()),
-            json_str("Playable delivery requires a runtime automation pack or equivalent machine evidence chain."),
-        );
+        return json::report_object! {
+            "path" => path.to_string_lossy(),
+            "exists" => false,
+            "automation_ready" => false,
+            "script_ready" => false,
+            "blocker_count" => 1,
+            "blockers" => ["runtime_automation_pack_missing"],
+            "rule" => "Playable delivery requires a runtime automation pack or equivalent machine evidence chain.",
+        };
     }
     let status = top_level_json_string_field(&text, "status").unwrap_or_else(|| "missing".into());
     let automation_ready =
@@ -4562,28 +4536,34 @@ pub(super) fn gui_one_shot_runtime_automation_pack_summary_json(output_dir: &Pat
     let script_ready = status_json_top_level_bool_field_has_value(&text, "script_ready", true);
     let blocker_count = status_json_usize_field(&text, "blocker_count").unwrap_or(0);
     let script_output = top_level_json_string_field(&text, "script_output");
-    format!(
-        "{{\"path\": {}, \"exists\": true, \"status\": {}, \"automation_ready\": {}, \"script_ready\": {}, \"script_output\": {}, \"blocker_count\": {}, \"blockers\": {}, \"rule\": {}}}",
-        json_str(&path.display().to_string()),
-        json_str(&status),
-        json_bool(automation_ready),
-        json_bool(script_ready),
-        json_optional_str(script_output.as_deref()),
-        blocker_count,
-        gui_one_shot_top_level_array_json(&text, "blockers"),
-        json_str("automation_ready=true means the runtime smoke, collect, manifest, gate, and delivery commands have concrete inputs."),
-    )
+    json::report_object! {
+        "path" => path.to_string_lossy(),
+        "exists" => true,
+        "status" => status,
+        "automation_ready" => automation_ready,
+        "script_ready" => script_ready,
+        "script_output" => script_output.as_deref(),
+        "blocker_count" => blocker_count,
+        "blockers" => json::embedded(&gui_one_shot_top_level_array_json(&text, "blockers")),
+        "rule" => "automation_ready=true means the runtime smoke, collect, manifest, gate, and delivery commands have concrete inputs.",
+    }
 }
 
 pub(super) fn gui_one_shot_probe_cleanup_summary_json(output_dir: &Path) -> String {
     let path = output_dir.join("gui_probe_cleanup.json");
     let text = try_read_utf8_lossy(&path).unwrap_or_default();
     if text.is_empty() {
-        return format!(
-            "{{\"path\": {}, \"exists\": false, \"requested\": false, \"ok\": true, \"status\": \"not_requested\", \"deleted_count\": 0, \"restored_count\": 0, \"blocker_count\": 0, \"rule\": {}}}",
-            json_str(&path.display().to_string()),
-            json_str("Probe cleanup is optional; pass --probe-cleanup for throwaway real-mod smoke tests."),
-        );
+        return json::report_object! {
+            "path" => path.to_string_lossy(),
+            "exists" => false,
+            "requested" => false,
+            "ok" => true,
+            "status" => "not_requested",
+            "deleted_count" => 0,
+            "restored_count" => 0,
+            "blocker_count" => 0,
+            "rule" => "Probe cleanup is optional; pass --probe-cleanup for throwaway real-mod smoke tests.",
+        };
     }
     let status = top_level_json_string_field(&text, "status").unwrap_or_else(|| "missing".into());
     let ok = status_json_top_level_bool_field_has_value(&text, "ok", true);
@@ -4592,19 +4572,19 @@ pub(super) fn gui_one_shot_probe_cleanup_summary_json(output_dir: &Path) -> Stri
     let restored_count = status_json_usize_field(&text, "restored_count").unwrap_or(0);
     let skipped_count = status_json_usize_field(&text, "skipped_count").unwrap_or(0);
     let blocker_count = status_json_usize_field(&text, "blocker_count").unwrap_or(0);
-    format!(
-        "{{\"path\": {}, \"exists\": true, \"requested\": {}, \"ok\": {}, \"status\": {}, \"deleted_count\": {}, \"restored_count\": {}, \"skipped_count\": {}, \"blocker_count\": {}, \"blockers\": {}, \"rule\": {}}}",
-        json_str(&path.display().to_string()),
-        json_bool(requested),
-        json_bool(ok),
-        json_str(&status),
-        deleted_count,
-        restored_count,
-        skipped_count,
-        blocker_count,
-        gui_one_shot_top_level_array_json(&text, "blockers"),
-        json_str("When requested, probe cleanup must restore pre-existing files or delete only captured generated probe files."),
-    )
+    json::report_object! {
+        "path" => path.to_string_lossy(),
+        "exists" => true,
+        "requested" => requested,
+        "ok" => ok,
+        "status" => status,
+        "deleted_count" => deleted_count,
+        "restored_count" => restored_count,
+        "skipped_count" => skipped_count,
+        "blocker_count" => blocker_count,
+        "blockers" => json::embedded(&gui_one_shot_top_level_array_json(&text, "blockers")),
+        "rule" => "When requested, probe cleanup must restore pre-existing files or delete only captured generated probe files.",
+    }
 }
 
 pub(super) fn gui_one_shot_gate_readiness_summary_json(
@@ -4677,21 +4657,20 @@ pub(super) fn gui_one_shot_gate_readiness_summary_json(
     } else {
         "blocked_missing_gate_or_evidence"
     };
-    format!(
-        "{{\"decision\": {}, \"final_code_write_allowed\": {}, \"safe_block_chain_ready\": {}, \"require_generated\": {}, \"ready_gate_count\": {}, \"failed_gate_count\": {}, \"ready_gates\": {}, \"failed_gates\": {}, \"missing_required_sidecars\": {}, \"invalid_required_sidecars\": {}, \"rerun_required\": {}, \"must_not_save_guess_code\": {}}}",
-        json_str(decision),
-        json_bool(final_code_write_allowed),
-        json_bool(safe_block_chain_ready),
-        json_bool(require_generated),
-        ready_gates.len(),
-        failed_gates.len(),
-        json_array(&ready_gates),
-        json_array(&failed_gates),
-        json_array(&missing_sidecars),
-        json_array(&invalid_sidecars),
-        json_bool(!final_code_write_allowed && !safe_block_chain_ready),
-        json_bool(!final_code_write_allowed),
-    )
+    json::report_object! {
+        "decision" => decision,
+        "final_code_write_allowed" => final_code_write_allowed,
+        "safe_block_chain_ready" => safe_block_chain_ready,
+        "require_generated" => require_generated,
+        "ready_gate_count" => ready_gates.len(),
+        "failed_gate_count" => failed_gates.len(),
+        "ready_gates" => ready_gates,
+        "failed_gates" => failed_gates,
+        "missing_required_sidecars" => missing_sidecars,
+        "invalid_required_sidecars" => invalid_sidecars,
+        "rerun_required" => !final_code_write_allowed && !safe_block_chain_ready,
+        "must_not_save_guess_code" => !final_code_write_allowed,
+    }
 }
 
 pub(super) fn gui_one_shot_objective_requirement_matrix_json(
@@ -4927,24 +4906,22 @@ pub(super) fn gui_one_shot_objective_requirement_matrix_json(
                 requirement.evidence,
             )
         })
-        .collect::<Vec<_>>()
-        .join(",\n");
-    format!(
-        "{{\"ready\": {}, \"static_generation_ready\": {}, \"safe_block_ready\": {}, \"require_generated\": {}, \"generated_required_count\": {}, \"generated_ready_count\": {}, \"safe_block_required_count\": {}, \"safe_block_ready_count\": {}, \"blocking_count\": {}, \"blocking_requirements\": {}, \"generated_blocking_requirements\": {}, \"safe_blocking_requirements\": {}, \"requirements\": [\n{}\n  ]}}",
-        json_bool(ready),
-        json_bool(static_generation_ready),
-        json_bool(safe_block_ready),
-        json_bool(require_generated),
-        generated_required_count,
-        generated_ready_count,
-        safe_block_required_count,
-        safe_block_ready_count,
-        selected_blocking_requirements.len(),
-        json_array(&selected_blocking_requirements),
-        json_array(&generated_blocking_requirements),
-        json_array(&safe_blocking_requirements),
-        entries,
-    )
+        .collect::<Vec<_>>();
+    json::report_object! {
+        "ready" => ready,
+        "static_generation_ready" => static_generation_ready,
+        "safe_block_ready" => safe_block_ready,
+        "require_generated" => require_generated,
+        "generated_required_count" => generated_required_count,
+        "generated_ready_count" => generated_ready_count,
+        "safe_block_required_count" => safe_block_required_count,
+        "safe_block_ready_count" => safe_block_ready_count,
+        "blocking_count" => selected_blocking_requirements.len(),
+        "blocking_requirements" => selected_blocking_requirements,
+        "generated_blocking_requirements" => generated_blocking_requirements,
+        "safe_blocking_requirements" => safe_blocking_requirements,
+        "requirements" => json::embedded_rows(&entries),
+    }
 }
 
 pub(super) fn gui_one_shot_objective_requirement_item_json(
@@ -4954,14 +4931,13 @@ pub(super) fn gui_one_shot_objective_requirement_item_json(
     safe_block_required: bool,
     evidence: &str,
 ) -> String {
-    format!(
-        "    {{\"id\": {}, \"ready\": {}, \"generated_required\": {}, \"safe_block_required\": {}, \"evidence\": {}}}",
-        json_str(id),
-        json_bool(ready),
-        json_bool(generated_required),
-        json_bool(safe_block_required),
-        json_str(evidence),
-    )
+    json::report_object! {
+        "id" => id,
+        "ready" => ready,
+        "generated_required" => generated_required,
+        "safe_block_required" => safe_block_required,
+        "evidence" => evidence,
+    }
 }
 
 pub(super) fn gui_one_shot_evidence_paths_json(
@@ -4971,15 +4947,10 @@ pub(super) fn gui_one_shot_evidence_paths_json(
     goal_report: &str,
     workflow_text: &str,
 ) -> String {
-    let mut entries = Vec::new();
-    entries.push(format!(
-        "    \"one_shot_report\": {}",
-        json_str(&one_shot_report.display().to_string())
-    ));
-    entries.push(format!(
-        "    \"workflow_report\": {}",
-        json_str(&workflow_report.display().to_string())
-    ));
+    let mut entries = BTreeMap::from([
+        ("one_shot_report", one_shot_report.display().to_string()),
+        ("workflow_report", workflow_report.display().to_string()),
+    ]);
     for (key, default_relative) in [
         ("apply_report", "apply_gui_intent.json"),
         ("gui_mount_audit", "gui_mount_audit.json"),
@@ -5026,13 +4997,9 @@ pub(super) fn gui_one_shot_evidence_paths_json(
                 }
             })
             .unwrap_or_else(|| output_dir.join(default_relative));
-        entries.push(format!(
-            "    {}: {}",
-            json_str(key),
-            json_str(&path.display().to_string())
-        ));
+        entries.insert(key, path.display().to_string());
     }
-    format!("{{\n{}\n  }}", entries.join(",\n"))
+    json::report_json(&entries)
 }
 
 pub(super) fn gui_one_shot_next_commands_json(
@@ -5069,7 +5036,7 @@ pub(super) fn gui_one_shot_next_commands_json(
     );
     commands.sort();
     commands.dedup();
-    json_array(&commands)
+    json::report_json(&commands)
 }
 
 pub(super) fn gui_one_shot_apply_summary_json(output_dir: &Path, workflow_text: &str) -> String {
@@ -5099,22 +5066,21 @@ pub(super) fn gui_one_shot_apply_summary_json(output_dir: &Path, workflow_text: 
         status_json_bool_field_has_value(&text, "strict_validation_ok", true);
     let changed_files = gui_one_shot_top_level_array_json(&text, "changed_files");
     let changed_file_count = status_json_string_array_values(&text, "changed_files").len();
-    format!(
-        "{{\"path\": {}, \"exists\": {}, \"status\": {}, \"ok\": {}, \"executed\": {}, \"final_code_safety_status\": {}, \"output_audit_ok\": {}, \"output_plan_audit_ready\": {}, \"final_check_ok\": {}, \"text_alignment_ok\": {}, \"strict_validation_ok\": {}, \"changed_file_count\": {}, \"changed_files\": {}}}",
-        json_str(&apply_report.display().to_string()),
-        json_bool(exists),
-        json_str(&status),
-        json_bool(ok),
-        json_bool(executed),
-        json_str(&final_code_safety_status),
-        json_bool(output_audit_ok),
-        json_bool(output_plan_audit_ready),
-        json_bool(final_check_ok),
-        json_bool(text_alignment_ok),
-        json_bool(strict_validation_ok),
-        changed_file_count,
-        changed_files,
-    )
+    json::report_object! {
+        "path" => apply_report.to_string_lossy(),
+        "exists" => exists,
+        "status" => status,
+        "ok" => ok,
+        "executed" => executed,
+        "final_code_safety_status" => final_code_safety_status,
+        "output_audit_ok" => output_audit_ok,
+        "output_plan_audit_ready" => output_plan_audit_ready,
+        "final_check_ok" => final_check_ok,
+        "text_alignment_ok" => text_alignment_ok,
+        "strict_validation_ok" => strict_validation_ok,
+        "changed_file_count" => changed_file_count,
+        "changed_files" => json::embedded(&changed_files),
+    }
 }
 
 pub(super) fn gui_one_shot_generated_file_manifest_json(
@@ -5209,35 +5175,34 @@ pub(super) fn gui_one_shot_generated_file_manifest_json(
     } else {
         "no_generated_file_manifest"
     };
-    format!(
-        "{{\"status\": {}, \"ready\": {}, \"generated_manifest_ready\": {}, \"blocked_manifest_ready\": {}, \"apply_report\": {}, \"changed_file_count\": {}, \"scripted_gui_count\": {}, \"interface_gui_count\": {}, \"localisation_count\": {}, \"scripted_effect_count\": {}, \"decision_mount_count\": {}, \"action_or_mount_count\": {}, \"unclassified_count\": {}, \"scripted_gui_files\": {}, \"interface_gui_files\": {}, \"localisation_files\": {}, \"scripted_effect_files\": {}, \"decision_mount_files\": {}, \"unclassified_files\": {}, \"final_check_ok\": {}, \"strict_validation_ok\": {}, \"text_alignment_ok\": {}, \"output_audit_ok\": {}, \"output_plan_audit_ready\": {}, \"written_after_final_check\": {}, \"rule\": {}}}",
-        json_str(status),
-        json_bool(generated_manifest_ready || blocked_manifest_ready),
-        json_bool(generated_manifest_ready),
-        json_bool(blocked_manifest_ready),
-        json_str(&apply_report.display().to_string()),
-        changed_files.len(),
-        scripted_gui_files.len(),
-        interface_gui_files.len(),
-        localisation_files.len(),
-        scripted_effect_files.len(),
-        decision_mount_files.len(),
-        action_or_mount_count,
-        unclassified_files.len(),
-        json_array(&scripted_gui_files),
-        json_array(&interface_gui_files),
-        json_array(&localisation_files),
-        json_array(&scripted_effect_files),
-        json_array(&decision_mount_files),
-        json_array(&unclassified_files),
-        json_bool(final_check_ok),
-        json_bool(strict_validation_ok),
-        json_bool(text_alignment_ok),
-        json_bool(output_audit_ok),
-        json_bool(output_plan_audit_ready),
-        json_bool(written_after_final_check),
-        json_str("Generated GUI delivery requires scripted_gui, interface .gui, localisation, and scripted_effect/decision mount files written only after final-check, strict-code-index, text alignment, and output audit pass."),
-    )
+    json::report_object! {
+        "status" => status,
+        "ready" => generated_manifest_ready || blocked_manifest_ready,
+        "generated_manifest_ready" => generated_manifest_ready,
+        "blocked_manifest_ready" => blocked_manifest_ready,
+        "apply_report" => apply_report.to_string_lossy(),
+        "changed_file_count" => changed_files.len(),
+        "scripted_gui_count" => scripted_gui_files.len(),
+        "interface_gui_count" => interface_gui_files.len(),
+        "localisation_count" => localisation_files.len(),
+        "scripted_effect_count" => scripted_effect_files.len(),
+        "decision_mount_count" => decision_mount_files.len(),
+        "action_or_mount_count" => action_or_mount_count,
+        "unclassified_count" => unclassified_files.len(),
+        "scripted_gui_files" => scripted_gui_files,
+        "interface_gui_files" => interface_gui_files,
+        "localisation_files" => localisation_files,
+        "scripted_effect_files" => scripted_effect_files,
+        "decision_mount_files" => decision_mount_files,
+        "unclassified_files" => unclassified_files,
+        "final_check_ok" => final_check_ok,
+        "strict_validation_ok" => strict_validation_ok,
+        "text_alignment_ok" => text_alignment_ok,
+        "output_audit_ok" => output_audit_ok,
+        "output_plan_audit_ready" => output_plan_audit_ready,
+        "written_after_final_check" => written_after_final_check,
+        "rule" => "Generated GUI delivery requires scripted_gui, interface .gui, localisation, and scripted_effect/decision mount files written only after final-check, strict-code-index, text alignment, and output audit pass.",
+    }
 }
 
 pub(super) fn gui_one_shot_static_validation_trace_json(
@@ -5315,16 +5280,14 @@ pub(super) fn gui_one_shot_static_validation_trace_json(
             } else {
                 failed_checks.push((*id).to_string());
             }
-            format!(
-                "    {{\"id\": {}, \"ready\": {}, \"evidence\": {}, \"exists\": {}}}",
-                json_str(id),
-                json_bool(*ready),
-                json_str(&path.display().to_string()),
-                json_bool(path.is_file()),
-            )
+            json::report_object! {
+                "id" => id,
+                "ready" => *ready,
+                "evidence" => path.to_string_lossy(),
+                "exists" => path.is_file(),
+            }
         })
-        .collect::<Vec<_>>()
-        .join(",\n");
+        .collect::<Vec<_>>();
     let generated_trace_ready = generated_ready && failed_checks.is_empty();
     let safe_block_trace_ready = safe_blocked
         && status_json_bool_field_has_value(
@@ -5341,19 +5304,18 @@ pub(super) fn gui_one_shot_static_validation_trace_json(
     } else {
         "static_gates_incomplete"
     };
-    format!(
-        "{{\"ready\": {}, \"decision\": {}, \"generated_trace_ready\": {}, \"safe_block_trace_ready\": {}, \"ready_count\": {}, \"failed_count\": {}, \"ready_checks\": {}, \"failed_checks\": {}, \"checks\": [\n{}\n  ], \"rule\": {}}}",
-        json_bool(generated_trace_ready || safe_block_trace_ready),
-        json_str(decision),
-        json_bool(generated_trace_ready),
-        json_bool(safe_block_trace_ready),
-        ready_checks.len(),
-        failed_checks.len(),
-        json_array(&ready_checks),
-        json_array(&failed_checks),
-        entries,
-        json_str("Generated GUI code is deliverable only when style reuse, resource resolution, text alignment, syntax safety, strict-code-index, output audit, mount audit, and unknown-blocker gates are all ready."),
-    )
+    json::report_object! {
+        "ready" => generated_trace_ready || safe_block_trace_ready,
+        "decision" => decision,
+        "generated_trace_ready" => generated_trace_ready,
+        "safe_block_trace_ready" => safe_block_trace_ready,
+        "ready_count" => ready_checks.len(),
+        "failed_count" => failed_checks.len(),
+        "ready_checks" => ready_checks,
+        "failed_checks" => failed_checks,
+        "checks" => json::embedded_rows(&entries),
+        "rule" => "Generated GUI code is deliverable only when style reuse, resource resolution, text alignment, syntax safety, strict-code-index, output audit, mount audit, and unknown-blocker gates are all ready.",
+    }
 }
 
 pub(super) fn gui_one_shot_apply_report_path(output_dir: &Path, workflow_text: &str) -> PathBuf {
@@ -5370,15 +5332,14 @@ pub(super) fn gui_one_shot_apply_report_path(output_dir: &Path, workflow_text: &
 }
 
 pub(super) fn gui_one_shot_top_level_array_json(text: &str, key: &str) -> String {
-    status_json_top_level_array_body(text, key)
-        .map(|body| {
-            if body.trim().is_empty() {
-                "[]".to_string()
-            } else {
-                format!("[\n{}\n  ]", body)
-            }
-        })
-        .unwrap_or_else(|| "[]".to_string())
+    serde_json::from_str::<BTreeMap<String, &serde_json::value::RawValue>>(
+        text.trim_start_matches('\u{feff}'),
+    )
+    .ok()
+    .and_then(|fields| fields.get(key).map(|value| value.get()))
+    .filter(|value| value.starts_with('['))
+    .unwrap_or("[]")
+    .to_string()
 }
 
 pub(super) fn gui_one_shot_top_level_object_json(text: &str, key: &str) -> String {
@@ -5451,18 +5412,16 @@ pub(super) fn gui_one_shot_sidecars_json(output_dir: &Path) -> String {
                 || *name == "runtime_evidence_runbook"
                     && schema == "hoi4skill.gui_runtime_evidence_runbook.v1"
                 || is_markdown_sidecar && path.is_file();
-            format!(
-                "    {{\"name\": {}, \"path\": {}, \"schema\": {}, \"status\": {}, \"ok\": {}}}",
-                json_str(name),
-                json_str(&path.display().to_string()),
-                json_str(&schema),
-                json_str(&status),
-                json_bool(ok),
-            )
+            json::report_object! {
+                "name" => name,
+                "path" => path.to_string_lossy(),
+                "schema" => schema,
+                "status" => status,
+                "ok" => ok,
+            }
         })
-        .collect::<Vec<_>>()
-        .join(",\n");
-    format!("[\n{}\n  ]", entries)
+        .collect::<Vec<_>>();
+    json::report_json(&json::embedded_rows(&entries))
 }
 
 #[derive(Clone, Copy)]
@@ -5614,36 +5573,33 @@ pub fn gui_one_shot_required_sidecar_audit_json(output_dir: &Path) -> String {
                     blocking_gate_failed.push(spec.file.to_string());
                 }
             }
-            format!(
-                "    {{\"id\": {}, \"file\": {}, \"path\": {}, \"required_schema\": {}, \"schema\": {}, \"status\": {}, \"exists\": {}, \"schema_ready\": {}, \"gate_ready\": {}, \"ready_field\": {}}}",
-                json_str(spec.id),
-                json_str(spec.file),
-                json_str(&path.display().to_string()),
-                json_str(spec.schema),
-                json_str(&schema),
-                json_str(&status),
-                json_bool(exists),
-                json_bool(schema_ready),
-                json_bool(gate_ready),
-                json_optional_str(spec.ready_field),
-            )
+            json::report_object! {
+                "id" => spec.id,
+                "file" => spec.file,
+                "path" => path.to_string_lossy(),
+                "required_schema" => spec.schema,
+                "schema" => schema,
+                "status" => status,
+                "exists" => exists,
+                "schema_ready" => schema_ready,
+                "gate_ready" => gate_ready,
+                "ready_field" => spec.ready_field,
+            }
         })
-        .collect::<Vec<_>>()
-        .join(",\n");
-    format!(
-        "{{\"ready\": {}, \"required_count\": {}, \"missing_count\": {}, \"invalid_count\": {}, \"gate_failed_count\": {}, \"blocking_gate_failed_count\": {}, \"missing\": {}, \"invalid\": {}, \"gate_failed\": {}, \"blocking_gate_failed\": {}, \"sidecars\": [\n{}\n  ]}}",
-        json_bool(missing.is_empty() && invalid.is_empty() && blocking_gate_failed.is_empty()),
-        gui_one_shot_required_sidecar_specs().len(),
-        missing.len(),
-        invalid.len(),
-        gate_failed.len(),
-        blocking_gate_failed.len(),
-        json_array(&missing),
-        json_array(&invalid),
-        json_array(&gate_failed),
-        json_array(&blocking_gate_failed),
-        entries,
-    )
+        .collect::<Vec<_>>();
+    json::report_object! {
+        "ready" => missing.is_empty() && invalid.is_empty() && blocking_gate_failed.is_empty(),
+        "required_count" => gui_one_shot_required_sidecar_specs().len(),
+        "missing_count" => missing.len(),
+        "invalid_count" => invalid.len(),
+        "gate_failed_count" => gate_failed.len(),
+        "blocking_gate_failed_count" => blocking_gate_failed.len(),
+        "missing" => missing,
+        "invalid" => invalid,
+        "gate_failed" => gate_failed,
+        "blocking_gate_failed" => blocking_gate_failed,
+        "sidecars" => json::embedded_rows(&entries),
+    }
 }
 
 pub(super) fn gui_one_shot_missing_required_sidecars(output_dir: &Path) -> Vec<String> {
@@ -5881,23 +5837,20 @@ pub fn gui_request_style_template_package_manifest_json(
         .iter()
         .map(|root| root.display().to_string())
         .collect::<Vec<_>>();
-    format!(
-        "{{\n  \"schema\": \"hoi4skill.gui_style_template_package.v1\",\n  \"status\": \"written\",\n  \"parent_mods\": {},\n  \"style_tokens\": {},\n  \"control_examples\": {},\n  \"mount_examples\": {},\n  \"resource_index\": {},\n  \"visual_template_examples\": {},\n  \"stop_conditions\": {}\n}}\n",
-        json_array(&roots),
-        json_str(&style_tokens_path.display().to_string()),
-        json_str(&control_examples_path.display().to_string()),
-        json_str(&mount_examples_path.display().to_string()),
-        json_str(&resource_index_path.display().to_string()),
-        json_optional_str(
-            visual_template_examples_path
-                .map(|path| path.display().to_string())
-                .as_deref()
-        ),
-        json_array(&[
-            "Reuse this package as evidence; do not copy whole parent-mod GUI implementations.".to_string(),
-            "A generated control, mount, sprite, or font still must resolve through final-check before write.".to_string(),
-        ]),
-    )
+    json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.gui_style_template_package.v1",
+        "status" => "written",
+        "parent_mods" => roots,
+        "style_tokens" => style_tokens_path.to_string_lossy(),
+        "control_examples" => control_examples_path.to_string_lossy(),
+        "mount_examples" => mount_examples_path.to_string_lossy(),
+        "resource_index" => resource_index_path.to_string_lossy(),
+        "visual_template_examples" => visual_template_examples_path.map(|path| path.to_string_lossy()).as_deref(),
+        "stop_conditions" => [
+            "Reuse this package as evidence; do not copy whole parent-mod GUI implementations.",
+            "A generated control, mount, sprite, or font still must resolve through final-check before write.",
+        ],
+    })
 }
 
 pub(super) fn gui_request_style_template_package_ready(manifest: &Path) -> bool {
@@ -5919,60 +5872,22 @@ pub fn gui_style_package_validate_report_json(
 ) -> String {
     let ok = package.is_some();
     let status = if ok { "passed" } else { "blocked" };
-    format!(
-        "{{\n  \"schema\": \"hoi4skill.gui_style_package_validate.v1\",\n  \"status\": {},\n  \"ok\": {},\n  \"manifest\": {},\n  \"style_tokens\": {},\n  \"control_examples\": {},\n  \"mount_examples\": {},\n  \"resource_index\": {},\n  \"visual_template_examples\": {},\n  \"visual_template_examples_ready\": {},\n  \"error\": {},\n  \"objective_acceptance\": [\n{}\n  ],\n  \"stop_conditions\": {}\n}}\n",
-        json_str(status),
-        json_bool(ok),
-        json_str(&manifest.display().to_string()),
-        json_optional_str(package.map(|pkg| pkg.style_tokens.display().to_string()).as_deref()),
-        json_optional_str(
-            package
-                .map(|pkg| pkg.control_examples.display().to_string())
-                .as_deref()
-        ),
-        json_optional_str(package.map(|pkg| pkg.mount_examples.display().to_string()).as_deref()),
-        json_optional_str(package.map(|pkg| pkg.resource_index.display().to_string()).as_deref()),
-        json_optional_str(
-            package
-                .and_then(|pkg| {
-                    pkg.visual_template_examples
-                        .as_ref()
-                        .map(|path| path.display().to_string())
-                })
-                .as_deref()
-        ),
-        json_bool(
-            package
-                .and_then(|pkg| pkg.visual_template_examples.as_ref())
-                .is_some_and(|path| path.is_file())
-        ),
-        json_optional_str(error),
-        [gui_request_acceptance_item_json(
-                "manifest_schema",
-                "Style package manifest has hoi4skill.gui_style_template_package.v1 schema.",
-                ok,
-                "gui_style_template_package.json",
-            ),
-            gui_request_acceptance_item_json(
-                "package_files",
-                "Style package references valid style token, control example, mount example, resource index, and optional visual template files.",
-                ok,
-                "style_tokens/control_examples/mount_examples/resource_index/visual_template_examples",
-            ),
-            gui_request_acceptance_item_json(
-                "visual_template_examples",
-                "New GUI style packages expose visual component templates for runtime style matching.",
-                package
-                    .and_then(|pkg| pkg.visual_template_examples.as_ref())
-                    .is_some_and(|path| path.is_file()),
-                "visual_template_examples",
-            )]
-        .join(",\n"),
-        json_array(&[
-            "Do not reuse a GUI style package unless this validation report has ok=true."
-                .to_string(),
-            "A valid style package is evidence only; final GUI code still needs apply-gui-intent --final-check."
-                .to_string(),
-        ]),
-    )
+    let objective_acceptance = [gui_request_acceptance_item_json( "manifest_schema", "Style package manifest has hoi4skill.gui_style_template_package.v1 schema.", ok, "gui_style_template_package.json", ), gui_request_acceptance_item_json( "package_files", "Style package references valid style token, control example, mount example, resource index, and optional visual template files.", ok, "style_tokens/control_examples/mount_examples/resource_index/visual_template_examples", ), gui_request_acceptance_item_json( "visual_template_examples", "New GUI style packages expose visual component templates for runtime style matching.", package.and_then(|pkg| pkg.visual_template_examples.as_ref()).is_some_and(|path| path.is_file()), "visual_template_examples", )];
+    json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.gui_style_package_validate.v1",
+        "status" => status,
+        "ok" => ok,
+        "manifest" => manifest.to_string_lossy(),
+        "style_tokens" => package.map(|pkg| pkg.style_tokens.to_string_lossy()).as_deref(),
+        "control_examples" => package.map(|pkg| pkg.control_examples.to_string_lossy()).as_deref(),
+        "mount_examples" => package.map(|pkg| pkg.mount_examples.to_string_lossy()).as_deref(),
+        "resource_index" => package.map(|pkg| pkg.resource_index.to_string_lossy()).as_deref(),
+        "visual_template_examples" => package.and_then(|pkg| { pkg.visual_template_examples.as_ref().map(|path| path.to_string_lossy()) }).as_deref(),
+        "visual_template_examples_ready" => package.and_then(|pkg| pkg.visual_template_examples.as_ref()).is_some_and(|path| path.is_file()),
+        "error" => error,
+        "objective_acceptance" => json::embedded_rows(&objective_acceptance),
+        "stop_conditions" => [
+            "Do not reuse a GUI style package unless this validation report has ok=true.".to_string(), "A valid style package is evidence only; final GUI code still needs apply-gui-intent --final-check.".to_string(),
+        ],
+    })
 }

@@ -90,17 +90,17 @@ pub fn resolve_country_tag(
 }
 
 pub fn country_tag_resolution_json(request: &str, resolution: &CountryTagResolution) -> String {
-    let indexed = resolution.exists_in_index.map(json_bool).unwrap_or("null");
-    format!(
-        "{{\n  \"request\": {},\n  \"resolved_tag\": {},\n  \"country_name\": {},\n  \"source\": {},\n  \"exists_in_index\": {},\n  \"new_tag_authorized\": {},\n  \"decision\": {},\n  \"forbidden_files_when_reusing\": [\"common/country_tags/*\", \"common/countries/*\", \"history/countries/*\"]\n}}\n",
-        json_str(request),
-        json_str(&resolution.tag),
-        json_str(&resolution.name),
-        json_str(&resolution.source),
-        indexed,
-        json_bool(resolution.new_tag_authorized),
-        json_str(resolution.decision),
-    )
+    let indexed = resolution.exists_in_index;
+    json::with_newline(json::report_object! {
+        "request" => request,
+        "resolved_tag" => resolution.tag,
+        "country_name" => resolution.name,
+        "source" => resolution.source,
+        "exists_in_index" => indexed,
+        "new_tag_authorized" => resolution.new_tag_authorized,
+        "decision" => resolution.decision,
+        "forbidden_files_when_reusing" => ["common/country_tags/*", "common/countries/*", "history/countries/*"],
+    })
 }
 
 pub fn synthesize_one_sentence_workflow(text: &str, tag: &str, prefix: &str) -> String {

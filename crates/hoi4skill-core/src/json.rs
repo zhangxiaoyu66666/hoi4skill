@@ -63,15 +63,33 @@ pub fn json_string_entries(values: &BTreeMap<String, String>) -> String {
     report_json(&entries(values))
 }
 
+// Workflow reports can embed independent, already serialized subreports.
+// Keep field order and numeric spelling, validate each document before embedding,
+// and escape any plain text returned by an external producer.
+#[derive(serde::Serialize)]
+#[serde(untagged)]
+pub(crate) enum ReportPart<'a> {
+    Report(&'a serde_json::value::RawValue),
+    Text(&'a str),
+}
+
+pub(crate) fn embedded(text: &str) -> ReportPart<'_> {
+    serde_json::from_str(text)
+        .map(ReportPart::Report)
+        .unwrap_or(ReportPart::Text(text))
+}
+
+#[cfg(feature = "cli-workflows")]
+pub(crate) fn embedded_rows<T: AsRef<str>>(rows: &[T]) -> Vec<ReportPart<'_>> {
+    rows.iter().map(|row| embedded(row.as_ref())).collect()
+}
+
 pub fn json_raw_object(values: &BTreeMap<String, String>) -> String {
-    format!(
-        "{{{}}}",
-        values
-            .iter()
-            .map(|(k, v)| format!("{}: {}", json_str(k), v))
-            .collect::<Vec<_>>()
-            .join(", ")
-    )
+    let fields = values
+        .iter()
+        .map(|(key, text)| (key, embedded(text)))
+        .collect::<BTreeMap<_, _>>();
+    report_json(&fields)
 }
 
 /// Extract nested string fields from complete JSON records, including JSONL.
@@ -130,6 +148,7 @@ pub fn json_string_array_field(text: &str, key: &str) -> Vec<String> {
 #[derive(Default)]
 pub(crate) struct ReportFormatter {
     multiline_rows: bool,
+    entry_separator: Option<&'static [u8]>,
     array_depth: usize,
 }
 impl serde_json::ser::Formatter for ReportFormatter {
@@ -149,6 +168,9 @@ impl serde_json::ser::Formatter for ReportFormatter {
     }
     fn begin_array<W: std::io::Write + ?Sized>(&mut self, w: &mut W) -> std::io::Result<()> {
         self.array_depth += 1;
+        if self.entry_separator.is_some() && self.array_depth == 1 {
+            return Ok(());
+        }
         if self.multiline_rows && self.array_depth == 1 {
             w.write_all(b"[\n")
         } else {
@@ -157,6 +179,9 @@ impl serde_json::ser::Formatter for ReportFormatter {
     }
     fn end_array<W: std::io::Write + ?Sized>(&mut self, w: &mut W) -> std::io::Result<()> {
         self.array_depth -= 1;
+        if self.entry_separator.is_some() && self.array_depth == 0 {
+            return Ok(());
+        }
         if self.multiline_rows && self.array_depth == 0 {
             w.write_all(b"\n  ]")
         } else {
@@ -168,6 +193,13 @@ impl serde_json::ser::Formatter for ReportFormatter {
         w: &mut W,
         first: bool,
     ) -> std::io::Result<()> {
+        if let (Some(separator), 1) = (self.entry_separator, self.array_depth) {
+            return if first {
+                Ok(())
+            } else {
+                w.write_all(separator)
+            };
+        }
         if self.multiline_rows && self.array_depth == 1 {
             w.write_all(if first { b"    " } else { b",\n    " })
         } else if first {
@@ -207,6 +239,26 @@ macro_rules! record {
     };
 }
 pub(crate) use record;
+
+// These public CLI helpers return just the entries. Their callers own the
+// array brackets. Nested arrays still use the normal v1 formatter.
+#[cfg(feature = "cli-workflows")]
+pub(crate) fn report_entries(rows: &[Record], newline: bool) -> String {
+    let format = ReportFormatter {
+        entry_separator: Some(if newline { b",\n" } else { b", " }),
+        ..Default::default()
+    };
+    encode_with(format, |serializer| {
+        serde::Serialize::serialize(rows, serializer)
+    })
+}
+
+// Keep v1's fixed decimal precision without rounding through a second float.
+pub(crate) fn decimal(value: f64, precision: usize) -> Option<Record> {
+    value
+        .is_finite()
+        .then(|| encoded_record(format!("{value:.precision$}")))
+}
 
 pub(crate) fn multiline_rows<T: serde::Serialize>(rows: &[T]) -> Record {
     let format = ReportFormatter {

@@ -119,20 +119,17 @@ pub fn export_mod_rollback_json(
     backup_dir: &Path,
     overwrite: bool,
 ) -> String {
-    format!(
-        "{{\n  \"schema\": {},\n  \"manual_rollback\": {},\n  \"destination_root\": {},\n  \"launcher_descriptor\": {},\n  \"backup_dir\": {},\n  \"overwrite_backup_created\": {},\n  \"rule\": {}\n}}\n",
-        json_str("hoi4skill.export_mod_rollback.v1"),
-        json_array(&[
-            format!("disable the launcher descriptor {}", launcher_descriptor.display()),
-            format!("remove exported folder {}", destination_root.display()),
-            format!("if overwrite was used, restore files from {}", backup_dir.display()),
-        ]),
-        json_str(&destination_root.display().to_string()),
-        json_str(&launcher_descriptor.display().to_string()),
-        json_str(&backup_dir.display().to_string()),
-        json_bool(overwrite),
-        json_str("rollback is explicit and reviewable; export-mod never deletes user files automatically")
-    )
+    json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.export_mod_rollback.v1",
+        "manual_rollback" => [
+            format!("disable the launcher descriptor {}", launcher_descriptor.display()), format!("remove exported folder {}", destination_root.display()), format!("if overwrite was used, restore files from {}", backup_dir.display()),
+        ],
+        "destination_root" => destination_root.to_string_lossy(),
+        "launcher_descriptor" => launcher_descriptor.to_string_lossy(),
+        "backup_dir" => backup_dir.to_string_lossy(),
+        "overwrite_backup_created" => overwrite,
+        "rule" => "rollback is explicit and reviewable; export-mod never deletes user files automatically",
+    })
 }
 
 pub fn export_mod_manifest_json(
@@ -145,19 +142,18 @@ pub fn export_mod_manifest_json(
     written_files: &[String],
     rollback: &Path,
 ) -> String {
-    format!(
-        "{{\n  \"schema\": {},\n  \"mod_root\": {},\n  \"output_dir\": {},\n  \"destination_root\": {},\n  \"launcher_descriptor\": {},\n  \"runtime_release_gate\": {},\n  \"source_files\": {},\n  \"written_files\": {},\n  \"rollback_plan\": {},\n  \"rule\": {}\n}}\n",
-        json_str("hoi4skill.export_mod_manifest.v1"),
-        json_str(&root.display().to_string()),
-        json_str(&output_dir.display().to_string()),
-        json_str(&destination_root.display().to_string()),
-        json_str(&launcher_descriptor.display().to_string()),
-        json_optional_str(runtime_release_gate.map(|path| path.display().to_string()).as_deref()),
-        json_array(source_files),
-        json_array(written_files),
-        json_str(&rollback.display().to_string()),
-        json_str("manifest records local paths and generated reports only; it does not embed game or parent-mod source code")
-    )
+    json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.export_mod_manifest.v1",
+        "mod_root" => root.to_string_lossy(),
+        "output_dir" => output_dir.to_string_lossy(),
+        "destination_root" => destination_root.to_string_lossy(),
+        "launcher_descriptor" => launcher_descriptor.to_string_lossy(),
+        "runtime_release_gate" => runtime_release_gate.map(|path| path.to_string_lossy()).as_deref(),
+        "source_files" => source_files,
+        "written_files" => written_files,
+        "rollback_plan" => rollback.to_string_lossy(),
+        "rule" => "manifest records local paths and generated reports only; it does not embed game or parent-mod source code",
+    })
 }
 
 pub fn focus_idea_titles(text: &str) -> Vec<String> {

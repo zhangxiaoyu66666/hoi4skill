@@ -79,14 +79,13 @@ pub fn writer_coverage_rows() -> Vec<WriterCoverageRow> {
 }
 
 pub fn writer_coverage_row_json(row: &WriterCoverageRow) -> String {
-    format!(
-        "{{\"system\": {}, \"command\": {}, \"status\": {}, \"mutation\": {}, \"final_gate\": {}}}",
-        json_str(row.system),
-        json_str(row.command),
-        json_str(row.status),
-        json_str(row.mutation),
-        json_str(row.final_gate)
-    )
+    json::report_object! {
+        "system" => row.system,
+        "command" => row.command,
+        "status" => row.status,
+        "mutation" => row.mutation,
+        "final_gate" => row.final_gate,
+    }
 }
 
 pub fn code_templates() -> Vec<CodeTemplate> {
@@ -175,24 +174,24 @@ pub fn render_author_transaction_json(
     title: &str,
     effect_text: &str,
 ) -> String {
-    format!(
-        "{{\n  \"schema\": {},\n  \"ok\": true,\n  \"status\": {},\n  \"kind\": {},\n  \"id\": {},\n  \"title\": {},\n  \"effect_text\": {},\n  \"operations\": {},\n  \"next_commands\": {}\n}}\n",
-        json_str("hoi4skill.author_mod_intent.v1"),
-        json_str("transaction_planned"),
-        json_str(kind),
-        json_str(id),
-        json_str(title),
-        json_str(effect_text),
-        json_array(&[
-            "register-content".to_string(),
-            "code-template-recommend".to_string(),
-            "assemble-code after symbol-registration-audit and scope-compat-audit pass".to_string(),
-        ]),
-        json_array(&[
-            "hoi4skill apply-author-transaction --input <transaction.json> --execute --output .hoi4skill/content_registry.json".to_string(),
-            "hoi4skill symbol-registration-audit --kind modifier --symbol <modifier> --require-passed".to_string(),
-        ])
-    )
+    json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.author_mod_intent.v1",
+        "ok" => true,
+        "status" => "transaction_planned",
+        "kind" => kind,
+        "id" => id,
+        "title" => title,
+        "effect_text" => effect_text,
+        "operations" => [
+            "register-content",
+            "code-template-recommend",
+            "assemble-code after symbol-registration-audit and scope-compat-audit pass",
+        ],
+        "next_commands" => [
+            "hoi4skill apply-author-transaction --input <transaction.json> --execute --output .hoi4skill/content_registry.json",
+            "hoi4skill symbol-registration-audit --kind modifier --symbol <modifier> --require-passed",
+        ],
+    })
 }
 
 pub fn mod_transaction_contains_raw_clausewitz(text: &str) -> bool {
@@ -305,24 +304,23 @@ pub fn mod_transaction_operation_json(
     ok: bool,
     blocker: Option<&str>,
 ) -> String {
-    format!(
-        "    {{\"operation_id\": {}, \"lane\": {}, \"system\": {}, \"intent_kind\": {}, \"status\": {}, \"target_file\": {}, \"changed_file\": {}, \"source_kind\": {}, \"source_evidence\": {}, \"risk\": {}, \"writer\": {}, \"required_scopes\": {}, \"required_symbols\": {}, \"ok\": {}, \"blocker\": {}}}",
-        json_str(operation_id),
-        json_str(system),
-        json_str(system),
-        json_str(intent_kind),
-        json_str(status),
-        json_str(changed_file),
-        json_str(changed_file),
-        json_str(source_kind),
-        json_str(source_evidence),
-        json_str(risk),
-        json_str(writer),
-        json_array(required_scopes),
-        json_array(required_symbols),
-        json_bool(ok),
-        json_optional_str(blocker)
-    )
+    json::report_object! {
+        "operation_id" => operation_id,
+        "lane" => system,
+        "system" => system,
+        "intent_kind" => intent_kind,
+        "status" => status,
+        "target_file" => changed_file,
+        "changed_file" => changed_file,
+        "source_kind" => source_kind,
+        "source_evidence" => source_evidence,
+        "risk" => risk,
+        "writer" => writer,
+        "required_scopes" => required_scopes,
+        "required_symbols" => required_symbols,
+        "ok" => ok,
+        "blocker" => blocker,
+    }
 }
 
 pub fn mod_transaction_required_scopes(system: &str) -> Vec<String> {
@@ -496,51 +494,37 @@ fn mod_transaction_json_string_values(text: &str, key: &str) -> Vec<String> {
 }
 
 pub fn mod_transaction_rollback_record_json_array(changed_files: &[String]) -> String {
-    changed_files
+    let rows = changed_files
         .iter()
         .enumerate()
         .map(|(index, file)| {
-            format!(
-                "    {{\"id\": {}, \"target_file\": {}, \"strategy\": {}, \"required_before_write\": true}}",
-                json_str(&format!("rollback_{:03}", index + 1)),
-                json_str(file),
-                json_str("backup_or_vcs_restore")
-            )
+            json::record!({
+                "id": format!("rollback_{:03}", index + 1),
+                "target_file": file,
+                "strategy": "backup_or_vcs_restore",
+                "required_before_write": true,
+            })
         })
-        .collect::<Vec<_>>()
-        .join(",\n")
+        .collect::<Vec<_>>();
+    json::report_entries(&rows, true)
 }
 
 pub fn mod_transaction_review_pack_contract_json() -> String {
-    let mut map = BTreeMap::new();
-    map.insert(
-        "required_fields".to_string(),
-        json_array(&[
-            "operations".to_string(),
-            "dependency_graph".to_string(),
-            "changed_files".to_string(),
-            "created_files".to_string(),
-            "deleted_files".to_string(),
-            "rollback_records".to_string(),
-            "questions".to_string(),
-            "blockers".to_string(),
-            "final_gates".to_string(),
-        ]),
-    );
-    map.insert(
-        "apply_requirements".to_string(),
-        json_array(&[
-            "--execute".to_string(),
-            "--final-check".to_string(),
-            "--atomic".to_string(),
-            "--require-passed".to_string(),
-        ]),
-    );
-    map.insert(
-        "writer_boundary".to_string(),
-        json_str("writers consume ModTransaction operations and may not bypass review pack"),
-    );
-    json_raw_object(&map)
+    json::report_object! {
+        "apply_requirements" => [ "--execute", "--final-check", "--atomic", "--require-passed", ],
+        "required_fields" => [
+            "operations",
+            "dependency_graph",
+            "changed_files",
+            "created_files",
+            "deleted_files",
+            "rollback_records",
+            "questions",
+            "blockers",
+            "final_gates",
+        ],
+        "writer_boundary" => "writers consume ModTransaction operations and may not bypass review pack",
+    }
 }
 
 pub fn mod_transaction_review_pack_json(
@@ -548,32 +532,17 @@ pub fn mod_transaction_review_pack_json(
     changed_path: &Path,
     rollback_path: &Path,
 ) -> String {
-    let mut map = BTreeMap::new();
-    map.insert(
-        "output_dir".to_string(),
-        json_str(&output_dir.display().to_string()),
-    );
-    map.insert(
-        "changed_files_report".to_string(),
-        json_str(&changed_path.display().to_string()),
-    );
-    map.insert(
-        "rollback_plan".to_string(),
-        json_str(&rollback_path.display().to_string()),
-    );
-    map.insert(
-        "ready_for_downstream_writers".to_string(),
-        json_bool(true).to_string(),
-    );
-    map.insert(
-        "rules".to_string(),
-        json_array(&[
-            "review pack is generated before downstream writer mutation".to_string(),
-            "rollback plan must be preserved with the apply report".to_string(),
-            "changed_files are the only repair/apply surface for follow-up agents".to_string(),
-        ]),
-    );
-    json_raw_object(&map)
+    json::report_object! {
+        "changed_files_report" => changed_path.to_string_lossy(),
+        "output_dir" => output_dir.to_string_lossy(),
+        "ready_for_downstream_writers" => true,
+        "rollback_plan" => rollback_path.to_string_lossy(),
+        "rules" => [
+            "review pack is generated before downstream writer mutation",
+            "rollback plan must be preserved with the apply report",
+            "changed_files are the only repair/apply surface for follow-up agents",
+        ],
+    }
 }
 
 pub fn mod_transaction_intent_source(
@@ -657,22 +626,27 @@ pub fn render_author_one_shot_plan_json(
     effect_text: &str,
     transaction: &str,
 ) -> String {
-    format!(
-        "{{\n  \"schema\": {},\n  \"ok\": true,\n  \"status\": {},\n  \"direct_write\": false,\n  \"request\": {},\n  \"transaction_plan\": {},\n  \"registered_items\": [{{\"kind\": {}, \"id\": {}, \"title\": {}, \"effect_text\": {}}}],\n  \"questions\": [],\n  \"blockers\": [],\n  \"next_commands\": {},\n  \"rule\": {}\n}}\n",
-        json_str("hoi4skill.author_one_shot_plan.v1"),
-        json_str("transaction_plan_ready"),
-        json_str(request),
-        transaction,
-        json_str(kind),
-        json_str(id),
-        json_str(title),
-        json_str(effect_text),
-        json_array(&[
-            "hoi4skill apply-author-transaction --input <plan.transaction_plan> --execute --final-check".to_string(),
-            "hoi4skill validate <mod-root> --game-root <HOI4 root> --strict-code-index".to_string(),
-        ]),
-        json_str("author-one-shot never writes final game files; every ID must be registered and applied through reviewable transaction gates")
-    )
+    json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.author_one_shot_plan.v1",
+        "ok" => true,
+        "status" => "transaction_plan_ready",
+        "direct_write" => false,
+        "request" => request,
+        "transaction_plan" => json::embedded(transaction),
+        "registered_items" => [json::record!({
+            "kind": kind,
+            "id": id,
+            "title": title,
+            "effect_text": effect_text,
+        })],
+        "questions" => [] as [(); 0],
+        "blockers" => [] as [(); 0],
+        "next_commands" => [
+            "hoi4skill apply-author-transaction --input <plan.transaction_plan> --execute --final-check",
+            "hoi4skill validate <mod-root> --game-root <HOI4 root> --strict-code-index",
+        ],
+        "rule" => "author-one-shot never writes final game files; every ID must be registered and applied through reviewable transaction gates",
+    })
 }
 
 pub fn render_content_registry_json(
@@ -682,37 +656,33 @@ pub fn render_content_registry_json(
     effect_text: &str,
     status: &str,
 ) -> String {
-    format!(
-        "{{\n  \"schema\": {},\n  \"ok\": true,\n  \"status\": {},\n  \"records\": [{{\"kind\": {}, \"id\": {}, \"title\": {}, \"effect_text\": {}}}],\n  \"rule\": {}\n}}\n",
-        json_str("hoi4skill.content_registry.v1"),
-        json_str(status),
-        json_str(kind),
-        json_str(id),
-        json_str(title),
-        json_str(effect_text),
-        json_str("registered content may be referenced by later writers; unregistered IDs must not be assembled into final code")
-    )
+    json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.content_registry.v1",
+        "ok" => true,
+        "status" => status,
+        "records" => [json::record!({
+            "kind": kind,
+            "id": id,
+            "title": title,
+            "effect_text": effect_text,
+        })],
+        "rule" => "registered content may be referenced by later writers; unregistered IDs must not be assembled into final code",
+    })
 }
 
 pub fn render_code_templates(templates: &[CodeTemplate]) -> String {
-    templates
+    let rows = templates
         .iter()
         .map(|template| {
-            let fields = template
-                .required_fields
-                .iter()
-                .map(|field| (*field).to_string())
-                .collect::<Vec<_>>();
-            format!(
-                "{{\"id\": {}, \"kind\": {}, \"required_fields\": {}, \"note\": {}}}",
-                json_str(template.id),
-                json_str(template.kind),
-                json_array(&fields),
-                json_str(template.note)
-            )
+            json::record!({
+                "id": template.id,
+                "kind": template.kind,
+                "required_fields": template.required_fields,
+                "note": template.note,
+            })
         })
-        .collect::<Vec<_>>()
-        .join(", ")
+        .collect::<Vec<_>>();
+    json::report_entries(&rows, false)
 }
 
 pub fn json_field(text: &str, field: &str) -> Option<String> {

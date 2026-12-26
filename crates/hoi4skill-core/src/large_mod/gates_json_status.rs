@@ -194,14 +194,13 @@ pub fn work_package_run_content_lanes(
     ]
     .into_iter()
     .map(|(kind, input, model_input, writer, final_gate)| {
-        format!(
-            "{{\"kind\": {}, \"input\": {}, \"model_input\": {}, \"writer_or_checker\": {}, \"final_gate\": {}}}",
-            json_str(kind),
-            json_str(&input.display().to_string()),
-            json_str(model_input),
-            json_str(&writer),
-            json_str(final_gate)
-        )
+        json::report_object! {
+            "kind" => kind,
+            "input" => input.to_string_lossy(),
+            "model_input" => model_input,
+            "writer_or_checker" => writer,
+            "final_gate" => final_gate,
+        }
     })
     .collect()
 }
@@ -222,12 +221,13 @@ pub fn work_package_run_ai_output_contract_json() -> String {
         "English localisation or extra systems unless the literal user request authorizes them".to_string(),
         "placeholder ids, TODO script, invented tags, invented icons, or invented leader tokens".to_string(),
     ];
-    format!(
-        "{{\"schema\": {}, \"model_final_code_allowed\": false, \"rust_writer_required\": true, \"allowed_outputs\": {}, \"forbidden_outputs\": {}}}",
-        json_str("hoi4skill.ai_output_contract.v1"),
-        json_array(&allowed),
-        json_array(&forbidden),
-    )
+    json::report_object! {
+        "schema" => "hoi4skill.ai_output_contract.v1",
+        "model_final_code_allowed" => false,
+        "rust_writer_required" => true,
+        "allowed_outputs" => allowed,
+        "forbidden_outputs" => forbidden,
+    }
 }
 
 pub fn work_package_run_evidence_commands(
@@ -434,11 +434,10 @@ pub fn work_package_run_artifacts(
     ]
     .into_iter()
     .map(|(kind, path)| {
-        format!(
-            "{{\"kind\": {}, \"path\": {}}}",
-            json_str(kind),
-            json_str(&path.display().to_string())
-        )
+        json::report_object! {
+            "kind" => kind,
+            "path" => path.to_string_lossy(),
+        }
     })
     .collect()
 }
@@ -967,14 +966,13 @@ impl LargeModAiOutputInsuranceAnalysis {
         if !self.suspicious_code_tokens.is_empty() {
             findings.push("suspicious_code_tokens_require_indexed_writer_validation".to_string());
         }
-        format!(
-            "{{\"direct_clausewitz_code\": {}, \"dynamic_modifier_as_national_spirit\": {}, \"suspicious_code_tokens\": {}, \"blocking_count\": {}, \"findings\": {}}}",
-            json_bool(self.direct_clausewitz_code),
-            json_bool(self.dynamic_modifier_as_national_spirit),
-            json_array(&self.suspicious_code_tokens),
-            self.blocking_count(),
-            json_array(&findings),
-        )
+        json::report_object! {
+            "direct_clausewitz_code" => self.direct_clausewitz_code,
+            "dynamic_modifier_as_national_spirit" => self.dynamic_modifier_as_national_spirit,
+            "suspicious_code_tokens" => self.suspicious_code_tokens,
+            "blocking_count" => self.blocking_count(),
+            "findings" => findings,
+        }
     }
 }
 
@@ -1066,18 +1064,26 @@ pub(super) fn large_mod_ai_output_insurance_repair_plan_json(
     let root = mod_root.display().to_string();
     let game = game_root.unwrap_or("<HOI4 root>");
     if analysis.direct_clausewitz_code {
-        steps.push(format!(
-            "{{\"id\": \"direct_clausewitz_code\", \"severity\": \"blocking\", \"required_route\": \"convert intent to writer-owned inputs before final script output\", \"forbidden_fallback\": \"do not paste AI Clausewitz directly into final mod files\", \"commands\": {}}}",
-            json_array(&[format!("hoi4skill compile-intent --kind auto --game-root {game} --strict-code-index --text <natural-language-effect>"),
-                format!("hoi4skill run-work-package --mod-root {root} --package {} --game-root {game} --execute", package.id)])
-        ));
+        steps.push(json::report_object! {
+                    "id" => "direct_clausewitz_code",
+                    "severity" => "blocking",
+                    "required_route" => "convert intent to writer-owned inputs before final script output",
+                    "forbidden_fallback" => "do not paste AI Clausewitz directly into final mod files",
+                    "commands" => [
+                        format!("hoi4skill compile-intent --kind auto --game-root {game} --strict-code-index --text <natural-language-effect>"), format!("hoi4skill run-work-package --mod-root {root} --package {} --game-root {game} --execute", package.id),
+                    ],
+                });
     }
     if analysis.dynamic_modifier_as_national_spirit {
-        steps.push(format!(
-            "{{\"id\": \"dynamic_modifier_as_national_spirit\", \"severity\": \"blocking\", \"required_route\": \"regenerate dynamic_modifier_intent and use verified dynamic modifier/scripted_effect protocol\", \"forbidden_fallback\": \"do not replace add_dynamic_modifier/scripted_effect protocol with add_ideas, remove_ideas, has_idea, or swap_ideas\", \"commands\": {}}}",
-            json_array(&[format!("hoi4skill plan-dynamic-modifier-change --mod-path {root} --game-root {game} --strict-code-index --text <dynamic modifier intent>"),
-                format!("hoi4skill large-mod-ai-output-insurance --mod-root {root} --package {} --input <failed_output.md> --game-root {game}", package.id)])
-        ));
+        steps.push(json::report_object! {
+                    "id" => "dynamic_modifier_as_national_spirit",
+                    "severity" => "blocking",
+                    "required_route" => "regenerate dynamic_modifier_intent and use verified dynamic modifier/scripted_effect protocol",
+                    "forbidden_fallback" => "do not replace add_dynamic_modifier/scripted_effect protocol with add_ideas, remove_ideas, has_idea, or swap_ideas",
+                    "commands" => [
+                        format!("hoi4skill plan-dynamic-modifier-change --mod-path {root} --game-root {game} --strict-code-index --text <dynamic modifier intent>"), format!("hoi4skill large-mod-ai-output-insurance --mod-root {root} --package {} --input <failed_output.md> --game-root {game}", package.id),
+                    ],
+                });
     }
     if !analysis.suspicious_code_tokens.is_empty() {
         let mut commands = Vec::new();
@@ -1086,26 +1092,36 @@ pub(super) fn large_mod_ai_output_insurance_repair_plan_json(
                 "hoi4skill check-code-symbol --game-root {game} --mod-path {root} --symbol {token}"
             ));
         }
-        steps.push(format!(
-            "{{\"id\": \"suspicious_code_tokens\", \"severity\": \"blocking\", \"required_route\": \"verify every symbol through strict code index or semantic candidates before writer rerun\", \"forbidden_fallback\": \"do not silently rename, drop, or invent unindexed effects, triggers, ideas, sprites, tags, or modifiers\", \"symbols\": {}, \"commands\": {}}}",
-            json_array(&analysis.suspicious_code_tokens.iter().take(20).cloned().collect::<Vec<_>>()),
-            json_array(&commands)
-        ));
+        steps.push(json::report_object! {
+                    "id" => "suspicious_code_tokens",
+                    "severity" => "blocking",
+                    "required_route" => "verify every symbol through strict code index or semantic candidates before writer rerun",
+                    "forbidden_fallback" => "do not silently rename, drop, or invent unindexed effects, triggers, ideas, sprites, tags, or modifiers",
+                    "symbols" => analysis.suspicious_code_tokens.iter().take(20).cloned().collect::<Vec<_>>(),
+                    "commands" => commands,
+                });
     }
     if ai_output_mentions_localisation_placeholder_or_icon(source) {
-        steps.push(format!(
-            "{{\"id\": \"localisation_placeholder_or_icon\", \"severity\": \"review\", \"required_route\": \"route icons, flags, colour codes, leaders, country aliases, and cosmetic tags through localisation_placeholders plus strict validation\", \"forbidden_fallback\": \"do not invent spriteType, cosmetic tag, country tag, scripted localisation, or icon aliases when local evidence is missing\", \"commands\": {}}}",
-            json_array(&[format!("hoi4skill author-placeholder-plan --mod-root {root} --game-root {game} --text <localisation prose>"),
-                format!("hoi4skill check-text-alignment --mod-root {root} --input <user request>")])
-        ));
+        steps.push(json::report_object! {
+                    "id" => "localisation_placeholder_or_icon",
+                    "severity" => "review",
+                    "required_route" => "route icons, flags, colour codes, leaders, country aliases, and cosmetic tags through localisation_placeholders plus strict validation",
+                    "forbidden_fallback" => "do not invent spriteType, cosmetic tag, country tag, scripted localisation, or icon aliases when local evidence is missing",
+                    "commands" => [
+                        format!("hoi4skill author-placeholder-plan --mod-root {root} --game-root {game} --text <localisation prose>"), format!("hoi4skill check-text-alignment --mod-root {root} --input <user request>"),
+                    ],
+                });
     }
     if steps.is_empty() {
-        steps.push(format!(
-            "{{\"id\": \"no_blocking_pattern_detected\", \"severity\": \"review\", \"required_route\": \"still use retrieved local evidence and writer-owned inputs before accepting the output\", \"forbidden_fallback\": \"do not treat no pattern match as permission to bypass validate --strict-code-index\", \"queries\": {}}}",
-            json_array(&queries.iter().take(20).cloned().collect::<Vec<_>>())
-        ));
+        steps.push(json::report_object! {
+                    "id" => "no_blocking_pattern_detected",
+                    "severity" => "review",
+                    "required_route" => "still use retrieved local evidence and writer-owned inputs before accepting the output",
+                    "forbidden_fallback" => "do not treat no pattern match as permission to bypass validate --strict-code-index",
+                    "queries" => queries.iter().take(20).cloned().collect::<Vec<_>>(),
+                });
     }
-    format!("[{}]", steps.join(", "))
+    json::report_json(&json::embedded_rows(&steps))
 }
 
 pub(super) fn large_mod_ai_output_insurance_repair_plan_markdown(
@@ -1180,24 +1196,24 @@ pub fn large_mod_ai_output_insurance_json(
             package.id
         ),
     ];
-    format!(
-        "{{\n  \"schema\": \"hoi4skill.ai_output_insurance.v1\",\n  \"status\": {},\n  \"retrieval_ok\": {},\n  \"mod\": {},\n  \"acronym\": {},\n  \"mod_root\": {},\n  \"game_root\": {},\n  \"package\": {},\n  \"source_line_count\": {},\n  \"query_count\": {},\n  \"queries\": {},\n  \"analysis\": {},\n  \"repair_plan\": {},\n  \"retrieved_context\": {},\n  \"next_commands\": {},\n  \"stop_conditions\": {}\n}}\n",
-        json_str(&payload.status),
-        json_bool(retrieval_ok),
-        json_str(&blueprint.name),
-        json_str(&blueprint.acronym),
-        json_str(&mod_root.display().to_string()),
-        json_optional_str(game_root),
-        json_str(&package.id),
-        source_line_count,
-        queries.len(),
-        json_array(&queries.iter().take(60).cloned().collect::<Vec<_>>()),
-        analysis.to_json(),
-        repair_plan,
-        payload.json,
-        json_array(&next_commands),
-        json_array(&large_mod_ai_output_insurance_stop_conditions()),
-    )
+    json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.ai_output_insurance.v1",
+        "status" => payload.status,
+        "retrieval_ok" => retrieval_ok,
+        "mod" => blueprint.name,
+        "acronym" => blueprint.acronym,
+        "mod_root" => mod_root.to_string_lossy(),
+        "game_root" => game_root,
+        "package" => package.id,
+        "source_line_count" => source_line_count,
+        "query_count" => queries.len(),
+        "queries" => queries.iter().take(60).cloned().collect::<Vec<_>>(),
+        "analysis" => json::embedded(&analysis.to_json()),
+        "repair_plan" => json::embedded(&repair_plan),
+        "retrieved_context" => json::embedded(&payload.json),
+        "next_commands" => next_commands,
+        "stop_conditions" => large_mod_ai_output_insurance_stop_conditions(),
+    })
 }
 
 pub fn large_mod_ai_output_insurance_markdown(
@@ -1362,41 +1378,37 @@ pub fn work_package_run_retrieved_repair_json(
         .iter()
         .take(30)
         .map(|symbol| {
-            format!(
-                "{{\"category\": {}, \"kind\": {}, \"symbol\": {}}}",
-                json_str(symbol.category),
-                json_str(symbol.kind),
-                json_str(&symbol.symbol)
-            )
+            json::report_object! {
+                "category" => symbol.category,
+                "kind" => symbol.kind,
+                "symbol" => symbol.symbol,
+            }
         })
-        .collect::<Vec<_>>()
-        .join(", ");
+        .collect::<Vec<_>>();
     let example_json = examples
         .iter()
         .take(12)
         .map(|example| {
-            format!(
-                "{{\"system\": {}, \"symbol\": {}, \"source\": {}, \"code\": {}}}",
-                json_str(&example.system),
-                json_str(&example.symbol),
-                json_str(&example.source),
-                json_str(&truncate_chars(&example.code, 8_000))
-            )
+            json::report_object! {
+                "system" => example.system,
+                "symbol" => example.symbol,
+                "source" => example.source,
+                "code" => truncate_chars(&example.code, 8_000),
+            }
         })
-        .collect::<Vec<_>>()
-        .join(", ");
-    format!(
-        "{{\n  \"schema\": \"hoi4skill.work_package_retrieved_repair_context.v1\",\n  \"status\": {},\n  \"package\": {},\n  \"mod_root\": {},\n  \"game_root\": {},\n  \"retrieval_error\": {},\n  \"queries\": {},\n  \"related_symbols\": [{}],\n  \"examples\": [{}],\n  \"anti_hallucination_rule\": {}\n}}\n",
-        json_str(status),
-        json_str(&package.id),
-        json_str(&mod_root.display().to_string()),
-        json_optional_str(game_root),
-        json_optional_str(reason),
-        json_array(&queries.iter().take(40).cloned().collect::<Vec<_>>()),
-        symbol_json,
-        example_json,
-        json_str("If status is not ok or no related local evidence exists, fail generation or ask the user instead of inventing HOI4 code.")
-    )
+        .collect::<Vec<_>>();
+    json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.work_package_retrieved_repair_context.v1",
+        "status" => status,
+        "package" => package.id,
+        "mod_root" => mod_root.to_string_lossy(),
+        "game_root" => game_root,
+        "retrieval_error" => reason,
+        "queries" => queries.iter().take(40).cloned().collect::<Vec<_>>(),
+        "related_symbols" => json::embedded_rows(&symbol_json),
+        "examples" => json::embedded_rows(&example_json),
+        "anti_hallucination_rule" => "If status is not ok or no related local evidence exists, fail generation or ask the user instead of inventing HOI4 code.",
+    })
 }
 
 pub fn work_package_run_failed_output_markdown(
@@ -1458,44 +1470,41 @@ pub fn work_package_run_execution_report_json(
     repair_bundle: Option<&Path>,
 ) -> String {
     let step_json = work_package_run_step_entries_json(steps);
-    format!(
-        "{{\n  \"schema\": \"hoi4skill.work_package_run_execution.v1\",\n  \"status\": {},\n  \"ok\": {},\n  \"mod\": {},\n  \"package\": {},\n  \"mod_root\": {},\n  \"game_root\": {},\n  \"output_dir\": {},\n  \"error\": {},\n  \"repair_bundle\": {},\n  \"steps\": [{}]\n}}\n",
-        json_str(status),
-        json_bool(status == "ok"),
-        json_str(&blueprint.name),
-        json_str(&package.id),
-        json_str(&mod_root.display().to_string()),
-        json_optional_str(game_root),
-        json_str(&output_dir.display().to_string()),
-        json_optional_str(error),
-        json_optional_str(repair_bundle.map(|path| path.display().to_string()).as_deref()),
-        step_json,
-    )
+    json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.work_package_run_execution.v1",
+        "status" => status,
+        "ok" => status == "ok",
+        "mod" => blueprint.name,
+        "package" => package.id,
+        "mod_root" => mod_root.to_string_lossy(),
+        "game_root" => game_root,
+        "output_dir" => output_dir.to_string_lossy(),
+        "error" => error,
+        "repair_bundle" => repair_bundle.map(|path| path.to_string_lossy()).as_deref(),
+        "steps" => json::embedded_rows(&step_json),
+    })
 }
 
 pub fn work_package_run_steps_json(schema: &str, steps: &[WorkPackageRunStep]) -> String {
-    format!(
-        "{{\n  \"schema\": {},\n  \"steps\": [{}]\n}}\n",
-        json_str(schema),
-        work_package_run_step_entries_json(steps)
-    )
+    json::with_newline(json::report_object! {
+        "schema" => schema,
+        "steps" => json::embedded_rows(&work_package_run_step_entries_json(steps)),
+    })
 }
 
-pub(super) fn work_package_run_step_entries_json(steps: &[WorkPackageRunStep]) -> String {
+pub(super) fn work_package_run_step_entries_json(steps: &[WorkPackageRunStep]) -> Vec<String> {
     steps
         .iter()
         .map(|step| {
-            format!(
-                "{{\"kind\": {}, \"name\": {}, \"command\": {}, \"status\": {}, \"error\": {}}}",
-                json_str(&step.kind),
-                json_str(&step.name),
-                json_str(&step.command),
-                json_str(&step.status),
-                json_optional_str(step.error.as_deref())
-            )
+            json::report_object! {
+                "kind" => step.kind,
+                "name" => step.name,
+                "command" => step.command,
+                "status" => step.status,
+                "error" => step.error.as_deref(),
+            }
         })
         .collect::<Vec<_>>()
-        .join(",\n    ")
 }
 
 pub fn work_package_claim_json(
@@ -1530,26 +1539,28 @@ pub fn work_package_claim_json(
             package.id, package.id
         ),
     ];
-    format!(
-        "{{\n  \"schema\": \"hoi4skill.work_package_claim.v1\",\n  \"mod\": {},\n  \"acronym\": {},\n  \"mod_root\": {},\n  \"blueprint\": {},\n  \"claim_path\": {},\n  \"assignee\": {},\n  \"can_start\": {},\n  \"state\": {},\n  \"package\": {{\n    \"id\": {},\n    \"kind\": {},\n    \"title\": {}\n  }},\n  \"depends_on\": {},\n  \"blocked_by\": {},\n  \"allowed_paths\": {},\n  \"identity_terms\": {},\n  \"commands\": {},\n  \"stop_conditions\": {}\n}}\n",
-        json_str(&blueprint.name),
-        json_str(&blueprint.acronym),
-        json_str(&root),
-        json_str(&blueprint_path.display().to_string()),
-        json_str(&output.display().to_string()),
-        json_str(assignee),
-        json_bool(can_start),
-        json_str(&start_state.state),
-        json_str(&package.id),
-        json_str(&package.kind),
-        json_str(&package.title),
-        json_array(&start_state.dependencies),
-        json_array(&start_state.blocked_by),
-        json_array(&work_package_boundary_allowed_prefixes(package)),
-        json_array(&work_package_identity_terms(package, blueprint)),
-        json_array(&commands),
-        json_array(&work_package_claim_stop_conditions()),
-    )
+    json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.work_package_claim.v1",
+        "mod" => blueprint.name,
+        "acronym" => blueprint.acronym,
+        "mod_root" => root,
+        "blueprint" => blueprint_path.to_string_lossy(),
+        "claim_path" => output.to_string_lossy(),
+        "assignee" => assignee,
+        "can_start" => can_start,
+        "state" => start_state.state,
+        "package" => json::record!({
+            "id": package.id,
+            "kind": package.kind,
+            "title": package.title,
+        }),
+        "depends_on" => start_state.dependencies,
+        "blocked_by" => start_state.blocked_by,
+        "allowed_paths" => work_package_boundary_allowed_prefixes(package),
+        "identity_terms" => work_package_identity_terms(package, blueprint),
+        "commands" => commands,
+        "stop_conditions" => work_package_claim_stop_conditions(),
+    })
 }
 
 pub(super) fn work_package_claim_stop_conditions() -> Vec<String> {
@@ -1590,24 +1601,26 @@ pub fn work_package_claim_release_json(
             package.id
         ),
     ];
-    format!(
-        "{{\n  \"schema\": \"hoi4skill.work_package_claim_release.v1\",\n  \"mod\": {},\n  \"acronym\": {},\n  \"mod_root\": {},\n  \"blueprint\": {},\n  \"package\": {{\n    \"id\": {},\n    \"kind\": {},\n    \"title\": {}\n  }},\n  \"claim_path\": {},\n  \"release_path\": {},\n  \"previous_assignee\": {},\n  \"previous_state\": {},\n  \"released_by\": {},\n  \"reason\": {},\n  \"commands\": {},\n  \"stop_conditions\": {}\n}}\n",
-        json_str(&blueprint.name),
-        json_str(&blueprint.acronym),
-        json_str(&root),
-        json_str(&blueprint_path.display().to_string()),
-        json_str(&package.id),
-        json_str(&package.kind),
-        json_str(&package.title),
-        json_str(&claim_path.display().to_string()),
-        json_str(&release_path.display().to_string()),
-        json_optional_str(previous_assignee.as_deref()),
-        json_optional_str(previous_state.as_deref()),
-        json_str(released_by),
-        json_str(reason),
-        json_array(&commands),
-        json_array(&work_package_claim_release_stop_conditions()),
-    )
+    json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.work_package_claim_release.v1",
+        "mod" => blueprint.name,
+        "acronym" => blueprint.acronym,
+        "mod_root" => root,
+        "blueprint" => blueprint_path.to_string_lossy(),
+        "package" => json::record!({
+            "id": package.id,
+            "kind": package.kind,
+            "title": package.title,
+        }),
+        "claim_path" => claim_path.to_string_lossy(),
+        "release_path" => release_path.to_string_lossy(),
+        "previous_assignee" => previous_assignee.as_deref(),
+        "previous_state" => previous_state.as_deref(),
+        "released_by" => released_by,
+        "reason" => reason,
+        "commands" => commands,
+        "stop_conditions" => work_package_claim_release_stop_conditions(),
+    })
 }
 
 pub(super) fn work_package_claim_release_stop_conditions() -> Vec<String> {
@@ -1705,43 +1718,41 @@ pub fn work_package_claims_json(
             if claim.claim_status == "blocked_claim" || claim.claim_status == "needs_review" {
                 stale_or_blocked_count += 1;
             }
-            format!(
-                "{{\n      \"id\": {},\n      \"kind\": {},\n      \"title\": {},\n      \"claim_status\": {},\n      \"current_state\": {},\n      \"claim_state\": {},\n      \"assignee\": {},\n      \"claim_path\": {},\n      \"blocked_by\": {},\n      \"summary\": {}\n    }}",
-                json_str(&claim.id),
-                json_str(&claim.kind),
-                json_str(&claim.title),
-                json_str(&claim.claim_status),
-                json_str(&claim.current_state),
-                json_optional_str(claim.claim_state.as_deref()),
-                json_optional_str(claim.assignee.as_deref()),
-                json_str(&claim.claim_path.display().to_string()),
-                json_array(&claim.blocked_by),
-                json_array(&claim.summary),
-            )
+            json::report_object! {
+                "id" => claim.id,
+                "kind" => claim.kind,
+                "title" => claim.title,
+                "claim_status" => claim.claim_status,
+                "current_state" => claim.current_state,
+                "claim_state" => claim.claim_state.as_deref(),
+                "assignee" => claim.assignee.as_deref(),
+                "claim_path" => claim.claim_path.to_string_lossy(),
+                "blocked_by" => claim.blocked_by,
+                "summary" => claim.summary,
+            }
         })
-        .collect::<Vec<_>>()
-        .join(",\n");
+        .collect::<Vec<_>>();
     let next_commands = vec![
         format!("hoi4skill large-mod-execution-queue --mod-root {root} --output .hoi4skill/execution_queue.json"),
         format!("hoi4skill work-package-start-briefs --mod-root {root} --ready-only --output-dir .hoi4skill/start_briefs --output .hoi4skill/start_briefs_manifest.json"),
         format!("hoi4skill work-package-claims --mod-root {root} --output .hoi4skill/claims.json"),
         format!("hoi4skill work-package-release-claim --mod-root {root} --package <package_id> --released-by <assignee> --reason <reason>"),
     ];
-    format!(
-        "{{\n  \"schema\": \"hoi4skill.work_package_claims.v1\",\n  \"mod\": {},\n  \"acronym\": {},\n  \"mod_root\": {},\n  \"blueprint\": {},\n  \"claims_dir\": {},\n  \"package_count\": {},\n  \"claimed_count\": {},\n  \"unclaimed_count\": {},\n  \"stale_or_blocked_count\": {},\n  \"packages\": [\n{}\n  ],\n  \"next_commands\": {},\n  \"stop_conditions\": {}\n}}\n",
-        json_str(&blueprint.name),
-        json_str(&blueprint.acronym),
-        json_str(&root),
-        json_str(&blueprint_path.display().to_string()),
-        json_str(&claims_dir.display().to_string()),
-        packages.len(),
-        claimed_count,
-        unclaimed_count,
-        stale_or_blocked_count,
-        package_json,
-        json_array(&next_commands),
-        json_array(&work_package_claims_stop_conditions()),
-    )
+    json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.work_package_claims.v1",
+        "mod" => blueprint.name,
+        "acronym" => blueprint.acronym,
+        "mod_root" => root,
+        "blueprint" => blueprint_path.to_string_lossy(),
+        "claims_dir" => claims_dir.to_string_lossy(),
+        "package_count" => packages.len(),
+        "claimed_count" => claimed_count,
+        "unclaimed_count" => unclaimed_count,
+        "stale_or_blocked_count" => stale_or_blocked_count,
+        "packages" => json::embedded_rows(&package_json),
+        "next_commands" => next_commands,
+        "stop_conditions" => work_package_claims_stop_conditions(),
+    })
 }
 
 pub(super) fn work_package_claims_stop_conditions() -> Vec<String> {
@@ -1920,23 +1931,21 @@ pub fn large_mod_dispatch_gate_json(
                 "waiting"
             };
             blocking_count += blockers.len();
-            format!(
-                "{{\n      \"id\": {},\n      \"kind\": {},\n      \"title\": {},\n      \"dispatch_status\": {},\n      \"claim_status\": {},\n      \"current_state\": {},\n      \"assignee\": {},\n      \"claim_path\": {},\n      \"blocked_by\": {},\n      \"blockers\": {},\n      \"summary\": {}\n    }}",
-                json_str(&claim.id),
-                json_str(&claim.kind),
-                json_str(&claim.title),
-                json_str(dispatch_status),
-                json_str(&claim.claim_status),
-                json_str(&claim.current_state),
-                json_optional_str(claim.assignee.as_deref()),
-                json_str(&claim.claim_path.display().to_string()),
-                json_array(&claim.blocked_by),
-                json_array(&blockers),
-                json_array(&claim.summary),
-            )
+            json::report_object! {
+                "id" => claim.id,
+                "kind" => claim.kind,
+                "title" => claim.title,
+                "dispatch_status" => dispatch_status,
+                "claim_status" => claim.claim_status,
+                "current_state" => claim.current_state,
+                "assignee" => claim.assignee.as_deref(),
+                "claim_path" => claim.claim_path.to_string_lossy(),
+                "blocked_by" => claim.blocked_by,
+                "blockers" => blockers,
+                "summary" => claim.summary,
+            }
         })
-        .collect::<Vec<_>>()
-        .join(",\n");
+        .collect::<Vec<_>>();
     let dispatchable = blocking_count == 0;
     let next_commands = vec![
         format!("hoi4skill work-package-claims --mod-root {root} --output .hoi4skill/claims.json"),
@@ -1945,26 +1954,26 @@ pub fn large_mod_dispatch_gate_json(
         format!("hoi4skill work-package-claim --mod-root {root} --package <package_id> --assignee <assignee>"),
         format!("hoi4skill work-package-release-claim --mod-root {root} --package <package_id> --released-by <assignee> --reason <reason>"),
     ];
-    format!(
-        "{{\n  \"schema\": \"hoi4skill.large_mod_dispatch_gate.v1\",\n  \"dispatchable\": {},\n  \"allow_unclaimed\": {},\n  \"mod\": {},\n  \"acronym\": {},\n  \"mod_root\": {},\n  \"blueprint\": {},\n  \"claims_dir\": {},\n  \"package_count\": {},\n  \"claim_count\": {},\n  \"ready_unclaimed_count\": {},\n  \"blocked_claim_count\": {},\n  \"stale_claim_count\": {},\n  \"needs_review_count\": {},\n  \"blocking_count\": {},\n  \"packages\": [\n{}\n  ],\n  \"next_commands\": {},\n  \"stop_conditions\": {}\n}}\n",
-        json_bool(dispatchable),
-        json_bool(allow_unclaimed),
-        json_str(&blueprint.name),
-        json_str(&blueprint.acronym),
-        json_str(&root),
-        json_str(&blueprint_path.display().to_string()),
-        json_str(&claims_dir.display().to_string()),
-        packages.len(),
-        claim_count,
-        ready_unclaimed_count,
-        blocked_claim_count,
-        stale_claim_count,
-        needs_review_count,
-        blocking_count,
-        package_json,
-        json_array(&next_commands),
-        json_array(&large_mod_dispatch_gate_stop_conditions()),
-    )
+    json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.large_mod_dispatch_gate.v1",
+        "dispatchable" => dispatchable,
+        "allow_unclaimed" => allow_unclaimed,
+        "mod" => blueprint.name,
+        "acronym" => blueprint.acronym,
+        "mod_root" => root,
+        "blueprint" => blueprint_path.to_string_lossy(),
+        "claims_dir" => claims_dir.to_string_lossy(),
+        "package_count" => packages.len(),
+        "claim_count" => claim_count,
+        "ready_unclaimed_count" => ready_unclaimed_count,
+        "blocked_claim_count" => blocked_claim_count,
+        "stale_claim_count" => stale_claim_count,
+        "needs_review_count" => needs_review_count,
+        "blocking_count" => blocking_count,
+        "packages" => json::embedded_rows(&package_json),
+        "next_commands" => next_commands,
+        "stop_conditions" => large_mod_dispatch_gate_stop_conditions(),
+    })
 }
 
 pub(super) fn large_mod_dispatch_gate_stop_conditions() -> Vec<String> {
@@ -2049,47 +2058,43 @@ pub fn work_package_status_json(
         .map(|package| {
             let package_status = work_package_status(package, mod_root, needs_review);
             let next_commands = work_package_status_next_commands(package, &root);
-            format!(
-                "{{\n      \"id\": {},\n      \"kind\": {},\n      \"title\": {},\n      \"status\": {},\n      \"allowed_paths\": {},\n      \"deliverables\": {},\n      \"validation_steps\": {},\n      \"next_commands\": {}\n    }}",
-                json_str(&package.id),
-                json_str(&package.kind),
-                json_str(&package.title),
-                json_str(&package_status),
-                json_array(&package.allowed_paths),
-                json_array(&package.deliverables),
-                json_array(&package.validation_steps),
-                json_array(&next_commands),
-            )
+            json::report_object! {
+                "id" => package.id,
+                "kind" => package.kind,
+                "title" => package.title,
+                "status" => package_status,
+                "allowed_paths" => package.allowed_paths,
+                "deliverables" => package.deliverables,
+                "validation_steps" => package.validation_steps,
+                "next_commands" => next_commands,
+            }
         })
-        .collect::<Vec<_>>()
-        .join(",\n");
+        .collect::<Vec<_>>();
     let report_json = report_statuses
         .iter()
         .map(|report| {
-            format!(
-                "{{\n      \"path\": {},\n      \"schema\": {},\n      \"status\": {},\n      \"summary\": {}\n    }}",
-                json_str(&report.path.display().to_string()),
-                json_optional_str(report.schema.as_deref()),
-                json_str(&report.status),
-                json_array(&report.summary),
-            )
+            json::report_object! {
+                "path" => report.path.to_string_lossy(),
+                "schema" => report.schema.as_deref(),
+                "status" => report.status,
+                "summary" => report.summary,
+            }
         })
-        .collect::<Vec<_>>()
-        .join(",\n");
+        .collect::<Vec<_>>();
     let recommended_commands = work_package_status_recommended_commands(&root);
-    Ok(format!(
-        "{{\n  \"schema\": \"hoi4skill.work_package_status.v1\",\n  \"status\": {},\n  \"mod\": {},\n  \"acronym\": {},\n  \"mod_root\": {},\n  \"blueprint\": {},\n  \"package_count\": {},\n  \"report_count\": {},\n  \"packages\": [\n{}\n  ],\n  \"report_files\": [\n{}\n  ],\n  \"recommended_next_commands\": {}\n}}\n",
-        json_str(status),
-        json_str(&blueprint.name),
-        json_str(&blueprint.acronym),
-        json_str(&root),
-        json_str(&blueprint_path.display().to_string()),
-        packages.len(),
-        report_statuses.len(),
-        package_json,
-        report_json,
-        json_array(&recommended_commands),
-    ))
+    Ok(json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.work_package_status.v1",
+        "status" => status,
+        "mod" => blueprint.name,
+        "acronym" => blueprint.acronym,
+        "mod_root" => root,
+        "blueprint" => blueprint_path.to_string_lossy(),
+        "package_count" => packages.len(),
+        "report_count" => report_statuses.len(),
+        "packages" => json::embedded_rows(&package_json),
+        "report_files" => json::embedded_rows(&report_json),
+        "recommended_next_commands" => recommended_commands,
+    }))
 }
 
 pub fn work_package_status(
@@ -2201,13 +2206,12 @@ pub fn identify_work_packages_json(
                     work_package_match_for_path(&normalized, package, blueprint, strict_names).map(
                         |allowed_by| {
                             package_ids.insert(package.id.clone());
-                            format!(
-                                "{{\"id\": {}, \"kind\": {}, \"title\": {}, \"allowed_by\": {}}}",
-                                json_str(&package.id),
-                                json_str(&package.kind),
-                                json_str(&package.title),
-                                json_str(&allowed_by)
-                            )
+                            json::report_object! {
+                                "id" => package.id,
+                                "kind" => package.kind,
+                                "title" => package.title,
+                                "allowed_by" => allowed_by,
+                            }
                         },
                     )
                 })
@@ -2226,16 +2230,14 @@ pub fn identify_work_packages_json(
                     "ambiguous"
                 }
             };
-            format!(
-                "{{\n      \"path\": {},\n      \"normalized\": {},\n      \"status\": {},\n      \"matches\": [{}]\n    }}",
-                json_str(raw),
-                json_str(&normalized),
-                json_str(status),
-                matches.join(", ")
-            )
+            json::report_object! {
+                "path" => raw,
+                "normalized" => normalized,
+                "status" => status,
+                "matches" => json::embedded_rows(&matches),
+            }
         })
-        .collect::<Vec<_>>()
-        .join(",\n");
+        .collect::<Vec<_>>();
     let next_commands = package_ids
         .iter()
         .map(|id| {
@@ -2244,22 +2246,22 @@ pub fn identify_work_packages_json(
             )
         })
         .collect::<Vec<_>>();
-    format!(
-        "{{\n  \"schema\": \"hoi4skill.changed_work_packages.v1\",\n  \"mod\": {},\n  \"acronym\": {},\n  \"mod_root\": {},\n  \"blueprint\": {},\n  \"strict_names\": {},\n  \"package_count\": {},\n  \"changed_count\": {},\n  \"assigned_count\": {},\n  \"unassigned_count\": {},\n  \"ambiguous_count\": {},\n  \"affected_packages\": {},\n  \"changed_files\": [\n{}\n  ],\n  \"next_commands\": {}\n}}\n",
-        json_str(&blueprint.name),
-        json_str(&blueprint.acronym),
-        json_str(&root),
-        json_str(&blueprint_path.display().to_string()),
-        json_bool(strict_names),
-        packages.len(),
-        changed.len(),
-        assigned_count,
-        unassigned_count,
-        ambiguous_count,
-        json_array(&package_ids.into_iter().collect::<Vec<_>>()),
-        changed_json,
-        json_array(&next_commands),
-    )
+    json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.changed_work_packages.v1",
+        "mod" => blueprint.name,
+        "acronym" => blueprint.acronym,
+        "mod_root" => root,
+        "blueprint" => blueprint_path.to_string_lossy(),
+        "strict_names" => strict_names,
+        "package_count" => packages.len(),
+        "changed_count" => changed.len(),
+        "assigned_count" => assigned_count,
+        "unassigned_count" => unassigned_count,
+        "ambiguous_count" => ambiguous_count,
+        "affected_packages" => package_ids.into_iter().collect::<Vec<_>>(),
+        "changed_files" => json::embedded_rows(&changed_json),
+        "next_commands" => next_commands,
+    })
 }
 
 #[derive(Clone, Debug, Default)]
@@ -2295,13 +2297,12 @@ pub fn large_mod_changed_scope_json(
                             if package.kind == "country" {
                                 affected_country.insert(package.id.clone());
                             }
-                            format!(
-                                "{{\"id\": {}, \"kind\": {}, \"title\": {}, \"allowed_by\": {}}}",
-                                json_str(&package.id),
-                                json_str(&package.kind),
-                                json_str(&package.title),
-                                json_str(&allowed_by)
-                            )
+                            json::report_object! {
+                                "id" => package.id,
+                                "kind" => package.kind,
+                                "title" => package.title,
+                                "allowed_by" => allowed_by,
+                            }
                         },
                     )
                 })
@@ -2320,34 +2321,32 @@ pub fn large_mod_changed_scope_json(
                     "ambiguous"
                 }
             };
-            format!(
-                "{{\"path\": {}, \"normalized\": {}, \"status\": {}, \"matches\": [{}]}}",
-                json_str(raw),
-                json_str(&normalized),
-                json_str(status),
-                matches.join(", ")
-            )
+            json::report_object! {
+                "path" => raw,
+                "normalized" => normalized,
+                "status" => status,
+                "matches" => json::embedded_rows(&matches),
+            }
         })
-        .collect::<Vec<_>>()
-        .join(", ");
+        .collect::<Vec<_>>();
     let affected_packages = affected.into_iter().collect::<Vec<_>>();
     let affected_country_packages = affected_country.into_iter().collect::<Vec<_>>();
-    format!(
-        "{{\n  \"schema\": \"hoi4skill.large_mod_changed_scope.v1\",\n  \"mod\": {},\n  \"acronym\": {},\n  \"mod_root\": {},\n  \"blueprint\": {},\n  \"changed_count\": {},\n  \"assigned_count\": {},\n  \"unassigned_count\": {},\n  \"ambiguous_count\": {},\n  \"expected_package_count\": {},\n  \"expected_country_package_count\": {},\n  \"affected_packages\": {},\n  \"affected_country_packages\": {},\n  \"changed_files\": [{}]\n}}\n",
-        json_str(&blueprint.name),
-        json_str(&blueprint.acronym),
-        json_str(&mod_root.display().to_string()),
-        json_str(&blueprint_path.display().to_string()),
-        changed.len(),
-        assigned_count,
-        unassigned_count,
-        ambiguous_count,
-        affected_packages.len(),
-        affected_country_packages.len(),
-        json_array(&affected_packages),
-        json_array(&affected_country_packages),
-        changed_json,
-    )
+    json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.large_mod_changed_scope.v1",
+        "mod" => blueprint.name,
+        "acronym" => blueprint.acronym,
+        "mod_root" => mod_root.to_string_lossy(),
+        "blueprint" => blueprint_path.to_string_lossy(),
+        "changed_count" => changed.len(),
+        "assigned_count" => assigned_count,
+        "unassigned_count" => unassigned_count,
+        "ambiguous_count" => ambiguous_count,
+        "expected_package_count" => affected_packages.len(),
+        "expected_country_package_count" => affected_country_packages.len(),
+        "affected_packages" => affected_packages,
+        "affected_country_packages" => affected_country_packages,
+        "changed_files" => json::embedded_rows(&changed_json),
+    })
 }
 
 pub fn split_changed_work_packages_json(
@@ -2412,15 +2411,13 @@ pub fn split_changed_work_packages_json(
     let generated_json = generated
         .iter()
         .map(|(id, path, count)| {
-            format!(
-                "{{\"package\": {}, \"path\": {}, \"changed_count\": {}}}",
-                json_str(id),
-                json_str(&path.display().to_string()),
-                count
-            )
+            json::report_object! {
+                "package" => id,
+                "path" => path.to_string_lossy(),
+                "changed_count" => count,
+            }
         })
-        .collect::<Vec<_>>()
-        .join(", ");
+        .collect::<Vec<_>>();
     let next_commands = generated
         .iter()
         .filter(|(_, _, count)| *count > 0)
@@ -2431,24 +2428,24 @@ pub fn split_changed_work_packages_json(
             )
         })
         .collect::<Vec<_>>();
-    Ok(format!(
-        "{{\n  \"schema\": \"hoi4skill.split_changed_work_packages.v1\",\n  \"mod\": {},\n  \"acronym\": {},\n  \"mod_root\": {},\n  \"blueprint\": {},\n  \"output_dir\": {},\n  \"strict_names\": {},\n  \"package_count\": {},\n  \"changed_count\": {},\n  \"affected_package_count\": {},\n  \"unassigned_count\": {},\n  \"ambiguous_count\": {},\n  \"generated_files\": [{}],\n  \"unassigned_file\": {},\n  \"ambiguous_file\": {},\n  \"next_commands\": {}\n}}\n",
-        json_str(&blueprint.name),
-        json_str(&blueprint.acronym),
-        json_str(&root),
-        json_str(&blueprint_path.display().to_string()),
-        json_str(&output_dir.display().to_string()),
-        json_bool(strict_names),
-        packages.len(),
-        changed.len(),
-        affected_package_count,
-        unassigned.len(),
-        ambiguous.len(),
-        generated_json,
-        json_str(&unassigned_path.display().to_string()),
-        json_str(&ambiguous_path.display().to_string()),
-        json_array(&next_commands),
-    ))
+    Ok(json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.split_changed_work_packages.v1",
+        "mod" => blueprint.name,
+        "acronym" => blueprint.acronym,
+        "mod_root" => root,
+        "blueprint" => blueprint_path.to_string_lossy(),
+        "output_dir" => output_dir.to_string_lossy(),
+        "strict_names" => strict_names,
+        "package_count" => packages.len(),
+        "changed_count" => changed.len(),
+        "affected_package_count" => affected_package_count,
+        "unassigned_count" => unassigned.len(),
+        "ambiguous_count" => ambiguous.len(),
+        "generated_files" => json::embedded_rows(&generated_json),
+        "unassigned_file" => unassigned_path.to_string_lossy(),
+        "ambiguous_file" => ambiguous_path.to_string_lossy(),
+        "next_commands" => next_commands,
+    }))
 }
 
 pub fn work_package_readiness_json(
@@ -2494,17 +2491,15 @@ pub fn work_package_readiness_json(
                             }
                         }
                     }
-                    format!(
-                        "{{\"label\": {}, \"path\": {}, \"exists\": {}, \"status\": {}, \"summary\": {}}}",
-                        json_str(artifact.label),
-                        json_str(&artifact.path.display().to_string()),
-                        json_bool(exists),
-                        json_str(&status),
-                        json_array(&summary)
-                    )
+                    json::report_object! {
+                        "label" => artifact.label,
+                        "path" => artifact.path.to_string_lossy(),
+                        "exists" => exists,
+                        "status" => status,
+                        "summary" => summary,
+                    }
                 })
-                .collect::<Vec<_>>()
-                .join(", ");
+                .collect::<Vec<_>>();
             let ready = missing.is_empty() && blocking.is_empty();
             if ready {
                 ready_count += 1;
@@ -2514,19 +2509,17 @@ pub fn work_package_readiness_json(
             if !missing.is_empty() {
                 missing_package_count += 1;
             }
-            format!(
-                "{{\n      \"id\": {},\n      \"kind\": {},\n      \"title\": {},\n      \"ready\": {},\n      \"missing_artifacts\": {},\n      \"blocking_artifacts\": {},\n      \"artifacts\": [{}]\n    }}",
-                json_str(&package.id),
-                json_str(&package.kind),
-                json_str(&package.title),
-                json_bool(ready),
-                json_array(&missing),
-                json_array(&blocking),
-                artifact_json
-            )
+            json::report_object! {
+                "id" => package.id,
+                "kind" => package.kind,
+                "title" => package.title,
+                "ready" => ready,
+                "missing_artifacts" => missing,
+                "blocking_artifacts" => blocking,
+                "artifacts" => json::embedded_rows(&artifact_json),
+            }
         })
-        .collect::<Vec<_>>()
-        .join(",\n");
+        .collect::<Vec<_>>();
     let next_commands = vec![
         format!("hoi4skill large-mod-ci-plan --mod-root {root} --output .hoi4skill/ci_plan.json"),
         format!("hoi4skill split-changed-work-packages --mod-root {root} --changed-file <changed-files.txt> --strict-names --output .hoi4skill/split_changed.json"),
@@ -2535,19 +2528,19 @@ pub fn work_package_readiness_json(
         format!("hoi4skill large-mod-playtest-gate --mod-root {root} --output .hoi4skill/playtest_gate.json"),
         format!("hoi4skill large-mod-release-gate --mod-root {root} --output .hoi4skill/release_gate.json"),
     ];
-    Ok(format!(
-        "{{\n  \"schema\": \"hoi4skill.work_package_readiness.v1\",\n  \"mod\": {},\n  \"acronym\": {},\n  \"mod_root\": {},\n  \"blueprint\": {},\n  \"package_count\": {},\n  \"ready_count\": {},\n  \"blocked_count\": {},\n  \"missing_package_count\": {},\n  \"packages\": [\n{}\n  ],\n  \"next_commands\": {}\n}}\n",
-        json_str(&blueprint.name),
-        json_str(&blueprint.acronym),
-        json_str(&root),
-        json_str(&blueprint_path.display().to_string()),
-        packages.len(),
-        ready_count,
-        blocked_count,
-        missing_package_count,
-        package_json,
-        json_array(&next_commands),
-    ))
+    Ok(json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.work_package_readiness.v1",
+        "mod" => blueprint.name,
+        "acronym" => blueprint.acronym,
+        "mod_root" => root,
+        "blueprint" => blueprint_path.to_string_lossy(),
+        "package_count" => packages.len(),
+        "ready_count" => ready_count,
+        "blocked_count" => blocked_count,
+        "missing_package_count" => missing_package_count,
+        "packages" => json::embedded_rows(&package_json),
+        "next_commands" => next_commands,
+    }))
 }
 
 pub struct WorkPackageArtifact {
@@ -2874,20 +2867,18 @@ pub fn large_mod_dependency_graph_json(
                 })
                 .cloned()
                 .collect::<Vec<_>>();
-            format!(
-                "{{\n      \"id\": {},\n      \"kind\": {},\n      \"title\": {},\n      \"layer\": {},\n      \"layer_name\": {},\n      \"depends_on\": {},\n      \"unlocks\": {},\n      \"allowed_paths\": {}\n    }}",
-                json_str(&package.id),
-                json_str(&package.kind),
-                json_str(&package.title),
-                work_package_layer(&package.kind),
-                json_str(&work_package_layer_name(&package.kind)),
-                json_array(&dependencies),
-                json_array(&dependents),
-                json_array(&package.allowed_paths),
-            )
+            json::report_object! {
+                "id" => package.id,
+                "kind" => package.kind,
+                "title" => package.title,
+                "layer" => work_package_layer(&package.kind),
+                "layer_name" => work_package_layer_name(&package.kind),
+                "depends_on" => dependencies,
+                "unlocks" => dependents,
+                "allowed_paths" => package.allowed_paths,
+            }
         })
-        .collect::<Vec<_>>()
-        .join(",\n");
+        .collect::<Vec<_>>();
     let mut edges = Vec::new();
     for package in &packages_by_layer {
         for dependency in work_package_dependency_ids(package, packages) {
@@ -2902,34 +2893,33 @@ pub fn large_mod_dependency_graph_json(
                 .filter(|package| package.kind == *kind)
                 .map(|package| package.id.clone())
                 .collect::<Vec<_>>();
-            format!(
-                "{{\n      \"layer\": {},\n      \"name\": {},\n      \"packages\": {}\n    }}",
-                work_package_layer(kind),
-                json_str(&work_package_layer_name(kind)),
-                json_array(&ids),
-            )
+            json::report_object! {
+                "layer" => work_package_layer(kind),
+                "name" => work_package_layer_name(kind),
+                "packages" => ids,
+            }
         })
-        .collect::<Vec<_>>()
-        .join(",\n");
+        .collect::<Vec<_>>();
     let next_commands = vec![
         format!("hoi4skill large-mod-dependency-graph --mod-root {root} --output .hoi4skill/dependency_graph.json"),
         format!("hoi4skill large-mod-ci-plan --mod-root {root} --strict-names --output .hoi4skill/ci_plan.json"),
         format!("hoi4skill large-mod-next-actions --mod-root {root} --output .hoi4skill/next_actions.json"),
     ];
-    format!(
-        "{{\n  \"schema\": \"hoi4skill.large_mod_dependency_graph.v1\",\n  \"mod\": {},\n  \"acronym\": {},\n  \"mod_root\": {},\n  \"blueprint\": {},\n  \"package_count\": {},\n  \"edge_count\": {},\n  \"cycle_count\": 0,\n  \"nodes\": [\n{}\n  ],\n  \"edges\": [\n{}\n  ],\n  \"execution_layers\": [\n{}\n  ],\n  \"next_commands\": {},\n  \"stop_conditions\": {}\n}}\n",
-        json_str(&blueprint.name),
-        json_str(&blueprint.acronym),
-        json_str(&root),
-        json_str(&blueprint_path.display().to_string()),
-        packages.len(),
-        edges.len(),
-        node_json,
-        edges.join(",\n"),
-        execution_layers,
-        json_array(&next_commands),
-        json_array(&large_mod_dependency_graph_stop_conditions()),
-    )
+    json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.large_mod_dependency_graph.v1",
+        "mod" => blueprint.name,
+        "acronym" => blueprint.acronym,
+        "mod_root" => root,
+        "blueprint" => blueprint_path.to_string_lossy(),
+        "package_count" => packages.len(),
+        "edge_count" => edges.len(),
+        "cycle_count" => 0,
+        "nodes" => json::embedded_rows(&node_json),
+        "edges" => json::embedded_rows(&edges),
+        "execution_layers" => json::embedded_rows(&execution_layers),
+        "next_commands" => next_commands,
+        "stop_conditions" => large_mod_dependency_graph_stop_conditions(),
+    })
 }
 
 pub fn work_package_layer(kind: &str) -> usize {
@@ -2975,12 +2965,11 @@ pub(super) fn work_package_dependency_edge_json(package: &WorkPackage, dependenc
         "region" => "regional integration depends on country package surfaces",
         _ => "package dependency",
     };
-    format!(
-        "{{\n      \"package\": {},\n      \"depends_on\": {},\n      \"reason\": {}\n    }}",
-        json_str(&package.id),
-        json_str(dependency),
-        json_str(reason),
-    )
+    json::report_object! {
+        "package" => package.id,
+        "depends_on" => dependency,
+        "reason" => reason,
+    }
 }
 
 pub(super) fn large_mod_dependency_graph_stop_conditions() -> Vec<String> {
@@ -3013,37 +3002,35 @@ pub fn large_mod_milestone_plan_json(
                 .filter(|package| large_mod_package_matches_milestone_phase(package, phase))
                 .map(|package| package.id.clone())
                 .collect::<Vec<_>>();
-            format!(
-                "{{\n      \"index\": {},\n      \"id\": {},\n      \"title\": {},\n      \"phase\": {},\n      \"packages\": {},\n      \"required_reports\": {},\n      \"commands\": {},\n      \"exit_criteria\": {}\n    }}",
-                idx + 1,
-                json_str(&slugify(milestone, &format!("milestone_{}", idx + 1))),
-                json_str(milestone),
-                json_str(phase),
-                json_array(&package_ids),
-                json_array(&large_mod_milestone_required_reports(phase)),
-                json_array(&large_mod_milestone_commands(phase, &root, packages)),
-                json_array(&large_mod_milestone_exit_criteria(phase)),
-            )
+            json::report_object! {
+                "index" => idx + 1,
+                "id" => slugify(milestone, &format!("milestone_{}", idx + 1)),
+                "title" => milestone,
+                "phase" => phase,
+                "packages" => package_ids,
+                "required_reports" => large_mod_milestone_required_reports(phase),
+                "commands" => large_mod_milestone_commands(phase, &root, packages),
+                "exit_criteria" => large_mod_milestone_exit_criteria(phase),
+            }
         })
-        .collect::<Vec<_>>()
-        .join(",\n");
+        .collect::<Vec<_>>();
     let next_commands = vec![
         format!("hoi4skill large-mod-milestone-plan --mod-root {root} --output .hoi4skill/milestone_plan.json"),
         format!("hoi4skill large-mod-dependency-graph --mod-root {root} --output .hoi4skill/dependency_graph.json"),
         format!("hoi4skill large-mod-ci-plan --mod-root {root} --strict-names --output .hoi4skill/ci_plan.json"),
     ];
-    format!(
-        "{{\n  \"schema\": \"hoi4skill.large_mod_milestone_plan.v1\",\n  \"mod\": {},\n  \"acronym\": {},\n  \"mod_root\": {},\n  \"blueprint\": {},\n  \"package_count\": {},\n  \"milestone_count\": {},\n  \"milestones\": [\n{}\n  ],\n  \"next_commands\": {},\n  \"stop_conditions\": {}\n}}\n",
-        json_str(&blueprint.name),
-        json_str(&blueprint.acronym),
-        json_str(&root),
-        json_str(&blueprint_path.display().to_string()),
-        packages.len(),
-        milestones.len(),
-        milestone_json,
-        json_array(&next_commands),
-        json_array(&large_mod_milestone_stop_conditions()),
-    )
+    json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.large_mod_milestone_plan.v1",
+        "mod" => blueprint.name,
+        "acronym" => blueprint.acronym,
+        "mod_root" => root,
+        "blueprint" => blueprint_path.to_string_lossy(),
+        "package_count" => packages.len(),
+        "milestone_count" => milestones.len(),
+        "milestones" => json::embedded_rows(&milestone_json),
+        "next_commands" => next_commands,
+        "stop_conditions" => large_mod_milestone_stop_conditions(),
+    })
 }
 
 pub(super) fn large_mod_effective_milestones(blueprint: &LargeModBlueprint) -> Vec<String> {
@@ -3253,24 +3240,22 @@ pub fn large_mod_execution_queue_json(
                 ready_to_start_count += 1;
                 "ready_to_start"
             };
-            format!(
-                "{{\n      \"queue_index\": {},\n      \"id\": {},\n      \"kind\": {},\n      \"title\": {},\n      \"layer\": {},\n      \"status\": {},\n      \"depends_on\": {},\n      \"blocked_by\": {},\n      \"missing_artifacts\": {},\n      \"blocking_artifacts\": {},\n      \"handoff\": {},\n      \"next_commands\": {}\n    }}",
-                idx + 1,
-                json_str(&package.id),
-                json_str(&package.kind),
-                json_str(&package.title),
-                work_package_layer(&package.kind),
-                json_str(status),
-                json_array(&dependencies),
-                json_array(&blocked_by),
-                json_array(&summary.missing),
-                json_array(&summary.blocking),
-                json_str(&summary.handoff_path.display().to_string()),
-                json_array(&large_mod_execution_queue_package_commands(package, &root)),
-            )
+            json::report_object! {
+                "queue_index" => idx + 1,
+                "id" => package.id,
+                "kind" => package.kind,
+                "title" => package.title,
+                "layer" => work_package_layer(&package.kind),
+                "status" => status,
+                "depends_on" => dependencies,
+                "blocked_by" => blocked_by,
+                "missing_artifacts" => summary.missing,
+                "blocking_artifacts" => summary.blocking,
+                "handoff" => summary.handoff_path.to_string_lossy(),
+                "next_commands" => large_mod_execution_queue_package_commands(package, &root),
+            }
         })
-        .collect::<Vec<_>>()
-        .join(",\n");
+        .collect::<Vec<_>>();
     let next_commands = vec![
         format!("hoi4skill large-mod-execution-queue --mod-root {root} --output .hoi4skill/execution_queue.json"),
         format!("hoi4skill work-package-start-briefs --mod-root {root} --ready-only --output-dir .hoi4skill/start_briefs --output .hoi4skill/start_briefs_manifest.json"),
@@ -3280,21 +3265,21 @@ pub fn large_mod_execution_queue_json(
         format!("hoi4skill work-package-readiness --mod-root {root} --output .hoi4skill/readiness.json"),
         format!("hoi4skill large-mod-dashboard --mod-root {root} --output .hoi4skill/dashboard.md"),
     ];
-    format!(
-        "{{\n  \"schema\": \"hoi4skill.large_mod_execution_queue.v1\",\n  \"mod\": {},\n  \"acronym\": {},\n  \"mod_root\": {},\n  \"blueprint\": {},\n  \"package_count\": {},\n  \"completed_count\": {},\n  \"ready_to_start_count\": {},\n  \"blocked_count\": {},\n  \"needs_review_count\": {},\n  \"packages\": [\n{}\n  ],\n  \"next_commands\": {},\n  \"stop_conditions\": {}\n}}\n",
-        json_str(&blueprint.name),
-        json_str(&blueprint.acronym),
-        json_str(&root),
-        json_str(&blueprint_path.display().to_string()),
-        packages.len(),
-        completed_count,
-        ready_to_start_count,
-        blocked_count,
-        needs_review_count,
-        package_json,
-        json_array(&next_commands),
-        json_array(&large_mod_execution_queue_stop_conditions()),
-    )
+    json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.large_mod_execution_queue.v1",
+        "mod" => blueprint.name,
+        "acronym" => blueprint.acronym,
+        "mod_root" => root,
+        "blueprint" => blueprint_path.to_string_lossy(),
+        "package_count" => packages.len(),
+        "completed_count" => completed_count,
+        "ready_to_start_count" => ready_to_start_count,
+        "blocked_count" => blocked_count,
+        "needs_review_count" => needs_review_count,
+        "packages" => json::embedded_rows(&package_json),
+        "next_commands" => next_commands,
+        "stop_conditions" => large_mod_execution_queue_stop_conditions(),
+    })
 }
 
 pub(super) fn work_package_completion_ready(summary: &WorkPackageReadinessSummary) -> bool {
@@ -3483,18 +3468,18 @@ pub fn large_mod_next_actions_json(
             ),
         ));
     }
-    let action_json = actions.join(",\n");
-    Ok(format!(
-        "{{\n  \"schema\": \"hoi4skill.large_mod_next_actions.v1\",\n  \"mod\": {},\n  \"acronym\": {},\n  \"mod_root\": {},\n  \"blueprint\": {},\n  \"action_count\": {},\n  \"blocking_count\": {},\n  \"actions\": [\n{}\n  ],\n  \"stop_conditions\": {}\n}}\n",
-        json_str(&blueprint.name),
-        json_str(&blueprint.acronym),
-        json_str(&root),
-        json_str(&blueprint_path.display().to_string()),
-        actions.len(),
-        blocking_count,
-        action_json,
-        json_array(&large_mod_next_action_stop_conditions()),
-    ))
+
+    Ok(json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.large_mod_next_actions.v1",
+        "mod" => blueprint.name,
+        "acronym" => blueprint.acronym,
+        "mod_root" => root,
+        "blueprint" => blueprint_path.to_string_lossy(),
+        "action_count" => actions.len(),
+        "blocking_count" => blocking_count,
+        "actions" => json::embedded_rows(&actions),
+        "stop_conditions" => large_mod_next_action_stop_conditions(),
+    }))
 }
 
 #[derive(Clone, Debug)]
@@ -3711,68 +3696,64 @@ pub fn large_mod_production_snapshot_json(snapshot: &LargeModProductionSnapshot)
         .packages
         .iter()
         .map(large_mod_production_package_json)
-        .collect::<Vec<_>>()
-        .join(",\n");
+        .collect::<Vec<_>>();
     let report_json = snapshot
         .reports
         .iter()
         .map(large_mod_production_report_json)
-        .collect::<Vec<_>>()
-        .join(",\n");
-    format!(
-        "{{\n  \"schema\": \"hoi4skill.large_mod_production_snapshot.v1\",\n  \"decision\": {},\n  \"mod\": {},\n  \"acronym\": {},\n  \"mod_root\": {},\n  \"blueprint\": {},\n  \"claims_dir\": {},\n  \"package_count\": {},\n  \"ready_package_count\": {},\n  \"handoff_count\": {},\n  \"claimed_count\": {},\n  \"blocked_package_count\": {},\n  \"report_count\": {},\n  \"missing_required_report_count\": {},\n  \"blocking_report_count\": {},\n  \"blocking_count\": {},\n  \"packages\": [\n{}\n  ],\n  \"reports\": [\n{}\n  ],\n  \"next_commands\": {},\n  \"stop_conditions\": {}\n}}\n",
-        json_str(&snapshot.decision),
-        json_str(&snapshot.mod_name),
-        json_str(&snapshot.acronym),
-        json_str(&snapshot.mod_root),
-        json_str(&snapshot.blueprint),
-        json_str(&snapshot.claims_dir),
-        snapshot.package_count,
-        snapshot.ready_package_count,
-        snapshot.handoff_count,
-        snapshot.claimed_count,
-        snapshot.blocked_package_count,
-        snapshot.report_count,
-        snapshot.missing_required_report_count,
-        snapshot.blocking_report_count,
-        snapshot.blocking_count,
-        package_json,
-        report_json,
-        json_array(&snapshot.next_commands),
-        json_array(&snapshot.stop_conditions),
-    )
+        .collect::<Vec<_>>();
+    json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.large_mod_production_snapshot.v1",
+        "decision" => snapshot.decision,
+        "mod" => snapshot.mod_name,
+        "acronym" => snapshot.acronym,
+        "mod_root" => snapshot.mod_root,
+        "blueprint" => snapshot.blueprint,
+        "claims_dir" => snapshot.claims_dir,
+        "package_count" => snapshot.package_count,
+        "ready_package_count" => snapshot.ready_package_count,
+        "handoff_count" => snapshot.handoff_count,
+        "claimed_count" => snapshot.claimed_count,
+        "blocked_package_count" => snapshot.blocked_package_count,
+        "report_count" => snapshot.report_count,
+        "missing_required_report_count" => snapshot.missing_required_report_count,
+        "blocking_report_count" => snapshot.blocking_report_count,
+        "blocking_count" => snapshot.blocking_count,
+        "packages" => json::embedded_rows(&package_json),
+        "reports" => json::embedded_rows(&report_json),
+        "next_commands" => snapshot.next_commands,
+        "stop_conditions" => snapshot.stop_conditions,
+    })
 }
 
 pub(super) fn large_mod_production_package_json(package: &LargeModProductionPackage) -> String {
-    format!(
-        "    {{\n      \"id\": {},\n      \"kind\": {},\n      \"title\": {},\n      \"stage\": {},\n      \"ready\": {},\n      \"handoff\": {},\n      \"claim_status\": {},\n      \"assignee\": {},\n      \"missing\": {},\n      \"blocking\": {},\n      \"blocked_by\": {}\n    }}",
-        json_str(&package.id),
-        json_str(&package.kind),
-        json_str(&package.title),
-        json_str(&package.stage),
-        json_bool(package.ready),
-        json_bool(package.handoff),
-        json_str(&package.claim_status),
-        json_optional_str(package.assignee.as_deref()),
-        json_array(&package.missing),
-        json_array(&package.blocking),
-        json_array(&package.blocked_by),
-    )
+    json::report_object! {
+        "id" => package.id,
+        "kind" => package.kind,
+        "title" => package.title,
+        "stage" => package.stage,
+        "ready" => package.ready,
+        "handoff" => package.handoff,
+        "claim_status" => package.claim_status,
+        "assignee" => package.assignee.as_deref(),
+        "missing" => package.missing,
+        "blocking" => package.blocking,
+        "blocked_by" => package.blocked_by,
+    }
 }
 
 pub(super) fn large_mod_production_report_json(report: &LargeModProductionReport) -> String {
-    format!(
-        "    {{\n      \"name\": {},\n      \"kind\": {},\n      \"path\": {},\n      \"required\": {},\n      \"exists\": {},\n      \"status\": {},\n      \"schema\": {},\n      \"summary\": {},\n      \"blocking\": {}\n    }}",
-        json_str(&report.name),
-        json_str(&report.kind),
-        json_str(&report.path.display().to_string()),
-        json_bool(report.required),
-        json_bool(report.exists),
-        json_str(&report.status),
-        json_optional_str(report.schema.as_deref()),
-        json_array(&report.summary),
-        json_bool(report.blocking),
-    )
+    json::report_object! {
+        "name" => report.name,
+        "kind" => report.kind,
+        "path" => report.path.to_string_lossy(),
+        "required" => report.required,
+        "exists" => report.exists,
+        "status" => report.status,
+        "schema" => report.schema.as_deref(),
+        "summary" => report.summary,
+        "blocking" => report.blocking,
+    }
 }
 
 pub fn large_mod_production_brief_markdown(snapshot: &LargeModProductionSnapshot) -> String {
@@ -4014,8 +3995,7 @@ pub fn large_mod_fix_queue_json(
         .iter()
         .enumerate()
         .map(|(idx, item)| large_mod_fix_queue_item_json(idx + 1, item))
-        .collect::<Vec<_>>()
-        .join(",\n");
+        .collect::<Vec<_>>();
     let next_commands = vec![
         format!("hoi4skill large-mod-fix-queue --mod-root {root} --output .hoi4skill/fix_queue.json"),
         format!("hoi4skill large-mod-risk-register --mod-root {root} --output .hoi4skill/risk_register.json"),
@@ -4023,23 +4003,23 @@ pub fn large_mod_fix_queue_json(
         format!("hoi4skill large-mod-playtest-gate --mod-root {root} --output .hoi4skill/playtest_gate.json"),
         format!("hoi4skill large-mod-release-gate --mod-root {root} --output .hoi4skill/release_gate.json"),
     ];
-    Ok(format!(
-        "{{\n  \"schema\": \"hoi4skill.large_mod_fix_queue.v1\",\n  \"healthy\": {},\n  \"mod\": {},\n  \"acronym\": {},\n  \"mod_root\": {},\n  \"blueprint\": {},\n  \"report_count\": {},\n  \"item_count\": {},\n  \"blocking_count\": {},\n  \"high_count\": {},\n  \"unassigned_count\": {},\n  \"affected_packages\": {},\n  \"items\": [\n{}\n  ],\n  \"next_commands\": {},\n  \"stop_conditions\": {}\n}}\n",
-        json_bool(blocking_count == 0 && high_count == 0),
-        json_str(&blueprint.name),
-        json_str(&blueprint.acronym),
-        json_str(&root),
-        json_str(&blueprint_path.display().to_string()),
-        reports.len(),
-        items.len(),
-        blocking_count,
-        high_count,
-        unassigned_count,
-        json_array(&package_ids),
-        item_json,
-        json_array(&next_commands),
-        json_array(&large_mod_fix_queue_stop_conditions()),
-    ))
+    Ok(json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.large_mod_fix_queue.v1",
+        "healthy" => blocking_count == 0 && high_count == 0,
+        "mod" => blueprint.name,
+        "acronym" => blueprint.acronym,
+        "mod_root" => root,
+        "blueprint" => blueprint_path.to_string_lossy(),
+        "report_count" => reports.len(),
+        "item_count" => items.len(),
+        "blocking_count" => blocking_count,
+        "high_count" => high_count,
+        "unassigned_count" => unassigned_count,
+        "affected_packages" => package_ids,
+        "items" => json::embedded_rows(&item_json),
+        "next_commands" => next_commands,
+        "stop_conditions" => large_mod_fix_queue_stop_conditions(),
+    }))
 }
 
 pub fn large_mod_regression_plan_json(
@@ -4069,8 +4049,7 @@ pub fn large_mod_regression_plan_json(
                 &root,
             )
         })
-        .collect::<Vec<_>>()
-        .join(",\n");
+        .collect::<Vec<_>>();
     let package_scenario_count = grouped.keys().filter(|package| package.is_some()).count();
     let unassigned_count = grouped.get(&None).map(Vec::len).unwrap_or(0);
     let high_count = grouped
@@ -4092,24 +4071,24 @@ pub fn large_mod_regression_plan_json(
         format!("hoi4skill large-mod-playtest-gate --mod-root {root} --output .hoi4skill/playtest_gate.json"),
         format!("hoi4skill large-mod-release-gate --mod-root {root} --output .hoi4skill/release_gate.json"),
     ];
-    Ok(format!(
-        "{{\n  \"schema\": \"hoi4skill.large_mod_regression_plan.v1\",\n  \"healthy\": {},\n  \"mod\": {},\n  \"acronym\": {},\n  \"mod_root\": {},\n  \"blueprint\": {},\n  \"report_count\": {},\n  \"fix_item_count\": {},\n  \"scenario_count\": {},\n  \"package_scenario_count\": {},\n  \"unassigned_count\": {},\n  \"high_count\": {},\n  \"affected_packages\": {},\n  \"scenarios\": [\n{}\n  ],\n  \"global_commands\": {},\n  \"stop_conditions\": {}\n}}\n",
-        json_bool(fix_item_count == 0 && high_count == 0),
-        json_str(&blueprint.name),
-        json_str(&blueprint.acronym),
-        json_str(&root),
-        json_str(&blueprint_path.display().to_string()),
-        reports.len(),
-        fix_item_count,
-        grouped.len(),
-        package_scenario_count,
-        unassigned_count,
-        high_count,
-        json_array(&affected_packages),
-        scenario_json,
-        json_array(&global_commands),
-        json_array(&large_mod_regression_plan_stop_conditions()),
-    ))
+    Ok(json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.large_mod_regression_plan.v1",
+        "healthy" => fix_item_count == 0 && high_count == 0,
+        "mod" => blueprint.name,
+        "acronym" => blueprint.acronym,
+        "mod_root" => root,
+        "blueprint" => blueprint_path.to_string_lossy(),
+        "report_count" => reports.len(),
+        "fix_item_count" => fix_item_count,
+        "scenario_count" => grouped.len(),
+        "package_scenario_count" => package_scenario_count,
+        "unassigned_count" => unassigned_count,
+        "high_count" => high_count,
+        "affected_packages" => affected_packages,
+        "scenarios" => json::embedded_rows(&scenario_json),
+        "global_commands" => global_commands,
+        "stop_conditions" => large_mod_regression_plan_stop_conditions(),
+    }))
 }
 
 pub fn large_mod_regression_gate_json(
@@ -4228,24 +4207,22 @@ pub fn large_mod_regression_gate_json(
                     &large_mod_regression_gate_check_command(kind, &package.id, &root),
                 ));
             }
-            check_rows.push(format!(
-                "{{\"kind\": {}, \"path\": {}, \"status\": {}, \"schema\": {}, \"summary\": {}}}",
-                json_str(kind),
-                json_str(&path.display().to_string()),
-                json_str(&status),
-                json_optional_str(schema.as_deref()),
-                json_array(&summary),
-            ));
+            check_rows.push(json::report_object! {
+                "kind" => kind,
+                "path" => path.to_string_lossy(),
+                "status" => status,
+                "schema" => schema.as_deref(),
+                "summary" => summary,
+            });
         }
-        package_rows.push(format!(
-            "    {{\"id\": {}, \"kind\": {}, \"title\": {}, \"status\": {}, \"blocking_count\": {}, \"checks\": [{}]}}",
-            json_str(&package.id),
-            json_str(&package.kind),
-            json_str(&package.title),
-            json_str(if package_blockers == 0 { "passed" } else { "blocked" }),
-            package_blockers,
-            check_rows.join(", "),
-        ));
+        package_rows.push(json::report_object! {
+            "id" => package.id,
+            "kind" => package.kind,
+            "title" => package.title,
+            "status" => if package_blockers == 0 { "passed" } else { "blocked" },
+            "blocking_count" => package_blockers,
+            "checks" => json::embedded_rows(&check_rows),
+        });
     }
 
     let gate_passed = blocking.is_empty() && plan_exists;
@@ -4256,25 +4233,25 @@ pub fn large_mod_regression_gate_json(
         format!("hoi4skill large-mod-playtest-gate --mod-root {root} --output .hoi4skill/playtest_gate.json"),
         format!("hoi4skill large-mod-release-gate --mod-root {root} --output .hoi4skill/release_gate.json"),
     ];
-    Ok(format!(
-        "{{\n  \"schema\": \"hoi4skill.large_mod_regression_gate.v1\",\n  \"regression_passed\": {},\n  \"mod\": {},\n  \"acronym\": {},\n  \"mod_root\": {},\n  \"blueprint\": {},\n  \"plan\": {},\n  \"plan_exists\": {},\n  \"report_count\": {},\n  \"fix_item_count\": {},\n  \"affected_package_count\": {},\n  \"unassigned_count\": {},\n  \"blocking_count\": {},\n  \"packages\": [\n{}\n  ],\n  \"blocking\": [\n{}\n  ],\n  \"next_commands\": {},\n  \"stop_conditions\": {}\n}}\n",
-        json_bool(gate_passed),
-        json_str(&blueprint.name),
-        json_str(&blueprint.acronym),
-        json_str(&root),
-        json_str(&blueprint_path.display().to_string()),
-        json_str(&plan_path.display().to_string()),
-        json_bool(plan_exists),
-        reports.len(),
-        fix_items.len(),
-        affected_packages.len(),
-        plan_unassigned_count,
-        blocking.len(),
-        package_rows.join(",\n"),
-        blocking.join(",\n"),
-        json_array(&next_commands),
-        json_array(&large_mod_regression_gate_stop_conditions()),
-    ))
+    Ok(json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.large_mod_regression_gate.v1",
+        "regression_passed" => gate_passed,
+        "mod" => blueprint.name,
+        "acronym" => blueprint.acronym,
+        "mod_root" => root,
+        "blueprint" => blueprint_path.to_string_lossy(),
+        "plan" => plan_path.to_string_lossy(),
+        "plan_exists" => plan_exists,
+        "report_count" => reports.len(),
+        "fix_item_count" => fix_items.len(),
+        "affected_package_count" => affected_packages.len(),
+        "unassigned_count" => plan_unassigned_count,
+        "blocking_count" => blocking.len(),
+        "packages" => json::embedded_rows(&package_rows),
+        "blocking" => json::embedded_rows(&blocking),
+        "next_commands" => next_commands,
+        "stop_conditions" => large_mod_regression_gate_stop_conditions(),
+    }))
 }
 
 pub(super) fn large_mod_regression_gate_check_status(
@@ -4297,15 +4274,14 @@ pub(super) fn large_mod_regression_gate_blocker_json(
     evidence: &Path,
     command: &str,
 ) -> String {
-    format!(
-        "    {{\"scope\": {}, \"package\": {}, \"kind\": {}, \"reason\": {}, \"evidence\": {}, \"command\": {}}}",
-        json_str(scope),
-        json_optional_str(package),
-        json_str(kind),
-        json_str(reason),
-        json_str(&evidence.display().to_string()),
-        json_str(command),
-    )
+    json::report_object! {
+        "scope" => scope,
+        "package" => package,
+        "kind" => kind,
+        "reason" => reason,
+        "evidence" => evidence.to_string_lossy(),
+        "command" => command,
+    }
 }
 
 pub(super) fn large_mod_regression_gate_check_command(
@@ -4557,18 +4533,17 @@ pub(super) fn large_mod_regression_scenario_json(
         .into_iter()
         .collect::<Vec<_>>();
     let commands = large_mod_regression_commands(package_id, packages, mod_root, &contexts);
-    format!(
-        "    {{\"scenario_index\": {}, \"status\": {}, \"severity\": {}, \"package\": {}, \"fix_count\": {}, \"kinds\": {}, \"contexts\": {}, \"evidence\": {}, \"commands\": {}}}",
-        scenario_index,
-        json_str(status),
-        json_str(severity),
-        json_optional_str(package_id),
-        items.len(),
-        json_array(&kinds),
-        json_array(&contexts),
-        json_array(&evidence),
-        json_array(&commands),
-    )
+    json::report_object! {
+        "scenario_index" => scenario_index,
+        "status" => status,
+        "severity" => severity,
+        "package" => package_id,
+        "fix_count" => items.len(),
+        "kinds" => kinds,
+        "contexts" => contexts,
+        "evidence" => evidence,
+        "commands" => commands,
+    }
 }
 
 pub(super) fn large_mod_regression_commands(
@@ -4757,20 +4732,19 @@ pub(super) fn large_mod_fix_queue_item_json(
     priority: usize,
     item: &LargeModFixQueueItem,
 ) -> String {
-    format!(
-        "    {{\"priority\": {}, \"severity\": {}, \"blocking\": {}, \"package\": {}, \"kind\": {}, \"reason\": {}, \"evidence\": {}, \"source_schema\": {}, \"source_summary\": {}, \"context\": {}, \"command\": {}}}",
-        priority,
-        json_str(&item.severity),
-        json_bool(item.blocking),
-        json_optional_str(item.package.as_deref()),
-        json_str(&item.kind),
-        json_str(&item.reason),
-        json_str(&item.evidence.display().to_string()),
-        json_optional_str(item.source_schema.as_deref()),
-        json_array(&item.source_summary),
-        json_optional_str(item.context.as_deref()),
-        json_str(&item.command),
-    )
+    json::report_object! {
+        "priority" => priority,
+        "severity" => item.severity,
+        "blocking" => item.blocking,
+        "package" => item.package.as_deref(),
+        "kind" => item.kind,
+        "reason" => item.reason,
+        "evidence" => item.evidence.to_string_lossy(),
+        "source_schema" => item.source_schema.as_deref(),
+        "source_summary" => item.source_summary,
+        "context" => item.context.as_deref(),
+        "command" => item.command,
+    }
 }
 
 pub(super) fn large_mod_package_from_report_path(path: &Path) -> Option<String> {
@@ -5150,8 +5124,7 @@ pub fn large_mod_risk_register_json(
         .iter()
         .enumerate()
         .map(|(idx, risk)| large_mod_risk_json(idx + 1, risk))
-        .collect::<Vec<_>>()
-        .join(",\n");
+        .collect::<Vec<_>>();
     let next_commands = vec![
         format!("hoi4skill large-mod-risk-register --mod-root {root} --output .hoi4skill/risk_register.json"),
         format!("hoi4skill large-mod-next-actions --mod-root {root} --output .hoi4skill/next_actions.json"),
@@ -5159,24 +5132,24 @@ pub fn large_mod_risk_register_json(
         format!("hoi4skill large-mod-playtest-gate --mod-root {root} --output .hoi4skill/playtest_gate.json"),
         format!("hoi4skill large-mod-release-gate --mod-root {root} --output .hoi4skill/release_gate.json"),
     ];
-    Ok(format!(
-        "{{\n  \"schema\": \"hoi4skill.large_mod_risk_register.v1\",\n  \"healthy\": {},\n  \"mod\": {},\n  \"acronym\": {},\n  \"mod_root\": {},\n  \"blueprint\": {},\n  \"claims_dir\": {},\n  \"package_count\": {},\n  \"risk_count\": {},\n  \"blocking_count\": {},\n  \"high_count\": {},\n  \"medium_count\": {},\n  \"low_count\": {},\n  \"risks\": [\n{}\n  ],\n  \"next_commands\": {},\n  \"stop_conditions\": {}\n}}\n",
-        json_bool(blocking_count == 0 && high_count == 0),
-        json_str(&blueprint.name),
-        json_str(&blueprint.acronym),
-        json_str(&root),
-        json_str(&blueprint_path.display().to_string()),
-        json_str(&claims_dir.display().to_string()),
-        packages.len(),
-        risks.len(),
-        blocking_count,
-        high_count,
-        medium_count,
-        low_count,
-        risk_json,
-        json_array(&next_commands),
-        json_array(&large_mod_risk_register_stop_conditions()),
-    ))
+    Ok(json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.large_mod_risk_register.v1",
+        "healthy" => blocking_count == 0 && high_count == 0,
+        "mod" => blueprint.name,
+        "acronym" => blueprint.acronym,
+        "mod_root" => root,
+        "blueprint" => blueprint_path.to_string_lossy(),
+        "claims_dir" => claims_dir.to_string_lossy(),
+        "package_count" => packages.len(),
+        "risk_count" => risks.len(),
+        "blocking_count" => blocking_count,
+        "high_count" => high_count,
+        "medium_count" => medium_count,
+        "low_count" => low_count,
+        "risks" => json::embedded_rows(&risk_json),
+        "next_commands" => next_commands,
+        "stop_conditions" => large_mod_risk_register_stop_conditions(),
+    }))
 }
 
 pub(super) fn severity_rank(severity: &str) -> usize {
@@ -5189,18 +5162,17 @@ pub(super) fn severity_rank(severity: &str) -> usize {
 }
 
 pub(super) fn large_mod_risk_json(priority: usize, risk: &LargeModRisk) -> String {
-    format!(
-        "    {{\"priority\": {}, \"severity\": {}, \"blocking\": {}, \"scope\": {}, \"package\": {}, \"kind\": {}, \"reason\": {}, \"evidence\": {}, \"command\": {}}}",
-        priority,
-        json_str(&risk.severity),
-        json_bool(risk.blocking),
-        json_str(&risk.scope),
-        json_optional_str(risk.package.as_deref()),
-        json_str(&risk.kind),
-        json_str(&risk.reason),
-        json_str(&risk.evidence.display().to_string()),
-        json_str(&risk.command),
-    )
+    json::report_object! {
+        "priority" => priority,
+        "severity" => risk.severity,
+        "blocking" => risk.blocking,
+        "scope" => risk.scope,
+        "package" => risk.package.as_deref(),
+        "kind" => risk.kind,
+        "reason" => risk.reason,
+        "evidence" => risk.evidence.to_string_lossy(),
+        "command" => risk.command,
+    }
 }
 
 pub(super) fn large_mod_risk_register_stop_conditions() -> Vec<String> {
@@ -5223,17 +5195,16 @@ pub(super) fn large_mod_action_json(
     path: &Path,
     command: &str,
 ) -> String {
-    format!(
-        "    {{\"priority\": {}, \"blocking\": {}, \"scope\": {}, \"package\": {}, \"kind\": {}, \"reason\": {}, \"path\": {}, \"command\": {}}}",
-        priority,
-        json_bool(blocking),
-        json_str(scope),
-        json_optional_str(package),
-        json_str(kind),
-        json_str(reason),
-        json_str(&path.display().to_string()),
-        json_str(command),
-    )
+    json::report_object! {
+        "priority" => priority,
+        "blocking" => blocking,
+        "scope" => scope,
+        "package" => package,
+        "kind" => kind,
+        "reason" => reason,
+        "path" => path.to_string_lossy(),
+        "command" => command,
+    }
 }
 
 pub(super) fn large_mod_required_report_command(name: &str, mod_root: &str) -> String {
@@ -5355,20 +5326,18 @@ pub fn large_mod_ownership_map_json(
     let package_json = packages
         .iter()
         .map(|package| {
-            format!(
-                "{{\n      \"id\": {},\n      \"kind\": {},\n      \"title\": {},\n      \"token\": {},\n      \"tag\": {},\n      \"namespace\": {},\n      \"identity_terms\": {},\n      \"allowed_paths\": {}\n    }}",
-                json_str(&package.id),
-                json_str(&package.kind),
-                json_str(&package.title),
-                json_str(&package_token(package)),
-                json_optional_str(package_tag(package).as_deref()),
-                json_str(&package_namespace(package, blueprint)),
-                json_array(&work_package_identity_terms(package, blueprint)),
-                json_array(&work_package_boundary_allowed_prefixes(package)),
-            )
+            json::report_object! {
+                "id" => package.id,
+                "kind" => package.kind,
+                "title" => package.title,
+                "token" => package_token(package),
+                "tag" => package_tag(package).as_deref(),
+                "namespace" => package_namespace(package, blueprint),
+                "identity_terms" => work_package_identity_terms(package, blueprint),
+                "allowed_paths" => work_package_boundary_allowed_prefixes(package),
+            }
         })
-        .collect::<Vec<_>>()
-        .join(",\n");
+        .collect::<Vec<_>>();
     let mut owners_by_path: BTreeMap<String, Vec<&WorkPackage>> = BTreeMap::new();
     for package in packages {
         for path in work_package_boundary_allowed_prefixes(package) {
@@ -5382,29 +5351,25 @@ pub fn large_mod_ownership_map_json(
             let owner_json = owners
                 .iter()
                 .map(|package| {
-                    format!(
-                        "{{\"id\": {}, \"kind\": {}, \"title\": {}}}",
-                        json_str(&package.id),
-                        json_str(&package.kind),
-                        json_str(&package.title)
-                    )
+                    json::report_object! {
+                        "id" => package.id,
+                        "kind" => package.kind,
+                        "title" => package.title,
+                    }
                 })
-                .collect::<Vec<_>>()
-                .join(", ");
+                .collect::<Vec<_>>();
             let requires_identity_terms = owners.len() > 1 && !path.starts_with(".hoi4skill/");
             if owners.len() > 1 {
                 shared_path_count += 1;
             }
-            format!(
-                "{{\n      \"path\": {},\n      \"owner_count\": {},\n      \"requires_identity_terms\": {},\n      \"owners\": [{}]\n    }}",
-                json_str(path),
-                owners.len(),
-                json_bool(requires_identity_terms),
-                owner_json
-            )
+            json::report_object! {
+                "path" => path,
+                "owner_count" => owners.len(),
+                "requires_identity_terms" => requires_identity_terms,
+                "owners" => json::embedded_rows(&owner_json),
+            }
         })
-        .collect::<Vec<_>>()
-        .join(",\n");
+        .collect::<Vec<_>>();
     let next_commands = vec![
         format!("hoi4skill large-mod-ownership-map --mod-root {root} --output .hoi4skill/ownership_map.json"),
         format!("hoi4skill large-mod-dependency-graph --mod-root {root} --output .hoi4skill/dependency_graph.json"),
@@ -5413,20 +5378,20 @@ pub fn large_mod_ownership_map_json(
         format!("hoi4skill split-changed-work-packages --mod-root {root} --changed-file <changed-files.txt> --strict-names --output .hoi4skill/split_changed.json"),
         format!("hoi4skill large-mod-ci-plan --mod-root {root} --strict-names --output .hoi4skill/ci_plan.json"),
     ];
-    format!(
-        "{{\n  \"schema\": \"hoi4skill.large_mod_ownership_map.v1\",\n  \"mod\": {},\n  \"acronym\": {},\n  \"mod_root\": {},\n  \"blueprint\": {},\n  \"package_count\": {},\n  \"path_count\": {},\n  \"shared_path_count\": {},\n  \"packages\": [\n{}\n  ],\n  \"paths\": [\n{}\n  ],\n  \"next_commands\": {},\n  \"stop_conditions\": {}\n}}\n",
-        json_str(&blueprint.name),
-        json_str(&blueprint.acronym),
-        json_str(&root),
-        json_str(&blueprint_path.display().to_string()),
-        packages.len(),
-        owners_by_path.len(),
-        shared_path_count,
-        package_json,
-        path_json,
-        json_array(&next_commands),
-        json_array(&large_mod_ownership_stop_conditions()),
-    )
+    json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.large_mod_ownership_map.v1",
+        "mod" => blueprint.name,
+        "acronym" => blueprint.acronym,
+        "mod_root" => root,
+        "blueprint" => blueprint_path.to_string_lossy(),
+        "package_count" => packages.len(),
+        "path_count" => owners_by_path.len(),
+        "shared_path_count" => shared_path_count,
+        "packages" => json::embedded_rows(&package_json),
+        "paths" => json::embedded_rows(&path_json),
+        "next_commands" => next_commands,
+        "stop_conditions" => large_mod_ownership_stop_conditions(),
+    })
 }
 
 pub(super) fn large_mod_ownership_stop_conditions() -> Vec<String> {
@@ -5543,20 +5508,18 @@ pub fn large_mod_evidence_pack_json(
             } else {
                 ("missing".to_string(), None, Vec::new())
             };
-            format!(
-                "{{\n      \"path\": {},\n      \"kind\": {},\n      \"package\": {},\n      \"required\": {},\n      \"exists\": {},\n      \"status\": {},\n      \"schema\": {},\n      \"summary\": {}\n    }}",
-                json_str(&entry.path.display().to_string()),
-                json_str(&entry.kind),
-                json_optional_str(entry.package.as_deref()),
-                json_bool(entry.required),
-                json_bool(exists),
-                json_str(&status),
-                json_optional_str(schema.as_deref()),
-                json_array(&summary),
-            )
+            json::report_object! {
+                "path" => entry.path.to_string_lossy(),
+                "kind" => entry.kind,
+                "package" => entry.package.as_deref(),
+                "required" => entry.required,
+                "exists" => exists,
+                "status" => status,
+                "schema" => schema.as_deref(),
+                "summary" => summary,
+            }
         })
-        .collect::<Vec<_>>()
-        .join(",\n");
+        .collect::<Vec<_>>();
     let complete = missing_count == 0 && needs_review_count == 0;
     let next_commands = vec![
         format!("hoi4skill large-mod-ci-plan --mod-root {root} --output .hoi4skill/ci_plan.json"),
@@ -5572,21 +5535,21 @@ pub fn large_mod_evidence_pack_json(
         format!("hoi4skill large-mod-review-brief --mod-root {root} --output .hoi4skill/review_brief.md"),
         format!("hoi4skill large-mod-release-bundle --mod-root {root} --output .hoi4skill/release_bundle.json"),
     ];
-    Ok(format!(
-        "{{\n  \"schema\": \"hoi4skill.large_mod_evidence_pack.v1\",\n  \"complete\": {},\n  \"mod\": {},\n  \"acronym\": {},\n  \"mod_root\": {},\n  \"blueprint\": {},\n  \"package_count\": {},\n  \"file_count\": {},\n  \"missing_count\": {},\n  \"needs_review_count\": {},\n  \"files\": [\n{}\n  ],\n  \"next_commands\": {},\n  \"stop_conditions\": {}\n}}\n",
-        json_bool(complete),
-        json_str(&blueprint.name),
-        json_str(&blueprint.acronym),
-        json_str(&root),
-        json_str(&blueprint_path.display().to_string()),
-        packages.len(),
-        entries.len(),
-        missing_count,
-        needs_review_count,
-        file_json,
-        json_array(&next_commands),
-        json_array(&large_mod_evidence_stop_conditions()),
-    ))
+    Ok(json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.large_mod_evidence_pack.v1",
+        "complete" => complete,
+        "mod" => blueprint.name,
+        "acronym" => blueprint.acronym,
+        "mod_root" => root,
+        "blueprint" => blueprint_path.to_string_lossy(),
+        "package_count" => packages.len(),
+        "file_count" => entries.len(),
+        "missing_count" => missing_count,
+        "needs_review_count" => needs_review_count,
+        "files" => json::embedded_rows(&file_json),
+        "next_commands" => next_commands,
+        "stop_conditions" => large_mod_evidence_stop_conditions(),
+    }))
 }
 
 pub(super) fn push_evidence_entry(
@@ -5852,20 +5815,18 @@ pub fn large_mod_release_bundle_json(
                 needs_review_count += 1;
                 review_required.push(entry.path.display().to_string());
             }
-            format!(
-                "{{\n      \"path\": {},\n      \"kind\": {},\n      \"package\": {},\n      \"required\": {},\n      \"exists\": {},\n      \"status\": {},\n      \"schema\": {},\n      \"summary\": {}\n    }}",
-                json_str(&entry.path.display().to_string()),
-                json_str(&entry.kind),
-                json_optional_str(entry.package.as_deref()),
-                json_bool(entry.required),
-                json_bool(exists),
-                json_str(&status),
-                json_optional_str(schema.as_deref()),
-                json_array(&summary),
-            )
+            json::report_object! {
+                "path" => entry.path.to_string_lossy(),
+                "kind" => entry.kind,
+                "package" => entry.package.as_deref(),
+                "required" => entry.required,
+                "exists" => exists,
+                "status" => status,
+                "schema" => schema.as_deref(),
+                "summary" => summary,
+            }
         })
-        .collect::<Vec<_>>()
-        .join(",\n");
+        .collect::<Vec<_>>();
     let release_candidate = missing_required.is_empty() && needs_review_count == 0;
     let next_commands = vec![
         format!("hoi4skill large-mod-ci-plan --mod-root {root} --output .hoi4skill/ci_plan.json"),
@@ -5883,24 +5844,24 @@ pub fn large_mod_release_bundle_json(
         format!("hoi4skill large-mod-playtest-plan --mod-root {root} --output .hoi4skill/playtest_plan.json"),
         format!("hoi4skill large-mod-playtest-gate --mod-root {root} --output .hoi4skill/playtest_gate.json"),
     ];
-    Ok(format!(
-        "{{\n  \"schema\": \"hoi4skill.large_mod_release_bundle.v1\",\n  \"release_candidate\": {},\n  \"mod\": {},\n  \"acronym\": {},\n  \"mod_root\": {},\n  \"blueprint\": {},\n  \"package_count\": {},\n  \"file_count\": {},\n  \"required_count\": {},\n  \"missing_required_count\": {},\n  \"needs_review_count\": {},\n  \"missing_required\": {},\n  \"review_required\": {},\n  \"files\": [\n{}\n  ],\n  \"next_commands\": {},\n  \"stop_conditions\": {}\n}}\n",
-        json_bool(release_candidate),
-        json_str(&blueprint.name),
-        json_str(&blueprint.acronym),
-        json_str(&root),
-        json_str(&blueprint_path.display().to_string()),
-        packages.len(),
-        entries.len(),
-        entries.iter().filter(|entry| entry.required).count(),
-        missing_required.len(),
-        needs_review_count,
-        json_array(&missing_required),
-        json_array(&review_required),
-        file_json,
-        json_array(&next_commands),
-        json_array(&large_mod_release_bundle_stop_conditions()),
-    ))
+    Ok(json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.large_mod_release_bundle.v1",
+        "release_candidate" => release_candidate,
+        "mod" => blueprint.name,
+        "acronym" => blueprint.acronym,
+        "mod_root" => root,
+        "blueprint" => blueprint_path.to_string_lossy(),
+        "package_count" => packages.len(),
+        "file_count" => entries.len(),
+        "required_count" => entries.iter().filter(|entry| entry.required).count(),
+        "missing_required_count" => missing_required.len(),
+        "needs_review_count" => needs_review_count,
+        "missing_required" => missing_required,
+        "review_required" => review_required,
+        "files" => json::embedded_rows(&file_json),
+        "next_commands" => next_commands,
+        "stop_conditions" => large_mod_release_bundle_stop_conditions(),
+    }))
 }
 
 pub fn large_mod_release_brief_markdown(
@@ -6199,23 +6160,21 @@ pub fn large_mod_playtest_plan_json(
             let status = large_mod_playtest_status(summary);
             let focus = large_mod_playtest_focus(package);
             let commands = large_mod_playtest_package_commands(package, summary, &root);
-            format!(
-                "{{\n      \"scenario_index\": {},\n      \"id\": {},\n      \"kind\": {},\n      \"title\": {},\n      \"status\": {},\n      \"missing_artifacts\": {},\n      \"blocking_artifacts\": {},\n      \"handoff\": {},\n      \"changed_files\": {},\n      \"playtest_focus\": {},\n      \"commands\": {}\n    }}",
-                idx + 1,
-                json_str(&summary.id),
-                json_str(&summary.kind),
-                json_str(&summary.title),
-                json_str(&status),
-                json_array(&summary.missing),
-                json_array(&summary.blocking),
-                json_str(&summary.handoff_path.display().to_string()),
-                json_str(&summary.changed_path.display().to_string()),
-                json_array(&focus),
-                json_array(&commands),
-            )
+            json::report_object! {
+                "scenario_index" => idx + 1,
+                "id" => summary.id,
+                "kind" => summary.kind,
+                "title" => summary.title,
+                "status" => status,
+                "missing_artifacts" => summary.missing,
+                "blocking_artifacts" => summary.blocking,
+                "handoff" => summary.handoff_path.to_string_lossy(),
+                "changed_files" => summary.changed_path.to_string_lossy(),
+                "playtest_focus" => focus,
+                "commands" => commands,
+            }
         })
-        .collect::<Vec<_>>()
-        .join(",\n");
+        .collect::<Vec<_>>();
     let global_commands = vec![
         format!("hoi4skill validate {root} --game-root <HOI4 root> --strict-code-index --output .hoi4skill/validation.json"),
         format!("hoi4skill loc-audit {root} --output .hoi4skill/loc_audit.json"),
@@ -6227,21 +6186,21 @@ pub fn large_mod_playtest_plan_json(
         format!("hoi4skill large-mod-playtest-gate --mod-root {root} --output .hoi4skill/playtest_gate.json"),
         format!("hoi4skill large-mod-playtest-brief --mod-root {root} --output .hoi4skill/playtest_brief.md"),
     ];
-    format!(
-        "{{\n  \"schema\": \"hoi4skill.large_mod_playtest_plan.v1\",\n  \"mod\": {},\n  \"acronym\": {},\n  \"mod_root\": {},\n  \"blueprint\": {},\n  \"package_count\": {},\n  \"scenario_count\": {},\n  \"ready_for_playtest_count\": {},\n  \"handoff_pending_count\": {},\n  \"blocked_count\": {},\n  \"scenarios\": [\n{}\n  ],\n  \"global_commands\": {},\n  \"stop_conditions\": {}\n}}\n",
-        json_str(&blueprint.name),
-        json_str(&blueprint.acronym),
-        json_str(&root),
-        json_str(&blueprint_path.display().to_string()),
-        packages.len(),
-        summaries.len(),
-        ready_for_playtest_count,
-        handoff_pending_count,
-        blocked_count,
-        scenario_json,
-        json_array(&global_commands),
-        json_array(&large_mod_playtest_stop_conditions()),
-    )
+    json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.large_mod_playtest_plan.v1",
+        "mod" => blueprint.name,
+        "acronym" => blueprint.acronym,
+        "mod_root" => root,
+        "blueprint" => blueprint_path.to_string_lossy(),
+        "package_count" => packages.len(),
+        "scenario_count" => summaries.len(),
+        "ready_for_playtest_count" => ready_for_playtest_count,
+        "handoff_pending_count" => handoff_pending_count,
+        "blocked_count" => blocked_count,
+        "scenarios" => json::embedded_rows(&scenario_json),
+        "global_commands" => global_commands,
+        "stop_conditions" => large_mod_playtest_stop_conditions(),
+    })
 }
 
 pub(super) fn large_mod_playtest_status(summary: &WorkPackageReadinessSummary) -> String {
@@ -6393,23 +6352,21 @@ pub fn large_mod_playtest_gate_json(
             } else {
                 "blocked"
             };
-            format!(
-                "{{\n      \"id\": {},\n      \"kind\": {},\n      \"title\": {},\n      \"gate_status\": {},\n      \"readiness\": {},\n      \"handoff\": {},\n      \"playtest_report\": {},\n      \"playtest_report_status\": {},\n      \"blockers\": {},\n      \"report_summary\": {},\n      \"next_commands\": {}\n    }}",
-                json_str(&package.id),
-                json_str(&package.kind),
-                json_str(&package.title),
-                json_str(gate_status),
-                json_str(if summary.ready { "ready" } else { "blocked" }),
-                json_str(&summary.handoff_path.display().to_string()),
-                json_str(&report_path.display().to_string()),
-                json_str(&report_status),
-                json_array(&blockers),
-                json_array(&report_summary),
-                json_array(&large_mod_playtest_gate_package_commands(package, &summary, &root)),
-            )
+            json::report_object! {
+                "id" => package.id,
+                "kind" => package.kind,
+                "title" => package.title,
+                "gate_status" => gate_status,
+                "readiness" => if summary.ready { "ready" } else { "blocked" },
+                "handoff" => summary.handoff_path.to_string_lossy(),
+                "playtest_report" => report_path.to_string_lossy(),
+                "playtest_report_status" => report_status,
+                "blockers" => blockers,
+                "report_summary" => report_summary,
+                "next_commands" => large_mod_playtest_gate_package_commands(package, &summary, &root),
+            }
         })
-        .collect::<Vec<_>>()
-        .join(",\n");
+        .collect::<Vec<_>>();
     let playtest_complete = passed_count == packages.len();
     let next_commands = vec![
         format!("hoi4skill large-mod-playtest-plan --mod-root {root} --output .hoi4skill/playtest_plan.json"),
@@ -6419,22 +6376,22 @@ pub fn large_mod_playtest_gate_json(
         format!("hoi4skill large-mod-release-brief --mod-root {root} --output .hoi4skill/release_brief.md"),
         format!("hoi4skill large-mod-release-gate --mod-root {root} --output .hoi4skill/release_gate.json"),
     ];
-    Ok(format!(
-        "{{\n  \"schema\": \"hoi4skill.large_mod_playtest_gate.v1\",\n  \"playtest_complete\": {},\n  \"mod\": {},\n  \"acronym\": {},\n  \"mod_root\": {},\n  \"blueprint\": {},\n  \"package_count\": {},\n  \"passed_count\": {},\n  \"blocked_package_count\": {},\n  \"missing_report_count\": {},\n  \"needs_review_count\": {},\n  \"packages\": [\n{}\n  ],\n  \"next_commands\": {},\n  \"stop_conditions\": {}\n}}\n",
-        json_bool(playtest_complete),
-        json_str(&blueprint.name),
-        json_str(&blueprint.acronym),
-        json_str(&root),
-        json_str(&blueprint_path.display().to_string()),
-        packages.len(),
-        passed_count,
-        blocked_package_count,
-        missing_report_count,
-        needs_review_count,
-        package_json,
-        json_array(&next_commands),
-        json_array(&large_mod_playtest_gate_stop_conditions()),
-    ))
+    Ok(json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.large_mod_playtest_gate.v1",
+        "playtest_complete" => playtest_complete,
+        "mod" => blueprint.name,
+        "acronym" => blueprint.acronym,
+        "mod_root" => root,
+        "blueprint" => blueprint_path.to_string_lossy(),
+        "package_count" => packages.len(),
+        "passed_count" => passed_count,
+        "blocked_package_count" => blocked_package_count,
+        "missing_report_count" => missing_report_count,
+        "needs_review_count" => needs_review_count,
+        "packages" => json::embedded_rows(&package_json),
+        "next_commands" => next_commands,
+        "stop_conditions" => large_mod_playtest_gate_stop_conditions(),
+    }))
 }
 
 pub(super) fn large_mod_default_playtest_report_path(
@@ -7257,23 +7214,25 @@ pub fn work_package_merge_gate_json(
         format!("hoi4skill large-mod-risk-register --mod-root {root} --output .hoi4skill/risk_register.json"),
         format!("hoi4skill large-mod-release-gate --mod-root {root} --output .hoi4skill/release_gate.json"),
     ];
-    Ok(format!(
-        "{{\n  \"schema\": \"hoi4skill.work_package_merge_gate.v1\",\n  \"mergeable\": {},\n  \"decision\": {},\n  \"mod\": {},\n  \"acronym\": {},\n  \"mod_root\": {},\n  \"blueprint\": {},\n  \"claims_dir\": {},\n  \"package\": {{\n    \"id\": {},\n    \"kind\": {},\n    \"title\": {}\n  }},\n  \"blocking_count\": {},\n  \"checks\": [\n{}\n  ],\n  \"next_commands\": {},\n  \"stop_conditions\": {}\n}}\n",
-        json_bool(mergeable),
-        json_str(decision),
-        json_str(&blueprint.name),
-        json_str(&blueprint.acronym),
-        json_str(&root),
-        json_str(&blueprint_path.display().to_string()),
-        json_str(&claims_dir.display().to_string()),
-        json_str(&package.id),
-        json_str(&package.kind),
-        json_str(&package.title),
-        blocking_count,
-        checks.join(",\n"),
-        json_array(&next_commands),
-        json_array(&work_package_merge_gate_stop_conditions()),
-    ))
+    Ok(json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.work_package_merge_gate.v1",
+        "mergeable" => mergeable,
+        "decision" => decision,
+        "mod" => blueprint.name,
+        "acronym" => blueprint.acronym,
+        "mod_root" => root,
+        "blueprint" => blueprint_path.to_string_lossy(),
+        "claims_dir" => claims_dir.to_string_lossy(),
+        "package" => json::record!({
+            "id": package.id,
+            "kind": package.kind,
+            "title": package.title,
+        }),
+        "blocking_count" => blocking_count,
+        "checks" => json::embedded_rows(&checks),
+        "next_commands" => next_commands,
+        "stop_conditions" => work_package_merge_gate_stop_conditions(),
+    }))
 }
 
 pub(super) fn work_package_merge_check_json(
@@ -7284,15 +7243,14 @@ pub(super) fn work_package_merge_check_json(
     summary: &str,
     command: &str,
 ) -> String {
-    format!(
-        "    {{\"name\": {}, \"ok\": {}, \"status\": {}, \"evidence\": {}, \"summary\": {}, \"command\": {}}}",
-        json_str(name),
-        json_bool(ok),
-        json_str(status),
-        json_str(&evidence.display().to_string()),
-        json_str(summary),
-        json_str(command),
-    )
+    json::report_object! {
+        "name" => name,
+        "ok" => ok,
+        "status" => status,
+        "evidence" => evidence.to_string_lossy(),
+        "summary" => summary,
+        "command" => command,
+    }
 }
 
 pub(super) fn work_package_merge_gate_stop_conditions() -> Vec<String> {
@@ -7337,36 +7295,33 @@ pub fn write_work_package_merge_gates(
         } else {
             blocked_count += 1;
         }
-        entries.push(format!(
-            "{{\n      \"id\": {},\n      \"kind\": {},\n      \"title\": {},\n      \"mergeable\": {},\n      \"blocking_count\": {},\n      \"blockers\": {},\n      \"path\": {}\n    }}",
-            json_str(&summary.id),
-            json_str(&summary.kind),
-            json_str(&summary.title),
-            json_bool(summary.mergeable),
-            summary.blocking_count,
-            json_array(&summary.blockers),
-            json_str(&path.display().to_string()),
-        ));
+        entries.push(json::report_object! {
+            "id" => summary.id,
+            "kind" => summary.kind,
+            "title" => summary.title,
+            "mergeable" => summary.mergeable,
+            "blocking_count" => summary.blocking_count,
+            "blockers" => summary.blockers,
+            "path" => path.to_string_lossy(),
+        });
     }
-    let manifest = format!(
-        "{{\n  \"schema\": \"hoi4skill.work_package_merge_gates.v1\",\n  \"mod\": {},\n  \"acronym\": {},\n  \"mod_root\": {},\n  \"blueprint\": {},\n  \"claims_dir\": {},\n  \"output_dir\": {},\n  \"package_count\": {},\n  \"mergeable_count\": {},\n  \"blocked_count\": {},\n  \"gates\": [\n{}\n  ],\n  \"next_commands\": {},\n  \"stop_conditions\": {}\n}}\n",
-        json_str(&blueprint.name),
-        json_str(&blueprint.acronym),
-        json_str(&root),
-        json_str(&blueprint_path.display().to_string()),
-        json_str(&claims_dir.display().to_string()),
-        json_str(&output_dir.display().to_string()),
-        packages.len(),
-        mergeable_count,
-        blocked_count,
-        entries.join(",\n"),
-        json_array(&[
-            format!("hoi4skill work-package-merge-gates --mod-root {root} --output-dir .hoi4skill/merge_gates --output .hoi4skill/merge_gates/manifest.json"),
-            format!("hoi4skill large-mod-merge-gate --mod-root {root} --output .hoi4skill/merge_gate.json"),
-            format!("hoi4skill large-mod-review-queue --mod-root {root} --output .hoi4skill/review_queue.json"),
-        ]),
-        json_array(&work_package_merge_gates_stop_conditions()),
-    );
+    let manifest = json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.work_package_merge_gates.v1",
+        "mod" => blueprint.name,
+        "acronym" => blueprint.acronym,
+        "mod_root" => root,
+        "blueprint" => blueprint_path.to_string_lossy(),
+        "claims_dir" => claims_dir.to_string_lossy(),
+        "output_dir" => output_dir.to_string_lossy(),
+        "package_count" => packages.len(),
+        "mergeable_count" => mergeable_count,
+        "blocked_count" => blocked_count,
+        "gates" => json::embedded_rows(&entries),
+        "next_commands" => [
+            format!("hoi4skill work-package-merge-gates --mod-root {root} --output-dir .hoi4skill/merge_gates --output .hoi4skill/merge_gates/manifest.json"), format!("hoi4skill large-mod-merge-gate --mod-root {root} --output .hoi4skill/merge_gate.json"), format!("hoi4skill large-mod-review-queue --mod-root {root} --output .hoi4skill/review_queue.json"),
+        ],
+        "stop_conditions" => work_package_merge_gates_stop_conditions(),
+    });
     let manifest_path = output_dir.join("manifest.json");
     crate::io_util::write_bytes(&manifest_path, &manifest)?;
     Ok(manifest)
@@ -7472,22 +7427,20 @@ pub fn large_mod_merge_gate_json(
     let package_json = summaries
         .iter()
         .map(|summary| {
-            format!(
-                "{{\n      \"id\": {},\n      \"kind\": {},\n      \"title\": {},\n      \"mergeable\": {},\n      \"blocking_count\": {},\n      \"blockers\": {},\n      \"handoff\": {},\n      \"claim_status\": {},\n      \"claim_path\": {},\n      \"next_commands\": {}\n    }}",
-                json_str(&summary.id),
-                json_str(&summary.kind),
-                json_str(&summary.title),
-                json_bool(summary.mergeable),
-                summary.blocking_count,
-                json_array(&summary.blockers),
-                json_str(&summary.handoff_path.display().to_string()),
-                json_str(&summary.claim_status),
-                json_str(&summary.claim_path.display().to_string()),
-                json_array(&large_mod_merge_gate_package_commands(summary, &root)),
-            )
+            json::report_object! {
+                "id" => summary.id,
+                "kind" => summary.kind,
+                "title" => summary.title,
+                "mergeable" => summary.mergeable,
+                "blocking_count" => summary.blocking_count,
+                "blockers" => summary.blockers,
+                "handoff" => summary.handoff_path.to_string_lossy(),
+                "claim_status" => summary.claim_status,
+                "claim_path" => summary.claim_path.to_string_lossy(),
+                "next_commands" => large_mod_merge_gate_package_commands(summary, &root),
+            }
         })
-        .collect::<Vec<_>>()
-        .join(",\n");
+        .collect::<Vec<_>>();
     let mergeable = blocked_count == 0;
     let next_commands = vec![
         format!("hoi4skill work-package-merge-gates --mod-root {root} --output-dir .hoi4skill/merge_gates --output .hoi4skill/merge_gates/manifest.json"),
@@ -7496,23 +7449,23 @@ pub fn large_mod_merge_gate_json(
         format!("hoi4skill large-mod-risk-register --mod-root {root} --output .hoi4skill/risk_register.json"),
         format!("hoi4skill large-mod-release-gate --mod-root {root} --output .hoi4skill/release_gate.json"),
     ];
-    format!(
-        "{{\n  \"schema\": \"hoi4skill.large_mod_merge_gate.v1\",\n  \"mergeable\": {},\n  \"decision\": {},\n  \"mod\": {},\n  \"acronym\": {},\n  \"mod_root\": {},\n  \"blueprint\": {},\n  \"claims_dir\": {},\n  \"package_count\": {},\n  \"mergeable_count\": {},\n  \"blocked_count\": {},\n  \"blocking_count\": {},\n  \"packages\": [\n{}\n  ],\n  \"next_commands\": {},\n  \"stop_conditions\": {}\n}}\n",
-        json_bool(mergeable),
-        json_str(if mergeable { "mergeable" } else { "blocked" }),
-        json_str(&blueprint.name),
-        json_str(&blueprint.acronym),
-        json_str(&root),
-        json_str(&blueprint_path.display().to_string()),
-        json_str(&claims_dir.display().to_string()),
-        packages.len(),
-        mergeable_count,
-        blocked_count,
-        blocking_count,
-        package_json,
-        json_array(&next_commands),
-        json_array(&large_mod_merge_gate_stop_conditions()),
-    )
+    json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.large_mod_merge_gate.v1",
+        "mergeable" => mergeable,
+        "decision" => if mergeable { "mergeable" } else { "blocked" },
+        "mod" => blueprint.name,
+        "acronym" => blueprint.acronym,
+        "mod_root" => root,
+        "blueprint" => blueprint_path.to_string_lossy(),
+        "claims_dir" => claims_dir.to_string_lossy(),
+        "package_count" => packages.len(),
+        "mergeable_count" => mergeable_count,
+        "blocked_count" => blocked_count,
+        "blocking_count" => blocking_count,
+        "packages" => json::embedded_rows(&package_json),
+        "next_commands" => next_commands,
+        "stop_conditions" => large_mod_merge_gate_stop_conditions(),
+    })
 }
 
 pub(super) fn large_mod_merge_gate_package_commands(
@@ -7591,44 +7544,42 @@ pub fn large_mod_review_queue_json(
         .enumerate()
         .map(|(idx, summary)| {
             let state = work_package_review_state(summary);
-            format!(
-                "{{\n      \"queue_index\": {},\n      \"id\": {},\n      \"kind\": {},\n      \"title\": {},\n      \"review_state\": {},\n      \"mergeable\": {},\n      \"blocking_count\": {},\n      \"blockers\": {},\n      \"handoff\": {},\n      \"claim_status\": {},\n      \"next_commands\": {}\n    }}",
-                idx + 1,
-                json_str(&summary.id),
-                json_str(&summary.kind),
-                json_str(&summary.title),
-                json_str(state),
-                json_bool(summary.mergeable),
-                summary.blocking_count,
-                json_array(&summary.blockers),
-                json_str(&summary.handoff_path.display().to_string()),
-                json_str(&summary.claim_status),
-                json_array(&large_mod_review_queue_package_commands(summary, &root)),
-            )
+            json::report_object! {
+                "queue_index" => idx + 1,
+                "id" => summary.id,
+                "kind" => summary.kind,
+                "title" => summary.title,
+                "review_state" => state,
+                "mergeable" => summary.mergeable,
+                "blocking_count" => summary.blocking_count,
+                "blockers" => summary.blockers,
+                "handoff" => summary.handoff_path.to_string_lossy(),
+                "claim_status" => summary.claim_status,
+                "next_commands" => large_mod_review_queue_package_commands(summary, &root),
+            }
         })
-        .collect::<Vec<_>>()
-        .join(",\n");
+        .collect::<Vec<_>>();
     let next_commands = vec![
         format!("hoi4skill large-mod-review-queue --mod-root {root} --output .hoi4skill/review_queue.json"),
         format!("hoi4skill large-mod-merge-gate --mod-root {root} --output .hoi4skill/merge_gate.json"),
         format!("hoi4skill large-mod-risk-register --mod-root {root} --output .hoi4skill/risk_register.json"),
         format!("hoi4skill large-mod-release-gate --mod-root {root} --output .hoi4skill/release_gate.json"),
     ];
-    format!(
-        "{{\n  \"schema\": \"hoi4skill.large_mod_review_queue.v1\",\n  \"mod\": {},\n  \"acronym\": {},\n  \"mod_root\": {},\n  \"blueprint\": {},\n  \"claims_dir\": {},\n  \"package_count\": {},\n  \"merge_ready_count\": {},\n  \"handoff_ready_count\": {},\n  \"blocked_count\": {},\n  \"queue\": [\n{}\n  ],\n  \"next_commands\": {},\n  \"stop_conditions\": {}\n}}\n",
-        json_str(&blueprint.name),
-        json_str(&blueprint.acronym),
-        json_str(&root),
-        json_str(&blueprint_path.display().to_string()),
-        json_str(&claims_dir.display().to_string()),
-        packages.len(),
-        merge_ready_count,
-        handoff_ready_count,
-        blocked_count,
-        package_json,
-        json_array(&next_commands),
-        json_array(&large_mod_review_queue_stop_conditions()),
-    )
+    json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.large_mod_review_queue.v1",
+        "mod" => blueprint.name,
+        "acronym" => blueprint.acronym,
+        "mod_root" => root,
+        "blueprint" => blueprint_path.to_string_lossy(),
+        "claims_dir" => claims_dir.to_string_lossy(),
+        "package_count" => packages.len(),
+        "merge_ready_count" => merge_ready_count,
+        "handoff_ready_count" => handoff_ready_count,
+        "blocked_count" => blocked_count,
+        "queue" => json::embedded_rows(&package_json),
+        "next_commands" => next_commands,
+        "stop_conditions" => large_mod_review_queue_stop_conditions(),
+    })
 }
 
 pub(super) fn work_package_review_state(summary: &WorkPackageMergeSummary) -> &'static str {
@@ -7950,27 +7901,29 @@ pub fn work_package_boundary_report(
         ),
     ];
     let violation_count = violations.len();
-    let json = format!(
-        "{{\n  \"schema\": \"hoi4skill.work_package_boundary.v1\",\n  \"ok\": {},\n  \"strict_names\": {},\n  \"mod\": {},\n  \"acronym\": {},\n  \"mod_root\": {},\n  \"blueprint\": {},\n  \"package\": {{\n    \"id\": {},\n    \"kind\": {},\n    \"title\": {}\n  }},\n  \"changed_count\": {},\n  \"allowed_count\": {},\n  \"violation_count\": {},\n  \"allowed_prefixes\": {},\n  \"identity_terms\": {},\n  \"allowed_changes\": [\n{}\n  ],\n  \"violations\": [\n{}\n  ],\n  \"next_commands\": {},\n  \"stop_condition\": {}\n}}\n",
-        json_bool(ok),
-        json_bool(strict_names),
-        json_str(&blueprint.name),
-        json_str(&blueprint.acronym),
-        json_str(&root),
-        json_str(&blueprint_path.display().to_string()),
-        json_str(&package.id),
-        json_str(&package.kind),
-        json_str(&package.title),
-        changed.len(),
-        allowed_changes.len(),
-        violation_count,
-        json_array(&allowed_prefixes),
-        json_array(&work_package_identity_terms(package, blueprint)),
-        allowed_changes.join(",\n"),
-        violations.join(",\n"),
-        json_array(&next_commands),
-        json_str("Do not continue package generation until every changed file is inside the package boundary or the blueprint/user request explicitly expands the edit surface."),
-    );
+    let json = json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.work_package_boundary.v1",
+        "ok" => ok,
+        "strict_names" => strict_names,
+        "mod" => blueprint.name,
+        "acronym" => blueprint.acronym,
+        "mod_root" => root,
+        "blueprint" => blueprint_path.to_string_lossy(),
+        "package" => json::record!({
+            "id": package.id,
+            "kind": package.kind,
+            "title": package.title,
+        }),
+        "changed_count" => changed.len(),
+        "allowed_count" => allowed_changes.len(),
+        "violation_count" => violation_count,
+        "allowed_prefixes" => allowed_prefixes,
+        "identity_terms" => work_package_identity_terms(package, blueprint),
+        "allowed_changes" => json::embedded_rows(&allowed_changes),
+        "violations" => json::embedded_rows(&violations),
+        "next_commands" => next_commands,
+        "stop_condition" => "Do not continue package generation until every changed file is inside the package boundary or the blueprint/user request explicitly expands the edit surface.",
+    });
     WorkPackageBoundaryReport {
         json,
         ok,
@@ -7984,13 +7937,12 @@ pub(super) fn boundary_change_json(
     allowed_by: Option<&str>,
     reason: &str,
 ) -> String {
-    format!(
-        "    {{\"path\": {}, \"normalized\": {}, \"allowed_by\": {}, \"reason\": {}}}",
-        json_str(raw),
-        json_str(normalized),
-        json_optional_str(allowed_by),
-        json_str(reason)
-    )
+    json::report_object! {
+        "path" => raw,
+        "normalized" => normalized,
+        "allowed_by" => allowed_by,
+        "reason" => reason,
+    }
 }
 
 pub fn work_package_boundary_allowed_prefixes(package: &WorkPackage) -> Vec<String> {
@@ -8169,17 +8121,15 @@ pub fn large_mod_ci_plan_json(
                     package.id, package.id
                 ),
             ];
-            format!(
-                "{{\n      \"id\": {},\n      \"kind\": {},\n      \"title\": {},\n      \"identity_terms\": {},\n      \"commands\": {}\n    }}",
-                json_str(&package.id),
-                json_str(&package.kind),
-                json_str(&package.title),
-                json_array(&work_package_identity_terms(package, blueprint)),
-                json_array(&commands),
-            )
+            json::report_object! {
+                "id" => package.id,
+                "kind" => package.kind,
+                "title" => package.title,
+                "identity_terms" => work_package_identity_terms(package, blueprint),
+                "commands" => commands,
+            }
         })
-        .collect::<Vec<_>>()
-        .join(",\n");
+        .collect::<Vec<_>>();
     let final_commands = vec![
         format!(
             "hoi4skill validate {root} --game-root {game_root} --strict-code-index --output .hoi4skill/validation.json"
@@ -8201,20 +8151,20 @@ pub fn large_mod_ci_plan_json(
         format!("hoi4skill large-mod-release-brief --mod-root {root} --output .hoi4skill/release_brief.md"),
         format!("hoi4skill large-mod-release-gate --mod-root {root} --output .hoi4skill/release_gate.json"),
     ];
-    format!(
-        "{{\n  \"schema\": \"hoi4skill.large_mod_ci_plan.v1\",\n  \"mod\": {},\n  \"acronym\": {},\n  \"mod_root\": {},\n  \"game_root\": {},\n  \"blueprint\": {},\n  \"strict_names\": {},\n  \"package_count\": {},\n  \"global_commands\": {},\n  \"package_gates\": [\n{}\n  ],\n  \"final_commands\": {},\n  \"stop_conditions\": {}\n}}\n",
-        json_str(&blueprint.name),
-        json_str(&blueprint.acronym),
-        json_str(&root),
-        json_str(game_root),
-        json_str(&blueprint_path.display().to_string()),
-        json_bool(strict_names),
-        packages.len(),
-        json_array(&global_commands),
-        package_json,
-        json_array(&final_commands),
-        json_array(&large_mod_ci_stop_conditions()),
-    )
+    json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.large_mod_ci_plan.v1",
+        "mod" => blueprint.name,
+        "acronym" => blueprint.acronym,
+        "mod_root" => root,
+        "game_root" => game_root,
+        "blueprint" => blueprint_path.to_string_lossy(),
+        "strict_names" => strict_names,
+        "package_count" => packages.len(),
+        "global_commands" => global_commands,
+        "package_gates" => json::embedded_rows(&package_json),
+        "final_commands" => final_commands,
+        "stop_conditions" => large_mod_ci_stop_conditions(),
+    })
 }
 
 pub(super) fn large_mod_ci_stop_conditions() -> Vec<String> {
@@ -8250,16 +8200,14 @@ pub fn large_mod_release_gate_json(
     let report_json = report_statuses
         .iter()
         .map(|report| {
-            format!(
-                "{{\n      \"path\": {},\n      \"schema\": {},\n      \"status\": {},\n      \"summary\": {}\n    }}",
-                json_str(&report.path.display().to_string()),
-                json_optional_str(report.schema.as_deref()),
-                json_str(&report.status),
-                json_array(&report.summary),
-            )
+            json::report_object! {
+                "path" => report.path.to_string_lossy(),
+                "schema" => report.schema.as_deref(),
+                "status" => report.status,
+                "summary" => report.summary,
+            }
         })
-        .collect::<Vec<_>>()
-        .join(",\n");
+        .collect::<Vec<_>>();
     let blocking_json = blocking_reports
         .iter()
         .map(|report| report.path.display().to_string())
@@ -8294,22 +8242,22 @@ pub fn large_mod_release_gate_json(
         format!("hoi4skill large-mod-release-bundle --mod-root {root} --output .hoi4skill/release_bundle.json"),
         format!("hoi4skill large-mod-release-brief --mod-root {root} --output .hoi4skill/release_brief.md"),
     ];
-    Ok(format!(
-        "{{\n  \"schema\": \"hoi4skill.large_mod_release_gate.v1\",\n  \"releasable\": {},\n  \"mod\": {},\n  \"acronym\": {},\n  \"mod_root\": {},\n  \"blueprint\": {},\n  \"package_count\": {},\n  \"report_count\": {},\n  \"blocking_count\": {},\n  \"missing_required_reports\": {},\n  \"blocking_reports\": {},\n  \"reports\": [\n{}\n  ],\n  \"next_commands\": {},\n  \"stop_conditions\": {}\n}}\n",
-        json_bool(releasable),
-        json_str(&blueprint.name),
-        json_str(&blueprint.acronym),
-        json_str(&root),
-        json_str(&blueprint_path.display().to_string()),
-        packages.len(),
-        report_statuses.len(),
-        blocking_reports.len(),
-        json_array(&missing_required_reports),
-        json_array(&blocking_json),
-        report_json,
-        json_array(&next_commands),
-        json_array(&large_mod_release_stop_conditions()),
-    ))
+    Ok(json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.large_mod_release_gate.v1",
+        "releasable" => releasable,
+        "mod" => blueprint.name,
+        "acronym" => blueprint.acronym,
+        "mod_root" => root,
+        "blueprint" => blueprint_path.to_string_lossy(),
+        "package_count" => packages.len(),
+        "report_count" => report_statuses.len(),
+        "blocking_count" => blocking_reports.len(),
+        "missing_required_reports" => missing_required_reports,
+        "blocking_reports" => blocking_json,
+        "reports" => json::embedded_rows(&report_json),
+        "next_commands" => next_commands,
+        "stop_conditions" => large_mod_release_stop_conditions(),
+    }))
 }
 
 pub(super) fn large_mod_required_release_reports() -> Vec<String> {

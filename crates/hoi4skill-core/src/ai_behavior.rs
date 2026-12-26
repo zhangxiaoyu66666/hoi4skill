@@ -87,82 +87,39 @@ pub struct AiBehaviorReport<'a> {
 }
 
 pub fn ai_behavior_audit_json(report: AiBehaviorReport<'_>) -> String {
-    let mut map = BTreeMap::new();
-    map.insert(
-        "schema".to_string(),
-        json_str("hoi4skill.ai_behavior_audit.v1"),
-    );
-    map.insert("ok".to_string(), json_bool(report.ok).to_string());
-    map.insert(
-        "status".to_string(),
-        json_str(if report.ok {
-            "ai_behavior_audit_ready"
-        } else {
-            "ai_behavior_audit_blocked"
-        }),
-    );
-    map.insert(
-        "game_root".to_string(),
-        json_str(&report.game_root.display().to_string()),
-    );
-    map.insert(
-        "mod_root".to_string(),
-        json_optional_str(
-            report
-                .mod_root
-                .map(|path| path.to_string_lossy())
-                .as_deref(),
-        ),
-    );
-    map.insert("focuses".to_string(), json_array(report.focuses));
-    map.insert("technologies".to_string(), json_array(report.technologies));
-    map.insert("equipment".to_string(), json_array(report.equipment));
-    map.insert(
-        "wargoal_types".to_string(),
-        json_array(report.wargoal_types),
-    );
-    map.insert("target_tags".to_string(), json_array(report.target_tags));
-    map.insert(
-        "target_filter".to_string(),
-        json_optional_str(report.target_filter),
-    );
-    map.insert(
-        "strategy_types".to_string(),
-        json_array(report.strategy_types),
-    );
-    map.insert("route_diff".to_string(), json_array(report.route_diff));
-    map.insert(
-        "ai_chance".to_string(),
-        ai_chance_scan_json(report.ai_chance),
-    );
-    map.insert(
-        "integration_commands".to_string(),
-        json_array(&[
-            "hoi4skill route-blocker-audit --mod-root <mod> --target-event <event> --require-passed".to_string(),
-            "hoi4skill runtime-error-regression --error-log <error.log> --baseline <baseline.json> --mod-root <mod> --require-passed".to_string(),
-        ]),
-    );
-    map.insert(
-        "rules".to_string(),
-        json_array(&[
-            "AI focus/strategy/template references must be indexed".to_string(),
-            "route-generated AI preferences must not collapse into a fixed tag shortcut"
-                .to_string(),
-            "event and decision ai_chance must remain visible to route/blocker review".to_string(),
-        ]),
-    );
-    map.insert("blockers".to_string(), json_array(report.blockers));
-    json_raw_object(&map) + "\n"
+    json::with_newline(json::report_object! {
+        "ai_chance" => json::embedded(&ai_chance_scan_json(report.ai_chance)),
+        "blockers" => report.blockers,
+        "equipment" => report.equipment,
+        "focuses" => report.focuses,
+        "game_root" => report.game_root.to_string_lossy(),
+        "integration_commands" => [
+            "hoi4skill route-blocker-audit --mod-root <mod> --target-event <event> --require-passed",
+            "hoi4skill runtime-error-regression --error-log <error.log> --baseline <baseline.json> --mod-root <mod> --require-passed",
+        ],
+        "mod_root" => report .mod_root.map(|path| path.to_string_lossy()).as_deref(),
+        "ok" => report.ok,
+        "route_diff" => report.route_diff,
+        "rules" => [
+            "AI focus/strategy/template references must be indexed".to_string(), "route-generated AI preferences must not collapse into a fixed tag shortcut".to_string(), "event and decision ai_chance must remain visible to route/blocker review".to_string(),
+        ],
+        "schema" => "hoi4skill.ai_behavior_audit.v1",
+        "status" => if report.ok { "ai_behavior_audit_ready" } else { "ai_behavior_audit_blocked" },
+        "strategy_types" => report.strategy_types,
+        "target_filter" => report.target_filter,
+        "target_tags" => report.target_tags,
+        "technologies" => report.technologies,
+        "wargoal_types" => report.wargoal_types,
+    })
 }
 
 fn ai_chance_scan_json(scan: &AiChanceScan) -> String {
-    format!(
-        "{{\"file_count\": {}, \"ai_chance_count\": {}, \"invalid_count\": {}, \"invalid_items\": {}}}",
-        scan.file_count,
-        scan.ai_chance_count,
-        scan.invalid_count,
-        json_array(&scan.invalid_items)
-    )
+    json::report_object! {
+        "file_count" => scan.file_count,
+        "ai_chance_count" => scan.ai_chance_count,
+        "invalid_count" => scan.invalid_count,
+        "invalid_items" => scan.invalid_items,
+    }
 }
 
 pub struct AiBehaviorSkeleton<'a> {
@@ -288,45 +245,17 @@ pub fn ai_behavior_apply_json(
     blockers: &[String],
     rollback_blockers: &[String],
 ) -> String {
-    let mut map = BTreeMap::new();
-    map.insert(
-        "schema".to_string(),
-        json_str("hoi4skill.ai_behavior_apply.v1"),
-    );
-    map.insert("ok".to_string(), json_bool(ok).to_string());
-    map.insert(
-        "status".to_string(),
-        json_str(if ok {
-            "ai_behavior_applied"
-        } else {
-            "ai_behavior_apply_blocked"
-        }),
-    );
-    map.insert("input".to_string(), json_str(&input.display().to_string()));
-    map.insert("prefix".to_string(), json_str(prefix));
-    map.insert(
-        "transaction".to_string(),
-        json_str(if ok {
-            "committed_ai_behavior_skeleton_files"
-        } else if changed_files.is_empty() {
-            "not_started_no_files_changed"
-        } else {
-            "rollback_attempted"
-        }),
-    );
-    map.insert("changed_files".to_string(), json_array(changed_files));
-    map.insert(
-        "rollback_ok".to_string(),
-        json_bool(rollback_blockers.is_empty()).to_string(),
-    );
-    map.insert(
-        "rollback_blockers".to_string(),
-        json_array(rollback_blockers),
-    );
-    map.insert("blockers".to_string(), json_array(blockers));
-    map.insert(
-        "final_check".to_string(),
-        json_str("run route-blocker-audit, validate --strict-code-index, and runtime-error-regression after filling AI behavior skeletons"),
-    );
-    json_raw_object(&map) + "\n"
+    json::with_newline(json::report_object! {
+        "blockers" => blockers,
+        "changed_files" => changed_files,
+        "final_check" => "run route-blocker-audit, validate --strict-code-index, and runtime-error-regression after filling AI behavior skeletons",
+        "input" => input.to_string_lossy(),
+        "ok" => ok,
+        "prefix" => prefix,
+        "rollback_blockers" => rollback_blockers,
+        "rollback_ok" => rollback_blockers.is_empty(),
+        "schema" => "hoi4skill.ai_behavior_apply.v1",
+        "status" => if ok { "ai_behavior_applied" } else { "ai_behavior_apply_blocked" },
+        "transaction" => if ok { "committed_ai_behavior_skeleton_files" } else if changed_files.is_empty() { "not_started_no_files_changed" } else { "rollback_attempted" },
+    })
 }

@@ -213,56 +213,35 @@ pub fn writer_readiness_gate_json(
     rows: &[WriterReadinessRow],
     blockers: &[String],
 ) -> String {
-    let mut map = BTreeMap::new();
-    map.insert(
-        "schema".to_string(),
-        json_str("hoi4skill.writer_readiness_gate.v1"),
-    );
-    map.insert("ok".to_string(), json_bool(ok).to_string());
-    map.insert(
-        "status".to_string(),
-        json_str(if ok { "writer_ready" } else { "writer_blocked" }),
-    );
-    map.insert("input".to_string(), json_str(&input.display().to_string()));
-    map.insert("systems".to_string(), json_array(systems));
-    map.insert("changed_files".to_string(), json_array(changed_files));
-    map.insert("writers".to_string(), writer_rows_json(rows));
-    map.insert("blocker_count".to_string(), blockers.len().to_string());
-    map.insert("blockers".to_string(), json_array(blockers));
-    map.insert(
-        "rules".to_string(),
-        json_array(&[
-            "writers may only touch transaction changed_files".to_string(),
-            "apply requires --execute --final-check --atomic".to_string(),
-            "review-pack and manual gates must be explicitly allowed".to_string(),
-            "final gates must include strict validation plus text/scope/symbol/runtime gates as applicable".to_string(),
-        ]),
-    );
-    json_raw_object(&map)
+    json::report_object! {
+        "blocker_count" => blockers.len(),
+        "blockers" => blockers,
+        "changed_files" => changed_files,
+        "input" => input.to_string_lossy(),
+        "ok" => ok,
+        "rules" => [
+            "writers may only touch transaction changed_files",
+            "apply requires --execute --final-check --atomic",
+            "review-pack and manual gates must be explicitly allowed",
+            "final gates must include strict validation plus text/scope/symbol/runtime gates as applicable",
+        ],
+        "schema" => "hoi4skill.writer_readiness_gate.v1",
+        "status" => if ok { "writer_ready" } else { "writer_blocked" },
+        "systems" => systems,
+        "writers" => json::embedded(&writer_rows_json(rows)),
+    }
 }
 
 fn writer_rows_json(rows: &[WriterReadinessRow]) -> String {
-    format!(
-        "[{}]",
-        rows.iter()
+    json::report_json(&rows.iter()
             .map(|row| {
-                let mut map = BTreeMap::new();
-                map.insert("system".to_string(), json_str(row.system));
-                map.insert("command".to_string(), json_str(row.command));
-                map.insert("status".to_string(), json_str(row.status));
-                map.insert("mutation".to_string(), json_str(row.mutation));
-                map.insert(
-                    "final_gates".to_string(),
-                    json_array(
-                        &row.final_gates
-                            .iter()
-                            .map(|gate| (*gate).to_string())
-                            .collect::<Vec<_>>(),
-                    ),
-                );
-                json_raw_object(&map)
+                json::record!({
+                    "command": row.command,
+                    "final_gates": row.final_gates.iter().map(|gate| (*gate).to_string()).collect::<Vec<_>>(),
+                    "mutation": row.mutation,
+                    "status": row.status,
+                    "system": row.system,
+                })
             })
-            .collect::<Vec<_>>()
-            .join(", ")
-    )
+            .collect::<Vec<_>>())
 }

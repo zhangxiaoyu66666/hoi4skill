@@ -46,36 +46,19 @@ pub fn generate_mod_json(request: &GenerateModRequest<'_>) -> EngineResult<Strin
         .map(|path| path.display().to_string())
         .collect::<Vec<_>>();
 
-    let mut out = String::new();
-    out.push_str("{\n");
-    out.push_str("  \"schema\": \"hoi4skill.one_sentence_mod.v1\",\n");
-    out.push_str(&format!("  \"name\": {},\n", json_str(request.name)));
-    out.push_str(&format!("  \"tag\": {},\n", json_str(request.tag)));
-    out.push_str(&format!("  \"prefix\": {},\n", json_str(request.prefix)));
-    out.push_str(&format!(
-        "  \"country_source\": {},\n",
-        request
-            .country_source
-            .map(json_str)
-            .unwrap_or_else(|| "null".to_string())
-    ));
-    out.push_str(&format!(
-        "  \"mod_root\": {},\n",
-        json_str(&request.mod_root.display().to_string())
-    ));
-    out.push_str(&format!("  \"dry_run\": {},\n", json_bool(request.dry_run)));
-    out.push_str(&format!("  \"source_text\": {},\n", json_str(request.text)));
-    out.push_str(&format!(
-        "  \"synthesized_input\": {},\n",
-        json_str(&synthesized)
-    ));
-    out.push_str(&format!(
-        "  \"scaffold_created\": {},\n",
-        json_array(&created_files)
-    ));
-    out.push_str(&format!("  \"workflow\": {}\n", workflow.trim()));
-    out.push_str("}\n");
-    Ok(out)
+    Ok(json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.one_sentence_mod.v1",
+        "name" => request.name,
+        "tag" => request.tag,
+        "prefix" => request.prefix,
+        "country_source" => request.country_source,
+        "mod_root" => request.mod_root.to_string_lossy(),
+        "dry_run" => request.dry_run,
+        "source_text" => request.text,
+        "synthesized_input" => synthesized,
+        "scaffold_created" => created_files,
+        "workflow" => json::embedded(workflow.trim()),
+    }))
 }
 
 pub fn run_workflow_json(
@@ -280,57 +263,37 @@ pub fn run_workflow_json_with_focus_layout_options(
         !safety_blockers.is_empty(),
     );
 
-    let mut out = String::new();
-    out.push_str("{\n");
-    out.push_str("  \"schema\": \"hoi4skill.copy_to_code_workflow.v1\",\n");
-    out.push_str(&format!("  \"tag\": {},\n", json_str(tag)));
-    out.push_str(&format!("  \"prefix\": {},\n", json_str(prefix)));
-    out.push_str(&format!("  \"dry_run\": {},\n", json_bool(dry_run)));
-    out.push_str(&format!(
-        "  \"mod_root\": {},\n",
-        json_optional_str(mod_root.map(|path| path.to_string_lossy()).as_deref())
-    ));
-    out.push_str(&format!(
-        "  \"detected\": {{\"focus_layout\": {}, \"feature_cards\": {}, \"event_cards\": {}, \"dynamic_modifier_intents\": {}, \"localisation_entries\": {}, \"localisation_token_issues\": {}}},\n",
-        json_bool(has_focus_layout),
-        feature_cards.len(),
-        event_cards.len(),
-        dynamic_modifier_intents.len(),
-        localisation_entries.len(),
-        localisation_token_issues.len()
-    ));
-    out.push_str(&format!(
-        "  \"scope_contract\": {},\n",
-        requirement_scope_contract_json(&scope_contract)
-    ));
-    out.push_str(&format!("  \"safety\": {},\n", safety));
-    out.push_str(&format!(
-        "  \"plans\": {{\"focus_layout\": {}, \"feature_cards\": {}, \"event_cards\": {}}},\n",
-        json_optional_raw(focus_plan.as_deref()),
-        json_optional_raw(feature_plan.as_deref()),
-        json_optional_raw(event_plan.as_deref())
-    ));
-    out.push_str(&format!(
-        "  \"auxiliary_inputs\": {{\"dynamic_modifier_intents\": {}, \"localisation_entries\": {}, \"localisation_token_issues\": {}}},\n",
-        json_array(&dynamic_modifier_intents),
-        json_array(&localisation_entries),
-        json_array(&localisation_token_issues)
-    ));
-    out.push_str(&format!(
-        "  \"changed_files\": {},\n",
-        json_array(&changed_files)
-    ));
-    out.push_str(&format!(
-        "  \"validation\": {},\n",
-        workflow_validation_json(validation.as_ref())
-    ));
-    out.push_str(&format!(
-        "  \"text_alignment\": {},\n",
-        workflow_text_alignment_json(text_alignment.as_ref())
-    ));
-    out.push_str(&format!("  \"next_steps\": {}\n", json_array(&next_steps)));
-    out.push_str("}\n");
-    Ok(out)
+    Ok(json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.copy_to_code_workflow.v1",
+        "tag" => tag,
+        "prefix" => prefix,
+        "dry_run" => dry_run,
+        "mod_root" => mod_root.map(|path| path.to_string_lossy()).as_deref(),
+        "detected" => json::record!({
+            "focus_layout": has_focus_layout,
+            "feature_cards": feature_cards.len(),
+            "event_cards": event_cards.len(),
+            "dynamic_modifier_intents": dynamic_modifier_intents.len(),
+            "localisation_entries": localisation_entries.len(),
+            "localisation_token_issues": localisation_token_issues.len(),
+        }),
+        "scope_contract" => json::embedded(&requirement_scope_contract_json(&scope_contract)),
+        "safety" => json::embedded(&safety),
+        "plans" => json::record!({
+            "focus_layout": focus_plan.as_deref().map(json::embedded),
+            "feature_cards": feature_plan.as_deref().map(json::embedded),
+            "event_cards": event_plan.as_deref().map(json::embedded),
+        }),
+        "auxiliary_inputs" => json::record!({
+            "dynamic_modifier_intents": dynamic_modifier_intents,
+            "localisation_entries": localisation_entries,
+            "localisation_token_issues": localisation_token_issues,
+        }),
+        "changed_files" => changed_files,
+        "validation" => json::embedded(&workflow_validation_json(validation.as_ref())),
+        "text_alignment" => json::embedded(&workflow_text_alignment_json(text_alignment.as_ref())),
+        "next_steps" => next_steps,
+    }))
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -432,12 +395,11 @@ pub fn workflow_safety_json_from_blockers(blockers: &[String]) -> String {
     } else {
         "blocked"
     };
-    format!(
-        "{{\"status\": {}, \"final_code_allowed\": {}, \"blockers\": {}}}",
-        json_str(status),
-        json_bool(blockers.is_empty()),
-        json_array(blockers)
-    )
+    json::report_object! {
+        "status" => status,
+        "final_code_allowed" => blockers.is_empty(),
+        "blockers" => blockers,
+    }
 }
 
 pub fn workflow_validation_json(reporter: Option<&Reporter>) -> String {
@@ -445,23 +407,28 @@ pub fn workflow_validation_json(reporter: Option<&Reporter>) -> String {
         let ok = reporter.errors.is_empty() && reporter.warnings.is_empty();
         let status = if reporter.errors.is_empty() {
             if reporter.warnings.is_empty() {
-                json_str("ok")
+                "ok"
             } else {
-                json_str("warnings")
+                "warnings"
             }
         } else {
-            json_str("errors")
+            "errors"
         };
-        format!(
-            "{{\"ran\": true, \"ok\": {}, \"status\": {}, \"errors\": {}, \"warnings\": {}}}",
-            json_bool(ok),
-            status,
-            json_array(&reporter.errors),
-            json_array(&reporter.warnings)
-        )
+        json::report_object! {
+            "ran" => true,
+            "ok" => ok,
+            "status" => status,
+            "errors" => reporter.errors,
+            "warnings" => reporter.warnings,
+        }
     } else {
-        "{\"ran\": false, \"ok\": null, \"status\": null, \"errors\": [], \"warnings\": []}"
-            .to_string()
+        json::report_object! {
+            "ran" => false,
+            "ok" => serde_json::Value::Null,
+            "status" => serde_json::Value::Null,
+            "errors" => [] as [(); 0],
+            "warnings" => [] as [(); 0],
+        }
     }
 }
 
@@ -469,7 +436,9 @@ pub fn workflow_text_alignment_json(report: Option<&TextAlignmentReport>) -> Str
     if let Some(report) = report {
         text_alignment_report_json(report).trim().to_string()
     } else {
-        "{\"ran\": false}".to_string()
+        json::report_object! {
+            "ran" => false,
+        }
     }
 }
 

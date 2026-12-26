@@ -140,6 +140,7 @@ pub fn map_transaction_risk_lanes(schemas: &BTreeSet<String>) -> Vec<String> {
     lanes
 }
 
+#[derive(serde::Serialize)]
 pub struct StateTransactionOperation {
     pub state_id: i64,
     pub field: String,
@@ -266,25 +267,21 @@ pub fn map_data_audit_json(
         "hoi4skill plan-history-edit <target> --text <request> --game-root <HOI4 root> --mod-path <parent>".to_string(),
         "hoi4skill state-batch-plan --state <id> --game-root <HOI4 root> --require-passed".to_string(),
     ];
-    Ok(format!(
-        "{{\n  \"schema\": \"hoi4skill.map_data_audit.v1\",\n  \"status\": {},\n  \"ok\": {},\n  \"root_count\": {},\n  \"target_has_local_map_files\": {},\n  \"history_state_count\": {},\n  \"definition_province_count\": {},\n  \"layered_scan\": {},\n  \"blocking_count\": {},\n  \"blockers\": {},\n  \"files\": [\n{}\n  ],\n  \"risk_policy\": {},\n  \"next_commands\": {}\n}}\n",
-        json_str(status),
-        json_bool(blockers.is_empty()),
-        roots.len(),
-        json_bool(target_has_map),
-        state_count,
-        province_count,
-        layered_scan_report_json(layered_scan),
-        blockers.len(),
-        json_array(&blockers),
-        files
-            .iter()
-            .map(map_data_file_json)
-            .collect::<Vec<_>>()
-            .join(",\n"),
-        json_array(&map_data_risk_policy()),
-        json_array(&next_commands)
-    ))
+    Ok(json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.map_data_audit.v1",
+        "status" => status,
+        "ok" => blockers.is_empty(),
+        "root_count" => roots.len(),
+        "target_has_local_map_files" => target_has_map,
+        "history_state_count" => state_count,
+        "definition_province_count" => province_count,
+        "layered_scan" => layered_scan.view(),
+        "blocking_count" => blockers.len(),
+        "blockers" => blockers,
+        "files" => json::embedded_rows(&files.iter().map(map_data_file_json).collect::<Vec<_>>()),
+        "risk_policy" => map_data_risk_policy(),
+        "next_commands" => next_commands,
+    }))
 }
 
 fn map_data_file_specs() -> Vec<(&'static str, &'static str, &'static str)> {
@@ -337,15 +334,14 @@ fn map_data_globbed_files_in_root(root: &Path, relative_dir: &str) -> EngineResu
 }
 
 fn map_data_file_json(file: &MapDataFile) -> String {
-    format!(
-        "    {{\"layer\": {}, \"root\": {}, \"relative_path\": {}, \"risk\": {}, \"category\": {}, \"exists\": {}}}",
-        json_str(&file.layer),
-        json_str(&file.root),
-        json_str(&file.relative_path),
-        json_str(file.risk),
-        json_str(file.category),
-        json_bool(file.exists)
-    )
+    json::report_object! {
+        "layer" => file.layer,
+        "root" => file.root,
+        "relative_path" => file.relative_path,
+        "risk" => file.risk,
+        "category" => file.category,
+        "exists" => file.exists,
+    }
 }
 
 fn map_data_risk_policy() -> Vec<String> {
@@ -958,6 +954,7 @@ pub struct ProvinceQueryEvidence {
     pub risk: String,
 }
 
+#[derive(serde::Serialize)]
 pub struct SupplyNetworkOperation {
     pub kind: String,
     pub province_ids: Vec<i64>,
@@ -1052,23 +1049,23 @@ pub fn map_override_risk_audit_json(
         ));
     }
     let ok = blockers.is_empty();
-    Ok(format!(
-        "{{\n  \"schema\": \"hoi4skill.map_override_risk_audit.v1\",\n  \"ok\": {},\n  \"status\": {},\n  \"mod_root\": {},\n  \"game_root\": {},\n  \"override_count\": {},\n  \"overrides\": [{}],\n  \"stale_changed_files\": {},\n  \"blocking_count\": {},\n  \"blockers\": {},\n  \"rules\": {}\n}}\n",
-        json_bool(ok),
-        json_str(if ok { "map_override_risk_ready" } else { "blocked" }),
-        json_str(&mod_root.display().to_string()),
-        json_optional_str(game_root.map(|root| root.display().to_string()).as_deref()),
-        rows.len(),
-        rows.join(", "),
-        json_array(&stale_changed_files),
-        blockers.len(),
-        json_array(&blockers),
-        json_array(&[
-            "target map files overriding parent/game files must list target and source hashes".to_string(),
-            "stale map plans cannot be reused after files disappear or parent evidence changes".to_string(),
-            "high-risk topology overrides require P47 gate and P50 release evidence".to_string(),
-        ])
-    ))
+    Ok(json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.map_override_risk_audit.v1",
+        "ok" => ok,
+        "status" => if ok { "map_override_risk_ready" } else { "blocked" },
+        "mod_root" => mod_root.to_string_lossy(),
+        "game_root" => game_root.map(|root| root.to_string_lossy()).as_deref(),
+        "override_count" => rows.len(),
+        "overrides" => json::embedded_rows(&rows),
+        "stale_changed_files" => stale_changed_files,
+        "blocking_count" => blockers.len(),
+        "blockers" => blockers,
+        "rules" => [
+            "target map files overriding parent/game files must list target and source hashes",
+            "stale map plans cannot be reused after files disappear or parent evidence changes",
+            "high-risk topology overrides require P47 gate and P50 release evidence",
+        ],
+    }))
 }
 
 fn map_override_row_json(
@@ -1080,15 +1077,14 @@ fn map_override_row_json(
 ) -> EngineResult<String> {
     let target_hash = simple_file_hash_hex(target)?;
     let source_hash = simple_file_hash_hex(source)?;
-    Ok(format!(
-        "{{\"relative_path\": {}, \"source_layer\": {}, \"risk\": {}, \"target_hash\": {}, \"source_hash\": {}, \"changed\": {}}}",
-        json_str(rel),
-        json_str(source_layer),
-        json_str(risk),
-        json_str(&target_hash),
-        json_str(&source_hash),
-        json_bool(target_hash != source_hash)
-    ))
+    Ok(json::report_object! {
+        "relative_path" => rel,
+        "source_layer" => source_layer,
+        "risk" => risk,
+        "target_hash" => target_hash,
+        "source_hash" => source_hash,
+        "changed" => target_hash != source_hash,
+    })
 }
 
 fn simple_file_hash_hex(path: &Path) -> EngineResult<String> {
@@ -1141,12 +1137,11 @@ pub fn map_release_gate_json(mod_root: &Path, reports: &[PathBuf]) -> EngineResu
         if !ok {
             blockers.push(format!("report `{}` is not ok", report.display()));
         }
-        report_rows.push(format!(
-            "{{\"path\": {}, \"schema\": {}, \"ok\": {}}}",
-            json_str(&report.display().to_string()),
-            json_str(&schema),
-            json_bool(ok)
-        ));
+        report_rows.push(json::report_object! {
+            "path" => report.to_string_lossy(),
+            "schema" => schema,
+            "ok" => ok,
+        });
     }
     if !has_runtime {
         blockers.push("map-release-gate requires a P49 map-runtime-gate report".to_string());
@@ -1161,28 +1156,28 @@ pub fn map_release_gate_json(mod_root: &Path, reports: &[PathBuf]) -> EngineResu
         blockers.push("topology plan evidence requires a map-topology-gate report".to_string());
     }
     let ok = blockers.is_empty();
-    Ok(format!(
-        "{{\n  \"schema\": \"hoi4skill.map_release_gate.v1\",\n  \"ok\": {},\n  \"status\": {},\n  \"mod_root\": {},\n  \"report_count\": {},\n  \"reports\": [{}],\n  \"release_manifest\": {},\n  \"rollback_plan\": {},\n  \"manual_smoke_checklist\": {},\n  \"blocking_count\": {},\n  \"blockers\": {},\n  \"rules\": {}\n}}\n",
-        json_bool(ok),
-        json_str(if ok { "map_release_ready" } else { "blocked" }),
-        json_str(&mod_root.display().to_string()),
-        reports.len(),
-        report_rows.join(", "),
-        json_array(&["all supplied P41-P49 reports are ok".to_string(), "runtime regression evidence is present".to_string()]),
-        json_array(&["restore changed map/history files from VCS or backup if runtime smoke fails".to_string()]),
-        json_array(&[
-            "start game with mod and parent enabled".to_string(),
-            "open supply/air/map modes for changed provinces and states".to_string(),
-            "verify no new error.log/map.log/setup.log lines".to_string(),
-        ]),
-        blockers.len(),
-        json_array(&blockers),
-        json_array(&[
-            "P41-P49 blockers must be zero before release".to_string(),
-            "topology high-risk plans require manual confirmation gate".to_string(),
-            "runtime/map log regression evidence is mandatory".to_string(),
-        ])
-    ))
+    Ok(json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.map_release_gate.v1",
+        "ok" => ok,
+        "status" => if ok { "map_release_ready" } else { "blocked" },
+        "mod_root" => mod_root.to_string_lossy(),
+        "report_count" => reports.len(),
+        "reports" => json::embedded_rows(&report_rows),
+        "release_manifest" => ["all supplied P41-P49 reports are ok", "runtime regression evidence is present"],
+        "rollback_plan" => ["restore changed map/history files from VCS or backup if runtime smoke fails"],
+        "manual_smoke_checklist" => [
+            "start game with mod and parent enabled",
+            "open supply/air/map modes for changed provinces and states",
+            "verify no new error.log/map.log/setup.log lines",
+        ],
+        "blocking_count" => blockers.len(),
+        "blockers" => blockers,
+        "rules" => [
+            "P41-P49 blockers must be zero before release",
+            "topology high-risk plans require manual confirmation gate",
+            "runtime/map log regression evidence is mandatory",
+        ],
+    }))
 }
 
 pub fn json_schema_name(text: &str) -> Option<String> {
@@ -1333,15 +1328,14 @@ pub fn scan_strategic_regions(roots: &[MapDataRoot]) -> EngineResult<Vec<Strateg
 }
 
 pub fn strategic_region_json(region: &StrategicRegionSummary) -> String {
-    format!(
-        "{{\"layer\": {}, \"file\": {}, \"id\": {}, \"name\": {}, \"province_count\": {}, \"province_sample\": {}}}",
-        json_str(&region.layer),
-        json_str(&region.file),
-        json_optional_i64(region.id),
-        json_optional_str(region.name.as_deref()),
-        region.provinces.len(),
-        json_i64_array(&region.provinces.iter().take(20).copied().collect::<Vec<_>>())
-    )
+    json::report_object! {
+        "layer" => region.layer,
+        "file" => region.file,
+        "id" => region.id,
+        "name" => region.name.as_deref(),
+        "province_count" => region.provinces.len(),
+        "province_sample" => region.provinces.iter().take(20).copied().collect::<Vec<_>>(),
+    }
 }
 
 pub fn strategic_region_duplicate_province_blockers(
@@ -1403,25 +1397,24 @@ pub fn strategic_region_operation_json(
         _ => province_ok && province.is_some() && region_ok,
     };
     let blocker = if ok {
-        "null".to_string()
+        None
     } else if !province_ok {
-        json_str("province_not_indexed")
+        Some("province_not_indexed")
     } else if !region_ok && kind != "weather_position_review" {
-        json_str("region_not_found")
+        Some("region_not_found")
     } else if name_conflict {
-        json_str("name_conflict")
+        Some("name_conflict")
     } else {
-        json_str("incomplete_operation")
+        Some("incomplete_operation")
     };
-    format!(
-        "{{\"kind\": {}, \"province\": {}, \"region_id\": {}, \"name\": {}, \"ok\": {}, \"blocker\": {}}}",
-        json_str(kind),
-        json_optional_i64(province),
-        json_optional_i64(region_id),
-        json_optional_str(name),
-        json_bool(ok),
-        blocker
-    )
+    json::report_object! {
+        "kind" => kind,
+        "province" => province,
+        "region_id" => region_id,
+        "name" => name,
+        "ok" => ok,
+        "blocker" => blocker,
+    }
 }
 
 pub fn supply_network_file_evidence(roots: &[MapDataRoot]) -> Vec<NetworkFileEvidence> {
@@ -1439,12 +1432,11 @@ pub fn supply_network_file_evidence(roots: &[MapDataRoot]) -> Vec<NetworkFileEvi
 }
 
 pub fn supply_network_file_json(file: &NetworkFileEvidence) -> String {
-    format!(
-        "{{\"layer\": {}, \"relative_path\": {}, \"exists\": {}}}",
-        json_str(&file.layer),
-        json_str(&file.relative_path),
-        json_bool(file.exists)
-    )
+    json::report_object! {
+        "layer" => file.layer,
+        "relative_path" => file.relative_path,
+        "exists" => file.exists,
+    }
 }
 
 pub fn scan_existing_supply_nodes(roots: &[MapDataRoot]) -> EngineResult<BTreeSet<i64>> {
@@ -1657,18 +1649,10 @@ pub fn supply_network_changed_files(operations: &[SupplyNetworkOperation]) -> Ve
 }
 
 pub fn supply_network_operation_json(op: &SupplyNetworkOperation) -> String {
-    format!(
-        "    {{\"kind\": {}, \"province_ids\": {}, \"level\": {}, \"source_file\": {}, \"risk\": {}, \"ok\": {}, \"blocker\": {}}}",
-        json_str(&op.kind),
-        json_i64_array(&op.province_ids),
-        json_optional_i64(op.level),
-        json_str(&op.source_file),
-        json_str(&op.risk),
-        json_bool(op.ok),
-        json_optional_str(op.blocker.as_deref())
-    )
+    json::report_json(op)
 }
 
+#[derive(serde::Deserialize)]
 pub struct SupplyNetworkDirectOperation {
     pub kind: String,
     pub province_ids: Vec<i64>,
@@ -1762,41 +1746,20 @@ pub fn supply_network_write_target_overrides(
     Ok((written, backups))
 }
 
-fn supply_network_direct_operations(plan: &str) -> Vec<SupplyNetworkDirectOperation> {
-    plan.lines()
-        .filter(|line| line.contains("\"kind\":"))
-        .filter_map(|line| {
-            Some(SupplyNetworkDirectOperation {
-                kind: json_field_in_fragment(line, "kind")?,
-                province_ids: json_i64_array_in_fragment(line, "province_ids"),
-                level: json_i64_field_in_fragment(line, "level"),
-                source_file: json_field_in_fragment(line, "source_file")?,
-                ok: line.contains("\"ok\": true"),
-            })
-        })
-        .collect()
-}
-
-fn json_i64_array_in_fragment(text: &str, field: &str) -> Vec<i64> {
-    let pattern = format!("\"{field}\": [");
-    let Some(start) = text.find(&pattern) else {
-        return Vec::new();
-    };
-    let rest = &text[start + pattern.len()..];
-    let Some(end) = rest.find(']') else {
-        return Vec::new();
-    };
-    collect_i64_from_text(&rest[..end])
-}
-
-fn json_i64_field_in_fragment(text: &str, field: &str) -> Option<i64> {
-    let pattern = format!("\"{field}\":");
-    let start = text.find(&pattern)? + pattern.len();
-    let rest = text[start..].trim_start();
-    if rest.starts_with("null") {
-        return None;
+// A v1 plan can be compact or pretty-printed. Reject a malformed row as a
+// whole plan so the direct writer never applies a subset of the requested edits.
+fn plan_operations<T: serde::de::DeserializeOwned>(plan: &str) -> Vec<T> {
+    #[derive(serde::Deserialize)]
+    struct Plan<T> {
+        operations: Vec<T>,
     }
-    collect_i64_from_text(rest).first().copied()
+    serde_json::from_str::<Plan<T>>(plan.trim_start_matches('\u{feff}'))
+        .map(|plan| plan.operations)
+        .unwrap_or_default()
+}
+
+fn supply_network_direct_operations(plan: &str) -> Vec<SupplyNetworkDirectOperation> {
+    plan_operations(plan)
 }
 
 pub fn province_query_json(
@@ -1927,35 +1890,35 @@ pub fn province_query_json(
         None => "explicit_province_set".to_string(),
     };
     let filters = province_query_filter_json(vp_only, building_filters);
-    Ok(format!(
-        "{{\n  \"schema\": \"hoi4skill.province_query.v1\",\n  \"ok\": {},\n  \"status\": {},\n  \"province_set_id\": {},\n  \"state_id\": {},\n  \"state_province_count\": {},\n  \"province_count\": {},\n  \"province_ids\": {},\n  \"source_layer\": {},\n  \"source_file\": {},\n  \"risk\": {},\n  \"filters\": {},\n  \"warnings\": {},\n  \"blocking_count\": {},\n  \"blockers\": {},\n  \"questions\": {},\n  \"consumer_commands\": {},\n  \"rules\": {}\n}}\n",
-        json_bool(ok),
-        json_str(if ok { "province_query_ready" } else { "blocked" }),
-        json_str(&province_set_id),
-        json_optional_i64(state_id),
-        state_province_count,
-        province_ids.len(),
-        json_i64_array(&province_ids),
-        json_str(&source_layer),
-        json_str(&source_file),
-        json_str(&risk),
-        filters,
-        json_array(&warnings),
-        blockers.len(),
-        json_array(&blockers),
-        json_array(&questions),
-        json_array(&[
-            "hoi4skill oob-relocation-plan --target-state-id <state> --province-set <province_set_id>".to_string(),
-            "hoi4skill state-transaction-plan --state <state> --victory-point <province>=<value>".to_string(),
-            "hoi4skill map-network-plan --province-set <province_set_id>".to_string(),
-        ]),
-        json_array(&[
-            "place names and localisation keys are not province ids; unresolved names must ask the user for a state/province id".to_string(),
-            "VP-only province sets must come from history/states victory_points evidence".to_string(),
-            "state-scoped buildings do not prove province-level object placement".to_string(),
-            "later OOB, VP, railway, and supply writers must consume this province set instead of inventing ids".to_string(),
-        ])
-    ))
+    Ok(json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.province_query.v1",
+        "ok" => ok,
+        "status" => if ok { "province_query_ready" } else { "blocked" },
+        "province_set_id" => province_set_id,
+        "state_id" => state_id,
+        "state_province_count" => state_province_count,
+        "province_count" => province_ids.len(),
+        "province_ids" => province_ids,
+        "source_layer" => source_layer,
+        "source_file" => source_file,
+        "risk" => risk,
+        "filters" => json::embedded(&filters),
+        "warnings" => warnings,
+        "blocking_count" => blockers.len(),
+        "blockers" => blockers,
+        "questions" => questions,
+        "consumer_commands" => [
+            "hoi4skill oob-relocation-plan --target-state-id <state> --province-set <province_set_id>",
+            "hoi4skill state-transaction-plan --state <state> --victory-point <province>=<value>",
+            "hoi4skill map-network-plan --province-set <province_set_id>",
+        ],
+        "rules" => [
+            "place names and localisation keys are not province ids; unresolved names must ask the user for a state/province id",
+            "VP-only province sets must come from history/states victory_points evidence",
+            "state-scoped buildings do not prove province-level object placement",
+            "later OOB, VP, railway, and supply writers must consume this province set instead of inventing ids",
+        ],
+    }))
 }
 
 fn province_query_evidence(
@@ -2016,11 +1979,10 @@ fn province_query_state_provinces(
 }
 
 fn province_query_filter_json(vp_only: bool, buildings: &[String]) -> String {
-    format!(
-        "{{\"victory_points_only\": {}, \"buildings\": {}}}",
-        json_bool(vp_only),
-        json_array(buildings)
-    )
+    json::report_object! {
+        "victory_points_only" => vp_only,
+        "buildings" => buildings,
+    }
 }
 
 pub fn state_transaction_tag_op(
@@ -2216,126 +2178,99 @@ pub fn state_transaction_plan_json(
         .collect::<BTreeSet<_>>()
         .into_iter()
         .collect::<Vec<_>>();
-    format!(
-        "{{\n  \"schema\": \"hoi4skill.state_transaction_plan.v1\",\n  \"ok\": {},\n  \"status\": {},\n  \"mod_root\": {},\n  \"game_root\": {},\n  \"dependency_roots\": {},\n  \"indexed_validation\": {},\n  \"operation_count\": {},\n  \"changed_files\": {},\n  \"operations\": [\n{}\n  ],\n  \"blocking_count\": {},\n  \"blockers\": {},\n  \"next_commands\": {},\n  \"rules\": {}\n}}\n",
-        json_bool(ok),
-        json_str(if ok { "state_transaction_plan_ready" } else { "blocked" }),
-        json_str(&mod_root.display().to_string()),
-        json_optional_str(game_root.map(|root| root.display().to_string()).as_deref()),
-        json_array(
-            &dependency_roots
-                .iter()
-                .map(|root| root.display().to_string())
-                .collect::<Vec<_>>()
-        ),
-        json_bool(indexed_validation),
-        operations.len(),
-        json_array(&changed_files),
-        operations
-            .iter()
-            .map(state_transaction_operation_json)
-            .collect::<Vec<_>>()
-            .join(",\n"),
-        blockers.len(),
-        json_array(blockers),
-        json_array(&["hoi4skill state-transaction-apply --input <plan> --execute --final-check --require-passed".to_string()]),
-        json_array(&[
-            "state id must be indexed or observed in target, parent, or game state files".to_string(),
-            "victory point province must belong to the target state when state evidence is available".to_string(),
-            "resources, buildings, country tags, and province ids must come from indexed evidence when --game-root is supplied".to_string(),
-            "parent/game state edits are override risks and must stay review-pack scoped until release gates pass".to_string(),
-        ])
-    )
-}
-
-fn state_transaction_operation_json(op: &StateTransactionOperation) -> String {
-    format!(
-        "    {{\"state_id\": {}, \"field\": {}, \"old_value\": {}, \"new_value\": {}, \"source_layer\": {}, \"source_file\": {}, \"risk\": {}, \"ok\": {}, \"blocker\": {}}}",
-        op.state_id,
-        json_str(&op.field),
-        json_str(&op.old_value),
-        json_str(&op.new_value),
-        json_str(&op.source_layer),
-        json_str(&op.source_file),
-        json_str(&op.risk),
-        json_bool(op.ok),
-        json_optional_str(op.blocker.as_deref())
-    )
+    json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.state_transaction_plan.v1",
+        "ok" => ok,
+        "status" => if ok { "state_transaction_plan_ready" } else { "blocked" },
+        "mod_root" => mod_root.to_string_lossy(),
+        "game_root" => game_root.map(|root| root.to_string_lossy()).as_deref(),
+        "dependency_roots" => dependency_roots.iter().map(|root| root.to_string_lossy()).collect::<Vec<_>>(),
+        "indexed_validation" => indexed_validation,
+        "operation_count" => operations.len(),
+        "changed_files" => changed_files,
+        "operations" => operations,
+        "blocking_count" => blockers.len(),
+        "blockers" => blockers,
+        "next_commands" => [
+            "hoi4skill state-transaction-apply --input <plan> --execute --final-check --require-passed",
+        ],
+        "rules" => [
+            "state id must be indexed or observed in target, parent, or game state files",
+            "victory point province must belong to the target state when state evidence is available",
+            "resources, buildings, country tags, and province ids must come from indexed evidence when --game-root is supplied",
+            "parent/game state edits are override risks and must stay review-pack scoped until release gates pass",
+        ],
+    })
 }
 
 fn state_resource_text_plan_json(plan: &StateResourceTextPlan) -> String {
-    format!(
-        "[{}]",
-        plan.requests
+    json::report_json(
+        &plan
+            .requests
             .iter()
             .map(|request| {
-                format!(
-                    "{{\"state_id\": {}, \"state_query\": {}, \"state_name_key\": {}, \"state_localised_name\": {}, \"resource_id\": {}, \"resource_query\": {}, \"amount\": {}, \"raw_segment\": {}}}",
-                    request.state_id,
-                    json_str(&request.state_query),
-                    json_str(&request.state_name_key),
-                    json_optional_str(request.state_localised_name.as_deref()),
-                    json_str(&request.resource_id),
-                    json_str(&request.resource_query),
-                    request.amount,
-                    json_str(&request.raw_segment)
-                )
+                json::record!({
+                    "state_id": request.state_id,
+                    "state_query": request.state_query,
+                    "state_name_key": request.state_name_key,
+                    "state_localised_name": request.state_localised_name.as_deref(),
+                    "resource_id": request.resource_id,
+                    "resource_query": request.resource_query,
+                    "amount": request.amount,
+                    "raw_segment": request.raw_segment,
+                })
             })
-            .collect::<Vec<_>>()
-            .join(", ")
+            .collect::<Vec<_>>(),
     )
 }
 
 fn supply_route_text_plan_json(plan: &SupplyRouteTextPlan) -> String {
-    format!(
-        "[{{\"endpoint_count\": {}, \"requested_fortification\": {}, \"endpoints\": {}, \"suggested_supply_operations\": {}, \"blockers\": {}, \"questions\": {}}}]",
-        plan.endpoints.len(),
-        json_bool(plan.requested_fortification),
-        format_args!(
-            "[{}]",
-            plan.endpoints
-                .iter()
-                .map(|endpoint| {
-                    format!(
-                        "{{\"state_id\": {}, \"state_query\": {}, \"state_name_key\": {}, \"state_localised_name\": {}, \"province_id\": {}, \"province_localised_name\": {}, \"victory_point_value\": {}, \"source_layer\": {}, \"source_file\": {}}}",
-                        endpoint.state_id,
-                        json_str(&endpoint.state_query),
-                        json_str(&endpoint.state_name_key),
-                        json_optional_str(endpoint.state_localised_name.as_deref()),
-                        endpoint.province_id,
-                        json_optional_str(endpoint.province_localised_name.as_deref()),
-                        endpoint.victory_point_value,
-                        json_str(&endpoint.source_layer),
-                        json_str(&endpoint.source_file)
-                    )
-                })
-                .collect::<Vec<_>>()
-                .join(", ")
-        ),
-        supply_route_suggested_operations_json(plan),
-        json_array(&plan.blockers),
-        json_array(&plan.questions)
-    )
+    let endpoints = plan
+        .endpoints
+        .iter()
+        .map(|endpoint| {
+            json::record!({
+                "state_id": endpoint.state_id,
+                "state_query": endpoint.state_query,
+                "state_name_key": endpoint.state_name_key,
+                "state_localised_name": endpoint.state_localised_name,
+                "province_id": endpoint.province_id,
+                "province_localised_name": endpoint.province_localised_name,
+                "victory_point_value": endpoint.victory_point_value,
+                "source_layer": endpoint.source_layer,
+                "source_file": endpoint.source_file,
+            })
+        })
+        .collect::<Vec<_>>();
+    json::report_json(&[json::record!({
+        "endpoint_count": plan.endpoints.len(),
+        "requested_fortification": plan.requested_fortification,
+        "endpoints": endpoints,
+        "suggested_supply_operations": supply_route_suggested_operations(plan),
+        "blockers": plan.blockers,
+        "questions": plan.questions,
+    })])
 }
 
-fn supply_route_suggested_operations_json(plan: &SupplyRouteTextPlan) -> String {
+fn supply_route_suggested_operations(plan: &SupplyRouteTextPlan) -> Vec<String> {
     if plan.endpoints.len() != 2 {
-        return "[]".to_string();
+        return Vec::new();
     }
     let left = plan.endpoints[0].province_id;
     let right = plan.endpoints[1].province_id;
-    json_array(&[
+    vec![
         format!("railway_endpoint_pair={left}-{right}=1"),
         format!("supply-node={left}"),
         format!("supply-node={right}"),
         "fortification=blocked_until_user_provides_explicit_province_or_state_ids".to_string(),
-    ])
+    ]
 }
 
 pub fn state_transaction_plan_changed_files(plan: &str) -> Vec<String> {
     json_string_array_field_simple(plan, "changed_files")
 }
 
+#[derive(serde::Deserialize)]
 pub struct StateTransactionDirectOperation {
     pub field: String,
     pub new_value: String,
@@ -2418,17 +2353,16 @@ pub fn state_transaction_write_target_overrides(
 }
 
 fn state_transaction_direct_operations(plan: &str) -> Vec<StateTransactionDirectOperation> {
-    plan.lines()
-        .filter(|line| line.contains("\"state_id\":"))
-        .filter_map(|line| {
-            Some(StateTransactionDirectOperation {
-                field: json_field_in_fragment(line, "field")?,
-                new_value: json_field_in_fragment(line, "new_value")?,
-                source_layer: json_field_in_fragment(line, "source_layer")?,
-                source_file: json_field_in_fragment(line, "source_file")?,
-                ok: line.contains("\"ok\": true"),
-            })
-        })
+    #[derive(serde::Deserialize)]
+    struct StateEdit {
+        #[serde(rename = "state_id")]
+        _state_id: i64,
+        #[serde(flatten)]
+        edit: StateTransactionDirectOperation,
+    }
+    plan_operations::<StateEdit>(plan)
+        .into_iter()
+        .map(|row| row.edit)
         .collect()
 }
 
@@ -2471,17 +2405,6 @@ fn replace_clausewitz_assignment(text: &str, key: &str, new_value: &str) -> Opti
     out.push_str(new_value);
     out.push_str(&text[value_end..]);
     Some(out)
-}
-
-fn json_field_in_fragment(text: &str, field: &str) -> Option<String> {
-    let pattern = format!("\"{field}\"");
-    let pos = text.find(&pattern)?;
-    let after = &text[pos + pattern.len()..];
-    let colon = after.find(':')?;
-    let rest = after[colon + 1..].trim_start();
-    let rest = rest.strip_prefix('"')?;
-    let end = rest.find('"')?;
-    Some(rest[..end].to_string())
 }
 
 pub fn json_string_array_field_simple(text: &str, key: &str) -> Vec<String> {
@@ -2593,34 +2516,24 @@ pub fn map_intent_plan_json(
             "hoi4skill ambiguity-report --text <request> --game-root <HOI4 root> --mod-root <target>".to_string(),
         ]
     };
-    Ok(format!(
-        "{{\n  \"schema\": \"hoi4skill.map_intent_plan.v1\",\n  \"status\": {},\n  \"ok\": {},\n  \"mod_root\": {},\n  \"game_index_available\": {},\n  \"request_text\": {},\n  \"detected_state_id\": {},\n  \"detected_province_id\": {},\n  \"compiled_state_resources\": {},\n  \"compiled_supply_routes\": {},\n  \"lanes\": [\n{}\n  ],\n  \"blocking_count\": {},\n  \"blockers\": {},\n  \"questions\": {},\n  \"next_commands\": {},\n  \"rules\": {}\n}}\n",
-        json_str(if ok { "map_intent_ready" } else { "blocked" }),
-        json_bool(ok),
-        json_optional_str(mod_root.map(|root| root.display().to_string()).as_deref()),
-        json_bool(index.is_some()),
-        json_str(text),
-        json_optional_i64(state_id),
-        json_optional_i64(province_id),
-        state_resource_plan
-            .as_ref()
-            .map(state_resource_text_plan_json)
-            .unwrap_or_else(|| "[]".to_string()),
-        supply_route_plan
-            .as_ref()
-            .map(supply_route_text_plan_json)
-            .unwrap_or_else(|| "[]".to_string()),
-        lanes
-            .iter()
-            .map(map_intent_lane_json)
-            .collect::<Vec<_>>()
-            .join(",\n"),
-        blockers.len(),
-        json_array(&blockers),
-        json_array(&questions),
-        json_array(&next_commands),
-        json_array(&map_intent_rules())
-    ))
+    Ok(json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.map_intent_plan.v1",
+        "status" => if ok { "map_intent_ready" } else { "blocked" },
+        "ok" => ok,
+        "mod_root" => mod_root.map(|root| root.to_string_lossy()).as_deref(),
+        "game_index_available" => index.is_some(),
+        "request_text" => text,
+        "detected_state_id" => state_id,
+        "detected_province_id" => province_id,
+        "compiled_state_resources" => json::embedded(state_resource_plan.as_ref().map(state_resource_text_plan_json).as_deref().unwrap_or("[]")),
+        "compiled_supply_routes" => json::embedded(supply_route_plan.as_ref().map(supply_route_text_plan_json).as_deref().unwrap_or("[]")),
+        "lanes" => json::embedded_rows(&lanes.iter().map(map_intent_lane_json).collect::<Vec<_>>()),
+        "blocking_count" => blockers.len(),
+        "blockers" => blockers,
+        "questions" => questions,
+        "next_commands" => next_commands,
+        "rules" => map_intent_rules(),
+    }))
 }
 
 pub struct MapIntentLane {
@@ -2751,12 +2664,11 @@ fn push_lane_if(
 }
 
 fn map_intent_lane_json(lane: &MapIntentLane) -> String {
-    format!(
-        "    {{\"lane\": {}, \"risk\": {}, \"reason\": {}}}",
-        json_str(lane.lane),
-        json_str(lane.risk),
-        json_str(lane.reason)
-    )
+    json::report_object! {
+        "lane" => lane.lane,
+        "risk" => lane.risk,
+        "reason" => lane.reason,
+    }
 }
 
 fn map_text_has_place_hint(text: &str) -> bool {
@@ -2783,3 +2695,6 @@ fn map_intent_rules() -> Vec<String> {
         "Every state, province, resource, building, railway endpoint, and supply node must come from indexed local evidence or explicit user input.".to_string(),
     ]
 }
+
+#[cfg(test)]
+mod plan_tests;

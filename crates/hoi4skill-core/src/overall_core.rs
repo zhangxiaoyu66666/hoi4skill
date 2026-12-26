@@ -335,103 +335,48 @@ pub fn overall_core_audit_json(
     missing_runtime: &[String],
     blockers: &[String],
 ) -> String {
-    let mut map = BTreeMap::new();
-    map.insert(
-        "schema".to_string(),
-        json_str("hoi4skill.overall_core_audit.v1"),
-    );
-    map.insert("ok".to_string(), json_bool(ok).to_string());
-    map.insert(
-        "status".to_string(),
-        json_str(if ok {
-            "overall_core_report_ready"
-        } else {
-            "overall_core_blocked"
-        }),
-    );
-    map.insert(
-        "game_root".to_string(),
-        json_str(&game_root.display().to_string()),
-    );
-    map.insert(
-        "mod_root".to_string(),
-        json_str(&target_root.display().to_string()),
-    );
-    map.insert(
-        "parent_mod_roots".to_string(),
-        json_array(
-            &parent_roots
-                .iter()
-                .map(|root| root.display().to_string())
-                .collect::<Vec<_>>(),
-        ),
-    );
-    map.insert("system_count".to_string(), rows.len().to_string());
-    map.insert(
-        "writer_count".to_string(),
-        rows.iter()
-            .filter(|row| row.coverage_level == "writer")
-            .count()
-            .to_string(),
-    );
-    map.insert("partial_systems".to_string(), json_array(partial_systems));
-    map.insert(
-        "missing_runtime_gate".to_string(),
-        json_array(missing_runtime),
-    );
-    map.insert("systems".to_string(), render_overall_system_rows(rows));
-    map.insert("blocker_count".to_string(), blockers.len().to_string());
-    map.insert("blockers".to_string(), json_array(blockers));
-    map.insert(
-        "next_commands".to_string(),
-        json_array(&[
-            "hoi4skill core-capability-audit --phase P61 --require-passed".to_string(),
-            "hoi4skill author-compiler-plan --mod-root <target> --game-root <hoi4> --mod-path <parent> --text <request> --output .hoi4skill/author_compiler_plan.json".to_string(),
-            "hoi4skill stale-plan-gate --input .hoi4skill/transaction.json --knowledge .hoi4skill/kb.json --require-passed".to_string(),
-            "hoi4skill weak-ai-regression-suite --mod-root <target> --game-root <hoi4> --mod-path <parent> --require-passed --output .hoi4skill/weak_ai_regression.json".to_string(),
-        ]),
-    );
-    json_raw_object(&map)
+    json::report_object! {
+        "blocker_count" => blockers.len(),
+        "blockers" => blockers,
+        "game_root" => game_root.to_string_lossy(),
+        "missing_runtime_gate" => missing_runtime,
+        "mod_root" => target_root.to_string_lossy(),
+        "next_commands" => [
+            "hoi4skill core-capability-audit --phase P61 --require-passed",
+            "hoi4skill author-compiler-plan --mod-root <target> --game-root <hoi4> --mod-path <parent> --text <request> --output .hoi4skill/author_compiler_plan.json",
+            "hoi4skill stale-plan-gate --input .hoi4skill/transaction.json --knowledge .hoi4skill/kb.json --require-passed",
+            "hoi4skill weak-ai-regression-suite --mod-root <target> --game-root <hoi4> --mod-path <parent> --require-passed --output .hoi4skill/weak_ai_regression.json",
+        ],
+        "ok" => ok,
+        "parent_mod_roots" => parent_roots.iter().map(|root| root.to_string_lossy()).collect::<Vec<_>>(),
+        "partial_systems" => partial_systems,
+        "schema" => "hoi4skill.overall_core_audit.v1",
+        "status" => if ok { "overall_core_report_ready" } else { "overall_core_blocked" },
+        "system_count" => rows.len(),
+        "systems" => render_overall_system_rows(rows),
+        "writer_count" => rows.iter().filter(|row| row.coverage_level == "writer") .count() ,
+    }
 }
 
-fn render_overall_system_rows(rows: &[OverallSystemRow]) -> String {
-    format!(
-        "[{}]",
-        rows.iter()
-            .map(|row| {
-                let mut map = BTreeMap::new();
-                map.insert("system".to_string(), json_str(row.system));
-                map.insert("coverage_level".to_string(), json_str(row.coverage_level));
-                map.insert(
-                    "natural_language".to_string(),
-                    json_bool(row.natural_language).to_string(),
-                );
-                map.insert("plan".to_string(), json_bool(row.plan).to_string());
-                map.insert(
-                    "transaction".to_string(),
-                    json_bool(row.transaction).to_string(),
-                );
-                map.insert("apply".to_string(), json_bool(row.apply).to_string());
-                map.insert(
-                    "final_check".to_string(),
-                    json_bool(row.final_check).to_string(),
-                );
-                map.insert(
-                    "runtime_gate".to_string(),
-                    json_bool(row.runtime_gate).to_string(),
-                );
-                map.insert("command".to_string(), json_str(row.command));
-                map.insert("evidence".to_string(), json_str(row.evidence));
-                map.insert(
-                    "target_evidence".to_string(),
-                    json_str(&row.target_evidence),
-                );
-                map.insert("gap".to_string(), json_str(row.gap));
-                json_raw_object(&map)
+fn render_overall_system_rows(rows: &[OverallSystemRow]) -> Vec<json::Record> {
+    rows.iter()
+        .map(|row| {
+            json::record!({
+                "apply": row.apply,
+                "command": row.command,
+                "coverage_level": row.coverage_level,
+                "evidence": row.evidence,
+                "final_check": row.final_check,
+                "gap": row.gap,
+                "natural_language": row.natural_language,
+                "plan": row.plan,
+                "runtime_gate": row.runtime_gate,
+                "system": row.system,
+                "target_evidence": row.target_evidence,
+                "transaction": row.transaction,
             })
-            .collect::<Vec<_>>()
-            .join(", ")
-    )
+        })
+        .collect()
 }
 
 pub fn overall_core_audit_markdown(

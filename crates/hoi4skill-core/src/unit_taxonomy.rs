@@ -2,7 +2,7 @@
 
 use crate::*;
 
-#[derive(Clone)]
+#[derive(Clone, serde::Serialize)]
 pub struct UnitTaxonomyEntry {
     pub id: String,
     pub class: String,
@@ -12,7 +12,7 @@ pub struct UnitTaxonomyEntry {
     pub evidence: Vec<String>,
 }
 
-#[derive(Clone)]
+#[derive(Clone, serde::Serialize)]
 pub struct DivisionUnitSpec {
     pub sub_unit: String,
     pub count: i64,
@@ -216,7 +216,7 @@ fn snippet_around(text: &str, needle: &str, radius: usize) -> Option<String> {
 }
 
 fn parent_roots_json(roots: &[PathBuf]) -> String {
-    json_array(
+    json::report_json(
         &roots
             .iter()
             .map(|root| root.display().to_string())
@@ -225,43 +225,43 @@ fn parent_roots_json(roots: &[PathBuf]) -> String {
 }
 
 pub fn parent_oob_compat_smoke_json(report: ParentOobCompatReport<'_>) -> String {
-    format!(
-        "{{\n  \"schema\": {},\n  \"ok\": {},\n  \"status\": {},\n  \"game_root\": {},\n  \"mod_root\": {},\n  \"parent_roots\": {},\n  \"text\": {},\n  \"oob_kind\": {},\n  \"matched_units\": {},\n  \"related_code_snippets\": {},\n  \"questions\": {},\n  \"blockers\": {},\n  \"rule\": {}\n}}\n",
-        json_str("hoi4skill.parent_oob_compat_smoke.v1"),
-        json_bool(report.ok),
-        json_str(if report.ok { "parent_oob_compat_ready" } else { "blocked" }),
-        json_str(&report.game_root.display().to_string()),
-        json_optional_str(report.mod_root.map(|root| root.display().to_string()).as_deref()),
-        parent_roots_json(report.parent_roots),
-        json_str(report.text),
-        json_str(report.kind),
-        unit_entries_json(report.matches),
-        json_array(report.snippets),
-        json_array(report.questions),
-        json_array(report.blockers),
-        json_str("parent MOD OOB compatibility must classify dynamic sub_units from indexed parent/target code and ask about unknown custom structures instead of hardcoding vanilla aliases; official game root may be indexed for validation but must not be emitted as related code snippets")
-    )
+    json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.parent_oob_compat_smoke.v1",
+        "ok" => report.ok,
+        "status" => if report.ok { "parent_oob_compat_ready" } else { "blocked" },
+        "game_root" => report.game_root.to_string_lossy(),
+        "mod_root" => report.mod_root.map(|root| root.to_string_lossy()).as_deref(),
+        "parent_roots" => json::embedded(&parent_roots_json(report.parent_roots)),
+        "text" => report.text,
+        "oob_kind" => report.kind,
+        "matched_units" => json::embedded(&unit_entries_json(report.matches)),
+        "related_code_snippets" => report.snippets,
+        "questions" => report.questions,
+        "blockers" => report.blockers,
+        "rule" => "parent MOD OOB compatibility must classify dynamic sub_units from indexed parent/target code and ask about unknown custom structures instead of hardcoding vanilla aliases; official game root may be indexed for validation but must not be emitted as related code snippets",
+    })
 }
 
 pub fn parent_history_compat_smoke_json(report: ParentHistoryCompatReport<'_>) -> String {
-    format!(
-        "{{\n  \"schema\": {},\n  \"ok\": {},\n  \"status\": {},\n  \"game_root\": {},\n  \"mod_root\": {},\n  \"parent_roots\": {},\n  \"text\": {},\n  \"history_file_counts\": {{\"countries\": {}, \"states\": {}, \"units\": {}, \"diplomacy\": {}}},\n  \"related_code_snippets\": {},\n  \"questions\": {},\n  \"blockers\": {},\n  \"rule\": {}\n}}\n",
-        json_str("hoi4skill.parent_history_compat_smoke.v1"),
-        json_bool(report.ok),
-        json_str(if report.ok { "parent_history_compat_ready" } else { "blocked" }),
-        json_str(&report.game_root.display().to_string()),
-        json_optional_str(report.mod_root.map(|root| root.display().to_string()).as_deref()),
-        parent_roots_json(report.parent_roots),
-        json_str(report.text),
-        report.country_files,
-        report.state_files,
-        report.unit_files,
-        report.diplomacy_files,
-        json_array(report.snippets),
-        json_array(report.questions),
-        json_array(report.blockers),
-        json_str("parent history smoke verifies inherited parent/target history file families and emits related snippets/questions without copying parent files into target output; official game root may be indexed for validation but must not be emitted as related code snippets")
-    )
+    json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.parent_history_compat_smoke.v1",
+        "ok" => report.ok,
+        "status" => if report.ok { "parent_history_compat_ready" } else { "blocked" },
+        "game_root" => report.game_root.to_string_lossy(),
+        "mod_root" => report.mod_root.map(|root| root.to_string_lossy()).as_deref(),
+        "parent_roots" => json::embedded(&parent_roots_json(report.parent_roots)),
+        "text" => report.text,
+        "history_file_counts" => json::record!({
+            "countries": report.country_files,
+            "states": report.state_files,
+            "units": report.unit_files,
+            "diplomacy": report.diplomacy_files,
+        }),
+        "related_code_snippets" => report.snippets,
+        "questions" => report.questions,
+        "blockers" => report.blockers,
+        "rule" => "parent history smoke verifies inherited parent/target history file families and emits related snippets/questions without copying parent files into target output; official game root may be indexed for validation but must not be emitted as related code snippets",
+    })
 }
 
 pub fn build_unit_taxonomy_entries(
@@ -670,40 +670,26 @@ pub fn render_division_template_plan_json(
     blockers: &[String],
 ) -> String {
     let ok = blockers.is_empty();
-    format!(
-        "{{\n  \"schema\": {},\n  \"ok\": {},\n  \"status\": {},\n  \"taxonomy\": {},\n  \"text\": {},\n  \"division_name\": {},\n  \"regiments\": {},\n  \"support\": {},\n  \"blockers\": {},\n  \"rules\": {}\n}}\n",
-        json_str("hoi4skill.division_template_plan.v1"),
-        json_bool(ok),
-        json_str(if ok { "division_template_ready" } else { "blocked" }),
-        json_str(&taxonomy_path.display().to_string()),
-        json_str(text),
-        json_str(name),
-        division_specs_json(regiments),
-        division_specs_json(support),
-        json_array(blockers),
-        json_array(&[
-            "line_battalion and special_forces units must be written under regiments".to_string(),
-            "support_company units must be written under support".to_string(),
-            "special_or_unknown units require user confirmation before writing".to_string(),
-        ])
-    )
+    json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.division_template_plan.v1",
+        "ok" => ok,
+        "status" => if ok { "division_template_ready" } else { "blocked" },
+        "taxonomy" => taxonomy_path.to_string_lossy(),
+        "text" => text,
+        "division_name" => name,
+        "regiments" => json::embedded(&division_specs_json(regiments)),
+        "support" => json::embedded(&division_specs_json(support)),
+        "blockers" => blockers,
+        "rules" => [
+            "line_battalion and special_forces units must be written under regiments",
+            "support_company units must be written under support",
+            "special_or_unknown units require user confirmation before writing",
+        ],
+    })
 }
 
 pub fn division_specs_json(specs: &[DivisionUnitSpec]) -> String {
-    let mut out = String::from("[");
-    for (idx, spec) in specs.iter().enumerate() {
-        if idx > 0 {
-            out.push_str(", ");
-        }
-        out.push_str(&format!(
-            "{{\"sub_unit\": {}, \"count\": {}, \"class\": {}}}",
-            json_str(&spec.sub_unit),
-            spec.count,
-            json_str(&spec.class)
-        ));
-    }
-    out.push(']');
-    out
+    json::report_json(specs)
 }
 
 pub fn division_specs_from_plan_json(plan: &str, key: &str) -> Vec<DivisionUnitSpec> {
@@ -903,22 +889,21 @@ pub fn render_unit_taxonomy_json(
     blockers: &[String],
 ) -> String {
     let ok = blockers.is_empty();
-    format!(
-        "{{\n  \"schema\": {},\n  \"ok\": {},\n  \"status\": {},\n  \"game_root\": {},\n  \"mod_root\": {},\n  \"unit_count\": {},\n  \"units\": {},\n  \"blockers\": {},\n  \"rules\": {}\n}}\n",
-        json_str("hoi4skill.unit_taxonomy.v1"),
-        json_bool(ok),
-        json_str(if ok { "unit_taxonomy_ready" } else { "needs_user_confirmation" }),
-        json_str(&game_root.display().to_string()),
-        json_optional_str(mod_root.map(|path| path.display().to_string()).as_deref()),
-        entries.len(),
-        unit_entries_json(entries),
-        json_array(blockers),
-        json_array(&[
-            "sub_units must come from indexed common/units evidence".to_string(),
-            "localised parent-mod unit names are aliases, not hard-coded CLI vocabulary".to_string(),
-            "special_or_unknown units require user confirmation before OOB writing".to_string(),
-        ])
-    )
+    json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.unit_taxonomy.v1",
+        "ok" => ok,
+        "status" => if ok { "unit_taxonomy_ready" } else { "needs_user_confirmation" },
+        "game_root" => game_root.to_string_lossy(),
+        "mod_root" => mod_root.map(|path| path.to_string_lossy()).as_deref(),
+        "unit_count" => entries.len(),
+        "units" => json::embedded(&unit_entries_json(entries)),
+        "blockers" => blockers,
+        "rules" => [
+            "sub_units must come from indexed common/units evidence",
+            "localised parent-mod unit names are aliases, not hard-coded CLI vocabulary",
+            "special_or_unknown units require user confirmation before OOB writing",
+        ],
+    })
 }
 
 pub fn render_unit_intent_json(
@@ -928,37 +913,20 @@ pub fn render_unit_intent_json(
     blockers: &[String],
 ) -> String {
     let ok = blockers.is_empty();
-    format!(
-        "{{\n  \"schema\": {},\n  \"ok\": {},\n  \"status\": {},\n  \"taxonomy\": {},\n  \"text\": {},\n  \"matches\": {},\n  \"blockers\": {},\n  \"rule\": {}\n}}\n",
-        json_str("hoi4skill.unit_intent_classify.v1"),
-        json_bool(ok),
-        json_str(if ok { "unit_intent_classified" } else { "needs_user_confirmation" }),
-        json_str(&taxonomy_path.display().to_string()),
-        json_str(text),
-        unit_entries_json(matches),
-        json_array(blockers),
-        json_str("AI may choose from classified indexed units only; ambiguous or unknown unit classes must be resolved by the user")
-    )
+    json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.unit_intent_classify.v1",
+        "ok" => ok,
+        "status" => if ok { "unit_intent_classified" } else { "needs_user_confirmation" },
+        "taxonomy" => taxonomy_path.to_string_lossy(),
+        "text" => text,
+        "matches" => json::embedded(&unit_entries_json(matches)),
+        "blockers" => blockers,
+        "rule" => "AI may choose from classified indexed units only; ambiguous or unknown unit classes must be resolved by the user",
+    })
 }
 
 pub fn unit_entries_json(entries: &[UnitTaxonomyEntry]) -> String {
-    let mut out = String::from("[");
-    for (idx, entry) in entries.iter().enumerate() {
-        if idx > 0 {
-            out.push_str(", ");
-        }
-        out.push_str(&format!(
-            "{{\"id\": {}, \"class\": {}, \"aliases\": {}, \"source_file\": {}, \"source_kind\": {}, \"evidence\": {}}}",
-            json_str(&entry.id),
-            json_str(&entry.class),
-            json_array(&entry.aliases),
-            json_str(&entry.source_file),
-            json_str(&entry.source_kind),
-            json_array(&entry.evidence),
-        ));
-    }
-    out.push(']');
-    out
+    json::report_json(entries)
 }
 
 pub fn parse_unit_taxonomy_entries(text: &str) -> Vec<UnitTaxonomyEntry> {

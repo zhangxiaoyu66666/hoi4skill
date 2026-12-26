@@ -74,45 +74,19 @@ pub fn stale_plan_gate_json(
     changed_cache_keys: &[String],
     blockers: &[String],
 ) -> String {
-    let mut map = BTreeMap::new();
-    map.insert(
-        "schema".to_string(),
-        json_str("hoi4skill.stale_plan_gate.v1"),
-    );
-    map.insert("ok".to_string(), json_bool(ok).to_string());
-    map.insert(
-        "status".to_string(),
-        json_str(if ok {
-            "plan_fresh"
-        } else {
-            "stale_plan_blocked"
-        }),
-    );
-    map.insert("input".to_string(), json_str(&input.display().to_string()));
-    map.insert(
-        "knowledge".to_string(),
-        json_str(&knowledge.display().to_string()),
-    );
-    map.insert("changed_files".to_string(), json_array(changed_files));
-    map.insert(
-        "changed_cache_keys".to_string(),
-        json_array(changed_cache_keys),
-    );
-    map.insert(
-        "stale_detected".to_string(),
-        json_bool(!changed_cache_keys.is_empty() || blockers.iter().any(|b| b.contains("stale")))
-            .to_string(),
-    );
-    map.insert("blocker_count".to_string(), blockers.len().to_string());
-    map.insert("blockers".to_string(), json_array(blockers));
-    map.insert(
-        "rules".to_string(),
-        json_array(&[
-            "apply must run after stale-plan-gate".to_string(),
-            "knowledge changed/stale evidence requires regenerating the transaction plan"
-                .to_string(),
-            "new first-scan knowledge is not stale by itself; changed hashes are stale".to_string(),
-        ]),
-    );
-    json_raw_object(&map)
+    json::report_object! {
+        "blocker_count" => blockers.len(),
+        "blockers" => blockers,
+        "changed_cache_keys" => changed_cache_keys,
+        "changed_files" => changed_files,
+        "input" => input.to_string_lossy(),
+        "knowledge" => knowledge.to_string_lossy(),
+        "ok" => ok,
+        "rules" => [
+            "apply must run after stale-plan-gate".to_string(), "knowledge changed/stale evidence requires regenerating the transaction plan".to_string(), "new first-scan knowledge is not stale by itself; changed hashes are stale".to_string(),
+        ],
+        "schema" => "hoi4skill.stale_plan_gate.v1",
+        "stale_detected" => !changed_cache_keys.is_empty() || blockers.iter().any(|b| b.contains("stale")),
+        "status" => if ok { "plan_fresh" } else { "stale_plan_blocked" },
+    }
 }

@@ -12,18 +12,17 @@ pub fn run_work_packages_entry_json(
         .join(".hoi4skill")
         .join("work_package_runs")
         .join(&package.id);
-    format!(
-        "    {{\"id\": {}, \"kind\": {}, \"title\": {}, \"state\": {}, \"status\": {}, \"blocked_by\": {}, \"output_dir\": {}, \"command\": {}, \"error\": {}}}",
-        json_str(&package.id),
-        json_str(&package.kind),
-        json_str(&package.title),
-        json_str(&state.state),
-        json_str(status),
-        json_array(&state.blocked_by),
-        json_str(&output_dir.display().to_string()),
-        json_optional_str(command),
-        json_optional_str(error),
-    )
+    json::report_object! {
+        "id" => package.id,
+        "kind" => package.kind,
+        "title" => package.title,
+        "state" => state.state,
+        "status" => status,
+        "blocked_by" => state.blocked_by,
+        "output_dir" => output_dir.to_string_lossy(),
+        "command" => command,
+        "error" => error,
+    }
 }
 
 pub(super) fn run_work_packages_stop_conditions() -> Vec<String> {
@@ -133,30 +132,25 @@ pub fn large_mod_capability_audit_json(
         format!("hoi4skill large-mod-playtest-gate --mod-root {root} --output .hoi4skill/playtest_gate.json"),
         format!("hoi4skill large-mod-release-gate --mod-root {root} --output .hoi4skill/release_gate.json"),
     ];
-    Ok(format!(
-        "{{\n  \"schema\": \"hoi4skill.large_mod_capability_audit.v1\",\n  \"status\": {},\n  \"toolchain_ready\": {},\n  \"production_ready\": {},\n  \"mod\": {},\n  \"acronym\": {},\n  \"mod_root\": {},\n  \"blueprint\": {},\n  \"selected_package_count\": {},\n  \"toolchain_ready_count\": {},\n  \"production_ready_count\": {},\n  \"blocking_count\": {},\n  \"required_content_lanes\": {},\n  \"require_style_context\": {},\n  \"packages\": [\n{}\n  ],\n  \"next_commands\": {},\n  \"stop_conditions\": {}\n}}\n",
-        json_str(status),
-        json_bool(ready_packages == selected.len()),
-        json_bool(production_ready_packages == selected.len()),
-        json_str(&blueprint.name),
-        json_str(&blueprint.acronym),
-        json_str(&root),
-        json_str(&blueprint_path.display().to_string()),
-        selected.len(),
-        ready_packages,
-        production_ready_packages,
-        blocking_count,
-        json_array(
-            &large_mod_capability_requirements()
-                .iter()
-                .map(|requirement| requirement.id.to_string())
-                .collect::<Vec<_>>()
-        ),
-        json_bool(require_style_context),
-        package_json.join(",\n"),
-        json_array(&next_commands),
-        json_array(&large_mod_capability_audit_stop_conditions()),
-    ))
+    Ok(json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.large_mod_capability_audit.v1",
+        "status" => status,
+        "toolchain_ready" => ready_packages == selected.len(),
+        "production_ready" => production_ready_packages == selected.len(),
+        "mod" => blueprint.name,
+        "acronym" => blueprint.acronym,
+        "mod_root" => root,
+        "blueprint" => blueprint_path.to_string_lossy(),
+        "selected_package_count" => selected.len(),
+        "toolchain_ready_count" => ready_packages,
+        "production_ready_count" => production_ready_packages,
+        "blocking_count" => blocking_count,
+        "required_content_lanes" => large_mod_capability_requirements().iter().map(|requirement| requirement.id.to_string()).collect::<Vec<_>>(),
+        "require_style_context" => require_style_context,
+        "packages" => json::embedded_rows(&package_json),
+        "next_commands" => next_commands,
+        "stop_conditions" => large_mod_capability_audit_stop_conditions(),
+    }))
 }
 
 pub struct LargeModPackageCapabilityAudit {
@@ -222,17 +216,16 @@ pub(super) fn large_mod_package_capability_audit_json(
         } else {
             blockers.push(format!("{}_{}", package.id, requirement.id));
         }
-        capability_json.push(format!(
-            "      {{\"id\": {}, \"ok\": {}, \"input\": {}, \"input_exists\": {}, \"lane_marker\": {}, \"writer_marker\": {}, \"final_gate_marker\": {}, \"missing\": {}}}",
-            json_str(requirement.id),
-            json_bool(ok),
-            json_str(&input_path.display().to_string()),
-            json_bool(input_path.exists()),
-            json_str(requirement.lane_marker),
-            json_str(requirement.writer_marker),
-            json_str(requirement.final_gate_marker),
-            json_array(&missing),
-        ));
+        capability_json.push(json::report_object! {
+            "id" => requirement.id,
+            "ok" => ok,
+            "input" => input_path.to_string_lossy(),
+            "input_exists" => input_path.exists(),
+            "lane_marker" => requirement.lane_marker,
+            "writer_marker" => requirement.writer_marker,
+            "final_gate_marker" => requirement.final_gate_marker,
+            "missing" => missing,
+        });
     }
     let style_context_path = inputs_dir.join("style_context.md");
     let style_context_text = try_read_utf8_lossy(&style_context_path).ok();
@@ -295,29 +288,30 @@ pub(super) fn large_mod_package_capability_audit_json(
         && execution_status == "ok"
         && playtest_status == "ok";
     let next_commands = large_mod_package_capability_commands(package, mod_root, &run_dir);
-    let json = format!(
-        "    {{\n      \"id\": {},\n      \"kind\": {},\n      \"title\": {},\n      \"toolchain_ready\": {},\n      \"production_ready\": {},\n      \"blocked_by\": {},\n      \"run_manifest\": {},\n      \"run_manifest_exists\": {},\n      \"style_context\": {{\"path\": {}, \"ready\": {}, \"kind\": {}}},\n      \"safety_ready\": {},\n      \"execution_report\": {},\n      \"execution_status\": {},\n      \"playtest_report\": {},\n      \"playtest_status\": {},\n      \"capability_ok_count\": {},\n      \"capabilities\": [\n{}\n      ],\n      \"blockers\": {},\n      \"next_commands\": {}\n    }}",
-        json_str(&package.id),
-        json_str(&package.kind),
-        json_str(&package.title),
-        json_bool(toolchain_ready),
-        json_bool(production_ready),
-        json_array(&start_state.blocked_by),
-        json_str(&run_manifest_path.display().to_string()),
-        json_bool(run_manifest_path.exists()),
-        json_str(&style_context_path.display().to_string()),
-        json_bool(style_context_ready),
-        json_str(style_context_kind),
-        json_bool(safety_ready),
-        json_str(&execution_report.display().to_string()),
-        json_str(&execution_status),
-        json_str(&playtest_report.display().to_string()),
-        json_str(&playtest_status),
-        capability_ok_count,
-        capability_json.join(",\n"),
-        json_array(&blockers),
-        json_array(&next_commands),
-    );
+    let json = json::report_object! {
+        "id" => package.id,
+        "kind" => package.kind,
+        "title" => package.title,
+        "toolchain_ready" => toolchain_ready,
+        "production_ready" => production_ready,
+        "blocked_by" => start_state.blocked_by,
+        "run_manifest" => run_manifest_path.to_string_lossy(),
+        "run_manifest_exists" => run_manifest_path.exists(),
+        "style_context" => json::record!({
+            "path": style_context_path.to_string_lossy(),
+            "ready": style_context_ready,
+            "kind": style_context_kind,
+        }),
+        "safety_ready" => safety_ready,
+        "execution_report" => execution_report.to_string_lossy(),
+        "execution_status" => execution_status,
+        "playtest_report" => playtest_report.to_string_lossy(),
+        "playtest_status" => playtest_status,
+        "capability_ok_count" => capability_ok_count,
+        "capabilities" => json::embedded_rows(&capability_json),
+        "blockers" => blockers,
+        "next_commands" => next_commands,
+    };
     Ok(LargeModPackageCapabilityAudit {
         toolchain_ready,
         production_ready,
@@ -518,15 +512,14 @@ pub fn large_mod_production_gate_json(
         if matches!(id, "playtest_gate" | "release_gate") {
             release_ok.insert(id, ok);
         }
-        items.push(format!(
-            "    {{\"id\": {}, \"ok\": {}, \"path\": {}, \"expectation\": {}, \"detail\": {}, \"command\": {}}}",
-            json_str(id),
-            json_bool(ok),
-            json_str(&path.display().to_string()),
-            json_str(expectation),
-            json_str(&detail),
-            json_str(command),
-        ));
+        items.push(json::report_object! {
+            "id" => id,
+            "ok" => ok,
+            "path" => path.to_string_lossy(),
+            "expectation" => expectation,
+            "detail" => detail,
+            "command" => command,
+        });
     }
     let required_lanes = large_mod_content_family_ids();
     let capability_text = try_read_utf8_lossy(&hoi4skill_dir.join("capability_audit.json")).ok();
@@ -619,43 +612,43 @@ pub fn large_mod_production_gate_json(
         format!("hoi4skill large-mod-playtest-gate --mod-root {root} --output .hoi4skill/playtest_gate.json"),
         format!("hoi4skill large-mod-release-gate --mod-root {root} --output .hoi4skill/release_gate.json"),
     ];
-    Ok(format!(
-        "{{\n  \"schema\": \"hoi4skill.large_mod_production_gate.v1\",\n  \"status\": {},\n  \"semiauto_ready\": {},\n  \"release_ready\": {},\n  \"mod\": {},\n  \"acronym\": {},\n  \"mod_root\": {},\n  \"blueprint\": {},\n  \"package_count\": {},\n  \"expected_package_count\": {},\n  \"expected_country_package_count\": {},\n  \"changed_scope\": {},\n  \"required_content_families\": {},\n  \"six_content_lane_matrix_ok\": {},\n  \"coverage_ok\": {},\n  \"scope_ok\": {},\n  \"package_context_ok\": {},\n  \"repair_apply_ok\": {},\n  \"localisation_token_check_ok\": {},\n  \"placeholder_plan_ok\": {},\n  \"lane_isolation_ok\": {},\n  \"sample_acceptance_ok\": {},\n  \"blocking_count\": {},\n  \"blockers\": {},\n  \"reports\": [\n{}\n  ],\n  \"coverage\": [\n{}\n  ],\n  \"scope\": [\n{}\n  ],\n  \"package_context\": {},\n  \"repair_apply\": {},\n  \"localisation_token_check\": {},\n  \"placeholder_plans\": {},\n  \"lane_isolation\": {},\n  \"sample_acceptance\": {},\n  \"next_commands\": {},\n  \"stop_conditions\": {}\n}}\n",
-        json_str(status),
-        json_bool(semiauto_ready),
-        json_bool(release_ready),
-        json_str(&blueprint.name),
-        json_str(&blueprint.acronym),
-        json_str(&root),
-        json_str(&blueprint_path.display().to_string()),
-        packages.len(),
-        scoped_expected_package_count,
-        scoped_expected_country_package_count,
-        large_mod_changed_scope_summary_json(changed_scope.as_ref()),
-        json_array(&required_lanes),
-        json_bool(lane_matrix_ok),
-        json_bool(coverage_ok),
-        json_bool(scope_ok),
-        json_bool(package_context_ok),
-        json_bool(repair_apply_ok),
-        json_bool(loc_token_ok),
-        json_bool(placeholder_plan_ok),
-        json_bool(lane_isolation_ok),
-        json_bool(sample_acceptance_ok),
-        blockers.len(),
-        json_array(&blockers),
-        items.join(",\n"),
-        coverage_items.join(",\n"),
-        scope_items.join(",\n"),
-        package_context_item,
-        repair_apply_item,
-        loc_token_item,
-        placeholder_plan_item,
-        lane_isolation_item,
-        sample_acceptance_item,
-        json_array(&next_commands),
-        json_array(&large_mod_production_gate_stop_conditions()),
-    ))
+    Ok(json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.large_mod_production_gate.v1",
+        "status" => status,
+        "semiauto_ready" => semiauto_ready,
+        "release_ready" => release_ready,
+        "mod" => blueprint.name,
+        "acronym" => blueprint.acronym,
+        "mod_root" => root,
+        "blueprint" => blueprint_path.to_string_lossy(),
+        "package_count" => packages.len(),
+        "expected_package_count" => scoped_expected_package_count,
+        "expected_country_package_count" => scoped_expected_country_package_count,
+        "changed_scope" => json::embedded(&large_mod_changed_scope_summary_json(changed_scope.as_ref())),
+        "required_content_families" => required_lanes,
+        "six_content_lane_matrix_ok" => lane_matrix_ok,
+        "coverage_ok" => coverage_ok,
+        "scope_ok" => scope_ok,
+        "package_context_ok" => package_context_ok,
+        "repair_apply_ok" => repair_apply_ok,
+        "localisation_token_check_ok" => loc_token_ok,
+        "placeholder_plan_ok" => placeholder_plan_ok,
+        "lane_isolation_ok" => lane_isolation_ok,
+        "sample_acceptance_ok" => sample_acceptance_ok,
+        "blocking_count" => blockers.len(),
+        "blockers" => blockers,
+        "reports" => json::embedded_rows(&items),
+        "coverage" => json::embedded_rows(&coverage_items),
+        "scope" => json::embedded_rows(&scope_items),
+        "package_context" => json::embedded(&package_context_item),
+        "repair_apply" => json::embedded(&repair_apply_item),
+        "localisation_token_check" => json::embedded(&loc_token_item),
+        "placeholder_plans" => json::embedded(&placeholder_plan_item),
+        "lane_isolation" => json::embedded(&lane_isolation_item),
+        "sample_acceptance" => json::embedded(&sample_acceptance_item),
+        "next_commands" => next_commands,
+        "stop_conditions" => large_mod_production_gate_stop_conditions(),
+    }))
 }
 
 pub struct LargeModSemiAutoGateReport {
@@ -740,13 +733,12 @@ pub fn large_mod_semi_auto_gate_report(
             for lane in &lanes {
                 requested_lanes.insert(lane.clone());
             }
-            request_entries_json.push(format!(
-                "    {{\"package\": {}, \"package_exists\": {}, \"lanes\": {}, \"text_length\": {}}}",
-                json_str(&request.package),
-                json_bool(package_ids.contains(&request.package)),
-                json_array(&lanes),
-                request.text.chars().count(),
-            ));
+            request_entries_json.push(json::report_object! {
+                "package" => request.package,
+                "package_exists" => package_ids.contains(&request.package),
+                "lanes" => lanes,
+                "text_length" => request.text.chars().count(),
+            });
         }
     }
     let mut lane_json = Vec::new();
@@ -756,11 +748,10 @@ pub fn large_mod_semi_auto_gate_report(
         if !present {
             missing_lanes.push(lane.clone());
         }
-        lane_json.push(format!(
-            "    {{\"id\": {}, \"request_present\": {}}}",
-            json_str(lane),
-            json_bool(present),
-        ));
+        lane_json.push(json::report_object! {
+            "id" => lane,
+            "request_present" => present,
+        });
     }
 
     let execution_queue_path = hoi4skill_dir.join("execution_queue.json");
@@ -890,50 +881,60 @@ pub fn large_mod_semi_auto_gate_report(
         format!("hoi4skill large-mod-content-audit --mod-root {root} --output .hoi4skill/content_audit.json"),
         format!("hoi4skill large-mod-production-gate --mod-root {root} --require-semiauto-ready --output .hoi4skill/production_gate.json"),
     ];
-    let json = format!(
-        "{{\n  \"schema\": \"hoi4skill.large_mod_semi_auto_gate.v1\",\n  \"status\": {},\n  \"semiauto_ready\": {},\n  \"mod\": {},\n  \"acronym\": {},\n  \"mod_root\": {},\n  \"blueprint\": {},\n  \"package_count\": {},\n  \"required_content_lanes\": {},\n  \"six_lane_dispatch_ready\": {},\n  \"author_queue_ready\": {},\n  \"execution_queue_ready\": {},\n  \"safety_evidence_ready\": {},\n  \"dynamic_modifier_insurance_ready\": {},\n  \"request_dispatch\": {{\"path\": {}, \"exists\": {}, \"entry_count\": {}, \"unknown_packages\": {}}},\n  \"author_queue\": {{\"path\": {}, \"status\": {}, \"request_source\": {}, \"auto_dispatched\": {}, \"request_count\": {}, \"failed_repair_ready_count\": {}, \"blocked_count\": {}}},\n  \"execution_queue\": {{\"path\": {}, \"schema_ok\": {}, \"package_count\": {}}},\n  \"ai_output_insurance\": {{\"json_count\": {}, \"markdown_count\": {}, \"dynamic_modifier_markdown_count\": {}, \"files\": {}}},\n  \"validation_repair_context\": {{\"json\": {}, \"markdown\": {}, \"ready\": {}}},\n  \"lane_matrix\": [\n{}\n  ],\n  \"request_entries\": [\n{}\n  ],\n  \"artifacts\": [\n{}\n  ],\n  \"blocking_count\": {},\n  \"blockers\": {},\n  \"next_commands\": {},\n  \"stop_conditions\": {}\n}}\n",
-        json_str(status),
-        json_bool(semiauto_ready),
-        json_str(&blueprint.name),
-        json_str(&blueprint.acronym),
-        json_str(&root),
-        json_str(&blueprint_path.display().to_string()),
-        packages.len(),
-        json_array(&required_lanes),
-        json_bool(six_lane_dispatch_ready),
-        json_bool(author_queue_ready),
-        json_bool(execution_queue_ready),
-        json_bool(safety_evidence_ready),
-        json_bool(dynamic_modifier_insurance_ready),
-        json_str(&request_path.display().to_string()),
-        json_bool(request_text.is_some()),
-        request_entries_json.len(),
-        json_array(&unknown_packages),
-        json_str(&author_queue_path.display().to_string()),
-        json_str(&author_queue_status),
-        json_str(&author_request_source),
-        json_bool(author_auto_dispatched),
-        author_request_count,
-        author_failed_count,
-        author_blocked_count,
-        json_str(&execution_queue_path.display().to_string()),
-        json_bool(execution_queue_schema_ok),
-        execution_package_count,
-        insurance.json_count,
-        insurance.markdown_count,
-        insurance.dynamic_modifier_markdown_count,
-        json_array(&insurance.files),
-        json_str(&repair_context_json.display().to_string()),
-        json_str(&repair_context_md.display().to_string()),
-        json_bool(validation_repair_context_ready),
-        lane_json.join(",\n"),
-        request_entries_json.join(",\n"),
-        artifact_json.join(",\n"),
-        blockers.len(),
-        json_array(&blockers),
-        json_array(&next_commands),
-        json_array(&large_mod_semi_auto_gate_stop_conditions()),
-    );
+    let json = json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.large_mod_semi_auto_gate.v1",
+        "status" => status,
+        "semiauto_ready" => semiauto_ready,
+        "mod" => blueprint.name,
+        "acronym" => blueprint.acronym,
+        "mod_root" => root,
+        "blueprint" => blueprint_path.to_string_lossy(),
+        "package_count" => packages.len(),
+        "required_content_lanes" => required_lanes,
+        "six_lane_dispatch_ready" => six_lane_dispatch_ready,
+        "author_queue_ready" => author_queue_ready,
+        "execution_queue_ready" => execution_queue_ready,
+        "safety_evidence_ready" => safety_evidence_ready,
+        "dynamic_modifier_insurance_ready" => dynamic_modifier_insurance_ready,
+        "request_dispatch" => json::record!({
+            "path": request_path.to_string_lossy(),
+            "exists": request_text.is_some(),
+            "entry_count": request_entries_json.len(),
+            "unknown_packages": unknown_packages,
+        }),
+        "author_queue" => json::record!({
+            "path": author_queue_path.to_string_lossy(),
+            "status": author_queue_status,
+            "request_source": author_request_source,
+            "auto_dispatched": author_auto_dispatched,
+            "request_count": author_request_count,
+            "failed_repair_ready_count": author_failed_count,
+            "blocked_count": author_blocked_count,
+        }),
+        "execution_queue" => json::record!({
+            "path": execution_queue_path.to_string_lossy(),
+            "schema_ok": execution_queue_schema_ok,
+            "package_count": execution_package_count,
+        }),
+        "ai_output_insurance" => json::record!({
+            "json_count": insurance.json_count,
+            "markdown_count": insurance.markdown_count,
+            "dynamic_modifier_markdown_count": insurance.dynamic_modifier_markdown_count,
+            "files": insurance.files,
+        }),
+        "validation_repair_context" => json::record!({
+            "json": repair_context_json.to_string_lossy(),
+            "markdown": repair_context_md.to_string_lossy(),
+            "ready": validation_repair_context_ready,
+        }),
+        "lane_matrix" => json::embedded_rows(&lane_json),
+        "request_entries" => json::embedded_rows(&request_entries_json),
+        "artifacts" => json::embedded_rows(&artifact_json),
+        "blocking_count" => blockers.len(),
+        "blockers" => blockers,
+        "next_commands" => next_commands,
+        "stop_conditions" => large_mod_semi_auto_gate_stop_conditions(),
+    });
     let markdown = large_mod_semi_auto_gate_markdown(
         &blueprint.name,
         status,
@@ -1052,14 +1053,13 @@ pub(super) fn large_mod_semiauto_artifact_json(
     status: &str,
     ready: bool,
 ) -> String {
-    format!(
-        "    {{\"id\": {}, \"path\": {}, \"exists\": {}, \"status\": {}, \"ready\": {}}}",
-        json_str(id),
-        json_str(&path.display().to_string()),
-        json_bool(exists),
-        json_str(status),
-        json_bool(ready),
-    )
+    json::report_object! {
+        "id" => id,
+        "path" => path.to_string_lossy(),
+        "exists" => exists,
+        "status" => status,
+        "ready" => ready,
+    }
 }
 
 pub(super) fn large_mod_semi_auto_gate_markdown(
@@ -1115,21 +1115,22 @@ pub fn large_mod_production_evidence_step_json(
     result: EngineResult<()>,
 ) -> String {
     match result {
-        Ok(()) => format!(
-            "    {{\"id\": {}, \"ok\": true, \"path\": {}, \"exists\": {}, \"command\": {}, \"error\": null}}",
-            json_str(id),
-            json_str(&path.display().to_string()),
-            json_bool(path.exists()),
-            json_str(command),
-        ),
-        Err(error) => format!(
-            "    {{\"id\": {}, \"ok\": false, \"path\": {}, \"exists\": {}, \"command\": {}, \"error\": {}}}",
-            json_str(id),
-            json_str(&path.display().to_string()),
-            json_bool(path.exists()),
-            json_str(command),
-            json_str(&error.to_string()),
-        ),
+        Ok(()) => json::report_object! {
+            "id" => id,
+            "ok" => true,
+            "path" => path.to_string_lossy(),
+            "exists" => path.exists(),
+            "command" => command,
+            "error" => serde_json::Value::Null,
+        },
+        Err(error) => json::report_object! {
+            "id" => id,
+            "ok" => false,
+            "path" => path.to_string_lossy(),
+            "exists" => path.exists(),
+            "command" => command,
+            "error" => error.to_string(),
+        },
     }
 }
 
@@ -1229,20 +1230,20 @@ pub fn author_intent_workflow_localisation_report_json(
     placeholder_plan_json: &str,
     errors: &[String],
 ) -> String {
-    format!(
-        "{{\n  \"schema\": \"hoi4skill.author_intent_workflow_localisation_apply.v1\",\n  \"ok\": {},\n  \"input\": {},\n  \"prefix\": {},\n  \"tag\": {},\n  \"target\": {},\n  \"entry_count\": {},\n  \"entries\": {},\n  \"changed_files\": {},\n  \"placeholder_plan\": {},\n  \"errors\": {},\n  \"rule\": {}\n}}\n",
-        json_bool(errors.is_empty()),
-        json_str(input),
-        json_str(prefix),
-        json_str(tag),
-        json_str(&loc_path.display().to_string()),
-        entries.len(),
-        json_object(entries),
-        json_array(changed_files),
-        placeholder_plan_json,
-        json_array(errors),
-        json_str("Standalone localisation may write only compiled_text after indexed placeholder checks; unresolved icons, tags, cosmetic aliases, or colours must block and ask.")
-    )
+    json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.author_intent_workflow_localisation_apply.v1",
+        "ok" => errors.is_empty(),
+        "input" => input,
+        "prefix" => prefix,
+        "tag" => tag,
+        "target" => loc_path.to_string_lossy(),
+        "entry_count" => entries.len(),
+        "entries" => entries,
+        "changed_files" => changed_files,
+        "placeholder_plan" => json::embedded(placeholder_plan_json),
+        "errors" => errors,
+        "rule" => "Standalone localisation may write only compiled_text after indexed placeholder checks; unresolved icons, tags, cosmetic aliases, or colours must block and ask.",
+    })
 }
 
 pub fn author_intent_workflow_author_args(
@@ -1540,15 +1541,14 @@ pub fn author_intent_workflow_batch_entry_json(
     batch: &AuthorIntentWorkflowBatch,
     error: Option<&str>,
 ) -> String {
-    format!(
-        "    {{\"id\": {}, \"system\": {}, \"text\": {}, \"report\": {}, \"ok\": {}, \"error\": {}}}",
-        json_str(&batch.id),
-        json_str(&batch.system),
-        json_str(&batch.text),
-        json_str(&batch.output.display().to_string()),
-        json_bool(error.is_none()),
-        json_optional_str(error),
-    )
+    json::report_object! {
+        "id" => batch.id,
+        "system" => batch.system,
+        "text" => batch.text,
+        "report" => batch.output.to_string_lossy(),
+        "ok" => error.is_none(),
+        "error" => error,
+    }
 }
 
 pub fn author_intent_workflow_author_manifest_json(
@@ -1556,14 +1556,14 @@ pub fn author_intent_workflow_author_manifest_json(
     entries: &[String],
     errors: &[String],
 ) -> String {
-    format!(
-        "{{\n  \"schema\": \"hoi4skill.author_intent_workflow_author_batch.v1\",\n  \"ok\": {},\n  \"batch_count\": {},\n  \"error_count\": {},\n  \"errors\": {},\n  \"entries\": [\n{}\n  ]\n}}\n",
-        json_bool(errors.is_empty()),
-        batches.len(),
-        errors.len(),
-        json_array(errors),
-        entries.join(",\n"),
-    )
+    json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.author_intent_workflow_author_batch.v1",
+        "ok" => errors.is_empty(),
+        "batch_count" => batches.len(),
+        "error_count" => errors.len(),
+        "errors" => errors,
+        "entries" => json::embedded_rows(entries),
+    })
 }
 
 pub fn author_intent_workflow_changed_files(
@@ -1752,51 +1752,47 @@ pub fn author_intent_workflow_report(
         "If status is author_failed, inspect author_report and retrieved_code_context; the Rust writer rejected missing context or unsafe code.".to_string(),
         "If status is strict_validation_failed, use validation repair context and ai_repair_bundle before accepting generated code.".to_string(),
     ];
-    format!(
-        "{{\n  \"schema\": \"hoi4skill.author_intent_workflow.v1\",\n  \"status\": {},\n  \"ok\": {},\n  \"mod_root\": {},\n  \"game_root\": {},\n  \"supported_input_modes\": {},\n  \"baseline_report\": {},\n  \"author_report\": {},\n  \"evidence_report\": {},\n  \"changed_file\": {},\n  \"repair_context_report\": {},\n  \"repair_context_markdown\": {},\n  \"repair_context_generated\": {},\n  \"repair_context_status\": {},\n  \"repair_bundle_report\": {},\n  \"repair_bundle_output_dir\": {},\n  \"repair_bundle_generated\": {},\n  \"repair_bundle_status\": {},\n  \"retrieved_code_context_report\": {},\n  \"retrieved_code_context_markdown\": {},\n  \"retrieved_code_context_generated\": {},\n  \"retrieved_code_context_status\": {},\n  \"delivery_artifacts\": {},\n  \"changed_count\": {},\n  \"changed_files\": {},\n  \"strict_validation_ok\": {},\n  \"semiauto_ready\": {},\n  \"release_ready\": {},\n  \"evidence_status\": {},\n  \"evidence_failed_step_count\": {},\n  \"production_blocking_count\": {},\n  \"baseline_error\": {},\n  \"author_error\": {},\n  \"evidence_error\": {},\n  \"repair_context_error\": {},\n  \"repair_bundle_error\": {},\n  \"retrieved_code_context_error\": {},\n  \"next_commands\": {},\n  \"stop_conditions\": {}\n}}\n",
-        json_str(status),
-        json_bool(ok),
-        json_str(&mod_root.display().to_string()),
-        json_str(&game_root.display().to_string()),
-        json_array(&supported_input_modes),
-        json_str(&baseline_output.display().to_string()),
-        json_str(&author_output.display().to_string()),
-        json_str(&evidence_output.display().to_string()),
-        json_str(&changed_output.display().to_string()),
-        json_str(&repair_context_output.display().to_string()),
-        json_str(&repair_context_markdown.display().to_string()),
-        json_bool(repair_context_generated),
-        json_optional_str(repair_context_status.as_deref()),
-        json_str(&repair_bundle_output.display().to_string()),
-        json_str(&repair_bundle_dir.display().to_string()),
-        json_bool(repair_bundle_generated),
-        json_optional_str(repair_bundle_status.as_deref()),
-        json_str(&retrieved_context_output.display().to_string()),
-        json_str(&retrieved_context_markdown.display().to_string()),
-        json_bool(retrieved_context_generated),
-        json_optional_str(retrieved_context_status.as_deref()),
-        delivery_artifacts,
-        changed_files.len(),
-        json_array(changed_files),
-        json_bool(strict_validation_ok),
-        json_bool(semiauto_ready),
-        json_bool(release_ready),
-        json_optional_str(evidence_status.as_deref()),
-        evidence_failed_steps
-            .map(|value| value.to_string())
-            .unwrap_or_else(|| "null".to_string()),
-        production_blocking_count
-            .map(|value| value.to_string())
-            .unwrap_or_else(|| "null".to_string()),
-        json_optional_str(baseline_error),
-        json_optional_str(author_error),
-        json_optional_str(evidence_error),
-        json_optional_str(repair_context_error),
-        json_optional_str(repair_bundle_error),
-        json_optional_str(retrieved_context_error),
-        json_array(&next_commands),
-        json_array(&stop_conditions),
-    )
+    json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.author_intent_workflow.v1",
+        "status" => status,
+        "ok" => ok,
+        "mod_root" => mod_root.to_string_lossy(),
+        "game_root" => game_root.to_string_lossy(),
+        "supported_input_modes" => supported_input_modes,
+        "baseline_report" => baseline_output.to_string_lossy(),
+        "author_report" => author_output.to_string_lossy(),
+        "evidence_report" => evidence_output.to_string_lossy(),
+        "changed_file" => changed_output.to_string_lossy(),
+        "repair_context_report" => repair_context_output.to_string_lossy(),
+        "repair_context_markdown" => repair_context_markdown.to_string_lossy(),
+        "repair_context_generated" => repair_context_generated,
+        "repair_context_status" => repair_context_status.as_deref(),
+        "repair_bundle_report" => repair_bundle_output.to_string_lossy(),
+        "repair_bundle_output_dir" => repair_bundle_dir.to_string_lossy(),
+        "repair_bundle_generated" => repair_bundle_generated,
+        "repair_bundle_status" => repair_bundle_status.as_deref(),
+        "retrieved_code_context_report" => retrieved_context_output.to_string_lossy(),
+        "retrieved_code_context_markdown" => retrieved_context_markdown.to_string_lossy(),
+        "retrieved_code_context_generated" => retrieved_context_generated,
+        "retrieved_code_context_status" => retrieved_context_status.as_deref(),
+        "delivery_artifacts" => json::embedded(&delivery_artifacts),
+        "changed_count" => changed_files.len(),
+        "changed_files" => changed_files,
+        "strict_validation_ok" => strict_validation_ok,
+        "semiauto_ready" => semiauto_ready,
+        "release_ready" => release_ready,
+        "evidence_status" => evidence_status.as_deref(),
+        "evidence_failed_step_count" => evidence_failed_steps,
+        "production_blocking_count" => production_blocking_count,
+        "baseline_error" => baseline_error,
+        "author_error" => author_error,
+        "evidence_error" => evidence_error,
+        "repair_context_error" => repair_context_error,
+        "repair_bundle_error" => repair_bundle_error,
+        "retrieved_code_context_error" => retrieved_context_error,
+        "next_commands" => next_commands,
+        "stop_conditions" => stop_conditions,
+    })
 }
 
 pub(super) fn author_intent_workflow_delivery_artifacts(
@@ -1829,12 +1825,11 @@ pub(super) fn author_intent_workflow_delivery_artifacts(
     let entries = artifacts
         .iter()
         .map(|(name, path)| {
-            format!(
-                "{{\"name\": {}, \"path\": {}, \"exists\": {}}}",
-                json_str(name),
-                json_str(&path.display().to_string()),
-                json_bool(path.exists())
-            )
+            json::report_object! {
+                "name" => name,
+                "path" => path.to_string_lossy(),
+                "exists" => path.exists(),
+            }
         })
         .collect::<Vec<_>>()
         .join(", ");
@@ -1980,16 +1975,15 @@ pub(super) fn large_mod_production_gate_repair_apply_json(
         } else {
             vec!["repair_queue_apply:missing_report_for_repair_items".to_string()]
         };
-        let item = format!(
-            "{{\"ok\": {}, \"required\": {}, \"path\": {}, \"status\": {}, \"pending_input_count\": {}, \"repair_bundle_count\": {}, \"detail\": {}}}",
-            json_bool(ok),
-            json_bool(required),
-            json_str(&report_path.display().to_string()),
-            json_str("missing"),
-            pending_input_count,
-            repair_bundle_count,
-            json_str(if ok { "no_repair_items" } else { "missing_report" }),
-        );
+        let item = json::report_object! {
+            "ok" => ok,
+            "required" => required,
+            "path" => report_path.to_string_lossy(),
+            "status" => "missing",
+            "pending_input_count" => pending_input_count,
+            "repair_bundle_count" => repair_bundle_count,
+            "detail" => if ok { "no_repair_items" } else { "missing_report" },
+        };
         return Ok((ok, item, blockers));
     }
     let text = try_read_utf8_lossy(&report_path)?;
@@ -2029,19 +2023,18 @@ pub(super) fn large_mod_production_gate_repair_apply_json(
     if !blueprint_ok {
         blockers.push("repair_queue_apply:blueprint_scope_mismatch_or_missing".to_string());
     }
-    let item = format!(
-        "{{\"ok\": {}, \"required\": {}, \"path\": {}, \"status\": {}, \"schema_ok\": {}, \"counters_ok\": {}, \"mod_root_ok\": {}, \"blueprint_ok\": {}, \"pending_input_count\": {}, \"repair_bundle_count\": {}}}",
-        json_bool(ok),
-        json_bool(required),
-        json_str(&report_path.display().to_string()),
-        json_str(&status),
-        json_bool(schema_ok),
-        json_bool(counters_ok),
-        json_bool(mod_root_ok),
-        json_bool(blueprint_ok),
-        pending_input_count,
-        repair_bundle_count,
-    );
+    let item = json::report_object! {
+        "ok" => ok,
+        "required" => required,
+        "path" => report_path.to_string_lossy(),
+        "status" => status,
+        "schema_ok" => schema_ok,
+        "counters_ok" => counters_ok,
+        "mod_root_ok" => mod_root_ok,
+        "blueprint_ok" => blueprint_ok,
+        "pending_input_count" => pending_input_count,
+        "repair_bundle_count" => repair_bundle_count,
+    };
     Ok((ok, item, blockers))
 }
 
@@ -2093,26 +2086,24 @@ pub fn large_mod_production_gate_package_context_json(
             };
             blockers.push(format!("package_context:{}:{detail}", package.id));
         }
-        items.push(format!(
-            "      {{\"package\": {}, \"ok\": {}, \"path\": {}, \"exists\": {}, \"contains_package_identity\": {}, \"contains_boundary_rule\": {}, \"contains_mod_root_scope\": {}, \"contains_blueprint_scope\": {}}}",
-            json_str(&package.id),
-            json_bool(ok),
-            json_str(&context_path.display().to_string()),
-            json_bool(exists),
-            json_bool(contains_package),
-            json_bool(contains_boundary_rule),
-            json_bool(contains_mod_root_scope),
-            json_bool(contains_blueprint_scope),
-        ));
+        items.push(json::report_object! {
+            "package" => package.id,
+            "ok" => ok,
+            "path" => context_path.to_string_lossy(),
+            "exists" => exists,
+            "contains_package_identity" => contains_package,
+            "contains_boundary_rule" => contains_boundary_rule,
+            "contains_mod_root_scope" => contains_mod_root_scope,
+            "contains_blueprint_scope" => contains_blueprint_scope,
+        });
     }
     let ok = blockers.is_empty();
-    let item = format!(
-        "{{\"ok\": {}, \"expected_package_count\": {}, \"context_ready_count\": {}, \"packages\": [\n{}\n  ]}}",
-        json_bool(ok),
-        packages.len(),
-        packages.len().saturating_sub(blockers.len()),
-        items.join(",\n"),
-    );
+    let item = json::report_object! {
+        "ok" => ok,
+        "expected_package_count" => packages.len(),
+        "context_ready_count" => packages.len().saturating_sub(blockers.len()),
+        "packages" => json::embedded_rows(&items),
+    };
     Ok((ok, item, blockers))
 }
 
@@ -2169,8 +2160,12 @@ pub(super) fn large_mod_production_gate_localisation_token_check_json(
     let Some(path) = path else {
         return Ok((
             true,
-            "{\"ok\": true, \"required\": false, \"path\": null, \"status\": \"not_present\"}"
-                .to_string(),
+            json::report_object! {
+                "ok" => true,
+                "required" => false,
+                "path" => serde_json::Value::Null,
+                "status" => "not_present",
+            },
             Vec::new(),
         ));
     };
@@ -2205,15 +2200,15 @@ pub(super) fn large_mod_production_gate_localisation_token_check_json(
             "localisation_token_check:extra_translation_count={extra_translation_count}"
         ));
     }
-    let item = format!(
-        "{{\"ok\": {}, \"required\": true, \"path\": {}, \"schema_ok\": {}, \"mismatch_count\": {}, \"missing_translation_count\": {}, \"extra_translation_count\": {}}}",
-        json_bool(ok),
-        json_str(&path.display().to_string()),
-        json_bool(schema_ok),
-        mismatch_count,
-        missing_translation_count,
-        extra_translation_count,
-    );
+    let item = json::report_object! {
+        "ok" => ok,
+        "required" => true,
+        "path" => path.to_string_lossy(),
+        "schema_ok" => schema_ok,
+        "mismatch_count" => mismatch_count,
+        "missing_translation_count" => missing_translation_count,
+        "extra_translation_count" => extra_translation_count,
+    };
     Ok((ok, item, blockers))
 }
 
@@ -2232,7 +2227,12 @@ pub(super) fn large_mod_production_gate_placeholder_plans_json(
     if paths.is_empty() {
         return Ok((
             true,
-            "{\"ok\": true, \"required\": false, \"plan_count\": 0, \"plans\": []}".to_string(),
+            json::report_object! {
+                "ok" => true,
+                "required" => false,
+                "plan_count" => 0,
+                "plans" => [] as [(); 0],
+            },
             Vec::new(),
         ));
     }
@@ -2297,27 +2297,26 @@ pub(super) fn large_mod_production_gate_placeholder_plans_json(
                 ));
             }
         }
-        items.push(format!(
-            "    {{\"path\": {}, \"ok\": {}, \"schema_ok\": {}, \"status\": {}, \"ok_field\": {}, \"question_count\": {}, \"asset_question_count\": {}, \"country_question_count\": {}, \"blocker_count\": {}}}",
-            json_str(&path.display().to_string()),
-            json_bool(plan_ok),
-            json_bool(schema_ok),
-            json_str(&status),
-            json_bool(ok_field),
-            question_count,
-            asset_question_count,
-            country_question_count,
-            blocker_count,
-        ));
+        items.push(json::report_object! {
+            "path" => path.to_string_lossy(),
+            "ok" => plan_ok,
+            "schema_ok" => schema_ok,
+            "status" => status,
+            "ok_field" => ok_field,
+            "question_count" => question_count,
+            "asset_question_count" => asset_question_count,
+            "country_question_count" => country_question_count,
+            "blocker_count" => blocker_count,
+        });
     }
     let ok = blockers.is_empty();
-    let item = format!(
-        "{{\"ok\": {}, \"required\": true, \"plan_count\": {}, \"ok_count\": {}, \"plans\": [\n{}\n  ]}}",
-        json_bool(ok),
-        paths.len(),
-        ok_count,
-        items.join(",\n"),
-    );
+    let item = json::report_object! {
+        "ok" => ok,
+        "required" => true,
+        "plan_count" => paths.len(),
+        "ok_count" => ok_count,
+        "plans" => json::embedded_rows(&items),
+    };
     Ok((ok, item, blockers))
 }
 
@@ -2342,7 +2341,13 @@ pub(super) fn large_mod_production_gate_lane_isolation_json(
         if scope.expected_package_count == 0 {
             return Ok((
                 true,
-                "{\"ok\": true, \"required\": false, \"status\": \"not_required_for_changed_scope\", \"report_count\": 0, \"reports\": []}".to_string(),
+                json::report_object! {
+                    "ok" => true,
+                    "required" => false,
+                    "status" => "not_required_for_changed_scope",
+                    "report_count" => 0,
+                    "reports" => [] as [(); 0],
+                },
                 Vec::new(),
             ));
         }
@@ -2362,7 +2367,12 @@ pub(super) fn large_mod_production_gate_lane_isolation_json(
     if paths.is_empty() {
         return Ok((
             true,
-            "{\"ok\": true, \"required\": false, \"report_count\": 0, \"reports\": []}".to_string(),
+            json::report_object! {
+                "ok" => true,
+                "required" => false,
+                "report_count" => 0,
+                "reports" => [] as [(); 0],
+            },
             Vec::new(),
         ));
     }
@@ -2408,25 +2418,24 @@ pub(super) fn large_mod_production_gate_lane_isolation_json(
                 ));
             }
         }
-        items.push(format!(
-            "    {{\"path\": {}, \"ok\": {}, \"schema_ok\": {}, \"has_false_ok\": {}, \"warning_count\": {}, \"warnings_nonempty\": {}}}",
-            json_str(&path.display().to_string()),
-            json_bool(report_ok),
-            json_bool(schema_ok),
-            json_bool(has_false_ok),
-            warning_count,
-            json_bool(warnings_nonempty),
-        ));
+        items.push(json::report_object! {
+            "path" => path.to_string_lossy(),
+            "ok" => report_ok,
+            "schema_ok" => schema_ok,
+            "has_false_ok" => has_false_ok,
+            "warning_count" => warning_count,
+            "warnings_nonempty" => warnings_nonempty,
+        });
     }
 
     let ok = blockers.is_empty();
-    let item = format!(
-        "{{\"ok\": {}, \"required\": true, \"report_count\": {}, \"ok_count\": {}, \"reports\": [\n{}\n  ]}}",
-        json_bool(ok),
-        paths.len(),
-        ok_count,
-        items.join(",\n"),
-    );
+    let item = json::report_object! {
+        "ok" => ok,
+        "required" => true,
+        "report_count" => paths.len(),
+        "ok_count" => ok_count,
+        "reports" => json::embedded_rows(&items),
+    };
     Ok((ok, item, blockers))
 }
 
@@ -2530,17 +2539,20 @@ pub(super) fn large_mod_production_gate_coverage_json(
         let mut field_items = Vec::new();
         let mut ok = true;
         if changed_scope.is_some() {
-            field_items.push(format!(
-                "      {{\"field\": \"scope\", \"ok\": true, \"actual\": null, \"expected\": {}, \"detail\": \"not_required_for_changed_scope\"}}",
-                expected
-            ));
-            items.push(format!(
-                "    {{\"id\": {}, \"ok\": true, \"path\": {}, \"expected\": {}, \"fields\": [\n{}\n    ]}}",
-                json_str(id),
-                json_str(&path.display().to_string()),
-                expected,
-                field_items.join(",\n")
-            ));
+            field_items.push(json::report_object! {
+                "field" => "scope",
+                "ok" => true,
+                "actual" => serde_json::Value::Null,
+                "expected" => expected,
+                "detail" => "not_required_for_changed_scope",
+            });
+            items.push(json::report_object! {
+                "id" => id,
+                "ok" => true,
+                "path" => path.to_string_lossy(),
+                "expected" => expected,
+                "fields" => json::embedded_rows(&field_items),
+            });
             continue;
         }
         let text = if path.exists() {
@@ -2566,35 +2578,32 @@ pub(super) fn large_mod_production_gate_coverage_json(
                             .unwrap_or_else(|| "missing".to_string())
                     ));
                 }
-                field_items.push(format!(
-                    "      {{\"field\": {}, \"ok\": {}, \"actual\": {}, \"expected\": {}}}",
-                    json_str(field),
-                    json_bool(field_ok),
-                    actual
-                        .map(|value| value.to_string())
-                        .unwrap_or_else(|| "null".to_string()),
-                    expected
-                ));
+                field_items.push(json::report_object! {
+                    "field" => field,
+                    "ok" => field_ok,
+                    "actual" => actual,
+                    "expected" => expected,
+                });
             }
         } else {
             ok = false;
             blockers.push(format!("{id}:missing_report"));
             for field in fields {
-                field_items.push(format!(
-                    "      {{\"field\": {}, \"ok\": false, \"actual\": null, \"expected\": {}}}",
-                    json_str(field),
-                    expected
-                ));
+                field_items.push(json::report_object! {
+                    "field" => field,
+                    "ok" => false,
+                    "actual" => serde_json::Value::Null,
+                    "expected" => expected,
+                });
             }
         }
-        items.push(format!(
-            "    {{\"id\": {}, \"ok\": {}, \"path\": {}, \"expected\": {}, \"fields\": [\n{}\n    ]}}",
-            json_str(id),
-            json_bool(ok),
-            json_str(&path.display().to_string()),
-            expected,
-            field_items.join(",\n")
-        ));
+        items.push(json::report_object! {
+            "id" => id,
+            "ok" => ok,
+            "path" => path.to_string_lossy(),
+            "expected" => expected,
+            "fields" => json::embedded_rows(&field_items),
+        });
     }
     Ok((blockers.is_empty(), items, blockers))
 }
@@ -2654,15 +2663,17 @@ pub(super) fn large_mod_production_gate_changed_scope(
 
 pub(super) fn large_mod_changed_scope_summary_json(scope: Option<&LargeModChangedScope>) -> String {
     if let Some(scope) = scope {
-        format!(
-            "{{\"active\": true, \"expected_package_count\": {}, \"expected_country_package_count\": {}, \"affected_packages\": {}, \"affected_country_packages\": {}}}",
-            scope.expected_package_count,
-            scope.expected_country_package_count,
-            json_array(&scope.affected_packages),
-            json_array(&scope.affected_country_packages),
-        )
+        json::report_object! {
+            "active" => true,
+            "expected_package_count" => scope.expected_package_count,
+            "expected_country_package_count" => scope.expected_country_package_count,
+            "affected_packages" => scope.affected_packages,
+            "affected_country_packages" => scope.affected_country_packages,
+        }
     } else {
-        "{\"active\": false}".to_string()
+        json::report_object! {
+            "active" => false,
+        }
     }
 }
 
@@ -2775,12 +2786,17 @@ pub(super) fn large_mod_production_gate_scope_json(
     let mut blockers = Vec::new();
     for (id, path, require_blueprint) in checks {
         if large_mod_changed_scope_skips_scope_report(id, changed_scope) {
-            items.push(format!(
-                "    {{\"id\": {}, \"ok\": true, \"path\": {}, \"mod_root\": null, \"mod_root_ok\": true, \"blueprint\": null, \"blueprint_ok\": true, \"requires_blueprint\": {}, \"detail\": \"not_required_for_changed_scope\"}}",
-                json_str(id),
-                json_str(&path.display().to_string()),
-                json_bool(require_blueprint),
-            ));
+            items.push(json::report_object! {
+                "id" => id,
+                "ok" => true,
+                "path" => path.to_string_lossy(),
+                "mod_root" => serde_json::Value::Null,
+                "mod_root_ok" => true,
+                "blueprint" => serde_json::Value::Null,
+                "blueprint_ok" => true,
+                "requires_blueprint" => require_blueprint,
+                "detail" => "not_required_for_changed_scope",
+            });
             continue;
         }
         let text = if path.exists() {
@@ -2810,17 +2826,16 @@ pub(super) fn large_mod_production_gate_scope_json(
         if !blueprint_ok {
             blockers.push(format!("{id}:blueprint_scope_mismatch_or_missing"));
         }
-        items.push(format!(
-            "    {{\"id\": {}, \"ok\": {}, \"path\": {}, \"mod_root\": {}, \"mod_root_ok\": {}, \"blueprint\": {}, \"blueprint_ok\": {}, \"requires_blueprint\": {}}}",
-            json_str(id),
-            json_bool(mod_root_ok && blueprint_ok),
-            json_str(&path.display().to_string()),
-            json_optional_str(mod_root.as_deref()),
-            json_bool(mod_root_ok),
-            json_optional_str(blueprint.as_deref()),
-            json_bool(blueprint_ok),
-            json_bool(require_blueprint),
-        ));
+        items.push(json::report_object! {
+            "id" => id,
+            "ok" => mod_root_ok && blueprint_ok,
+            "path" => path.to_string_lossy(),
+            "mod_root" => mod_root.as_deref(),
+            "mod_root_ok" => mod_root_ok,
+            "blueprint" => blueprint.as_deref(),
+            "blueprint_ok" => blueprint_ok,
+            "requires_blueprint" => require_blueprint,
+        });
     }
     Ok((blockers.is_empty(), items, blockers))
 }
@@ -2850,14 +2865,24 @@ pub(super) fn large_mod_production_gate_sample_acceptance_json(
     let Some(scope) = changed_scope else {
         return Ok((
             true,
-            "{\"ok\": true, \"required\": false, \"status\": \"not_required_without_changed_scope\", \"reports\": []}".to_string(),
+            json::report_object! {
+                "ok" => true,
+                "required" => false,
+                "status" => "not_required_without_changed_scope",
+                "reports" => [] as [(); 0],
+            },
             Vec::new(),
         ));
     };
     if scope.affected_country_packages.is_empty() {
         return Ok((
             true,
-            "{\"ok\": true, \"required\": false, \"status\": \"not_required_no_country_package_changed\", \"reports\": []}".to_string(),
+            json::report_object! {
+                "ok" => true,
+                "required" => false,
+                "status" => "not_required_no_country_package_changed",
+                "reports" => [] as [(); 0],
+            },
             Vec::new(),
         ));
     }
@@ -2869,12 +2894,16 @@ pub(super) fn large_mod_production_gate_sample_acceptance_json(
         let path = hoi4skill_dir.join(format!("sample_acceptance_{package_id}.json"));
         if !path.exists() {
             blockers.push(format!("sample_acceptance_{package_id}:missing_report"));
-            reports.push(format!(
-                "    {{\"id\": {}, \"package\": {}, \"ok\": false, \"path\": {}, \"accepted\": false, \"check_written\": false, \"six_content_families_ok\": false, \"status\": \"missing\"}}",
-                json_str(&report_id),
-                json_str(package_id),
-                json_str(&path.display().to_string())
-            ));
+            reports.push(json::report_object! {
+                "id" => report_id,
+                "package" => package_id,
+                "ok" => false,
+                "path" => path.to_string_lossy(),
+                "accepted" => false,
+                "check_written" => false,
+                "six_content_families_ok" => false,
+                "status" => "missing",
+            });
             continue;
         }
         let text = try_read_utf8_lossy(&path)?;
@@ -2892,31 +2921,30 @@ pub(super) fn large_mod_production_gate_sample_acceptance_json(
         } else {
             accepted_count += 1;
         }
-        reports.push(format!(
-            "    {{\"id\": {}, \"package\": {}, \"ok\": {}, \"path\": {}, \"schema_ok\": {}, \"package_ok\": {}, \"accepted\": {}, \"check_written\": {}, \"six_content_families_ok\": {}, \"status\": {}}}",
-            json_str(&report_id),
-            json_str(package_id),
-            json_bool(ok),
-            json_str(&path.display().to_string()),
-            json_bool(schema_ok),
-            json_bool(package_ok),
-            json_bool(accepted),
-            json_bool(check_written),
-            json_bool(six_ok),
-            json_optional_str(status_json_string_field(&text, "status").as_deref())
-        ));
+        reports.push(json::report_object! {
+            "id" => report_id,
+            "package" => package_id,
+            "ok" => ok,
+            "path" => path.to_string_lossy(),
+            "schema_ok" => schema_ok,
+            "package_ok" => package_ok,
+            "accepted" => accepted,
+            "check_written" => check_written,
+            "six_content_families_ok" => six_ok,
+            "status" => status_json_string_field(&text, "status").as_deref(),
+        });
     }
     let ok = blockers.is_empty();
     Ok((
         ok,
-        format!(
-            "{{\"ok\": {}, \"required\": true, \"status\": {}, \"expected_country_package_count\": {}, \"accepted_count\": {}, \"reports\": [\n{}\n  ]}}",
-            json_bool(ok),
-            json_str(if ok { "accepted" } else { "blocked" }),
-            scope.affected_country_packages.len(),
-            accepted_count,
-            reports.join(",\n")
-        ),
+        json::report_object! {
+            "ok" => ok,
+            "required" => true,
+            "status" => if ok { "accepted" } else { "blocked" },
+            "expected_country_package_count" => scope.affected_country_packages.len(),
+            "accepted_count" => accepted_count,
+            "reports" => json::embedded_rows(&reports),
+        },
         blockers,
     ))
 }
@@ -3142,22 +3170,22 @@ pub fn large_mod_content_audit_json(
         format!("hoi4skill large-mod-capability-audit --mod-root {root} --output .hoi4skill/capability_audit.json"),
         format!("hoi4skill large-mod-release-gate --mod-root {root} --output .hoi4skill/release_gate.json"),
     ];
-    Ok(format!(
-        "{{\n  \"schema\": \"hoi4skill.large_mod_content_audit.v1\",\n  \"status\": {},\n  \"content_ready\": {},\n  \"mod\": {},\n  \"acronym\": {},\n  \"mod_root\": {},\n  \"blueprint\": {},\n  \"selected_package_count\": {},\n  \"content_ready_count\": {},\n  \"blocking_count\": {},\n  \"required_content_families\": {},\n  \"packages\": [\n{}\n  ],\n  \"next_commands\": {},\n  \"stop_conditions\": {}\n}}\n",
-        json_str(status),
-        json_bool(content_ready),
-        json_str(&blueprint.name),
-        json_str(&blueprint.acronym),
-        json_str(&root),
-        json_str(&blueprint_path.display().to_string()),
-        selected.len(),
-        ready_packages,
-        blocking_count,
-        json_array(&large_mod_content_family_ids()),
-        package_json.join(",\n"),
-        json_array(&next_commands),
-        json_array(&large_mod_content_audit_stop_conditions()),
-    ))
+    Ok(json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.large_mod_content_audit.v1",
+        "status" => status,
+        "content_ready" => content_ready,
+        "mod" => blueprint.name,
+        "acronym" => blueprint.acronym,
+        "mod_root" => root,
+        "blueprint" => blueprint_path.to_string_lossy(),
+        "selected_package_count" => selected.len(),
+        "content_ready_count" => ready_packages,
+        "blocking_count" => blocking_count,
+        "required_content_families" => large_mod_content_family_ids(),
+        "packages" => json::embedded_rows(&package_json),
+        "next_commands" => next_commands,
+        "stop_conditions" => large_mod_content_audit_stop_conditions(),
+    }))
 }
 
 pub struct LargeModPackageContentAudit {
@@ -3196,18 +3224,16 @@ pub(super) fn large_mod_package_content_audit_json(
     let family_json = family_audits
         .iter()
         .map(large_mod_content_family_json)
-        .collect::<Vec<_>>()
-        .join(",\n");
-    let json = format!(
-        "    {{\n      \"id\": {},\n      \"kind\": {},\n      \"title\": {},\n      \"content_ready\": {},\n      \"identity_terms\": {},\n      \"families\": [\n{}\n      ],\n      \"blockers\": {}\n    }}",
-        json_str(&package.id),
-        json_str(&package.kind),
-        json_str(&package.title),
-        json_bool(content_ready),
-        json_array(&terms),
-        family_json,
-        json_array(&blockers),
-    );
+        .collect::<Vec<_>>();
+    let json = json::report_object! {
+        "id" => package.id,
+        "kind" => package.kind,
+        "title" => package.title,
+        "content_ready" => content_ready,
+        "identity_terms" => terms,
+        "families" => json::embedded_rows(&family_json),
+        "blockers" => blockers,
+    };
     LargeModPackageContentAudit {
         content_ready,
         blockers,
@@ -3666,15 +3692,14 @@ pub(super) fn large_mod_content_field_matches_term(field: &str, term: &str) -> b
 }
 
 pub(super) fn large_mod_content_family_json(audit: &LargeModContentFamilyAudit) -> String {
-    format!(
-        "        {{\"id\": {}, \"ok\": {}, \"count\": {}, \"files\": {}, \"samples\": {}, \"blockers\": {}}}",
-        json_str(audit.id),
-        json_bool(audit.ok),
-        audit.count,
-        json_array(&audit.files),
-        json_array(&audit.samples),
-        json_array(&audit.blockers),
-    )
+    json::report_object! {
+        "id" => audit.id,
+        "ok" => audit.ok,
+        "count" => audit.count,
+        "files" => audit.files,
+        "samples" => audit.samples,
+        "blockers" => audit.blockers,
+    }
 }
 
 pub fn large_mod_content_family_ids() -> Vec<String> {
@@ -3781,15 +3806,13 @@ pub fn large_mod_country_dry_run_json(
     .iter()
     .map(|name| {
         let path = input_dir.join(name);
-        format!(
-            "{{\"name\": {}, \"path\": {}, \"exists\": {}}}",
-            json_str(name),
-            json_str(&path.display().to_string()),
-            json_bool(path.exists())
-        )
+        json::report_object! {
+            "name" => name,
+            "path" => path.to_string_lossy(),
+            "exists" => path.exists(),
+        }
     })
-    .collect::<Vec<_>>()
-    .join(", ");
+    .collect::<Vec<_>>();
     let root = mod_root.display().to_string();
     let next_commands = vec![
         format!(
@@ -3812,28 +3835,25 @@ pub fn large_mod_country_dry_run_json(
         format!("hoi4skill large-mod-playtest-gate --mod-root {root} --output .hoi4skill/playtest_gate.json"),
         format!("hoi4skill large-mod-release-gate --mod-root {root} --output .hoi4skill/release_gate.json"),
     ];
-    format!(
-        "{{\n  \"schema\": \"hoi4skill.large_mod_country_dry_run.v1\",\n  \"status\": \"sample_ready\",\n  \"dry_run\": true,\n  \"mod\": {},\n  \"acronym\": {},\n  \"mod_root\": {},\n  \"package\": {},\n  \"kind\": {},\n  \"output_dir\": {},\n  \"run_manifest\": {},\n  \"capability_audit\": {},\n  \"game_root\": {},\n  \"style_mods\": {},\n  \"content_lanes\": {},\n  \"input_files\": [{}],\n  \"next_commands\": {},\n  \"stop_conditions\": {}\n}}\n",
-        json_str(&blueprint.name),
-        json_str(&blueprint.acronym),
-        json_str(&root),
-        json_str(&package.id),
-        json_str(&package.kind),
-        json_str(&output_dir.display().to_string()),
-        json_str(&output_dir.join("run.json").display().to_string()),
-        json_str(&capability_path.display().to_string()),
-        json_optional_str(game_root),
-        json_array(style_mods),
-        json_array(
-            &large_mod_capability_requirements()
-                .iter()
-                .map(|requirement| requirement.id.to_string())
-                .collect::<Vec<_>>()
-        ),
-        input_files,
-        json_array(&next_commands),
-        json_array(&large_mod_country_dry_run_stop_conditions()),
-    )
+    json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.large_mod_country_dry_run.v1",
+        "status" => "sample_ready",
+        "dry_run" => true,
+        "mod" => blueprint.name,
+        "acronym" => blueprint.acronym,
+        "mod_root" => root,
+        "package" => package.id,
+        "kind" => package.kind,
+        "output_dir" => output_dir.to_string_lossy(),
+        "run_manifest" => output_dir.join("run.json").to_string_lossy(),
+        "capability_audit" => capability_path.to_string_lossy(),
+        "game_root" => game_root,
+        "style_mods" => style_mods,
+        "content_lanes" => large_mod_capability_requirements().iter().map(|requirement| requirement.id.to_string()).collect::<Vec<_>>(),
+        "input_files" => json::embedded_rows(&input_files),
+        "next_commands" => next_commands,
+        "stop_conditions" => large_mod_country_dry_run_stop_conditions(),
+    })
 }
 
 pub(super) fn large_mod_country_dry_run_stop_conditions() -> Vec<String> {
@@ -3855,7 +3875,7 @@ pub fn large_mod_sample_acceptance_json(
     execution_status: &str,
     content_ready: bool,
     six_content_families_ok: bool,
-    content_family_matrix: &str,
+    content_family_matrix: &[String],
     executed: bool,
     check_written: bool,
     execution_error: Option<&str>,
@@ -3903,31 +3923,31 @@ pub fn large_mod_sample_acceptance_json(
             "hoi4skill large-mod-repair-cycle --mod-root {root} --output .hoi4skill/repair_cycle.json"
         ),
     ];
-    format!(
-        "{{\n  \"schema\": \"hoi4skill.large_mod_sample_acceptance.v1\",\n  \"status\": {},\n  \"accepted\": {},\n  \"executed\": {},\n  \"check_written\": {},\n  \"execution_status\": {},\n  \"content_ready\": {},\n  \"six_content_families_ok\": {},\n  \"mod\": {},\n  \"acronym\": {},\n  \"mod_root\": {},\n  \"game_root\": {},\n  \"package\": {},\n  \"kind\": {},\n  \"output_dir\": {},\n  \"dry_run\": {},\n  \"execution_report\": {},\n  \"content_audit\": {},\n  \"execution_error\": {},\n  \"required_content_families\": {},\n  \"content_family_matrix\": [\n{}\n  ],\n  \"next_commands\": {},\n  \"stop_conditions\": {}\n}}\n",
-        json_str(status),
-        json_bool(accepted),
-        json_bool(executed),
-        json_bool(check_written),
-        json_str(execution_status),
-        json_bool(content_ready),
-        json_bool(six_content_families_ok),
-        json_str(&blueprint.name),
-        json_str(&blueprint.acronym),
-        json_str(&root),
-        json_optional_str(game_root),
-        json_str(&package.id),
-        json_str(&package.kind),
-        json_str(&output_dir.display().to_string()),
-        json_str(&dry_run_path.display().to_string()),
-        json_str(&execution_report.display().to_string()),
-        json_str(&content_audit_path.display().to_string()),
-        json_optional_str(execution_error),
-        json_array(&large_mod_content_family_ids()),
-        content_family_matrix,
-        json_array(&next_commands),
-        json_array(&large_mod_sample_acceptance_stop_conditions()),
-    )
+    json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.large_mod_sample_acceptance.v1",
+        "status" => status,
+        "accepted" => accepted,
+        "executed" => executed,
+        "check_written" => check_written,
+        "execution_status" => execution_status,
+        "content_ready" => content_ready,
+        "six_content_families_ok" => six_content_families_ok,
+        "mod" => blueprint.name,
+        "acronym" => blueprint.acronym,
+        "mod_root" => root,
+        "game_root" => game_root,
+        "package" => package.id,
+        "kind" => package.kind,
+        "output_dir" => output_dir.to_string_lossy(),
+        "dry_run" => dry_run_path.to_string_lossy(),
+        "execution_report" => execution_report.to_string_lossy(),
+        "content_audit" => content_audit_path.to_string_lossy(),
+        "execution_error" => execution_error,
+        "required_content_families" => large_mod_content_family_ids(),
+        "content_family_matrix" => json::embedded_rows(content_family_matrix),
+        "next_commands" => next_commands,
+        "stop_conditions" => large_mod_sample_acceptance_stop_conditions(),
+    })
 }
 
 pub fn large_mod_sample_content_families_ok(content_audit_text: &str) -> bool {
@@ -3938,7 +3958,7 @@ pub fn large_mod_sample_content_families_ok(content_audit_text: &str) -> bool {
     })
 }
 
-pub fn large_mod_sample_content_family_matrix_json(content_audit_text: &str) -> String {
+pub fn large_mod_sample_content_family_matrix_json(content_audit_text: &str) -> Vec<String> {
     let required = large_mod_content_family_ids();
     required
         .iter()
@@ -3949,16 +3969,14 @@ pub fn large_mod_sample_content_family_matrix_json(content_audit_text: &str) -> 
                     count: 0,
                     blocker: format!("missing_{family}_content"),
                 });
-            format!(
-                "    {{\"id\": {}, \"ok\": {}, \"count\": {}, \"blocker\": {}}}",
-                json_str(family),
-                json_bool(status.ok),
-                status.count,
-                json_str(&status.blocker)
-            )
+            json::report_object! {
+                "id" => family,
+                "ok" => status.ok,
+                "count" => status.count,
+                "blocker" => status.blocker,
+            }
         })
         .collect::<Vec<_>>()
-        .join(",\n")
 }
 
 pub struct LargeModSampleContentFamilyStatus {
@@ -4050,20 +4068,19 @@ pub fn large_mod_batch_acceptance_item_json(
     execution_status: &str,
     execution_error: Option<&str>,
 ) -> String {
-    format!(
-        "    {{\"package\": {}, \"kind\": {}, \"title\": {}, \"accepted\": {}, \"content_ready\": {}, \"six_content_families_ok\": {}, \"execution_status\": {}, \"sample_acceptance\": {}, \"output_dir\": {}, \"execution_report\": {}, \"execution_error\": {}}}",
-        json_str(&package.id),
-        json_str(&package.kind),
-        json_str(&package.title),
-        json_bool(accepted),
-        json_bool(content_ready),
-        json_bool(six_content_families_ok),
-        json_str(execution_status),
-        json_str(&report_path.display().to_string()),
-        json_str(&output_dir.display().to_string()),
-        json_str(&output_dir.join("execution_report.json").display().to_string()),
-        json_optional_str(execution_error),
-    )
+    json::report_object! {
+        "package" => package.id,
+        "kind" => package.kind,
+        "title" => package.title,
+        "accepted" => accepted,
+        "content_ready" => content_ready,
+        "six_content_families_ok" => six_content_families_ok,
+        "execution_status" => execution_status,
+        "sample_acceptance" => report_path.to_string_lossy(),
+        "output_dir" => output_dir.to_string_lossy(),
+        "execution_report" => output_dir.join("execution_report.json").to_string_lossy(),
+        "execution_error" => execution_error,
+    }
 }
 
 pub fn large_mod_batch_acceptance_json(
@@ -4110,29 +4127,29 @@ pub fn large_mod_batch_acceptance_json(
             "hoi4skill large-mod-batch-acceptance --mod-root {root} --execute --game-root <HOI4 root> --require-accepted --output .hoi4skill/batch_acceptance.json"
         )]
     };
-    format!(
-        "{{\n  \"schema\": \"hoi4skill.large_mod_batch_acceptance.v1\",\n  \"status\": {},\n  \"accepted\": {},\n  \"executed\": {},\n  \"check_written\": {},\n  \"mod\": {},\n  \"acronym\": {},\n  \"mod_root\": {},\n  \"blueprint\": {},\n  \"game_root\": {},\n  \"selected_package_count\": {},\n  \"accepted_count\": {},\n  \"content_ready_count\": {},\n  \"six_content_families_ok_count\": {},\n  \"execution_ok_count\": {},\n  \"needs_repair_count\": {},\n  \"execution_error_count\": {},\n  \"required_content_families\": {},\n  \"packages\": [\n{}\n  ],\n  \"next_commands\": {},\n  \"stop_conditions\": {}\n}}\n",
-        json_str(status),
-        json_bool(accepted),
-        json_bool(executed),
-        json_bool(check_written),
-        json_str(&blueprint.name),
-        json_str(&blueprint.acronym),
-        json_str(&root),
-        json_str(&blueprint_path.display().to_string()),
-        json_optional_str(game_root),
-        selected_count,
-        accepted_count,
-        content_ready_count,
-        six_content_families_ok_count,
-        execution_ok_count,
-        needs_repair_count,
-        execution_error_count,
-        json_array(&large_mod_content_family_ids()),
-        items.join(",\n"),
-        json_array(&next_commands),
-        json_array(&large_mod_batch_acceptance_stop_conditions()),
-    )
+    json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.large_mod_batch_acceptance.v1",
+        "status" => status,
+        "accepted" => accepted,
+        "executed" => executed,
+        "check_written" => check_written,
+        "mod" => blueprint.name,
+        "acronym" => blueprint.acronym,
+        "mod_root" => root,
+        "blueprint" => blueprint_path.to_string_lossy(),
+        "game_root" => game_root,
+        "selected_package_count" => selected_count,
+        "accepted_count" => accepted_count,
+        "content_ready_count" => content_ready_count,
+        "six_content_families_ok_count" => six_content_families_ok_count,
+        "execution_ok_count" => execution_ok_count,
+        "needs_repair_count" => needs_repair_count,
+        "execution_error_count" => execution_error_count,
+        "required_content_families" => large_mod_content_family_ids(),
+        "packages" => json::embedded_rows(items),
+        "next_commands" => next_commands,
+        "stop_conditions" => large_mod_batch_acceptance_stop_conditions(),
+    })
 }
 
 pub(super) fn large_mod_batch_acceptance_stop_conditions() -> Vec<String> {
@@ -4237,41 +4254,37 @@ pub fn large_mod_run_summary_json(
             } else {
                 None
             };
-            Ok(format!(
-                "    {{\"id\": {}, \"kind\": {}, \"title\": {}, \"start_state\": {}, \"blocked_by\": {}, \"execution_report\": {}, \"execution_status\": {}, \"execution_error\": {}, \"repair_bundle\": {}, \"repair_status\": {}, \"input_repair_prompt\": {}, \"repair_apply_command\": {}, \"playtest_report\": {}, \"playtest_status\": {}, \"next_commands\": {}}}",
-                json_str(&package.id),
-                json_str(&package.kind),
-                json_str(&package.title),
-                json_str(&start_state.state),
-                json_array(&start_state.blocked_by),
-                json_str(&execution_path.display().to_string()),
-                json_str(&execution_status),
-                json_optional_str(execution_error.as_deref()),
-                json_str(&repair_bundle.display().to_string()),
-                json_str(&repair_status),
-                json_str(&input_repair_prompt.display().to_string()),
-                json_optional_str(repair_apply_command.as_deref()),
-                json_str(&playtest_path.display().to_string()),
-                json_str(&playtest_status),
-                json_array(&next_commands),
-            ))
+            Ok(json::report_object! {
+                "id" => package.id,
+                "kind" => package.kind,
+                "title" => package.title,
+                "start_state" => start_state.state,
+                "blocked_by" => start_state.blocked_by,
+                "execution_report" => execution_path.to_string_lossy(),
+                "execution_status" => execution_status,
+                "execution_error" => execution_error.as_deref(),
+                "repair_bundle" => repair_bundle.to_string_lossy(),
+                "repair_status" => repair_status,
+                "input_repair_prompt" => input_repair_prompt.to_string_lossy(),
+                "repair_apply_command" => repair_apply_command.as_deref(),
+                "playtest_report" => playtest_path.to_string_lossy(),
+                "playtest_status" => playtest_status,
+                "next_commands" => next_commands,
+            })
         })
-        .collect::<EngineResult<Vec<_>>>()?
-        .join(",\n");
+        .collect::<EngineResult<Vec<_>>>()?;
     let report_json = run_reports
         .iter()
         .map(|path| {
             let status = read_work_package_report_status(path)
                 .map(|report| report.status)
                 .unwrap_or_else(|_| "needs_review".to_string());
-            format!(
-                "    {{\"path\": {}, \"status\": {}}}",
-                json_str(&path.display().to_string()),
-                json_str(&status)
-            )
+            json::report_object! {
+                "path" => path.to_string_lossy(),
+                "status" => status,
+            }
         })
-        .collect::<Vec<_>>()
-        .join(",\n");
+        .collect::<Vec<_>>();
     let status = if failed_count > 0 || repair_count > 0 || needs_playtest_count > 0 {
         "needs_review"
     } else if blocked_count > 0 {
@@ -4309,30 +4322,30 @@ pub fn large_mod_run_summary_json(
             mod_root.display()
         ),
     ];
-    Ok(format!(
-        "{{\n  \"schema\": \"hoi4skill.large_mod_run_summary.v1\",\n  \"status\": {},\n  \"mod\": {},\n  \"acronym\": {},\n  \"mod_root\": {},\n  \"blueprint\": {},\n  \"package_count\": {},\n  \"ready_count\": {},\n  \"blocked_count\": {},\n  \"executed_count\": {},\n  \"failed_count\": {},\n  \"repair_bundle_count\": {},\n  \"needs_playtest_count\": {},\n  \"ready_percent\": {},\n  \"executed_percent\": {},\n  \"repair_clear_percent\": {},\n  \"playtest_percent\": {},\n  \"overall_progress_percent\": {},\n  \"reports\": [\n{}\n  ],\n  \"packages\": [\n{}\n  ],\n  \"next_commands\": {},\n  \"stop_conditions\": {}\n}}\n",
-        json_str(status),
-        json_str(&blueprint.name),
-        json_str(&blueprint.acronym),
-        json_str(&mod_root.display().to_string()),
-        json_str(&blueprint_path.display().to_string()),
-        packages.len(),
-        ready_count,
-        blocked_count,
-        executed_count,
-        failed_count,
-        repair_count,
-        needs_playtest_count,
-        ready_percent,
-        executed_percent,
-        repair_clear_percent,
-        playtest_percent,
-        overall_progress_percent,
-        report_json,
-        package_json,
-        json_array(&next_commands),
-        json_array(&large_mod_run_summary_stop_conditions()),
-    ))
+    Ok(json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.large_mod_run_summary.v1",
+        "status" => status,
+        "mod" => blueprint.name,
+        "acronym" => blueprint.acronym,
+        "mod_root" => mod_root.to_string_lossy(),
+        "blueprint" => blueprint_path.to_string_lossy(),
+        "package_count" => packages.len(),
+        "ready_count" => ready_count,
+        "blocked_count" => blocked_count,
+        "executed_count" => executed_count,
+        "failed_count" => failed_count,
+        "repair_bundle_count" => repair_count,
+        "needs_playtest_count" => needs_playtest_count,
+        "ready_percent" => ready_percent,
+        "executed_percent" => executed_percent,
+        "repair_clear_percent" => repair_clear_percent,
+        "playtest_percent" => playtest_percent,
+        "overall_progress_percent" => overall_progress_percent,
+        "reports" => json::embedded_rows(&report_json),
+        "packages" => json::embedded_rows(&package_json),
+        "next_commands" => next_commands,
+        "stop_conditions" => large_mod_run_summary_stop_conditions(),
+    }))
 }
 
 pub(super) fn collect_large_mod_run_summary_reports(mod_root: &Path) -> EngineResult<Vec<PathBuf>> {
@@ -4492,30 +4505,29 @@ pub fn large_mod_input_repair_queue_json(
             input_repair_prompt.display(),
             package.id
         );
-        entries.push(format!(
-            "    {{\"package\": {}, \"title\": {}, \"execution_report\": {}, \"execution_status\": {}, \"repair_bundle\": {}, \"repair_status\": {}, \"repair_bundle_exists\": {}, \"retrieval_status\": {}, \"retrieval_blocked\": {}, \"context_verified\": {}, \"context_verification_fresh\": {}, \"answers_recorded\": {}, \"answer_file\": {}, \"verification_report\": {}, \"evidence_questions\": {}, \"input_repair_prompt\": {}, \"input_repair_prompt_exists\": {}, \"retrieved_code_context\": {}, \"apply_command\": {}, \"prompt_command\": {}, \"allowed_response_schema\": {}}}",
-            json_str(&package.id),
-            json_str(&package.title),
-            json_str(&execution_report.display().to_string()),
-            json_str(&execution_status),
-            json_str(&repair_bundle.display().to_string()),
-            json_str(&repair_status),
-            json_bool(repair_bundle.exists()),
-            json_str(&retrieval_status),
-            json_bool(retrieval_blocked),
-            json_bool(context_verified),
-            json_bool(context_verification_fresh),
-            json_bool(answers_recorded),
-            json_str(&answer_file.display().to_string()),
-            json_str(&verification_report.display().to_string()),
-            json_array(&evidence_questions),
-            json_str(&input_repair_prompt.display().to_string()),
-            json_bool(prompt_exists),
-            json_str(&retrieved_code_context.display().to_string()),
-            json_str(&apply_command),
-            json_str(&prompt_command),
-            json_str("hoi4skill-input:<kind> fenced blocks only")
-        ));
+        entries.push(json::report_object! {
+            "package" => package.id,
+            "title" => package.title,
+            "execution_report" => execution_report.to_string_lossy(),
+            "execution_status" => execution_status,
+            "repair_bundle" => repair_bundle.to_string_lossy(),
+            "repair_status" => repair_status,
+            "repair_bundle_exists" => repair_bundle.exists(),
+            "retrieval_status" => retrieval_status,
+            "retrieval_blocked" => retrieval_blocked,
+            "context_verified" => context_verified,
+            "context_verification_fresh" => context_verification_fresh,
+            "answers_recorded" => answers_recorded,
+            "answer_file" => answer_file.to_string_lossy(),
+            "verification_report" => verification_report.to_string_lossy(),
+            "evidence_questions" => evidence_questions,
+            "input_repair_prompt" => input_repair_prompt.to_string_lossy(),
+            "input_repair_prompt_exists" => prompt_exists,
+            "retrieved_code_context" => retrieved_code_context.to_string_lossy(),
+            "apply_command" => apply_command,
+            "prompt_command" => prompt_command,
+            "allowed_response_schema" => "hoi4skill-input:<kind> fenced blocks only",
+        });
     }
     let status = if item_count == 0 {
         "ok"
@@ -4563,26 +4575,26 @@ pub fn large_mod_input_repair_queue_json(
         ]);
         commands
     };
-    Ok(format!(
-        "{{\n  \"schema\": \"hoi4skill.large_mod_input_repair_queue.v1\",\n  \"status\": {},\n  \"mod\": {},\n  \"acronym\": {},\n  \"mod_root\": {},\n  \"blueprint\": {},\n  \"repair_item_count\": {},\n  \"prompt_ready_count\": {},\n  \"missing_prompt_count\": {},\n  \"missing_repair_bundle_count\": {},\n  \"retrieval_blocked_count\": {},\n  \"context_pending_count\": {},\n  \"context_verified_count\": {},\n  \"answers_recorded_count\": {},\n  \"context_evidence_verification\": {},\n  \"items\": [\n{}\n  ],\n  \"next_commands\": {},\n  \"stop_conditions\": {}\n}}\n",
-        json_str(status),
-        json_str(&blueprint.name),
-        json_str(&blueprint.acronym),
-        json_str(&mod_root.display().to_string()),
-        json_str(&blueprint_path.display().to_string()),
-        item_count,
-        prompt_ready_count,
-        missing_prompt_count,
-        bundle_missing_count,
-        retrieval_blocked_count,
-        context_pending_count,
-        context_verified_count,
-        answers_recorded_count,
-        json_str(&verification_report.display().to_string()),
-        entries.join(",\n"),
-        json_array(&next_commands),
-        json_array(&large_mod_input_repair_queue_stop_conditions()),
-    ))
+    Ok(json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.large_mod_input_repair_queue.v1",
+        "status" => status,
+        "mod" => blueprint.name,
+        "acronym" => blueprint.acronym,
+        "mod_root" => mod_root.to_string_lossy(),
+        "blueprint" => blueprint_path.to_string_lossy(),
+        "repair_item_count" => item_count,
+        "prompt_ready_count" => prompt_ready_count,
+        "missing_prompt_count" => missing_prompt_count,
+        "missing_repair_bundle_count" => bundle_missing_count,
+        "retrieval_blocked_count" => retrieval_blocked_count,
+        "context_pending_count" => context_pending_count,
+        "context_verified_count" => context_verified_count,
+        "answers_recorded_count" => answers_recorded_count,
+        "context_evidence_verification" => verification_report.to_string_lossy(),
+        "items" => json::embedded_rows(&entries),
+        "next_commands" => next_commands,
+        "stop_conditions" => large_mod_input_repair_queue_stop_conditions(),
+    }))
 }
 
 pub(super) fn large_mod_input_repair_queue_stop_conditions() -> Vec<String> {
@@ -4659,29 +4671,29 @@ pub fn large_mod_repair_cycle_json(
         rerun_count,
         playtest_count,
     );
-    Ok(format!(
-        "{{\n  \"schema\": \"hoi4skill.large_mod_repair_cycle.v1\",\n  \"status\": {},\n  \"mod\": {},\n  \"acronym\": {},\n  \"mod_root\": {},\n  \"blueprint\": {},\n  \"run_summary\": {},\n  \"run_summary_status\": {},\n  \"input_repair_queue\": {},\n  \"input_repair_queue_status\": {},\n  \"package_count\": {},\n  \"needs_context_evidence_count\": {},\n  \"needs_ai_output_repair_plan_count\": {},\n  \"needs_ai_input_repair_count\": {},\n  \"needs_repair_apply_count\": {},\n  \"ready_to_rerun_count\": {},\n  \"needs_playtest_or_content_audit_count\": {},\n  \"blocked_by_dependencies_count\": {},\n  \"packages\": [\n{}\n  ],\n  \"next_commands\": {},\n  \"stop_conditions\": {}\n}}\n",
-        json_str(status),
-        json_str(&blueprint.name),
-        json_str(&blueprint.acronym),
-        json_str(&mod_root.display().to_string()),
-        json_str(&blueprint_path.display().to_string()),
-        json_str(&run_summary_path.display().to_string()),
-        json_str(&run_status),
-        json_str(&repair_queue_path.display().to_string()),
-        json_str(&repair_status),
-        packages.len(),
-        context_count,
-        ai_output_plan_count,
-        ai_repair_count,
-        apply_count,
-        rerun_count,
-        playtest_count,
-        blocked_count,
-        items.join(",\n"),
-        json_array(&next_commands),
-        json_array(&large_mod_repair_cycle_stop_conditions()),
-    ))
+    Ok(json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.large_mod_repair_cycle.v1",
+        "status" => status,
+        "mod" => blueprint.name,
+        "acronym" => blueprint.acronym,
+        "mod_root" => mod_root.to_string_lossy(),
+        "blueprint" => blueprint_path.to_string_lossy(),
+        "run_summary" => run_summary_path.to_string_lossy(),
+        "run_summary_status" => run_status,
+        "input_repair_queue" => repair_queue_path.to_string_lossy(),
+        "input_repair_queue_status" => repair_status,
+        "package_count" => packages.len(),
+        "needs_context_evidence_count" => context_count,
+        "needs_ai_output_repair_plan_count" => ai_output_plan_count,
+        "needs_ai_input_repair_count" => ai_repair_count,
+        "needs_repair_apply_count" => apply_count,
+        "ready_to_rerun_count" => rerun_count,
+        "needs_playtest_or_content_audit_count" => playtest_count,
+        "blocked_by_dependencies_count" => blocked_count,
+        "packages" => json::embedded_rows(&items),
+        "next_commands" => next_commands,
+        "stop_conditions" => large_mod_repair_cycle_stop_conditions(),
+    }))
 }
 
 pub(super) fn large_mod_repair_cycle_item_json(
@@ -4818,28 +4830,27 @@ pub(super) fn large_mod_repair_cycle_item_json(
             ),
         )
     };
-    Ok(format!(
-        "    {{\"package\": {}, \"kind\": {}, \"title\": {}, \"start_state\": {}, \"blocked_by\": {}, \"execution_status\": {}, \"repair_status\": {}, \"retrieval_status\": {}, \"input_repair_prompt_exists\": {}, \"repair_apply_status\": {}, \"playtest_status\": {}, \"ai_output_insurance\": {}, \"ai_output_insurance_exists\": {}, \"ai_output_insurance_status\": {}, \"ai_output_insurance_retrieval_ok\": {}, \"ai_output_insurance_blocking_count\": {}, \"ai_output_insurance_repair_plan_ids\": {}, \"next_action\": {}, \"command\": {}}}",
-        json_str(&package.id),
-        json_str(&package.kind),
-        json_str(&package.title),
-        json_str(&start_state.state),
-        json_array(&start_state.blocked_by),
-        json_str(&execution_status),
-        json_str(&repair_status),
-        json_str(&retrieval_status),
-        json_bool(input_repair_prompt.exists()),
-        json_str(&repair_apply_status),
-        json_str(&playtest_status),
-        json_str(&ai_insurance.json_path.display().to_string()),
-        json_bool(ai_insurance.exists),
-        json_str(&ai_insurance.status),
-        json_bool(ai_insurance.retrieval_ok),
-        ai_insurance.blocking_count,
-        json_array(&ai_insurance.repair_plan_ids),
-        json_str(next_action),
-        json_str(&command),
-    ))
+    Ok(json::report_object! {
+        "package" => package.id,
+        "kind" => package.kind,
+        "title" => package.title,
+        "start_state" => start_state.state,
+        "blocked_by" => start_state.blocked_by,
+        "execution_status" => execution_status,
+        "repair_status" => repair_status,
+        "retrieval_status" => retrieval_status,
+        "input_repair_prompt_exists" => input_repair_prompt.exists(),
+        "repair_apply_status" => repair_apply_status,
+        "playtest_status" => playtest_status,
+        "ai_output_insurance" => ai_insurance.json_path.to_string_lossy(),
+        "ai_output_insurance_exists" => ai_insurance.exists,
+        "ai_output_insurance_status" => ai_insurance.status,
+        "ai_output_insurance_retrieval_ok" => ai_insurance.retrieval_ok,
+        "ai_output_insurance_blocking_count" => ai_insurance.blocking_count,
+        "ai_output_insurance_repair_plan_ids" => ai_insurance.repair_plan_ids,
+        "next_action" => next_action,
+        "command" => command,
+    })
 }
 
 pub struct LargeModRepairCycleAiInsurance {
@@ -5120,13 +5131,12 @@ pub fn large_mod_context_evidence_answers_json(
         let path = hoi4skill_dir.join(format!("context_evidence_answers_{package}.md"));
         let markdown = context_evidence_answer_markdown(&package, &text);
         crate::io_util::write_bytes(&path, markdown)?;
-        entries.push(format!(
-            "    {{\"package\": {}, \"answer_file\": {}, \"answer_length\": {}, \"status\": {}}}",
-            json_str(&package),
-            json_str(&path.display().to_string()),
-            text.chars().count(),
-            json_str("recorded_not_verified")
-        ));
+        entries.push(json::report_object! {
+            "package" => package,
+            "answer_file" => path.to_string_lossy(),
+            "answer_length" => text.chars().count(),
+            "status" => "recorded_not_verified",
+        });
     }
     let next_commands = vec![
         format!(
@@ -5142,16 +5152,17 @@ pub fn large_mod_context_evidence_answers_json(
             mod_root.display()
         ),
     ];
-    Ok(format!(
-        "{{\n  \"schema\": \"hoi4skill.large_mod_context_evidence_answers.v1\",\n  \"status\": \"recorded_not_verified\",\n  \"mod\": {},\n  \"acronym\": {},\n  \"mod_root\": {},\n  \"package_answer_count\": {},\n  \"answers\": [\n{}\n  ],\n  \"next_commands\": {},\n  \"stop_conditions\": {}\n}}\n",
-        json_str(&blueprint.name),
-        json_str(&blueprint.acronym),
-        json_str(&mod_root.display().to_string()),
-        entries.len(),
-        entries.join(",\n"),
-        json_array(&next_commands),
-        json_array(&large_mod_context_evidence_answers_stop_conditions()),
-    ))
+    Ok(json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.large_mod_context_evidence_answers.v1",
+        "status" => "recorded_not_verified",
+        "mod" => blueprint.name,
+        "acronym" => blueprint.acronym,
+        "mod_root" => mod_root.to_string_lossy(),
+        "package_answer_count" => entries.len(),
+        "answers" => json::embedded_rows(&entries),
+        "next_commands" => next_commands,
+        "stop_conditions" => large_mod_context_evidence_answers_stop_conditions(),
+    }))
 }
 
 pub(super) fn parse_context_evidence_answer_sections(
@@ -5276,17 +5287,12 @@ pub fn large_mod_context_evidence_verification_json(
                 missing_count += 1;
                 package_missing += 1;
             }
-            token_entries.push(format!(
-                "        {{\"token\": {}, \"requested_kind\": {}, \"verified\": {}, \"message\": {}}}",
-                json_str(&token),
-                json_optional_str(kind),
-                json_bool(ok),
-                json_str(if ok {
-                    "indexed local evidence found"
-                } else {
-                    "missing from local HOI4/dependency code index; do not use until created or replaced"
-                })
-            ));
+            token_entries.push(json::report_object! {
+                            "token" => token,
+                            "requested_kind" => kind,
+                            "verified" => ok,
+                            "message" => if ok { "indexed local evidence found" } else { "missing from local HOI4/dependency code index; do not use until created or replaced" },
+                        });
         }
         let status = if token_entries.is_empty() {
             "no_code_tokens"
@@ -5295,17 +5301,16 @@ pub fn large_mod_context_evidence_verification_json(
         } else {
             "needs_evidence"
         };
-        package_entries.push(format!(
-            "    {{\n      \"package\": {},\n      \"answer_file\": {},\n      \"answer_fingerprint\": {},\n      \"status\": {},\n      \"checked_count\": {},\n      \"verified_count\": {},\n      \"missing_count\": {},\n      \"tokens\": [\n{}\n      ]\n    }}",
-            json_str(&package.id),
-            json_str(&answer_file.display().to_string()),
-            json_str(&answer_fingerprint),
-            json_str(status),
-            token_entries.len(),
-            package_verified,
-            package_missing,
-            token_entries.join(",\n"),
-        ));
+        package_entries.push(json::report_object! {
+            "package" => package.id,
+            "answer_file" => answer_file.to_string_lossy(),
+            "answer_fingerprint" => answer_fingerprint,
+            "status" => status,
+            "checked_count" => token_entries.len(),
+            "verified_count" => package_verified,
+            "missing_count" => package_missing,
+            "tokens" => json::embedded_rows(&token_entries),
+        });
     }
     let status = if answer_count == 0 {
         "missing_answers"
@@ -5332,22 +5337,22 @@ pub fn large_mod_context_evidence_verification_json(
             game_root.display()
         ),
     ];
-    Ok(format!(
-        "{{\n  \"schema\": \"hoi4skill.large_mod_context_evidence_verification.v1\",\n  \"status\": {},\n  \"mod\": {},\n  \"acronym\": {},\n  \"mod_root\": {},\n  \"game_root\": {},\n  \"mod_paths\": {},\n  \"answer_count\": {},\n  \"checked_count\": {},\n  \"verified_count\": {},\n  \"missing_count\": {},\n  \"packages\": [\n{}\n  ],\n  \"next_commands\": {},\n  \"stop_conditions\": {}\n}}\n",
-        json_str(status),
-        json_str(&blueprint.name),
-        json_str(&blueprint.acronym),
-        json_str(&mod_root.display().to_string()),
-        json_str(&game_root.display().to_string()),
-        json_array(&mod_path_strings),
-        answer_count,
-        checked_count,
-        verified_count,
-        missing_count,
-        package_entries.join(",\n"),
-        json_array(&next_commands),
-        json_array(&large_mod_context_evidence_verification_stop_conditions()),
-    ))
+    Ok(json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.large_mod_context_evidence_verification.v1",
+        "status" => status,
+        "mod" => blueprint.name,
+        "acronym" => blueprint.acronym,
+        "mod_root" => mod_root.to_string_lossy(),
+        "game_root" => game_root.to_string_lossy(),
+        "mod_paths" => mod_path_strings,
+        "answer_count" => answer_count,
+        "checked_count" => checked_count,
+        "verified_count" => verified_count,
+        "missing_count" => missing_count,
+        "packages" => json::embedded_rows(&package_entries),
+        "next_commands" => next_commands,
+        "stop_conditions" => large_mod_context_evidence_verification_stop_conditions(),
+    }))
 }
 
 pub(super) fn extract_context_evidence_verification_tokens(text: &str) -> Vec<String> {
@@ -5872,30 +5877,29 @@ pub fn write_work_package_start_briefs(
         } else {
             skipped_count += 1;
         }
-        entries.push(format!(
-            "{{\n      \"id\": {},\n      \"kind\": {},\n      \"title\": {},\n      \"state\": {},\n      \"generated\": {},\n      \"path\": {},\n      \"blocked_by\": {}\n    }}",
-            json_str(&package.id),
-            json_str(&package.kind),
-            json_str(&package.title),
-            json_str(&start_state.state),
-            json_bool(generated),
-            json_str(&path.display().to_string()),
-            json_array(&start_state.blocked_by),
-        ));
+        entries.push(json::report_object! {
+            "id" => package.id,
+            "kind" => package.kind,
+            "title" => package.title,
+            "state" => start_state.state,
+            "generated" => generated,
+            "path" => path.to_string_lossy(),
+            "blocked_by" => start_state.blocked_by,
+        });
     }
-    let manifest = format!(
-        "{{\n  \"schema\": \"hoi4skill.work_package_start_briefs.v1\",\n  \"mod\": {},\n  \"acronym\": {},\n  \"blueprint\": {},\n  \"output_dir\": {},\n  \"ready_only\": {},\n  \"package_count\": {},\n  \"generated_count\": {},\n  \"skipped_count\": {},\n  \"briefs\": [\n{}\n  ],\n  \"stop_conditions\": {}\n}}\n",
-        json_str(&blueprint.name),
-        json_str(&blueprint.acronym),
-        json_str(&blueprint_path.display().to_string()),
-        json_str(&output_dir.display().to_string()),
-        json_bool(ready_only),
-        packages.len(),
-        generated_count,
-        skipped_count,
-        entries.join(",\n"),
-        json_array(&work_package_start_briefs_stop_conditions()),
-    );
+    let manifest = json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.work_package_start_briefs.v1",
+        "mod" => blueprint.name,
+        "acronym" => blueprint.acronym,
+        "blueprint" => blueprint_path.to_string_lossy(),
+        "output_dir" => output_dir.to_string_lossy(),
+        "ready_only" => ready_only,
+        "package_count" => packages.len(),
+        "generated_count" => generated_count,
+        "skipped_count" => skipped_count,
+        "briefs" => json::embedded_rows(&entries),
+        "stop_conditions" => work_package_start_briefs_stop_conditions(),
+    });
     let manifest_path = output_dir.join("manifest.json");
     crate::io_util::write_bytes(&manifest_path, &manifest)?;
     Ok(manifest)
@@ -5964,36 +5968,36 @@ pub fn write_work_package_authoring_pack(
     ]
     .iter()
     .map(|(kind, path)| {
-        format!(
-            "{{\"kind\": {}, \"path\": {}}}",
-            json_str(kind),
-            json_str(&path.display().to_string())
-        )
+        json::report_object! {
+            "kind" => kind,
+            "path" => path.to_string_lossy(),
+        }
     })
-    .collect::<Vec<_>>()
-    .join(", ");
+    .collect::<Vec<_>>();
     let commands = vec![
         format!("hoi4skill work-package-authoring-pack --mod-root {root} --package {} --output-dir {}", package.id, output_dir.display()),
         format!("hoi4skill check-work-package-boundary --mod-root {root} --package {} --changed-file .hoi4skill/changed_{}.txt --strict-names --fail-on-violation --output .hoi4skill/boundary_{}.json", package.id, package.id, package.id),
         format!("hoi4skill work-package-status --mod-root {root} --package {} --output .hoi4skill/status_{}.json", package.id, package.id),
         format!("hoi4skill work-package-handoff --mod-root {root} --package {} --output .hoi4skill/handoff_{}.md", package.id, package.id),
     ];
-    let manifest = format!(
-        "{{\n  \"schema\": \"hoi4skill.work_package_authoring_pack.v1\",\n  \"mod\": {},\n  \"acronym\": {},\n  \"mod_root\": {},\n  \"blueprint\": {},\n  \"output_dir\": {},\n  \"package\": {{\n    \"id\": {},\n    \"kind\": {},\n    \"title\": {},\n    \"state\": {},\n    \"blocked_by\": {}\n  }},\n  \"files\": [{}],\n  \"next_commands\": {},\n  \"stop_conditions\": {}\n}}\n",
-        json_str(&blueprint.name),
-        json_str(&blueprint.acronym),
-        json_str(&root),
-        json_str(&blueprint_path.display().to_string()),
-        json_str(&output_dir.display().to_string()),
-        json_str(&package.id),
-        json_str(&package.kind),
-        json_str(&package.title),
-        json_str(&start_state.state),
-        json_array(&start_state.blocked_by),
-        files,
-        json_array(&commands),
-        json_array(&work_package_authoring_pack_stop_conditions()),
-    );
+    let manifest = json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.work_package_authoring_pack.v1",
+        "mod" => blueprint.name,
+        "acronym" => blueprint.acronym,
+        "mod_root" => root,
+        "blueprint" => blueprint_path.to_string_lossy(),
+        "output_dir" => output_dir.to_string_lossy(),
+        "package" => json::record!({
+            "id": package.id,
+            "kind": package.kind,
+            "title": package.title,
+            "state": start_state.state,
+            "blocked_by": start_state.blocked_by,
+        }),
+        "files" => json::embedded_rows(&files),
+        "next_commands" => commands,
+        "stop_conditions" => work_package_authoring_pack_stop_conditions(),
+    });
     crate::io_util::write_bytes(&manifest_path, &manifest)?;
     Ok(manifest)
 }
@@ -6115,13 +6119,12 @@ pub struct WorkPackageRunInputTemplate {
 
 impl WorkPackageRunInputTemplate {
     pub fn to_json(&self) -> String {
-        format!(
-            "{{\"kind\": {}, \"path\": {}, \"required\": {}, \"writer\": {}}}",
-            json_str(self.kind),
-            json_str(&self.path.display().to_string()),
-            json_bool(self.required),
-            json_str(self.writer)
-        )
+        json::report_object! {
+            "kind" => self.kind,
+            "path" => self.path.to_string_lossy(),
+            "required" => self.required,
+            "writer" => self.writer,
+        }
     }
 }
 
@@ -6206,14 +6209,12 @@ pub fn ingest_work_package_request(
     let file_json = files
         .iter()
         .map(|(lane, path)| {
-            format!(
-                "    {{\"lane\": {}, \"path\": {}}}",
-                json_str(lane),
-                json_str(&path.display().to_string())
-            )
+            json::report_object! {
+                "lane" => lane,
+                "path" => path.to_string_lossy(),
+            }
         })
-        .collect::<Vec<_>>()
-        .join(",\n");
+        .collect::<Vec<_>>();
     let lane_isolation = work_package_ingest_lane_isolation_json(&files)?;
     let next_commands = vec![
         format!(
@@ -6230,23 +6231,25 @@ pub fn ingest_work_package_request(
             inputs.join("intent.txt").display()
         ),
     ];
-    Ok(format!(
-        "{{\n  \"schema\": \"hoi4skill.work_package_request_ingest.v1\",\n  \"mod\": {},\n  \"package\": {},\n  \"request\": {},\n  \"lanes\": {{\"national_focus\": {}, \"event_chain\": {}, \"decisions_or_national_spirits\": {}, \"intent\": {}, \"dynamic_modifiers\": {}, \"localisation\": {}}},\n  \"files\": [\n{}\n  ],\n  \"lane_isolation\": {},\n  \"placeholder_preflight\": {},\n  \"questions\": {},\n  \"next_commands\": {}\n}}\n",
-        json_str(&blueprint.name),
-        json_str(&package.id),
-        json_str(request),
-        json_bool(lanes.focus),
-        json_bool(lanes.event),
-        json_bool(lanes.feature),
-        json_bool(lanes.intent),
-        json_bool(lanes.dynamic_modifier),
-        json_bool(lanes.localisation),
-        file_json,
-        lane_isolation,
-        placeholder_preflight_json,
-        json_array(&questions),
-        json_array(&next_commands),
-    ))
+    Ok(json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.work_package_request_ingest.v1",
+        "mod" => blueprint.name,
+        "package" => package.id,
+        "request" => request,
+        "lanes" => json::record!({
+            "national_focus": lanes.focus,
+            "event_chain": lanes.event,
+            "decisions_or_national_spirits": lanes.feature,
+            "intent": lanes.intent,
+            "dynamic_modifiers": lanes.dynamic_modifier,
+            "localisation": lanes.localisation,
+        }),
+        "files" => json::embedded_rows(&file_json),
+        "lane_isolation" => json::embedded(&lane_isolation),
+        "placeholder_preflight" => json::embedded(&placeholder_preflight_json),
+        "questions" => questions,
+        "next_commands" => next_commands,
+    }))
 }
 
 pub(super) fn work_package_ingest_lane_isolation_json(
@@ -6258,22 +6261,20 @@ pub(super) fn work_package_ingest_lane_isolation_json(
         let text = try_read_utf8_lossy(path)?;
         let warnings = work_package_ingest_lane_warnings(lane, &text);
         warning_count += warnings.len();
-        entries.push(format!(
-            "    {{\"lane\": {}, \"ok\": {}, \"warning_count\": {}, \"warnings\": {}, \"line_count\": {}}}",
-            json_str(lane),
-            json_bool(warnings.is_empty()),
-            warnings.len(),
-            json_array(&warnings),
-            text.lines().filter(|line| !line.trim().is_empty()).count()
-        ));
+        entries.push(json::report_object! {
+            "lane" => lane,
+            "ok" => warnings.is_empty(),
+            "warning_count" => warnings.len(),
+            "warnings" => warnings,
+            "line_count" => text.lines().filter(|line| !line.trim().is_empty()).count(),
+        });
     }
-    Ok(format!(
-        "{{\"ok\": {}, \"warning_count\": {}, \"entries\": [\n{}\n  ], \"anti_hallucination_rule\": {}}}",
-        json_bool(warning_count == 0),
-        warning_count,
-        entries.join(",\n"),
-        json_str("If lane_isolation is not ok, repair the structured input lane before asking a weak model to write or repair HOI4 content.")
-    ))
+    Ok(json::report_object! {
+        "ok" => warning_count == 0,
+        "warning_count" => warning_count,
+        "entries" => json::embedded_rows(&entries),
+        "anti_hallucination_rule" => "If lane_isolation is not ok, repair the structured input lane before asking a weak model to write or repair HOI4 content.",
+    })
 }
 
 pub fn lane_isolation_audit_json(request: &str) -> String {
@@ -6341,54 +6342,42 @@ pub fn lane_isolation_audit_json(request: &str) -> String {
                 warnings.push(item);
             }
         }
-        blocks.push(format!(
-            "    {{\"line\": {}, \"lane\": {}, \"reason\": {}, \"warnings\": {}, \"text\": {}}}",
-            line_no,
-            json_optional_str(lane.map(|value| value.audit_key())),
-            json_str(reason),
-            json_array(&line_warnings),
-            json_str(line)
-        ));
+        blocks.push(json::report_object! {
+            "line" => line_no,
+            "lane" => lane.map(|value| value.audit_key()),
+            "reason" => reason,
+            "warnings" => line_warnings,
+            "text" => line,
+        });
     }
 
-    let lane_text_items = [
-        format!("    \"focus\": {}", json_str(&focus_lines.join("\n"))),
-        format!("    \"event_chain\": {}", json_str(&event_lines.join("\n"))),
-        format!(
-            "    \"decisions_or_national_spirits\": {}",
-            json_str(&feature_lines.join("\n"))
-        ),
-        format!(
-            "    \"dynamic_modifiers\": {}",
-            json_str(&dynamic_lines.join("\n"))
-        ),
-        format!(
-            "    \"localisation\": {}",
-            json_str(&localisation_lines.join("\n"))
-        ),
-        format!("    \"intent\": {}", json_str(&intent_lines.join("\n"))),
-    ];
-    let lanes_present_vec = lanes_present.into_iter().collect::<Vec<_>>();
     let ok = blockers.is_empty();
-    format!(
-        "{{\n  \"schema\": \"hoi4skill.lane_isolation_audit.v1\",\n  \"ok\": {},\n  \"status\": {},\n  \"line_count\": {},\n  \"lane_count\": {},\n  \"blocker_count\": {},\n  \"warning_count\": {},\n  \"lanes_present\": {},\n  \"blocks\": [\n{}\n  ],\n  \"lane_text\": {{\n{}\n  }},\n  \"blockers\": {},\n  \"warnings\": {},\n  \"anti_hallucination_rule\": {},\n  \"next_commands\": {}\n}}\n",
-        json_bool(ok),
-        json_str(if ok { "passed" } else { "blocked" }),
-        line_count,
-        lanes_present_vec.len(),
-        blockers.len(),
-        warnings.len(),
-        json_array(&lanes_present_vec),
-        blocks.join(",\n"),
-        lane_text_items.join(",\n"),
-        json_array(&blockers),
-        json_array(&warnings),
-        json_str("Each gameplay writer must consume only its lane_text field; unresolved or cross-lane lines must be repaired before weak-AI output is accepted."),
-        json_array(&[
-            "hoi4skill lane-isolation-audit --input <request> --require-passed".to_string(),
-            "hoi4skill ingest-work-package-request --input <request> --mod-root <mod-root> --package <package>".to_string(),
-        ])
-    )
+    json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.lane_isolation_audit.v1",
+        "ok" => ok,
+        "status" => if ok { "passed" } else { "blocked" },
+        "line_count" => line_count,
+        "lane_count" => lanes_present.len(),
+        "blocker_count" => blockers.len(),
+        "warning_count" => warnings.len(),
+        "lanes_present" => lanes_present,
+        "blocks" => json::embedded_rows(&blocks),
+        "lane_text" => json::record!({
+            "focus": focus_lines.join("\n"),
+            "event_chain": event_lines.join("\n"),
+            "decisions_or_national_spirits": feature_lines.join("\n"),
+            "dynamic_modifiers": dynamic_lines.join("\n"),
+            "localisation": localisation_lines.join("\n"),
+            "intent": intent_lines.join("\n"),
+        }),
+        "blockers" => blockers,
+        "warnings" => warnings,
+        "anti_hallucination_rule" => "Each gameplay writer must consume only its lane_text field; unresolved or cross-lane lines must be repaired before weak-AI output is accepted.",
+        "next_commands" => [
+            "hoi4skill lane-isolation-audit --input <request> --require-passed",
+            "hoi4skill ingest-work-package-request --input <request> --mod-root <mod-root> --package <package>",
+        ],
+    })
 }
 
 pub(super) fn push_lane_line(
@@ -7131,24 +7120,22 @@ pub fn work_package_localisation_placeholder_preflight_json(text: &str) -> (Stri
         if let Some(question) = question {
             questions.push(question);
         }
-        entries.push(format!(
-            "    {{\"placeholder\": {}, \"name\": {}, \"kind\": {}}}",
-            json_str(&placeholder.text),
-            json_str(name),
-            json_str(kind)
-        ));
+        entries.push(json::report_object! {
+            "placeholder" => placeholder.text,
+            "name" => name,
+            "kind" => kind,
+        });
     }
     questions = dedup_keep_order(questions);
-    let json = format!(
-        "{{\"placeholder_count\": {}, \"icon_count\": {}, \"country_or_cosmetic_count\": {}, \"unknown_count\": {}, \"requires_author_placeholder_plan\": {}, \"entries\": [\n{}\n  ], \"questions\": {}}}",
-        entries.len(),
-        icon_count,
-        country_count,
-        unknown_count,
-        json_bool(!entries.is_empty()),
-        entries.join(",\n"),
-        json_array(&questions)
-    );
+    let json = json::report_object! {
+        "placeholder_count" => entries.len(),
+        "icon_count" => icon_count,
+        "country_or_cosmetic_count" => country_count,
+        "unknown_count" => unknown_count,
+        "requires_author_placeholder_plan" => !entries.is_empty(),
+        "entries" => json::embedded_rows(&entries),
+        "questions" => questions,
+    };
     (json, questions)
 }
 

@@ -86,14 +86,13 @@ pub fn runtime_release_phase_status_json(required: &[String], reports: &[String]
     let rows = required
         .iter()
         .map(|phase| {
-            format!(
-                "{{\"phase\": {}, \"ready\": {}}}",
-                json_str(phase),
-                json_bool(runtime_release_phase_ready(phase, reports))
-            )
+            json::report_object! {
+                "phase" => phase,
+                "ready" => runtime_release_phase_ready(phase, reports),
+            }
         })
         .collect::<Vec<_>>();
-    format!("[{}]", rows.join(", "))
+    json::report_json(&json::embedded_rows(&rows))
 }
 
 pub fn runtime_release_repair_commands() -> Vec<String> {

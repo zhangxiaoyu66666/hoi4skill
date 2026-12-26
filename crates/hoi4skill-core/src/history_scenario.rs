@@ -59,42 +59,39 @@ pub struct HistoryScenarioPlanView<'a> {
 }
 
 pub fn render_history_scenario_plan_json(view: HistoryScenarioPlanView<'_>) -> String {
-    format!(
-        "{{\n  \"schema\": {},\n  \"ok\": {},\n  \"status\": {},\n  \"game_root\": {},\n  \"mod_root\": {},\n  \"request_text\": {},\n  \"targets\": {{\"tag\": {}, \"enemy_tag\": {}, \"leader_name\": {}, \"leader_character\": {}, \"state_query\": {}, \"technology_year\": {}}},\n  \"state\": {},\n  \"leader_matches\": {},\n  \"oob\": {},\n  \"war_template\": {},\n  \"technologies\": {},\n  \"planned_effects\": {},\n  \"planned_files\": {},\n  \"blockers\": {},\n  \"warnings\": {},\n  \"questions\": {},\n  \"rules\": {}\n}}\n",
-        json_str("hoi4skill.history_scenario_plan.v1"),
-        json_bool(view.ok),
-        json_str(if view.ok {
-            "history_scenario_ready"
-        } else {
-            "blocked"
+    json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.history_scenario_plan.v1",
+        "ok" => view.ok,
+        "status" => if view.ok { "history_scenario_ready" } else { "blocked" },
+        "game_root" => view.game_root.to_string_lossy(),
+        "mod_root" => view.mod_root.map(|root| root.to_string_lossy()).as_deref(),
+        "request_text" => view.text,
+        "targets" => json::record!({
+            "tag": view.tag,
+            "enemy_tag": view.enemy_tag,
+            "leader_name": view.leader_name,
+            "leader_character": view.leader_character,
+            "state_query": view.state_query,
+            "technology_year": view.tech_year,
         }),
-        json_str(&view.game_root.display().to_string()),
-        json_optional_str(view.mod_root.map(|root| root.display().to_string()).as_deref()),
-        json_str(view.text),
-        json_str(view.tag),
-        json_optional_str(view.enemy_tag),
-        json_optional_str(view.leader_name),
-        json_optional_str(view.leader_character),
-        json_optional_str(view.state_query),
-        view.tech_year,
-        history_scenario_state_json(view.state_match),
-        history_scenario_leaders_json(view.leader_matches),
-        history_scenario_oob_json(view.oob),
-        json_optional_str(view.war_template),
-        json_array(view.technologies),
-        json_array(view.planned_effects),
-        json_array(view.planned_files),
-        json_array(view.blockers),
-        json_array(view.warnings),
-        json_array(view.questions),
-        json_array(&[
-            "country history owns leader recruitment, politics, technology, and load_oob references".to_string(),
-            "history/states owns owner/controller/core/building/resource start-date state data".to_string(),
-            "history/units owns deployment; deployment location must be a province inside the verified state".to_string(),
-            "history/diplomacy start wars require observed war-block template evidence".to_string(),
-            "AI must choose from indexed tags, characters, technologies, states, OOB IDs, and templates; unknown symbols are hard blockers".to_string(),
-        ])
-    )
+        "state" => json::embedded(&history_scenario_state_json(view.state_match)),
+        "leader_matches" => json::embedded(&history_scenario_leaders_json(view.leader_matches)),
+        "oob" => json::embedded(&history_scenario_oob_json(view.oob)),
+        "war_template" => view.war_template,
+        "technologies" => view.technologies,
+        "planned_effects" => view.planned_effects,
+        "planned_files" => view.planned_files,
+        "blockers" => view.blockers,
+        "warnings" => view.warnings,
+        "questions" => view.questions,
+        "rules" => [
+            "country history owns leader recruitment, politics, technology, and load_oob references",
+            "history/states owns owner/controller/core/building/resource start-date state data",
+            "history/units owns deployment; deployment location must be a province inside the verified state",
+            "history/diplomacy start wars require observed war-block template evidence",
+            "AI must choose from indexed tags, characters, technologies, states, OOB IDs, and templates; unknown symbols are hard blockers",
+        ],
+    })
 }
 
 pub struct HistoryTransactionPlanView<'a> {
@@ -116,34 +113,33 @@ pub struct HistoryTransactionPlanView<'a> {
 }
 
 pub fn render_history_transaction_plan_json(view: HistoryTransactionPlanView<'_>) -> String {
-    format!(
-        "{{\n  \"schema\": {},\n  \"ok\": {},\n  \"status\": {},\n  \"game_root\": {},\n  \"mod_root\": {},\n  \"request_text\": {},\n  \"tag\": {},\n  \"enemy_tag\": {},\n  \"technology_year\": {},\n  \"state\": {},\n  \"leader_matches\": {},\n  \"oob\": {},\n  \"war_template\": {},\n  \"technologies\": {},\n  \"components\": {},\n  \"planned_effects\": {},\n  \"planned_files\": {},\n  \"blockers\": {},\n  \"rules\": {}\n}}\n",
-        json_str("hoi4skill.history_transaction_plan.v1"),
-        json_bool(view.ok),
-        json_str(if view.ok { "history_transaction_ready" } else { "blocked" }),
-        json_str(&view.game_root.display().to_string()),
-        json_optional_str(view.mod_root.map(|root| root.display().to_string()).as_deref()),
-        json_str(view.text),
-        json_str(view.tag),
-        json_optional_str(view.enemy_tag),
-        view.tech_year,
-        history_scenario_state_json(view.state_match),
-        history_scenario_leaders_json(view.leader_matches),
-        history_scenario_oob_json(view.oob),
-        json_optional_str(view.war_template),
-        json_array(view.technologies),
-        history_transaction_components_json(&view),
-        json_array(view.planned_effects),
-        json_array(view.planned_files),
-        json_array(view.blockers),
-        json_array(&[
-            "history/countries owns leader, politics, technologies, ideas, stockpile, and OOB references".to_string(),
-            "history/states owns owner/controller/core/buildings/resources/victory_points/population".to_string(),
-            "history/units owns deployment and OOB structure".to_string(),
-            "history/diplomacy owns start wars and must use observed templates".to_string(),
-            "all components must be ready or the transaction must not write files".to_string(),
-        ])
-    )
+    json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.history_transaction_plan.v1",
+        "ok" => view.ok,
+        "status" => if view.ok { "history_transaction_ready" } else { "blocked" },
+        "game_root" => view.game_root.to_string_lossy(),
+        "mod_root" => view.mod_root.map(|root| root.to_string_lossy()).as_deref(),
+        "request_text" => view.text,
+        "tag" => view.tag,
+        "enemy_tag" => view.enemy_tag,
+        "technology_year" => view.tech_year,
+        "state" => json::embedded(&history_scenario_state_json(view.state_match)),
+        "leader_matches" => json::embedded(&history_scenario_leaders_json(view.leader_matches)),
+        "oob" => json::embedded(&history_scenario_oob_json(view.oob)),
+        "war_template" => view.war_template,
+        "technologies" => view.technologies,
+        "components" => json::embedded(&history_transaction_components_json(&view)),
+        "planned_effects" => view.planned_effects,
+        "planned_files" => view.planned_files,
+        "blockers" => view.blockers,
+        "rules" => [
+            "history/countries owns leader, politics, technologies, ideas, stockpile, and OOB references",
+            "history/states owns owner/controller/core/buildings/resources/victory_points/population",
+            "history/units owns deployment and OOB structure",
+            "history/diplomacy owns start wars and must use observed templates",
+            "all components must be ready or the transaction must not write files",
+        ],
+    })
 }
 
 fn history_transaction_components_json(view: &HistoryTransactionPlanView<'_>) -> String {
@@ -161,8 +157,7 @@ fn history_transaction_components_json(view: &HistoryTransactionPlanView<'_>) ->
     } else {
         true
     };
-    format!(
-        "[{}, {}, {}, {}]",
+    json::report_json(&json::embedded_rows(&[
         history_transaction_component_json(
             "country_history",
             country_ready,
@@ -186,8 +181,8 @@ fn history_transaction_components_json(view: &HistoryTransactionPlanView<'_>) ->
             diplomacy_ready,
             "history/diplomacy",
             "start-war template evidence",
-        )
-    )
+        ),
+    ]))
 }
 
 fn history_transaction_component_json(
@@ -196,13 +191,12 @@ fn history_transaction_component_json(
     path_family: &str,
     owns: &str,
 ) -> String {
-    format!(
-        "{{\"component\": {}, \"status\": {}, \"path_family\": {}, \"owns\": {}}}",
-        json_str(component),
-        json_str(if ready { "ready" } else { "blocked" }),
-        json_str(path_family),
-        json_str(owns)
-    )
+    json::report_object! {
+        "component" => component,
+        "status" => if ready { "ready" } else { "blocked" },
+        "path_family" => path_family,
+        "owns" => owns,
+    }
 }
 
 pub struct HistoryScenarioApplyInput<'a> {
@@ -377,19 +371,18 @@ pub fn history_scenario_apply_json(
     blockers: &[String],
     rollback_blockers: &[String],
 ) -> String {
-    format!(
-        "{{\n  \"schema\": {},\n  \"ok\": {},\n  \"status\": {},\n  \"input\": {},\n  \"target_root\": {},\n  \"output_dir\": {},\n  \"changed_files\": {},\n  \"blockers\": {},\n  \"rollback_blockers\": {},\n  \"rule\": {}\n}}\n",
-        json_str("hoi4skill.history_scenario_apply.v1"),
-        json_bool(ok),
-        json_str(if ok { "history_scenario_patch_pack_written" } else { "blocked" }),
-        json_str(&input.display().to_string()),
-        json_str(&target_root.display().to_string()),
-        json_str(&output_dir.display().to_string()),
-        json_array(changed_files),
-        json_array(blockers),
-        json_array(rollback_blockers),
-        json_str("apply writes a reviewable patch pack only; exact history files still require changed-file merge plus final validation")
-    )
+    json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.history_scenario_apply.v1",
+        "ok" => ok,
+        "status" => if ok { "history_scenario_patch_pack_written" } else { "blocked" },
+        "input" => input.to_string_lossy(),
+        "target_root" => target_root.to_string_lossy(),
+        "output_dir" => output_dir.to_string_lossy(),
+        "changed_files" => changed_files,
+        "blockers" => blockers,
+        "rollback_blockers" => rollback_blockers,
+        "rule" => "apply writes a reviewable patch pack only; exact history files still require changed-file merge plus final validation",
+    })
 }
 
 pub fn history_transaction_apply_json(
@@ -401,19 +394,18 @@ pub fn history_transaction_apply_json(
     blockers: &[String],
     rollback_blockers: &[String],
 ) -> String {
-    format!(
-        "{{\n  \"schema\": {},\n  \"ok\": {},\n  \"status\": {},\n  \"input\": {},\n  \"target_root\": {},\n  \"output_dir\": {},\n  \"changed_files\": {},\n  \"blockers\": {},\n  \"rollback_blockers\": {},\n  \"rule\": {}\n}}\n",
-        json_str("hoi4skill.history_transaction_apply.v1"),
-        json_bool(ok),
-        json_str(if ok { "history_transaction_patch_pack_written" } else { "blocked" }),
-        json_str(&input.display().to_string()),
-        json_str(&target_root.display().to_string()),
-        json_str(&output_dir.display().to_string()),
-        json_array(changed_files),
-        json_array(blockers),
-        json_array(rollback_blockers),
-        json_str("history transaction apply writes a reviewable multi-file patch pack only; exact changed-file merge still requires final validation")
-    )
+    json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.history_transaction_apply.v1",
+        "ok" => ok,
+        "status" => if ok { "history_transaction_patch_pack_written" } else { "blocked" },
+        "input" => input.to_string_lossy(),
+        "target_root" => target_root.to_string_lossy(),
+        "output_dir" => output_dir.to_string_lossy(),
+        "changed_files" => changed_files,
+        "blockers" => blockers,
+        "rollback_blockers" => rollback_blockers,
+        "rule" => "history transaction apply writes a reviewable multi-file patch pack only; exact changed-file merge still requires final validation",
+    })
 }
 
 pub fn render_startdate_closure_plan_json(
@@ -429,62 +421,29 @@ pub fn render_startdate_closure_plan_json(
     blockers: &[String],
 ) -> String {
     let planned_files = json_string_array_field(plan, "planned_files");
-    let mut map = BTreeMap::new();
-    map.insert(
-        "schema".to_string(),
-        json_str("hoi4skill.startdate_closure_plan.v1"),
-    );
-    map.insert("ok".to_string(), json_bool(ok).to_string());
-    map.insert(
-        "status".to_string(),
-        json_str(if ok {
-            "startdate_closure_ready"
-        } else {
-            "blocked"
-        }),
-    );
-    map.insert("input".to_string(), json_str(&input.display().to_string()));
-    map.insert(
-        "reports".to_string(),
-        json_array(
-            &reports
-                .iter()
-                .map(|path| path.display().to_string())
-                .collect::<Vec<_>>(),
-        ),
-    );
-    map.insert(
-        "components".to_string(),
-        startdate_closure_components_json(
-            plan,
-            has_air_oob,
-            has_naval_oob,
-            has_bookmark,
-            has_stockpile,
-        ),
-    );
-    map.insert("planned_files".to_string(), json_array(&planned_files));
-    map.insert("warnings".to_string(), json_array(warnings));
-    map.insert("blocker_count".to_string(), blockers.len().to_string());
-    map.insert("blockers".to_string(), json_array(blockers));
-    map.insert(
-        "next_commands".to_string(),
-        json_array(&[
-            "hoi4skill history-startdate-gate --input history_transaction.json --taxonomy unit_taxonomy.json --require-passed".to_string(),
-            "hoi4skill history-transaction-apply --input history_transaction.json --mod-root <target> --execute --final-check --require-passed".to_string(),
-            "hoi4skill validate <mod> --game-root <hoi4> --strict-code-index".to_string(),
-        ]),
-    );
-    map.insert(
-        "rules".to_string(),
-        json_array(&[
-            "startdate closure requires one transaction graph for country history, state history, OOB, technology, and diplomacy".to_string(),
-            "bookmark, air OOB, naval OOB, and stockpile reports are optional unless required by flags or user request".to_string(),
-            "new tag, character, bookmark, air wing, navy, or stockpile creation requires explicit user authorization".to_string(),
-            "OOB deployment must use province/base evidence from local game/parent/target files".to_string(),
-        ]),
-    );
-    json_raw_object(&map)
+    json::report_object! {
+        "blocker_count" => blockers.len(),
+        "blockers" => blockers,
+        "components" => json::embedded(&startdate_closure_components_json( plan, has_air_oob, has_naval_oob, has_bookmark, has_stockpile, )),
+        "input" => input.to_string_lossy(),
+        "next_commands" => [
+            "hoi4skill history-startdate-gate --input history_transaction.json --taxonomy unit_taxonomy.json --require-passed",
+            "hoi4skill history-transaction-apply --input history_transaction.json --mod-root <target> --execute --final-check --require-passed",
+            "hoi4skill validate <mod> --game-root <hoi4> --strict-code-index",
+        ],
+        "ok" => ok,
+        "planned_files" => planned_files,
+        "reports" => reports.iter().map(|path| path.to_string_lossy()).collect::<Vec<_>>(),
+        "rules" => [
+            "startdate closure requires one transaction graph for country history, state history, OOB, technology, and diplomacy",
+            "bookmark, air OOB, naval OOB, and stockpile reports are optional unless required by flags or user request",
+            "new tag, character, bookmark, air wing, navy, or stockpile creation requires explicit user authorization",
+            "OOB deployment must use province/base evidence from local game/parent/target files",
+        ],
+        "schema" => "hoi4skill.startdate_closure_plan.v1",
+        "status" => if ok { "startdate_closure_ready" } else { "blocked" },
+        "warnings" => warnings,
+    }
 }
 
 pub fn startdate_report_has_kind(text: &str, kind: &str) -> bool {
@@ -541,21 +500,17 @@ fn startdate_closure_components_json(
             "common/bookmarks start-date UI evidence",
         ),
     ];
-    format!(
-        "[{}]",
-        rows.iter()
+    json::report_json(
+        &rows
+            .iter()
             .map(|(component, ready, owns)| {
-                let mut map = BTreeMap::new();
-                map.insert("component".to_string(), json_str(component));
-                map.insert(
-                    "status".to_string(),
-                    json_str(if *ready { "ready" } else { "not_supplied" }),
-                );
-                map.insert("owns".to_string(), json_str(owns));
-                json_raw_object(&map)
+                json::record!({
+                    "component": component,
+                    "owns": owns,
+                    "status": if *ready { "ready" } else { "not_supplied" },
+                })
             })
-            .collect::<Vec<_>>()
-            .join(", ")
+            .collect::<Vec<_>>(),
     )
 }
 
@@ -1054,36 +1009,32 @@ fn history_scenario_state_json(state: Option<&ScenarioStateMatch>) -> String {
     let Some(state) = state else {
         return "null".to_string();
     };
-    format!(
-        "{{\"id\": {}, \"name_key\": {}, \"localized_name\": {}, \"file\": {}, \"source\": {}, \"owner\": {}, \"controller\": {}, \"province_sample\": {}}}",
-        state.id,
-        json_optional_str(state.name_key.as_deref()),
-        json_optional_str(state.localized_name.as_deref()),
-        json_optional_str(state.file.as_deref()),
-        json_str(&state.source),
-        json_optional_str(state.owner.as_deref()),
-        json_optional_str(state.controller.as_deref()),
-        json_i64_array(&state.province_sample)
-    )
+    json::report_object! {
+        "id" => state.id,
+        "name_key" => state.name_key.as_deref(),
+        "localized_name" => state.localized_name.as_deref(),
+        "file" => state.file.as_deref(),
+        "source" => state.source,
+        "owner" => state.owner.as_deref(),
+        "controller" => state.controller.as_deref(),
+        "province_sample" => state.province_sample,
+    }
 }
 
 fn history_scenario_leaders_json(leaders: &[ScenarioLeaderMatch]) -> String {
-    format!(
-        "[{}]",
-        leaders
+    json::report_json(
+        &leaders
             .iter()
             .map(|leader| {
-                format!(
-                    "{{\"id\": {}, \"file\": {}, \"style\": {}, \"roles\": {}, \"match_reason\": {}}}",
-                    json_str(&leader.id),
-                    json_str(&leader.file),
-                    json_str(&leader.style),
-                    json_array(&leader.roles),
-                    json_str(&leader.match_reason)
-                )
+                json::record!({
+                    "id": leader.id,
+                    "file": leader.file,
+                    "style": leader.style,
+                    "roles": leader.roles,
+                    "match_reason": leader.match_reason,
+                })
             })
-            .collect::<Vec<_>>()
-            .join(", ")
+            .collect::<Vec<_>>(),
     )
 }
 
@@ -1091,12 +1042,11 @@ fn history_scenario_oob_json(oob: Option<&ScenarioOobMatch>) -> String {
     let Some(oob) = oob else {
         return "null".to_string();
     };
-    format!(
-        "{{\"id\": {}, \"file\": {}, \"source\": {}}}",
-        json_str(&oob.id),
-        json_optional_str(oob.file.as_deref()),
-        json_str(&oob.source)
-    )
+    json::report_object! {
+        "id" => oob.id,
+        "file" => oob.file.as_deref(),
+        "source" => oob.source,
+    }
 }
 
 fn normalize_scenario_name(value: &str) -> String {

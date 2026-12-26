@@ -6,90 +6,64 @@
 use crate::*;
 
 pub fn core_ir_contract_json() -> String {
-    format!(
-        concat!(
-            "{{\n",
-            "  \"schema\": \"hoi4skill.core_ir_contract.v1\",\n",
-            "  \"ok\": true,\n",
-            "  \"status\": \"core_ir_contract_ready\",\n",
-            "  \"phase\": \"P81\",\n",
-            "  \"ir_types\": [{}],\n",
-            "  \"report_schemas\": {},\n",
-            "  \"required_operation_fields\": {},\n",
-            "  \"required_gate_fields\": {},\n",
-            "  \"runtime_acceptance_layers\": {},\n",
-            "  \"writer_invariants\": {},\n",
-            "  \"ai_boundary\": {},\n",
-            "  \"next_commands\": {}\n",
-            "}}\n"
-        ),
-        core_ir_type_rows_json(),
-        json_array(&[
-            "hoi4skill.author_compiler_plan.v1".to_string(),
-            "hoi4skill.mod_transaction_plan.v1".to_string(),
-            "hoi4skill.scope_container_contract.v1".to_string(),
-            "hoi4skill.writer_readiness_gate.v1".to_string(),
-            "hoi4skill.runtime_evidence_gate.v1".to_string(),
-            "hoi4skill.large_mod_release_gate.v1".to_string(),
-        ]),
-        json_array(&[
-            "operation_id".to_string(),
-            "lane".to_string(),
-            "source_kind".to_string(),
-            "source_ref".to_string(),
-            "target_file".to_string(),
-            "changed_files".to_string(),
-            "required_scopes".to_string(),
-            "required_symbols".to_string(),
-            "dependencies".to_string(),
-            "rollback_record".to_string(),
-            "questions".to_string(),
-        ]),
-        json_array(&[
-            "schema".to_string(),
-            "ok".to_string(),
-            "status".to_string(),
-            "blockers".to_string(),
-            "next_commands".to_string(),
-            "stop_conditions".to_string(),
-        ]),
-        json_array(&[
-            "prewrite_evidence_ready".to_string(),
-            "code_ready".to_string(),
-            "runtime_log_ready".to_string(),
-            "playable_ready".to_string(),
-        ]),
-        json_array(&[
-            "writers only consume ModTransaction operations".to_string(),
-            "apply requires --execute --final-check --atomic".to_string(),
-            "writers may only change declared changed_files".to_string(),
-            "unknown symbols, stale evidence, wrong scope, wrong container, missing assets, and runtime blockers stop release".to_string(),
-            "prewrite_evidence_ready must not be treated as playable_ready".to_string(),
-        ]),
-        json_str("AI may provide AuthorIntent, candidates, questions, and repair suggestions; Rust writers assemble final HOI4 files from indexed local evidence only."),
-        json_array(&[
-            "hoi4skill core-capability-audit --phase P81 --require-passed".to_string(),
-            "hoi4skill author-compiler-plan --text <request> --game-root <hoi4> --mod-root <mod> --output .hoi4skill/author_plan.json".to_string(),
-            "hoi4skill mod-transaction-plan --input .hoi4skill/author_plan.json --output .hoi4skill/transaction.json".to_string(),
-        ])
-    )
+    json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.core_ir_contract.v1",
+        "ok" => true,
+        "status" => "core_ir_contract_ready",
+        "phase" => "P81",
+        "ir_types" => json::embedded_rows(&core_ir_type_rows_json()),
+        "report_schemas" => [
+            "hoi4skill.author_compiler_plan.v1",
+            "hoi4skill.mod_transaction_plan.v1",
+            "hoi4skill.scope_container_contract.v1",
+            "hoi4skill.writer_readiness_gate.v1",
+            "hoi4skill.runtime_evidence_gate.v1",
+            "hoi4skill.large_mod_release_gate.v1",
+        ],
+        "required_operation_fields" => [
+            "operation_id",
+            "lane",
+            "source_kind",
+            "source_ref",
+            "target_file",
+            "changed_files",
+            "required_scopes",
+            "required_symbols",
+            "dependencies",
+            "rollback_record",
+            "questions",
+        ],
+        "required_gate_fields" => [ "schema", "ok", "status", "blockers", "next_commands", "stop_conditions", ],
+        "runtime_acceptance_layers" => [ "prewrite_evidence_ready", "code_ready", "runtime_log_ready", "playable_ready", ],
+        "writer_invariants" => [
+            "writers only consume ModTransaction operations",
+            "apply requires --execute --final-check --atomic",
+            "writers may only change declared changed_files",
+            "unknown symbols, stale evidence, wrong scope, wrong container, missing assets, and runtime blockers stop release",
+            "prewrite_evidence_ready must not be treated as playable_ready",
+        ],
+        "ai_boundary" => "AI may provide AuthorIntent, candidates, questions, and repair suggestions; Rust writers assemble final HOI4 files from indexed local evidence only.",
+        "next_commands" => [
+            "hoi4skill core-capability-audit --phase P81 --require-passed",
+            "hoi4skill author-compiler-plan --text <request> --game-root <hoi4> --mod-root <mod> --output .hoi4skill/author_plan.json",
+            "hoi4skill mod-transaction-plan --input .hoi4skill/author_plan.json --output .hoi4skill/transaction.json",
+        ],
+    })
 }
 
-fn core_ir_type_rows_json() -> String {
+fn core_ir_type_rows_json() -> Vec<String> {
     core_ir_type_rows()
         .iter()
         .map(|row| {
-            format!(
-                "{{\"name\": {}, \"role\": {}, \"producer\": {}, \"consumer\": {}, \"must_include_evidence\": {}}}",
-                json_str(row.name),
-                json_str(row.role),
-                json_str(row.producer),
-                json_str(row.consumer),
-                json_bool(row.must_include_evidence)
-            )
+            json::report_object! {
+                "name" => row.name,
+                "role" => row.role,
+                "producer" => row.producer,
+                "consumer" => row.consumer,
+                "must_include_evidence" => row.must_include_evidence,
+            }
         })
         .collect::<Vec<_>>()
-        .join(", ")
 }
 
 pub struct CoreIrTypeRow {

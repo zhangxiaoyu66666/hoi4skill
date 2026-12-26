@@ -127,72 +127,40 @@ pub struct CountrySetupReport<'a> {
 }
 
 pub fn country_setup_plan_json(report: CountrySetupReport<'_>) -> String {
-    let mut map = BTreeMap::new();
-    map.insert(
-        "schema".to_string(),
-        json_str("hoi4skill.country_setup_plan.v1"),
-    );
-    map.insert("ok".to_string(), json_bool(report.ok).to_string());
-    map.insert(
-        "status".to_string(),
-        json_str(if report.ok {
-            "country_setup_plan_ready"
-        } else {
-            "country_setup_plan_blocked"
-        }),
-    );
-    map.insert("tag".to_string(), json_str(report.tag));
-    map.insert(
-        "target_root".to_string(),
-        json_str(&report.target_root.display().to_string()),
-    );
-    map.insert(
-        "create_new_tag".to_string(),
-        json_bool(report.create_new).to_string(),
-    );
-    map.insert(
-        "reuse_existing".to_string(),
-        json_bool(report.reuse_existing).to_string(),
-    );
-    map.insert("tag_matches".to_string(), json_array(report.tag_matches));
-    map.insert(
-        "country_file_matches".to_string(),
-        json_array(report.country_file_matches),
-    );
-    map.insert(
-        "history_country_matches".to_string(),
-        json_array(report.history_matches),
-    );
-    map.insert(
-        "flag_triplet".to_string(),
-        flag_status_json(report.flag_status),
-    );
-    map.insert("operations".to_string(), json_array(report.operations));
-    map.insert(
-        "rules".to_string(),
-        json_array(&[
-            "new country setup requires explicit --create-new-tag".to_string(),
-            "reuse existing tag forbids country tag/country/history writes".to_string(),
-            "state ownership changes need original owner/controller impact list".to_string(),
-            "leader system must follow parent-mod character style".to_string(),
-        ]),
-    );
-    map.insert("blockers".to_string(), json_array(report.blockers));
-    json_raw_object(&map) + "\n"
+    json::with_newline(json::report_object! {
+        "blockers" => report.blockers,
+        "country_file_matches" => report.country_file_matches,
+        "create_new_tag" => report.create_new,
+        "flag_triplet" => json::embedded(&flag_status_json(report.flag_status)),
+        "history_country_matches" => report.history_matches,
+        "ok" => report.ok,
+        "operations" => report.operations,
+        "reuse_existing" => report.reuse_existing,
+        "rules" => [
+            "new country setup requires explicit --create-new-tag",
+            "reuse existing tag forbids country tag/country/history writes",
+            "state ownership changes need original owner/controller impact list",
+            "leader system must follow parent-mod character style",
+        ],
+        "schema" => "hoi4skill.country_setup_plan.v1",
+        "status" => if report.ok { "country_setup_plan_ready" } else { "country_setup_plan_blocked" },
+        "tag" => report.tag,
+        "tag_matches" => report.tag_matches,
+        "target_root" => report.target_root.to_string_lossy(),
+    })
 }
 
 fn flag_status_json(values: &[(String, bool)]) -> String {
-    format!(
-        "[{}]",
-        values
+    json::report_json(
+        &values
             .iter()
-            .map(|(path, exists)| format!(
-                "{{\"path\": {}, \"exists\": {}}}",
-                json_str(path),
-                json_bool(*exists)
-            ))
-            .collect::<Vec<_>>()
-            .join(", ")
+            .map(|(path, exists)| {
+                json::record!({
+                    "path": path,
+                    "exists": *exists,
+                })
+            })
+            .collect::<Vec<_>>(),
     )
 }
 
@@ -257,46 +225,18 @@ pub fn country_setup_apply_json(
     blockers: &[String],
     rollback_blockers: &[String],
 ) -> String {
-    let mut map = BTreeMap::new();
-    map.insert(
-        "schema".to_string(),
-        json_str("hoi4skill.country_setup_apply.v1"),
-    );
-    map.insert("ok".to_string(), json_bool(ok).to_string());
-    map.insert(
-        "status".to_string(),
-        json_str(if ok {
-            "country_setup_applied"
-        } else {
-            "country_setup_apply_blocked"
-        }),
-    );
-    map.insert("input".to_string(), json_str(&input.display().to_string()));
-    map.insert("tag".to_string(), json_str(tag));
-    map.insert("capital".to_string(), json_str(capital));
-    map.insert(
-        "transaction".to_string(),
-        json_str(if ok {
-            "committed_country_skeleton_files"
-        } else if changed_files.is_empty() {
-            "not_started_no_files_changed"
-        } else {
-            "rollback_attempted"
-        }),
-    );
-    map.insert("changed_files".to_string(), json_array(changed_files));
-    map.insert(
-        "rollback_ok".to_string(),
-        json_bool(rollback_blockers.is_empty()).to_string(),
-    );
-    map.insert(
-        "rollback_blockers".to_string(),
-        json_array(rollback_blockers),
-    );
-    map.insert("blockers".to_string(), json_array(blockers));
-    map.insert(
-        "final_check".to_string(),
-        json_str("run hoi4skill validate <mod> --game-root <hoi4> --strict-code-index after country skeleton review"),
-    );
-    json_raw_object(&map) + "\n"
+    json::with_newline(json::report_object! {
+        "blockers" => blockers,
+        "capital" => capital,
+        "changed_files" => changed_files,
+        "final_check" => "run hoi4skill validate <mod> --game-root <hoi4> --strict-code-index after country skeleton review",
+        "input" => input.to_string_lossy(),
+        "ok" => ok,
+        "rollback_blockers" => rollback_blockers,
+        "rollback_ok" => rollback_blockers.is_empty(),
+        "schema" => "hoi4skill.country_setup_apply.v1",
+        "status" => if ok { "country_setup_applied" } else { "country_setup_apply_blocked" },
+        "tag" => tag,
+        "transaction" => if ok { "committed_country_skeleton_files" } else if changed_files.is_empty() { "not_started_no_files_changed" } else { "rollback_attempted" },
+    })
 }

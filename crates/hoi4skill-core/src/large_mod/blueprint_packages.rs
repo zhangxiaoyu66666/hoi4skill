@@ -244,15 +244,13 @@ pub fn adopt_existing_large_mod_report_json(
     ]
     .into_iter()
     .map(|(name, path)| {
-        format!(
-            "    {{\"name\": {}, \"path\": {}, \"exists\": {}}}",
-            json_str(name),
-            json_str(&path.display().to_string()),
-            json_bool(path.exists())
-        )
+        json::report_object! {
+            "name" => name,
+            "path" => path.to_string_lossy(),
+            "exists" => path.exists(),
+        }
     })
-    .collect::<Vec<_>>()
-    .join(",\n");
+    .collect::<Vec<_>>();
     let next_commands = vec![
         format!(
             "hoi4skill large-mod-authoring-gate --mod-root {root} --output .hoi4skill/authoring_gate.json"
@@ -267,23 +265,26 @@ pub fn adopt_existing_large_mod_report_json(
             "hoi4skill large-mod-production-gate --mod-root {root} --require-semiauto-ready --output .hoi4skill/production_gate.json"
         ),
     ];
-    format!(
-        "{{\n  \"schema\": \"hoi4skill.large_mod_adopt_existing.v1\",\n  \"status\": \"adopted\",\n  \"mod\": {},\n  \"acronym\": {},\n  \"mod_root\": {},\n  \"blueprint\": {},\n  \"package_count\": {},\n  \"country_count\": {},\n  \"max_countries\": {},\n  \"default_language\": {},\n  \"localisation_languages\": {},\n  \"artifacts\": [\n{}\n  ],\n  \"next_commands\": {},\n  \"stop_conditions\": {}\n}}\n",
-        json_str(&blueprint.name),
-        json_str(&blueprint.acronym),
-        json_str(&root),
-        json_str(&blueprint_path.display().to_string()),
-        package_count,
-        blueprint.countries.len(),
-        max_countries,
-        json_str(&blueprint.default_language),
-        json_array(&blueprint.localisation_languages),
-        artifacts,
-        json_array(&next_commands),
-        json_array(&["Adoption writes hoi4skill planning artifacts only; it does not create or edit gameplay script.".to_string(),
-            "Use feature-context and prepare-edit-context before writing inside an adopted large mod.".to_string(),
-            "Run strict-code-index validation and production-gate before claiming semiauto readiness.".to_string()]),
-    )
+    json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.large_mod_adopt_existing.v1",
+        "status" => "adopted",
+        "mod" => blueprint.name,
+        "acronym" => blueprint.acronym,
+        "mod_root" => root,
+        "blueprint" => blueprint_path.to_string_lossy(),
+        "package_count" => package_count,
+        "country_count" => blueprint.countries.len(),
+        "max_countries" => max_countries,
+        "default_language" => blueprint.default_language,
+        "localisation_languages" => blueprint.localisation_languages,
+        "artifacts" => json::embedded_rows(&artifacts),
+        "next_commands" => next_commands,
+        "stop_conditions" => [
+            "Adoption writes hoi4skill planning artifacts only; it does not create or edit gameplay script.",
+            "Use feature-context and prepare-edit-context before writing inside an adopted large mod.",
+            "Run strict-code-index validation and production-gate before claiming semiauto readiness.",
+        ],
+    })
 }
 
 pub fn author_work_package_manifest_json(
@@ -317,20 +318,20 @@ pub fn author_work_package_manifest_json(
             "open repair bundle and fix only listed inputs: {bundle}"
         ));
     }
-    format!(
-        "{{\n  \"schema\": \"hoi4skill.work_package_author_request.v1\",\n  \"status\": {},\n  \"executed\": {},\n  \"mod_root\": {},\n  \"package\": {},\n  \"request\": {},\n  \"output_dir\": {},\n  \"ingest_report\": {},\n  \"run_manifest\": {},\n  \"execution_report\": {},\n  \"repair_bundle\": {},\n  \"next_commands\": {}\n}}\n",
-        json_str(status),
-        json_bool(executed),
-        json_str(&mod_root.display().to_string()),
-        json_str(package_id),
-        json_str(request),
-        json_str(&output_dir.display().to_string()),
-        json_str(&ingest_report.display().to_string()),
-        json_str(&run_manifest.display().to_string()),
-        json_str(&output_dir.join("execution_report.json").display().to_string()),
-        json_optional_str(repair_bundle),
-        json_array(&next_commands),
-    )
+    json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.work_package_author_request.v1",
+        "status" => status,
+        "executed" => executed,
+        "mod_root" => mod_root.to_string_lossy(),
+        "package" => package_id,
+        "request" => request,
+        "output_dir" => output_dir.to_string_lossy(),
+        "ingest_report" => ingest_report.to_string_lossy(),
+        "run_manifest" => run_manifest.to_string_lossy(),
+        "execution_report" => output_dir.join("execution_report.json").to_string_lossy(),
+        "repair_bundle" => repair_bundle,
+        "next_commands" => next_commands,
+    })
 }
 
 pub fn large_mod_request_template_markdown(
@@ -453,39 +454,37 @@ pub fn large_mod_authoring_gate_json(
     ]
     .into_iter()
     .map(|(name, path)| {
-        format!(
-            "    {{\"name\": {}, \"path\": {}, \"exists\": {}}}",
-            json_str(name),
-            json_str(&path.display().to_string()),
-            json_bool(path.exists())
-        )
+        json::report_object! {
+            "name" => name,
+            "path" => path.to_string_lossy(),
+            "exists" => path.exists(),
+        }
     })
-    .collect::<Vec<_>>()
-    .join(",\n");
+    .collect::<Vec<_>>();
     let authoring_ready = blockers.is_empty();
     let next_commands = large_mod_authoring_gate_next_commands(mod_root, &request_template);
-    Ok(format!(
-        "{{\n  \"schema\": \"hoi4skill.large_mod_authoring_gate.v1\",\n  \"authoring_ready\": {},\n  \"status\": {},\n  \"mod\": {},\n  \"acronym\": {},\n  \"mod_root\": {},\n  \"blueprint\": {},\n  \"package_count\": {},\n  \"supported_content_lanes\": [\n{}\n  ],\n  \"artifacts\": [\n{}\n  ],\n  \"author_queue_status\": {},\n  \"failed_repair_ready_count\": {},\n  \"run_summary_status\": {},\n  \"input_repair_queue_status\": {},\n  \"blockers\": {},\n  \"next_commands\": {},\n  \"stop_conditions\": {}\n}}\n",
-        json_bool(authoring_ready),
-        json_str(if authoring_ready { "ready" } else { "blocked" }),
-        json_str(&blueprint.name),
-        json_str(&blueprint.acronym),
-        json_str(&mod_root.display().to_string()),
-        json_str(&blueprint_path.display().to_string()),
-        packages.len(),
-        lanes,
-        artifacts,
-        json_str(&author_queue_status),
-        failed_repair_ready_count,
-        json_str(&run_summary_status),
-        json_str(&repair_queue_status),
-        json_array(&blockers),
-        json_array(&next_commands),
-        json_array(&large_mod_authoring_gate_stop_conditions()),
-    ))
+    Ok(json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.large_mod_authoring_gate.v1",
+        "authoring_ready" => authoring_ready,
+        "status" => if authoring_ready { "ready" } else { "blocked" },
+        "mod" => blueprint.name,
+        "acronym" => blueprint.acronym,
+        "mod_root" => mod_root.to_string_lossy(),
+        "blueprint" => blueprint_path.to_string_lossy(),
+        "package_count" => packages.len(),
+        "supported_content_lanes" => json::embedded_rows(&lanes),
+        "artifacts" => json::embedded_rows(&artifacts),
+        "author_queue_status" => author_queue_status,
+        "failed_repair_ready_count" => failed_repair_ready_count,
+        "run_summary_status" => run_summary_status,
+        "input_repair_queue_status" => repair_queue_status,
+        "blockers" => blockers,
+        "next_commands" => next_commands,
+        "stop_conditions" => large_mod_authoring_gate_stop_conditions(),
+    }))
 }
 
-pub(super) fn large_mod_authoring_gate_lanes_json() -> String {
+pub(super) fn large_mod_authoring_gate_lanes_json() -> Vec<String> {
     [
         (
             "national_focus",
@@ -521,16 +520,15 @@ pub(super) fn large_mod_authoring_gate_lanes_json() -> String {
     ]
     .into_iter()
     .map(|(id, label, input, writer)| {
-        format!(
-            "    {{\"id\": {}, \"label\": {}, \"supported\": true, \"input\": {}, \"writer\": {}}}",
-            json_str(id),
-            json_str(label),
-            json_str(input),
-            json_str(writer)
-        )
+        json::report_object! {
+            "id" => id,
+            "label" => label,
+            "supported" => true,
+            "input" => input,
+            "writer" => writer,
+        }
     })
     .collect::<Vec<_>>()
-    .join(",\n")
 }
 
 pub(super) fn large_mod_authoring_gate_next_commands(
@@ -585,15 +583,13 @@ pub fn large_mod_authoring_bootstrap_json(
     ]
     .into_iter()
     .map(|(name, path)| {
-        format!(
-            "    {{\"name\": {}, \"path\": {}, \"exists\": {}}}",
-            json_str(name),
-            json_str(&path.display().to_string()),
-            json_bool(path.exists())
-        )
+        json::report_object! {
+            "name" => name,
+            "path" => path.to_string_lossy(),
+            "exists" => path.exists(),
+        }
     })
-    .collect::<Vec<_>>()
-    .join(",\n");
+    .collect::<Vec<_>>();
     let next_commands = vec![
         format!("edit {}", request_template.display()),
         format!(
@@ -606,17 +602,18 @@ pub fn large_mod_authoring_bootstrap_json(
             mod_root.display()
         ),
     ];
-    format!(
-        "{{\n  \"schema\": \"hoi4skill.large_mod_authoring_bootstrap.v1\",\n  \"status\": \"bootstrapped\",\n  \"mod\": {},\n  \"acronym\": {},\n  \"mod_root\": {},\n  \"blueprint\": {},\n  \"template_package_count\": {},\n  \"artifacts\": [\n{}\n  ],\n  \"next_commands\": {},\n  \"stop_conditions\": {}\n}}\n",
-        json_str(&blueprint.name),
-        json_str(&blueprint.acronym),
-        json_str(&mod_root.display().to_string()),
-        json_str(&blueprint_path.display().to_string()),
-        template_package_count,
-        artifacts,
-        json_array(&next_commands),
-        json_array(&large_mod_authoring_bootstrap_stop_conditions()),
-    )
+    json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.large_mod_authoring_bootstrap.v1",
+        "status" => "bootstrapped",
+        "mod" => blueprint.name,
+        "acronym" => blueprint.acronym,
+        "mod_root" => mod_root.to_string_lossy(),
+        "blueprint" => blueprint_path.to_string_lossy(),
+        "template_package_count" => template_package_count,
+        "artifacts" => json::embedded_rows(&artifacts),
+        "next_commands" => next_commands,
+        "stop_conditions" => large_mod_authoring_bootstrap_stop_conditions(),
+    })
 }
 
 pub(super) fn large_mod_authoring_bootstrap_stop_conditions() -> Vec<String> {
@@ -788,15 +785,14 @@ pub fn author_work_packages_source_entry_json(
     packages: &[String],
     lanes: &[String],
 ) -> String {
-    format!(
-        "    {{\"path\": {}, \"kind\": {}, \"char_count\": {}, \"line_count\": {}, \"packages\": {}, \"lanes\": {}}}",
-        json_str(&path.display().to_string()),
-        json_str(kind),
-        text.chars().count(),
-        text.lines().count(),
-        json_array(packages),
-        json_array(lanes)
-    )
+    json::report_object! {
+        "path" => path.to_string_lossy(),
+        "kind" => kind,
+        "char_count" => text.chars().count(),
+        "line_count" => text.lines().count(),
+        "packages" => packages,
+        "lanes" => lanes,
+    }
 }
 
 pub fn author_work_package_lanes_in_text(text: &str) -> Vec<String> {
@@ -865,31 +861,32 @@ pub fn author_work_packages_sources_manifest_json(
         required_lanes.len().saturating_sub(missing_lanes.len()),
         required_lanes.len(),
     );
-    format!(
-        "{{\n  \"schema\": \"hoi4skill.author_work_package_sources.v1\",\n  \"status\": \"ok\",\n  \"mod_root\": {},\n  \"request_file\": {},\n  \"package_override\": {},\n  \"source_count\": {},\n  \"ignored_source_count\": {},\n  \"source_kinds\": {},\n  \"has_word_input\": {},\n  \"has_excel_input\": {},\n  \"has_plain_text_input\": {},\n  \"has_table_text_input\": {},\n  \"source_lanes\": {},\n  \"required_content_lanes\": {},\n  \"missing_source_lanes\": {},\n  \"source_lane_coverage_percent\": {},\n  \"six_lane_source_coverage\": {},\n  \"ignored_sources\": {},\n  \"sources\": [\n{}\n  ],\n  \"stop_conditions\": {}\n}}\n",
-        json_str(&mod_root.display().to_string()),
-        json_str(&request_path.display().to_string()),
-        json_optional_str(package_override),
-        source_entries.len(),
-        ignored.len(),
-        json_array(&source_kinds),
-        json_bool(source_kinds.iter().any(|kind| kind == "docx_word")),
-        json_bool(source_kinds.iter().any(|kind| kind == "xlsx_excel")),
-        json_bool(source_kinds.iter().any(|kind| kind == "plain_text")),
-        json_bool(source_kinds.iter().any(|kind| kind == "table_text")),
-        json_array(&source_lanes),
-        json_array(&required_lanes),
-        json_array(&missing_lanes),
-        source_lane_coverage_percent,
-        json_bool(missing_lanes.is_empty()),
-        json_array(&ignored),
-        source_entries.join(",\n"),
-        json_array(&[
-            "Do not delete or reorder source files when debugging user-visible text alignment.".to_string(),
-            "Use --strict-input-sources when unsupported files in an input directory must block generation instead of being ignored.".to_string(),
-            "If a generated request is wrong, inspect this manifest before asking the AI to repair content.".to_string(),
-        ])
-    )
+    json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.author_work_package_sources.v1",
+        "status" => "ok",
+        "mod_root" => mod_root.to_string_lossy(),
+        "request_file" => request_path.to_string_lossy(),
+        "package_override" => package_override,
+        "source_count" => source_entries.len(),
+        "ignored_source_count" => ignored.len(),
+        "source_kinds" => source_kinds,
+        "has_word_input" => source_kinds.iter().any(|kind| kind == "docx_word"),
+        "has_excel_input" => source_kinds.iter().any(|kind| kind == "xlsx_excel"),
+        "has_plain_text_input" => source_kinds.iter().any(|kind| kind == "plain_text"),
+        "has_table_text_input" => source_kinds.iter().any(|kind| kind == "table_text"),
+        "source_lanes" => source_lanes,
+        "required_content_lanes" => required_lanes,
+        "missing_source_lanes" => missing_lanes,
+        "source_lane_coverage_percent" => source_lane_coverage_percent,
+        "six_lane_source_coverage" => missing_lanes.is_empty(),
+        "ignored_sources" => ignored,
+        "sources" => json::embedded_rows(source_entries),
+        "stop_conditions" => [
+            "Do not delete or reorder source files when debugging user-visible text alignment.",
+            "Use --strict-input-sources when unsupported files in an input directory must block generation instead of being ignored.",
+            "If a generated request is wrong, inspect this manifest before asking the AI to repair content.",
+        ],
+    })
 }
 
 pub(super) fn large_mod_required_semiauto_lanes() -> Vec<String> {
@@ -2656,22 +2653,24 @@ pub fn author_work_packages_dispatch_lane_matrix_json(
             .filter(|lane| !lanes.contains(*lane))
             .cloned()
             .collect::<Vec<_>>();
-        rows.push(format!(
-            "    {{\"package\": {}, \"package_exists\": true, \"lanes\": {}, \"missing_lanes\": {}, \"six_lane_package_ready\": {}}}",
-            json_str(&package),
-            json_array(&lanes.into_iter().collect::<Vec<_>>()),
-            json_array(&missing),
-            json_bool(missing.is_empty())
-        ));
+        rows.push(json::record!({
+            "package": package,
+            "package_exists": true,
+            "lanes": lanes,
+            "missing_lanes": missing,
+            "six_lane_package_ready": missing.is_empty(),
+        }));
     }
     for package in unknown_packages {
-        rows.push(format!(
-            "    {{\"package\": {}, \"package_exists\": false, \"lanes\": [], \"missing_lanes\": {}, \"six_lane_package_ready\": false}}",
-            json_str(&package),
-            json_array(&required)
-        ));
+        rows.push(json::record!({
+            "package": package,
+            "package_exists": false,
+            "lanes": [] as [(); 0],
+            "missing_lanes": required,
+            "six_lane_package_ready": false,
+        }));
     }
-    rows.join(",\n")
+    json::report_entries(&rows, true)
 }
 
 pub(super) fn clean_author_work_package_request_text(text: &str) -> String {
@@ -2730,16 +2729,15 @@ pub fn author_work_packages_entry_json(
             "hoi4skill apply-work-package-repair --repair-bundle {bundle} --input <ai_repair_inputs.md> --execute --game-root <HOI4 root>"
         )
     });
-    format!(
-        "    {{\"package\": {}, \"status\": {}, \"manifest\": {}, \"repair_bundle\": {}, \"input_repair_prompt\": {}, \"apply_command\": {}, \"error\": {}}}",
-        json_str(package),
-        json_str(status),
-        json_str(&manifest.display().to_string()),
-        json_optional_str(repair_bundle),
-        json_optional_str(input_repair_prompt.as_deref()),
-        json_optional_str(apply_command.as_deref()),
-        json_optional_str(error),
-    )
+    json::report_object! {
+        "package" => package,
+        "status" => status,
+        "manifest" => manifest.to_string_lossy(),
+        "repair_bundle" => repair_bundle,
+        "input_repair_prompt" => input_repair_prompt.as_deref(),
+        "apply_command" => apply_command.as_deref(),
+        "error" => error,
+    }
 }
 
 pub fn author_work_packages_stop_conditions() -> Vec<String> {
@@ -2853,23 +2851,23 @@ pub fn large_mod_author_queue_refresh_json(
             mod_root.display()
         ),
     ];
-    Ok(format!(
-        "{{\n  \"schema\": \"hoi4skill.author_work_packages.v1\",\n  \"status\": {},\n  \"mod\": {},\n  \"acronym\": {},\n  \"mod_root\": {},\n  \"blueprint\": {},\n  \"request_file\": {},\n  \"request_count\": {},\n  \"ok_count\": {},\n  \"planned_count\": {},\n  \"failed_repair_ready_count\": {},\n  \"blocked_count\": {},\n  \"entries\": [\n{}\n  ],\n  \"next_commands\": {},\n  \"stop_conditions\": {}\n}}\n",
-        json_str(status),
-        json_str(&blueprint.name),
-        json_str(&blueprint.acronym),
-        json_str(&mod_root.display().to_string()),
-        json_str(&blueprint_path.display().to_string()),
-        json_str(&hoi4skill_dir.join("package_requests.md").display().to_string()),
-        entries.len(),
-        ok_count,
-        planned_count,
-        failed_count,
-        blocked_count,
-        entries.join(",\n"),
-        json_array(&next_commands),
-        json_array(&author_work_packages_stop_conditions()),
-    ))
+    Ok(json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.author_work_packages.v1",
+        "status" => status,
+        "mod" => blueprint.name,
+        "acronym" => blueprint.acronym,
+        "mod_root" => mod_root.to_string_lossy(),
+        "blueprint" => blueprint_path.to_string_lossy(),
+        "request_file" => hoi4skill_dir.join("package_requests.md").to_string_lossy(),
+        "request_count" => entries.len(),
+        "ok_count" => ok_count,
+        "planned_count" => planned_count,
+        "failed_repair_ready_count" => failed_count,
+        "blocked_count" => blocked_count,
+        "entries" => json::embedded_rows(&entries),
+        "next_commands" => next_commands,
+        "stop_conditions" => author_work_packages_stop_conditions(),
+    }))
 }
 
 pub(super) fn refreshed_author_queue_status(
@@ -2896,17 +2894,18 @@ pub(super) fn author_queue_refresh_entry_json(
     repair_apply_status: &str,
     execution_status: &str,
 ) -> String {
-    format!(
-        "    {{\"package\": {}, \"status\": {}, \"manifest\": {}, \"repair_apply\": {}, \"execution_report\": {}, \"source_status\": {{\"author\": {}, \"repair_apply\": {}, \"execution\": {}}}}}",
-        json_str(package),
-        json_str(status),
-        json_str(&author_manifest.display().to_string()),
-        json_str(&repair_apply.display().to_string()),
-        json_str(&execution_report.display().to_string()),
-        json_str(author_status),
-        json_str(repair_apply_status),
-        json_str(execution_status),
-    )
+    json::report_object! {
+        "package" => package,
+        "status" => status,
+        "manifest" => author_manifest.to_string_lossy(),
+        "repair_apply" => repair_apply.to_string_lossy(),
+        "execution_report" => execution_report.to_string_lossy(),
+        "source_status" => json::record!({
+            "author": author_status,
+            "repair_apply": repair_apply_status,
+            "execution": execution_status,
+        }),
+    }
 }
 
 pub struct LargeModRepairQueueInput {
@@ -3002,19 +3001,18 @@ pub fn large_mod_apply_repair_queue_entry_json(
     executed: bool,
     error: Option<&str>,
 ) -> String {
-    format!(
-        "    {{\"package\": {}, \"kind\": {}, \"status\": {}, \"retrieval_status\": {}, \"executed\": {}, \"repair_bundle\": {}, \"repair_input\": {}, \"repair_input_source\": {}, \"repair_apply\": {}, \"error\": {}}}",
-        json_str(&package.id),
-        json_str(&package.kind),
-        json_str(status),
-        json_str(retrieval_status),
-        json_bool(executed),
-        json_str(&repair_bundle.display().to_string()),
-        json_optional_str(repair_input.map(|path| path.display().to_string()).as_deref()),
-        json_optional_str(repair_input_source),
-        json_str(&repair_apply.display().to_string()),
-        json_optional_str(error),
-    )
+    json::report_object! {
+        "package" => package.id,
+        "kind" => package.kind,
+        "status" => status,
+        "retrieval_status" => retrieval_status,
+        "executed" => executed,
+        "repair_bundle" => repair_bundle.to_string_lossy(),
+        "repair_input" => repair_input.map(|path| path.to_string_lossy()).as_deref(),
+        "repair_input_source" => repair_input_source,
+        "repair_apply" => repair_apply.to_string_lossy(),
+        "error" => error,
+    }
 }
 
 pub fn large_mod_apply_repair_queue_json(
@@ -3044,30 +3042,30 @@ pub fn large_mod_apply_repair_queue_json(
         format!("hoi4skill large-mod-batch-acceptance --mod-root {root} --execute --game-root <HOI4 root> --require-accepted --output .hoi4skill/batch_acceptance.json"),
         format!("hoi4skill large-mod-production-gate --mod-root {root} --require-semiauto-ready --output .hoi4skill/production_gate.json"),
     ];
-    format!(
-        "{{\n  \"schema\": \"hoi4skill.large_mod_repair_queue_apply.v1\",\n  \"status\": {},\n  \"executed\": {},\n  \"mod\": {},\n  \"acronym\": {},\n  \"mod_root\": {},\n  \"blueprint\": {},\n  \"input_dir\": {},\n  \"selected_package_count\": {},\n  \"applied_count\": {},\n  \"executed_count\": {},\n  \"failed_rerun_count\": {},\n  \"missing_input_count\": {},\n  \"missing_repair_bundle_count\": {},\n  \"context_blocked_count\": {},\n  \"error_count\": {},\n  \"run_summary\": {},\n  \"input_repair_queue\": {},\n  \"repair_cycle\": {},\n  \"packages\": [\n{}\n  ],\n  \"next_commands\": {},\n  \"stop_conditions\": {}\n}}\n",
-        json_str(status),
-        json_bool(executed),
-        json_str(&blueprint.name),
-        json_str(&blueprint.acronym),
-        json_str(&root),
-        json_str(&blueprint_path.display().to_string()),
-        json_str(&input_dir.display().to_string()),
-        selected_count,
-        applied_count,
-        executed_count,
-        failed_rerun_count,
-        missing_input_count,
-        missing_bundle_count,
-        context_blocked_count,
-        error_count,
-        json_str(&run_summary_path.display().to_string()),
-        json_str(&repair_queue_path.display().to_string()),
-        json_str(&repair_cycle_path.display().to_string()),
-        entries.join(",\n"),
-        json_array(&next_commands),
-        json_array(&large_mod_apply_repair_queue_stop_conditions()),
-    )
+    json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.large_mod_repair_queue_apply.v1",
+        "status" => status,
+        "executed" => executed,
+        "mod" => blueprint.name,
+        "acronym" => blueprint.acronym,
+        "mod_root" => root,
+        "blueprint" => blueprint_path.to_string_lossy(),
+        "input_dir" => input_dir.to_string_lossy(),
+        "selected_package_count" => selected_count,
+        "applied_count" => applied_count,
+        "executed_count" => executed_count,
+        "failed_rerun_count" => failed_rerun_count,
+        "missing_input_count" => missing_input_count,
+        "missing_repair_bundle_count" => missing_bundle_count,
+        "context_blocked_count" => context_blocked_count,
+        "error_count" => error_count,
+        "run_summary" => run_summary_path.to_string_lossy(),
+        "input_repair_queue" => repair_queue_path.to_string_lossy(),
+        "repair_cycle" => repair_cycle_path.to_string_lossy(),
+        "packages" => json::embedded_rows(entries),
+        "next_commands" => next_commands,
+        "stop_conditions" => large_mod_apply_repair_queue_stop_conditions(),
+    })
 }
 
 pub(super) fn large_mod_apply_repair_queue_stop_conditions() -> Vec<String> {
@@ -3221,13 +3219,12 @@ pub fn work_package_repair_apply_report_json(
     let written_json = written
         .iter()
         .map(|path| {
-            format!(
-                "{{\"path\": {}, \"kind\": \"work_package_input\"}}",
-                json_str(&path.display().to_string())
-            )
+            json::report_object! {
+                "path" => path.to_string_lossy(),
+                "kind" => "work_package_input",
+            }
         })
-        .collect::<Vec<_>>()
-        .join(", ");
+        .collect::<Vec<_>>();
     let next_commands = vec![
         format!(
             "hoi4skill run-work-package --mod-root {} --package {} --execute --game-root <HOI4 root>",
@@ -3239,22 +3236,23 @@ pub fn work_package_repair_apply_report_json(
             mod_root.display()
         ),
     ];
-    format!(
-        "{{\n  \"schema\": \"hoi4skill.work_package_repair_apply.v1\",\n  \"status\": {},\n  \"final_files_written\": false,\n  \"executed\": {},\n  \"execution_status\": {},\n  \"mod_root\": {},\n  \"package\": {},\n  \"repair_bundle\": {},\n  \"repair_input\": {},\n  \"output_dir\": {},\n  \"written_inputs\": [{}],\n  \"execution_report\": {},\n  \"execution_repair_bundle\": {},\n  \"anti_hallucination_rule\": {},\n  \"next_commands\": {}\n}}\n",
-        json_str(if executed { execution_status } else { "applied" }),
-        json_bool(executed),
-        json_str(execution_status),
-        json_str(&mod_root.display().to_string()),
-        json_str(package_id),
-        json_str(&repair_bundle.display().to_string()),
-        json_str(&repair_input.display().to_string()),
-        json_str(&output_dir.display().to_string()),
-        written_json,
-        json_str(&output_dir.join("execution_report.json").display().to_string()),
-        json_optional_str(execution_repair_bundle),
-        json_str("AI repair output may update only work-package input templates; final HOI4 files remain writer-owned and must pass strict validation."),
-        json_array(&next_commands),
-    )
+    json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.work_package_repair_apply.v1",
+        "status" => if executed { execution_status } else { "applied" },
+        "final_files_written" => false,
+        "executed" => executed,
+        "execution_status" => execution_status,
+        "mod_root" => mod_root.to_string_lossy(),
+        "package" => package_id,
+        "repair_bundle" => repair_bundle.to_string_lossy(),
+        "repair_input" => repair_input.to_string_lossy(),
+        "output_dir" => output_dir.to_string_lossy(),
+        "written_inputs" => json::embedded_rows(&written_json),
+        "execution_report" => output_dir.join("execution_report.json").to_string_lossy(),
+        "execution_repair_bundle" => execution_repair_bundle,
+        "anti_hallucination_rule" => "AI repair output may update only work-package input templates; final HOI4 files remain writer-owned and must pass strict validation.",
+        "next_commands" => next_commands,
+    })
 }
 
 pub fn collect_large_mod_production_workflow_changed_files(
@@ -3347,34 +3345,34 @@ pub fn large_mod_production_workflow_report(
             gate_output.display()
         ),
     ];
-    format!(
-        "{{\n  \"schema\": \"hoi4skill.large_mod_production_workflow.v1\",\n  \"status\": {},\n  \"ok\": {},\n  \"mod_root\": {},\n  \"game_root\": {},\n  \"run_status\": {},\n  \"evidence_status\": {},\n  \"gate_status\": {},\n  \"semiauto_ready\": {},\n  \"release_ready\": {},\n  \"changed_count\": {},\n  \"changed_files\": {},\n  \"run_report\": {},\n  \"changed_list\": {},\n  \"evidence_report\": {},\n  \"production_gate_report\": {},\n  \"delivery_artifacts\": {},\n  \"run_error\": {},\n  \"evidence_error\": {},\n  \"gate_error\": {},\n  \"next_commands\": {},\n  \"stop_conditions\": {}\n}}\n",
-        json_str(status),
-        json_bool(run_error.is_none() && evidence_error.is_none() && gate_error.is_none()),
-        json_str(&mod_root.display().to_string()),
-        json_optional_str(game_root.map(|path| path.display().to_string()).as_deref()),
-        json_optional_str(run_text.as_deref().and_then(|text| status_json_string_field(text, "status")).as_deref()),
-        json_optional_str(evidence_text.as_deref().and_then(|text| status_json_string_field(text, "status")).as_deref()),
-        json_optional_str(gate_text.as_deref().and_then(|text| status_json_string_field(text, "status")).as_deref()),
-        json_bool(semiauto_ready),
-        json_bool(release_ready),
-        changed_files.len(),
-        json_array(changed_files),
-        json_str(&run_output.display().to_string()),
-        json_str(&changed_output.display().to_string()),
-        json_str(&evidence_output.display().to_string()),
-        json_str(&gate_output.display().to_string()),
-        json_array(&artifacts),
-        json_optional_str(run_error),
-        json_optional_str(evidence_error),
-        json_optional_str(gate_error),
-        json_array(&next_commands),
-        json_array(&[
-            "Do not claim release_ready unless production_gate_report has release_ready=true.".to_string(),
-            "If evidence_failed, open evidence_report and repair_bundle artifacts before rerunning execution.".to_string(),
-            "Changed-only validation must use changed_list so old large-mod errors do not mask new authoring bugs.".to_string()
-        ])
-    )
+    json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.large_mod_production_workflow.v1",
+        "status" => status,
+        "ok" => run_error.is_none() && evidence_error.is_none() && gate_error.is_none(),
+        "mod_root" => mod_root.to_string_lossy(),
+        "game_root" => game_root.map(|path| path.to_string_lossy()).as_deref(),
+        "run_status" => run_text.as_deref().and_then(|text| status_json_string_field(text, "status")).as_deref(),
+        "evidence_status" => evidence_text.as_deref().and_then(|text| status_json_string_field(text, "status")).as_deref(),
+        "gate_status" => gate_text.as_deref().and_then(|text| status_json_string_field(text, "status")).as_deref(),
+        "semiauto_ready" => semiauto_ready,
+        "release_ready" => release_ready,
+        "changed_count" => changed_files.len(),
+        "changed_files" => changed_files,
+        "run_report" => run_output.to_string_lossy(),
+        "changed_list" => changed_output.to_string_lossy(),
+        "evidence_report" => evidence_output.to_string_lossy(),
+        "production_gate_report" => gate_output.to_string_lossy(),
+        "delivery_artifacts" => artifacts,
+        "run_error" => run_error,
+        "evidence_error" => evidence_error,
+        "gate_error" => gate_error,
+        "next_commands" => next_commands,
+        "stop_conditions" => [
+            "Do not claim release_ready unless production_gate_report has release_ready=true.",
+            "If evidence_failed, open evidence_report and repair_bundle artifacts before rerunning execution.",
+            "Changed-only validation must use changed_list so old large-mod errors do not mask new authoring bugs.",
+        ],
+    })
 }
 
 pub fn large_mod_repair_workflow_report(
@@ -3463,35 +3461,35 @@ pub fn large_mod_repair_workflow_report(
             production_output.display()
         ),
     ];
-    format!(
-        "{{\n  \"schema\": \"hoi4skill.large_mod_repair_workflow.v1\",\n  \"status\": {},\n  \"ok\": {},\n  \"executed\": {},\n  \"mod_root\": {},\n  \"game_root\": {},\n  \"repair_queue_status\": {},\n  \"repair_apply_status\": {},\n  \"repair_cycle_status\": {},\n  \"production_status\": {},\n  \"semiauto_ready\": {},\n  \"release_ready\": {},\n  \"input_repair_queue\": {},\n  \"repair_queue_apply\": {},\n  \"repair_cycle\": {},\n  \"production_workflow\": {},\n  \"delivery_artifacts\": {},\n  \"repair_queue_error\": {},\n  \"repair_apply_error\": {},\n  \"repair_cycle_error\": {},\n  \"production_error\": {},\n  \"next_commands\": {},\n  \"stop_conditions\": {}\n}}\n",
-        json_str(status),
-        json_bool(ok),
-        json_bool(executed),
-        json_str(&mod_root.display().to_string()),
-        json_optional_str(game_root.map(|path| path.display().to_string()).as_deref()),
-        json_optional_str(repair_queue_status.as_deref()),
-        json_optional_str(apply_status.as_deref()),
-        json_optional_str(repair_cycle_status.as_deref()),
-        json_optional_str(production_status.as_deref()),
-        json_bool(semiauto_ready),
-        json_bool(release_ready),
-        json_str(&repair_queue_output.display().to_string()),
-        json_str(&apply_output.display().to_string()),
-        json_str(&repair_cycle_output.display().to_string()),
-        json_str(&production_output.display().to_string()),
-        json_array(&artifacts),
-        json_optional_str(repair_queue_error),
-        json_optional_str(apply_error),
-        json_optional_str(repair_cycle_error),
-        json_optional_str(production_error),
-        json_array(&next_commands),
-        json_array(&[
-            "Do not accept direct Clausewitz patches from AI repair output; only hoi4skill-input fenced blocks are allowed.".to_string(),
-            "If repair_apply_status is needs_context_evidence, run context evidence verification before asking the AI to write repair input.".to_string(),
-            "If production_status is needs_review, inspect production_workflow and production_gate before claiming KXC-scale readiness.".to_string(),
-        ])
-    )
+    json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.large_mod_repair_workflow.v1",
+        "status" => status,
+        "ok" => ok,
+        "executed" => executed,
+        "mod_root" => mod_root.to_string_lossy(),
+        "game_root" => game_root.map(|path| path.to_string_lossy()).as_deref(),
+        "repair_queue_status" => repair_queue_status.as_deref(),
+        "repair_apply_status" => apply_status.as_deref(),
+        "repair_cycle_status" => repair_cycle_status.as_deref(),
+        "production_status" => production_status.as_deref(),
+        "semiauto_ready" => semiauto_ready,
+        "release_ready" => release_ready,
+        "input_repair_queue" => repair_queue_output.to_string_lossy(),
+        "repair_queue_apply" => apply_output.to_string_lossy(),
+        "repair_cycle" => repair_cycle_output.to_string_lossy(),
+        "production_workflow" => production_output.to_string_lossy(),
+        "delivery_artifacts" => artifacts,
+        "repair_queue_error" => repair_queue_error,
+        "repair_apply_error" => apply_error,
+        "repair_cycle_error" => repair_cycle_error,
+        "production_error" => production_error,
+        "next_commands" => next_commands,
+        "stop_conditions" => [
+            "Do not accept direct Clausewitz patches from AI repair output; only hoi4skill-input fenced blocks are allowed.",
+            "If repair_apply_status is needs_context_evidence, run context evidence verification before asking the AI to write repair input.",
+            "If production_status is needs_review, inspect production_workflow and production_gate before claiming KXC-scale readiness.",
+        ],
+    })
 }
 
 pub fn large_mod_build_workflow_report(
@@ -3585,34 +3583,34 @@ pub fn large_mod_build_workflow_report(
             production_output.display()
         ),
     ];
-    format!(
-        "{{\n  \"schema\": \"hoi4skill.large_mod_build_workflow.v1\",\n  \"status\": {},\n  \"ok\": {},\n  \"mod_root\": {},\n  \"author_status\": {},\n  \"repair_status\": {},\n  \"production_status\": {},\n  \"acceptance_status\": {},\n  \"author_semiauto_ready\": {},\n  \"repair_ready\": {},\n  \"semiauto_ready\": {},\n  \"release_ready\": {},\n  \"author_workflow\": {},\n  \"repair_workflow\": {},\n  \"production_workflow\": {},\n  \"acceptance_report\": {},\n  \"delivery_artifacts\": {},\n  \"author_error\": {},\n  \"repair_or_production_error\": {},\n  \"acceptance_error\": {},\n  \"next_commands\": {},\n  \"stop_conditions\": {}\n}}\n",
-        json_str(status),
-        json_bool(author_error.is_none() && repair_error.is_none() && acceptance_error.is_none()),
-        json_str(&mod_root.display().to_string()),
-        json_optional_str(author_status.as_deref()),
-        json_optional_str(repair_status.as_deref()),
-        json_optional_str(production_status.as_deref()),
-        json_optional_str(acceptance_status.as_deref()),
-        json_bool(author_ready),
-        json_bool(repair_ready),
-        json_bool(semiauto_ready),
-        json_bool(release_ready),
-        json_str(&author_output.display().to_string()),
-        json_str(&repair_output.display().to_string()),
-        json_str(&production_output.display().to_string()),
-        json_str(&acceptance_output.display().to_string()),
-        json_array(&artifacts),
-        json_optional_str(author_error),
-        json_optional_str(repair_error),
-        json_optional_str(acceptance_error),
-        json_array(&next_commands),
-        json_array(&[
-            "Do not treat build_workflow ok=true as release readiness; require semiauto_ready or release_ready for acceptance.".to_string(),
-            "Use repair-input-dir only for AI repair fenced blocks; user Word/Excel/txt sources belong to input-dir or repeated input.".to_string(),
-            "If production_status is needs_review, inspect production_workflow and production_gate before continuing.".to_string(),
-        ])
-    )
+    json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.large_mod_build_workflow.v1",
+        "status" => status,
+        "ok" => author_error.is_none() && repair_error.is_none() && acceptance_error.is_none(),
+        "mod_root" => mod_root.to_string_lossy(),
+        "author_status" => author_status.as_deref(),
+        "repair_status" => repair_status.as_deref(),
+        "production_status" => production_status.as_deref(),
+        "acceptance_status" => acceptance_status.as_deref(),
+        "author_semiauto_ready" => author_ready,
+        "repair_ready" => repair_ready,
+        "semiauto_ready" => semiauto_ready,
+        "release_ready" => release_ready,
+        "author_workflow" => author_output.to_string_lossy(),
+        "repair_workflow" => repair_output.to_string_lossy(),
+        "production_workflow" => production_output.to_string_lossy(),
+        "acceptance_report" => acceptance_output.to_string_lossy(),
+        "delivery_artifacts" => artifacts,
+        "author_error" => author_error,
+        "repair_or_production_error" => repair_error,
+        "acceptance_error" => acceptance_error,
+        "next_commands" => next_commands,
+        "stop_conditions" => [
+            "Do not treat build_workflow ok=true as release readiness; require semiauto_ready or release_ready for acceptance.",
+            "Use repair-input-dir only for AI repair fenced blocks; user Word/Excel/txt sources belong to input-dir or repeated input.",
+            "If production_status is needs_review, inspect production_workflow and production_gate before continuing.",
+        ],
+    })
 }
 
 pub fn large_mod_build_acceptance_json(
@@ -3883,57 +3881,57 @@ pub fn large_mod_build_acceptance_json(
         .unwrap_or_else(|| "ready_for_next_large_mod_gate".to_string());
     let ok = blockers.is_empty();
     let status = if ok { "ok" } else { "blocked" };
-    format!(
-        "{{\n  \"schema\": \"hoi4skill.large_mod_build_acceptance.v1\",\n  \"status\": {},\n  \"ok\": {},\n  \"mod_root\": {},\n  \"require_six_lanes\": {},\n  \"require_ready\": {},\n  \"require_final_validation\": {},\n  \"semiauto_ready\": {},\n  \"release_ready\": {},\n  \"lane_completion_percent\": {},\n  \"input_mode_completion_percent\": {},\n  \"gate_completion_percent\": {},\n  \"overall_completion_percent\": {},\n  \"next_required_action\": {},\n  \"validation_present\": {},\n  \"validation_ok\": {},\n  \"strict_code_index\": {},\n  \"validation_report\": {},\n  \"validation_issue_fields\": {},\n  \"text_alignment_present\": {},\n  \"text_alignment_ok\": {},\n  \"text_alignment_report\": {},\n  \"text_alignment_issue_fields\": {},\n  \"build_report\": {},\n  \"author_report\": {},\n  \"repair_report\": {},\n  \"production_report\": {},\n  \"request_sources_report\": {},\n  \"request_file\": {},\n  \"source_kinds\": {},\n  \"required_input_kinds\": {},\n  \"missing_required_input_kinds\": {},\n  \"has_word_input\": {},\n  \"has_excel_input\": {},\n  \"has_plain_text_input\": {},\n  \"has_table_text_input\": {},\n  \"source_lanes\": {},\n  \"required_lanes\": {},\n  \"missing_required_lanes\": {},\n  \"raw_table_leak\": {},\n  \"blocking_count\": {},\n  \"blockers\": {},\n  \"stop_conditions\": {}\n}}\n",
-        json_str(status),
-        json_bool(ok),
-        json_str(&mod_root.display().to_string()),
-        json_bool(require_six_lanes),
-        json_bool(require_ready),
-        json_bool(require_final_validation),
-        json_bool(semiauto_ready),
-        json_bool(release_ready),
-        lane_completion_percent,
-        input_mode_completion_percent,
-        gate_completion_percent,
-        overall_completion_percent,
-        json_str(&next_required_action),
-        json_bool(validation_present),
-        json_bool(validation_ok),
-        json_bool(strict_code_index),
-        json_str(&validation_report.display().to_string()),
-        json_array(&validation_issue_fields),
-        json_bool(text_alignment_present),
-        json_bool(text_alignment_ok),
-        json_str(&text_alignment_report.display().to_string()),
-        json_array(&text_alignment_issue_fields),
-        json_str(&build_report.display().to_string()),
-        json_str(&author_report.display().to_string()),
-        json_str(&repair_report.display().to_string()),
-        json_str(&production_report.display().to_string()),
-        json_str(&source_report.display().to_string()),
-        json_str(&request_file.display().to_string()),
-        json_array(&source_kinds),
-        json_array(required_input_kinds),
-        json_array(&missing_input_kinds),
-        json_bool(source_kinds.iter().any(|kind| kind == "docx_word")),
-        json_bool(source_kinds.iter().any(|kind| kind == "xlsx_excel")),
-        json_bool(source_kinds.iter().any(|kind| kind == "plain_text")),
-        json_bool(source_kinds.iter().any(|kind| kind == "table_text")),
-        json_array(&source_lanes),
-        json_array(&required_lanes),
-        json_array(&missing_lanes),
-        json_bool(raw_table_leak),
-        blockers.len(),
-        json_array(&blockers),
-        json_array(&[
-            "Do not accept a build if raw_table_leak=true; table inputs must be converted into lane text before authoring.".to_string(),
-            "Use --require-six-lanes for KXC/MDARD-scale content acceptance across focus, event, decision, national_spirit, dynamic_modifier, and localisation.".to_string(),
-            "Use --require-large-mod-inputs when acceptance must prove Word, Excel, and plain-text source ingestion were exercised.".to_string(),
-            "Use --require-ready only when production_gate semiauto_ready or release_ready is required.".to_string(),
-            "Use --require-final-validation when generated code must prove strict_code_index validation and text alignment before acceptance.".to_string(),
-        ])
-    )
+    json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.large_mod_build_acceptance.v1",
+        "status" => status,
+        "ok" => ok,
+        "mod_root" => mod_root.to_string_lossy(),
+        "require_six_lanes" => require_six_lanes,
+        "require_ready" => require_ready,
+        "require_final_validation" => require_final_validation,
+        "semiauto_ready" => semiauto_ready,
+        "release_ready" => release_ready,
+        "lane_completion_percent" => lane_completion_percent,
+        "input_mode_completion_percent" => input_mode_completion_percent,
+        "gate_completion_percent" => gate_completion_percent,
+        "overall_completion_percent" => overall_completion_percent,
+        "next_required_action" => next_required_action,
+        "validation_present" => validation_present,
+        "validation_ok" => validation_ok,
+        "strict_code_index" => strict_code_index,
+        "validation_report" => validation_report.to_string_lossy(),
+        "validation_issue_fields" => validation_issue_fields,
+        "text_alignment_present" => text_alignment_present,
+        "text_alignment_ok" => text_alignment_ok,
+        "text_alignment_report" => text_alignment_report.to_string_lossy(),
+        "text_alignment_issue_fields" => text_alignment_issue_fields,
+        "build_report" => build_report.to_string_lossy(),
+        "author_report" => author_report.to_string_lossy(),
+        "repair_report" => repair_report.to_string_lossy(),
+        "production_report" => production_report.to_string_lossy(),
+        "request_sources_report" => source_report.to_string_lossy(),
+        "request_file" => request_file.to_string_lossy(),
+        "source_kinds" => source_kinds,
+        "required_input_kinds" => required_input_kinds,
+        "missing_required_input_kinds" => missing_input_kinds,
+        "has_word_input" => source_kinds.iter().any(|kind| kind == "docx_word"),
+        "has_excel_input" => source_kinds.iter().any(|kind| kind == "xlsx_excel"),
+        "has_plain_text_input" => source_kinds.iter().any(|kind| kind == "plain_text"),
+        "has_table_text_input" => source_kinds.iter().any(|kind| kind == "table_text"),
+        "source_lanes" => source_lanes,
+        "required_lanes" => required_lanes,
+        "missing_required_lanes" => missing_lanes,
+        "raw_table_leak" => raw_table_leak,
+        "blocking_count" => blockers.len(),
+        "blockers" => blockers,
+        "stop_conditions" => [
+            "Do not accept a build if raw_table_leak=true; table inputs must be converted into lane text before authoring.",
+            "Use --require-six-lanes for KXC/MDARD-scale content acceptance across focus, event, decision, national_spirit, dynamic_modifier, and localisation.",
+            "Use --require-large-mod-inputs when acceptance must prove Word, Excel, and plain-text source ingestion were exercised.",
+            "Use --require-ready only when production_gate semiauto_ready or release_ready is required.",
+            "Use --require-final-validation when generated code must prove strict_code_index validation and text alignment before acceptance.",
+        ],
+    })
 }
 
 pub(super) fn percentage(done: usize, total: usize) -> usize {
@@ -4065,25 +4063,32 @@ pub fn large_mod_build_acceptance_repair_manifest_json(
     } else {
         "needs_context_evidence"
     };
-    format!(
-        "{{\n  \"schema\": \"hoi4skill.large_mod_build_acceptance_repair.v1\",\n  \"status\": {},\n  \"mod_root\": {},\n  \"acceptance_report\": {},\n  \"output_dir\": {},\n  \"retrieval_status\": {},\n  \"blocking_count\": {},\n  \"blockers\": {},\n  \"queries\": {},\n  \"artifacts\": [\n    {{\"name\": \"retrieved_context_json\", \"path\": {}}},\n    {{\"name\": \"retrieved_context_markdown\", \"path\": {}}},\n    {{\"name\": \"ai_repair_prompt\", \"path\": {}}}\n  ],\n  \"stop_conditions\": {}\n}}\n",
-        json_str(status),
-        json_str(&mod_root.display().to_string()),
-        json_str(&acceptance_report.display().to_string()),
-        json_str(&output_dir.display().to_string()),
-        json_str(retrieval_status),
-        blockers.len(),
-        json_array(blockers),
-        json_array(queries),
-        json_str(&context_json.display().to_string()),
-        json_str(&context_markdown.display().to_string()),
-        json_str(&prompt_markdown.display().to_string()),
-        json_array(&[
-            "Do not repair acceptance blockers without local code evidence or explicit user evidence.".to_string(),
-            "Do not bypass build acceptance by disabling strict validation, text alignment, or six-lane checks.".to_string(),
-            "After AI repair, rerun build acceptance with --fail-on-blockers.".to_string(),
-        ])
-    )
+    json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.large_mod_build_acceptance_repair.v1",
+        "status" => status,
+        "mod_root" => mod_root.to_string_lossy(),
+        "acceptance_report" => acceptance_report.to_string_lossy(),
+        "output_dir" => output_dir.to_string_lossy(),
+        "retrieval_status" => retrieval_status,
+        "blocking_count" => blockers.len(),
+        "blockers" => blockers,
+        "queries" => queries,
+        "artifacts" => [json::record!({
+            "name": "retrieved_context_json",
+            "path": context_json.to_string_lossy(),
+        }), json::record!({
+            "name": "retrieved_context_markdown",
+            "path": context_markdown.to_string_lossy(),
+        }), json::record!({
+            "name": "ai_repair_prompt",
+            "path": prompt_markdown.to_string_lossy(),
+        })],
+        "stop_conditions" => [
+            "Do not repair acceptance blockers without local code evidence or explicit user evidence.",
+            "Do not bypass build acceptance by disabling strict validation, text alignment, or six-lane checks.",
+            "After AI repair, rerun build acceptance with --fail-on-blockers.",
+        ],
+    })
 }
 
 pub(super) fn large_mod_acceptance_validation_schema_ok(text: &str) -> bool {
@@ -4258,37 +4263,37 @@ pub fn large_mod_author_workflow_report(
             mod_root.display()
         ),
     ];
-    format!(
-        "{{\n  \"schema\": \"hoi4skill.large_mod_author_workflow.v1\",\n  \"status\": {},\n  \"ok\": {},\n  \"mod_root\": {},\n  \"supported_input_modes\": {},\n  \"required_content_lanes\": {},\n  \"six_lane_dispatch_ready\": {},\n  \"semiauto_ready\": {},\n  \"author_status\": {},\n  \"gate_status\": {},\n  \"author_report\": {},\n  \"semiauto_gate_report\": {},\n  \"semiauto_gate_markdown\": {},\n  \"delivery_artifacts\": {},\n  \"author_error\": {},\n  \"gate_error\": {},\n  \"next_commands\": {},\n  \"stop_conditions\": {}\n}}\n",
-        json_str(status),
-        json_bool(author_error.is_none() && gate_error.is_none()),
-        json_str(&mod_root.display().to_string()),
-        json_array(&[
-            "plain_text".to_string(),
-            "docx_word".to_string(),
-            "xlsx_excel".to_string(),
-            "csv_table".to_string(),
-            "input_directory".to_string(),
-            "multi_file_bundle".to_string()
-        ]),
-        json_array(&large_mod_content_family_ids()),
-        json_bool(six_lane_ready),
-        json_bool(semiauto_ready),
-        json_optional_str(author_status.as_deref()),
-        json_optional_str(gate_status.as_deref()),
-        json_str(&author_output.display().to_string()),
-        json_str(&gate_output.display().to_string()),
-        json_str(&gate_markdown.display().to_string()),
-        json_array(&artifacts),
-        json_optional_str(author_error),
-        json_optional_str(gate_error),
-        json_array(&next_commands),
-        json_array(&[
-            "Do not run large-mod batch execution until semiauto_ready is true or the input_repair_queue has been handled.".to_string(),
-            "Word, Excel, CSV, and plain-text requests must preserve user-visible titles and localisation text through text-alignment validation.".to_string(),
-            "Every generated package must keep changed-file evidence before strict validation or repair bundle application.".to_string()
-        ])
-    )
+    json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.large_mod_author_workflow.v1",
+        "status" => status,
+        "ok" => author_error.is_none() && gate_error.is_none(),
+        "mod_root" => mod_root.to_string_lossy(),
+        "supported_input_modes" => [
+            "plain_text",
+            "docx_word",
+            "xlsx_excel",
+            "csv_table",
+            "input_directory",
+            "multi_file_bundle",
+        ],
+        "required_content_lanes" => large_mod_content_family_ids(),
+        "six_lane_dispatch_ready" => six_lane_ready,
+        "semiauto_ready" => semiauto_ready,
+        "author_status" => author_status.as_deref(),
+        "gate_status" => gate_status.as_deref(),
+        "author_report" => author_output.to_string_lossy(),
+        "semiauto_gate_report" => gate_output.to_string_lossy(),
+        "semiauto_gate_markdown" => gate_markdown.to_string_lossy(),
+        "delivery_artifacts" => artifacts,
+        "author_error" => author_error,
+        "gate_error" => gate_error,
+        "next_commands" => next_commands,
+        "stop_conditions" => [
+            "Do not run large-mod batch execution until semiauto_ready is true or the input_repair_queue has been handled.",
+            "Word, Excel, CSV, and plain-text requests must preserve user-visible titles and localisation text through text-alignment validation.",
+            "Every generated package must keep changed-file evidence before strict validation or repair bundle application.",
+        ],
+    })
 }
 
 #[derive(Clone)]
@@ -4586,79 +4591,44 @@ pub fn generic_ai_output_insurance_json(
     findings: &[GenericAiOutputFinding],
     ok: bool,
 ) -> String {
-    let mut map = BTreeMap::new();
-    map.insert(
-        "schema".to_string(),
-        json_str("hoi4skill.generic_ai_output_insurance.v1"),
-    );
-    map.insert("ok".to_string(), json_bool(ok).to_string());
-    map.insert(
-        "status".to_string(),
-        json_str(if ok {
-            "ai_output_indexed"
-        } else {
-            "repair_context_required"
-        }),
-    );
-    map.insert(
-        "mod_root".to_string(),
-        json_str(&mod_root.display().to_string()),
-    );
-    map.insert(
-        "game_root".to_string(),
-        json_str(&game_root.display().to_string()),
-    );
-    map.insert(
-        "dependency_mods".to_string(),
-        json_array(
-            &dependency_mods
-                .iter()
-                .map(|path| path.display().to_string())
-                .collect::<Vec<_>>(),
-        ),
-    );
-    map.insert(
-        "source_line_count".to_string(),
-        source.lines().count().to_string(),
-    );
-    map.insert("finding_count".to_string(), findings.len().to_string());
-    map.insert("findings".to_string(), generic_ai_findings_json(findings));
-    map.insert(
-        "rules".to_string(),
-        json_array(&[
-            "unknown trigger, effect, modifier, sprite, tag, or technology is a hard error".to_string(),
-            "MIO/state/province scoped modifiers cannot be used as tag-wide national-spirit effects without indexed scope evidence".to_string(),
-            "GUI, GFX, and localisation text cannot be assembled inside gameplay effect containers".to_string(),
-            "repair context may use indexed candidates and summaries only, not official code snippets".to_string(),
-        ]),
-    );
-    map.insert(
-        "next_commands".to_string(),
-        json_array(&[
-            "fix the AI output by choosing indexed candidates or asking the user for missing registration".to_string(),
-            "rerun large-mod-ai-output-insurance --require-passed".to_string(),
-            "rerun validate --strict-code-index after writing any repaired patch".to_string(),
-        ]),
-    );
-    json_raw_object(&map)
+    json::report_object! {
+        "dependency_mods" => dependency_mods.iter().map(|path| path.to_string_lossy()).collect::<Vec<_>>(),
+        "finding_count" => findings.len(),
+        "findings" => json::embedded(&generic_ai_findings_json(findings)),
+        "game_root" => game_root.to_string_lossy(),
+        "mod_root" => mod_root.to_string_lossy(),
+        "next_commands" => [
+            "fix the AI output by choosing indexed candidates or asking the user for missing registration",
+            "rerun large-mod-ai-output-insurance --require-passed",
+            "rerun validate --strict-code-index after writing any repaired patch",
+        ],
+        "ok" => ok,
+        "rules" => [
+            "unknown trigger, effect, modifier, sprite, tag, or technology is a hard error",
+            "MIO/state/province scoped modifiers cannot be used as tag-wide national-spirit effects without indexed scope evidence",
+            "GUI, GFX, and localisation text cannot be assembled inside gameplay effect containers",
+            "repair context may use indexed candidates and summaries only, not official code snippets",
+        ],
+        "schema" => "hoi4skill.generic_ai_output_insurance.v1",
+        "source_line_count" => source.lines().count(),
+        "status" => if ok { "ai_output_indexed" } else { "repair_context_required" },
+    }
 }
 
 pub(super) fn generic_ai_findings_json(findings: &[GenericAiOutputFinding]) -> String {
-    format!(
-        "[{}]",
-        findings
+    json::report_json(
+        &findings
             .iter()
             .map(|finding| {
-                let mut map = BTreeMap::new();
-                map.insert("line".to_string(), finding.line.to_string());
-                map.insert("kind".to_string(), json_str(&finding.kind));
-                map.insert("token".to_string(), json_str(&finding.token));
-                map.insert("message".to_string(), json_str(&finding.message));
-                map.insert("candidates".to_string(), json_array(&finding.candidates));
-                json_raw_object(&map)
+                json::record!({
+                    "candidates": finding.candidates,
+                    "kind": finding.kind,
+                    "line": finding.line,
+                    "message": finding.message,
+                    "token": finding.token,
+                })
             })
-            .collect::<Vec<_>>()
-            .join(", ")
+            .collect::<Vec<_>>(),
     )
 }
 
@@ -4917,38 +4887,37 @@ pub fn large_mod_completion_audit_report_json(
     ]
     .into_iter()
     .map(|(id, requirement, passed, evidence)| {
-        format!(
-            "    {{\"id\": {}, \"requirement\": {}, \"ok\": {}, \"evidence\": {}}}",
-            json_str(id),
-            json_str(requirement),
-            json_bool(passed),
-            json_str(evidence)
-        )
+        json::report_object! {
+            "id" => id,
+            "requirement" => requirement,
+            "ok" => passed,
+            "evidence" => evidence,
+        }
     })
     .collect::<Vec<_>>();
-    format!(
-        "{{\n  \"schema\": \"hoi4skill.large_mod_completion_audit.v1\",\n  \"status\": {},\n  \"ok\": {},\n  \"progress_percent\": {},\n  \"output_dir\": {},\n  \"target_mod_root\": {},\n  \"game_root\": {},\n  \"game_root_detected\": {},\n  \"real_readiness_report\": {},\n  \"capability_report\": {},\n  \"user_request_report\": {},\n  \"phase_report\": {},\n  \"real_readiness_error\": {},\n  \"user_request_error\": {},\n  \"phase_error\": {},\n  \"objective_acceptance\": [\n{}\n  ],\n  \"stop_conditions\": {}\n}}\n",
-        json_str(if audit.ok() { "passed" } else { "failed" }),
-        json_bool(audit.ok()),
-        if audit.ok() { 100 } else { 99 },
-        json_str(&output_dir.display().to_string()),
-        json_str(&target_mod_root.display().to_string()),
-        json_str(&game_root.display().to_string()),
-        json_bool(game_root_detected),
-        json_str(&real_report.display().to_string()),
-        json_str(&capability_report.display().to_string()),
-        json_str(&user_report.display().to_string()),
-        json_str(&phase_report.display().to_string()),
-        json_optional_str(real_error),
-        json_optional_str(user_error),
-        json_optional_str(phase_error),
-        checks.join(",\n"),
-        json_array(&[
-            "Completion audit is valid only for the target/game-root pair in this report.".to_string(),
-            "Actual writes to a real KXC/MDARD mod must still use the same Rust writer/final-check path and preserve unrelated files.".to_string(),
-            "Do not accept AI-authored raw Clausewitz when any objective_acceptance item is false.".to_string(),
-        ])
-    )
+    json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.large_mod_completion_audit.v1",
+        "status" => if audit.ok() { "passed" } else { "failed" },
+        "ok" => audit.ok(),
+        "progress_percent" => if audit.ok() { 100 } else { 99 },
+        "output_dir" => output_dir.to_string_lossy(),
+        "target_mod_root" => target_mod_root.to_string_lossy(),
+        "game_root" => game_root.to_string_lossy(),
+        "game_root_detected" => game_root_detected,
+        "real_readiness_report" => real_report.to_string_lossy(),
+        "capability_report" => capability_report.to_string_lossy(),
+        "user_request_report" => user_report.to_string_lossy(),
+        "phase_report" => phase_report.to_string_lossy(),
+        "real_readiness_error" => real_error,
+        "user_request_error" => user_error,
+        "phase_error" => phase_error,
+        "objective_acceptance" => json::embedded_rows(&checks),
+        "stop_conditions" => [
+            "Completion audit is valid only for the target/game-root pair in this report.",
+            "Actual writes to a real KXC/MDARD mod must still use the same Rust writer/final-check path and preserve unrelated files.",
+            "Do not accept AI-authored raw Clausewitz when any objective_acceptance item is false.",
+        ],
+    })
 }
 
 pub fn phase_ready(text: &str, phase: &str) -> bool {

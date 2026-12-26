@@ -112,11 +112,11 @@ pub fn semantic_repair_candidates(
         .into_iter()
         .take(limit)
         .map(|candidate| {
-            format!(
-                "{{\"kind\": {}, \"symbol\": {}, \"source\": \"local_code_index\"}}",
-                json_str(kind),
-                json_str(&candidate)
-            )
+            json::report_object! {
+                "kind" => kind,
+                "symbol" => candidate,
+                "source" => "local_code_index",
+            }
         })
         .collect())
 }
@@ -243,14 +243,13 @@ pub fn weak_ai_regression_cases() -> Vec<WeakAiRegressionCase> {
 }
 
 pub fn weak_ai_regression_case_json(case: &WeakAiRegressionCase) -> String {
-    format!(
-        "    {{\"id\": {}, \"lane\": {}, \"bad_input\": {}, \"expected_blocker\": {}, \"repair_gate\": {}}}",
-        json_str(case.id),
-        json_str(case.lane),
-        json_str(case.bad_input),
-        json_str(case.expected_blocker),
-        json_str(case.repair_gate)
-    )
+    json::report_object! {
+        "id" => case.id,
+        "lane" => case.lane,
+        "bad_input" => case.bad_input,
+        "expected_blocker" => case.expected_blocker,
+        "repair_gate" => case.repair_gate,
+    }
 }
 
 pub struct SymbolAuditRow {
@@ -322,16 +321,15 @@ pub fn render_symbol_registration_audit_json(
     rows: &[SymbolAuditRow],
     missing_count: usize,
 ) -> String {
-    format!(
-        "{{\n  \"schema\": {},\n  \"ok\": {},\n  \"status\": {},\n  \"kind\": {},\n  \"symbol_count\": {},\n  \"missing_count\": {},\n  \"symbols\": [{}]\n}}\n",
-        json_str("hoi4skill.symbol_registration_audit.v1"),
-        json_bool(missing_count == 0),
-        json_str(if missing_count == 0 { "registered" } else { "missing_symbols" }),
-        json_str(kind),
-        rows.len(),
-        missing_count,
-        render_symbol_rows(rows)
-    )
+    json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.symbol_registration_audit.v1",
+        "ok" => missing_count == 0,
+        "status" => if missing_count == 0 { "registered" } else { "missing_symbols" },
+        "kind" => kind,
+        "symbol_count" => rows.len(),
+        "missing_count" => missing_count,
+        "symbols" => json::embedded_rows(&render_symbol_rows(rows)),
+    })
 }
 
 pub fn render_condition_plan_json(
@@ -339,31 +337,28 @@ pub fn render_condition_plan_json(
     missing_count: usize,
     context: Option<&str>,
 ) -> String {
-    format!(
-        "{{\n  \"schema\": {},\n  \"ok\": {},\n  \"status\": {},\n  \"context\": {},\n  \"legal_contexts\": {},\n  \"missing_count\": {},\n  \"conditions\": [{}]\n}}\n",
-        json_str("hoi4skill.condition_plan.v1"),
-        json_bool(missing_count == 0),
-        json_str(if missing_count == 0 { "conditions_registered" } else { "missing_conditions" }),
-        json_optional_str(context),
-        json_array(&["trigger".to_string(), "available".to_string(), "visible".to_string(), "limit".to_string()]),
-        missing_count,
-        render_symbol_rows(rows)
-    )
+    json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.condition_plan.v1",
+        "ok" => missing_count == 0,
+        "status" => if missing_count == 0 { "conditions_registered" } else { "missing_conditions" },
+        "context" => context,
+        "legal_contexts" => ["trigger", "available", "visible", "limit"],
+        "missing_count" => missing_count,
+        "conditions" => json::embedded_rows(&render_symbol_rows(rows)),
+    })
 }
 
-fn render_symbol_rows(rows: &[SymbolAuditRow]) -> String {
+fn render_symbol_rows(rows: &[SymbolAuditRow]) -> Vec<String> {
     rows.iter()
         .map(|row| {
-            format!(
-                "{{\"symbol\": {}, \"kind\": {}, \"registered\": {}, \"suggestions\": {}}}",
-                json_str(&row.symbol),
-                json_str(&row.kind),
-                json_bool(row.ok),
-                json_array(&row.suggestions)
-            )
+            json::report_object! {
+                "symbol" => row.symbol,
+                "kind" => row.kind,
+                "registered" => row.ok,
+                "suggestions" => row.suggestions,
+            }
         })
         .collect::<Vec<_>>()
-        .join(", ")
 }
 
 pub fn classify_modifier_scope(modifier: &str) -> &'static str {

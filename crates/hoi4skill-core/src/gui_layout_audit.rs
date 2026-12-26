@@ -429,30 +429,28 @@ pub fn gui_layout_audit_json(
         .iter()
         .take(max_items)
         .map(|finding| {
-            format!(
-                "{{\"classification\": {}, \"code\": {}, \"file\": {}, \"line\": {}, \"object\": {}, \"detail\": {}}}",
-                json_str(finding.classification),
-                json_str(finding.code),
-                json_str(&finding.file),
-                finding.line.map(|line| line.to_string()).unwrap_or_else(|| "null".to_string()),
-                json_optional_str(finding.object.as_deref()),
-                json_str(&finding.detail),
-            )
+            json::report_object! {
+                "classification" => finding.classification,
+                "code" => finding.code,
+                "file" => finding.file,
+                "line" => finding.line,
+                "object" => finding.object.as_deref(),
+                "detail" => finding.detail,
+            }
         })
-        .collect::<Vec<_>>()
-        .join(", ");
-    format!(
-        "{{\n  \"schema\": \"hoi4skill.gui_layout_audit.v1\",\n  \"ok\": {},\n  \"status\": {},\n  \"mod_root\": {},\n  \"input\": {},\n  \"input_kind\": {},\n  \"runtime_log\": {},\n  \"confirmed_missing_count\": {},\n  \"parser_gap_count\": {},\n  \"runtime_layout_required_count\": {},\n  \"finding_count\": {},\n  \"findings\": [{}]\n}}\n",
-        json_bool(ok),
-        json_str(if ok { "passed" } else { "layout_attention_required" }),
-        json_str(&resolved.root.display().to_string()),
-        json_str(&resolved.input.display().to_string()),
-        json_str(&resolved.input_kind),
-        json_optional_str(runtime_log.map(|path| path.display().to_string()).as_deref()),
-        confirmed_count,
-        parser_gap_count,
-        runtime_required_count,
-        findings.len(),
-        items,
-    )
+        .collect::<Vec<_>>();
+    json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.gui_layout_audit.v1",
+        "ok" => ok,
+        "status" => if ok { "passed" } else { "layout_attention_required" },
+        "mod_root" => resolved.root.to_string_lossy(),
+        "input" => resolved.input.to_string_lossy(),
+        "input_kind" => resolved.input_kind,
+        "runtime_log" => runtime_log.map(|path| path.to_string_lossy()).as_deref(),
+        "confirmed_missing_count" => confirmed_count,
+        "parser_gap_count" => parser_gap_count,
+        "runtime_layout_required_count" => runtime_required_count,
+        "finding_count" => findings.len(),
+        "findings" => json::embedded_rows(&items),
+    })
 }

@@ -351,48 +351,40 @@ pub fn common_coverage_json(
         .iter()
         .filter(|row| row.coverage_level == "none")
         .count();
-    format!(
-        "{{\n  \"schema\": {},\n  \"ok\": {},\n  \"status\": {},\n  \"game_root\": {},\n  \"target_mod_root\": {},\n  \"parent_mod_roots\": {},\n  \"common_dir_count\": {},\n  \"counts\": {{\"writer\": {}, \"planner\": {}, \"index_only\": {}, \"route_only\": {}, \"none\": {}}},\n  \"rows\": [{}],\n  \"blockers\": {},\n  \"rule\": {}\n}}\n",
-        json_str("hoi4skill.common_coverage_audit.v1"),
-        json_bool(ok),
-        json_str(if ok { "common_coverage_ready" } else { "common_coverage_blocked" }),
-        json_str(&game_root.display().to_string()),
-        json_str(&target_root.display().to_string()),
-        json_array(
-            &parent_roots
-                .iter()
-                .map(|root| root.display().to_string())
-                .collect::<Vec<_>>()
-        ),
-        rows.len(),
-        writer_count,
-        planner_count,
-        index_only_count,
-        route_only_count,
-        none_count,
-        rows.iter()
-            .map(common_coverage_row_json)
-            .collect::<Vec<_>>()
-            .join(", "),
-        json_array(blockers),
-        json_str("P16 audits actual game common directories and fails when the target mod uses a common directory with coverage_level none")
-    )
+    json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.common_coverage_audit.v1",
+        "ok" => ok,
+        "status" => if ok { "common_coverage_ready" } else { "common_coverage_blocked" },
+        "game_root" => game_root.to_string_lossy(),
+        "target_mod_root" => target_root.to_string_lossy(),
+        "parent_mod_roots" => parent_roots.iter().map(|root| root.to_string_lossy()).collect::<Vec<_>>(),
+        "common_dir_count" => rows.len(),
+        "counts" => json::record!({
+            "writer": writer_count,
+            "planner": planner_count,
+            "index_only": index_only_count,
+            "route_only": route_only_count,
+            "none": none_count,
+        }),
+        "rows" => json::embedded_rows(&rows.iter().map(common_coverage_row_json).collect::<Vec<_>>()),
+        "blockers" => blockers,
+        "rule" => "P16 audits actual game common directories and fails when the target mod uses a common directory with coverage_level none",
+    })
 }
 
 fn common_coverage_row_json(row: &CommonCoverageRow) -> String {
-    format!(
-        "{{\"dir\": {}, \"path\": {}, \"coverage_level\": {}, \"evidence\": {}, \"risk\": {}, \"recommended_action\": {}, \"game_has\": {}, \"target_has\": {}, \"parent_has\": {}, \"blocking\": {}}}",
-        json_str(&row.dir),
-        json_str(&format!("common/{}", row.dir)),
-        json_str(row.coverage_level),
-        json_array(&row.evidence),
-        json_str(row.risk),
-        json_str(row.recommended_action),
-        json_bool(row.game_has),
-        json_bool(row.target_has),
-        json_bool(row.parent_has),
-        json_bool(row.blocking),
-    )
+    json::report_object! {
+        "dir" => row.dir,
+        "path" => format!("common/{}", row.dir),
+        "coverage_level" => row.coverage_level,
+        "evidence" => row.evidence,
+        "risk" => row.risk,
+        "recommended_action" => row.recommended_action,
+        "game_has" => row.game_has,
+        "target_has" => row.target_has,
+        "parent_has" => row.parent_has,
+        "blocking" => row.blocking,
+    }
 }
 
 pub fn common_release_row(
@@ -495,48 +487,34 @@ pub fn common_release_gate_json(
     cosmetic_risks: &[String],
     repair_checklist: &[String],
 ) -> String {
-    format!(
-        "{{\n  \"schema\": {},\n  \"ok\": {},\n  \"status\": {},\n  \"game_root\": {},\n  \"target_mod_root\": {},\n  \"parent_mod_roots\": {},\n  \"target_common_dir_count\": {},\n  \"used_common_dirs\": {},\n  \"rows\": [{}],\n  \"blocking\": {},\n  \"warning\": {},\n  \"cosmetic_risk\": {},\n  \"integration_commands\": {},\n  \"ai_repair_checklist\": {},\n  \"rule\": {}\n}}\n",
-        json_str("hoi4skill.common_release_gate.v1"),
-        json_bool(ok),
-        json_str(if ok {
-            "common_release_gate_passed"
-        } else {
-            "common_release_gate_blocked"
-        }),
-        json_str(&game_root.display().to_string()),
-        json_str(&target_root.display().to_string()),
-        json_array(
-            &parent_roots
-                .iter()
-                .map(|root| root.display().to_string())
-                .collect::<Vec<_>>()
-        ),
-        rows.len(),
-        json_array(&rows.iter().map(|row| row.dir.clone()).collect::<Vec<_>>()),
-        rows.iter()
-            .map(common_release_row_json)
-            .collect::<Vec<_>>()
-            .join(", "),
-        json_array(blockers),
-        json_array(warnings),
-        json_array(cosmetic_risks),
-        json_array(integration_commands),
-        json_array(repair_checklist),
-        json_str("P22 release gate summarizes actual target common directories, separates blocking/warning/cosmetic_risk, and gives AI only verified repair entries plus retrieval commands")
-    )
+    json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.common_release_gate.v1",
+        "ok" => ok,
+        "status" => if ok { "common_release_gate_passed" } else { "common_release_gate_blocked" },
+        "game_root" => game_root.to_string_lossy(),
+        "target_mod_root" => target_root.to_string_lossy(),
+        "parent_mod_roots" => parent_roots.iter().map(|root| root.to_string_lossy()).collect::<Vec<_>>(),
+        "target_common_dir_count" => rows.len(),
+        "used_common_dirs" => rows.iter().map(|row| row.dir.clone()).collect::<Vec<_>>(),
+        "rows" => json::embedded_rows(&rows.iter().map(common_release_row_json).collect::<Vec<_>>()),
+        "blocking" => blockers,
+        "warning" => warnings,
+        "cosmetic_risk" => cosmetic_risks,
+        "integration_commands" => integration_commands,
+        "ai_repair_checklist" => repair_checklist,
+        "rule" => "P22 release gate summarizes actual target common directories, separates blocking/warning/cosmetic_risk, and gives AI only verified repair entries plus retrieval commands",
+    })
 }
 
 fn common_release_row_json(row: &CommonReleaseRow) -> String {
-    format!(
-        "{{\"dir\": {}, \"path\": {}, \"coverage_level\": {}, \"validation_command\": {}, \"remaining_risk\": {}, \"severity\": {}, \"blocking\": {}, \"repair_entry\": {}}}",
-        json_str(&row.dir),
-        json_str(&format!("common/{}", row.dir)),
-        json_str(row.coverage_level),
-        json_str(&row.validation_command),
-        json_str(&row.remaining_risk),
-        json_str(row.severity),
-        json_bool(row.blocking),
-        json_str(&row.repair_entry),
-    )
+    json::report_object! {
+        "dir" => row.dir,
+        "path" => format!("common/{}", row.dir),
+        "coverage_level" => row.coverage_level,
+        "validation_command" => row.validation_command,
+        "remaining_risk" => row.remaining_risk,
+        "severity" => row.severity,
+        "blocking" => row.blocking,
+        "repair_entry" => row.repair_entry,
+    }
 }

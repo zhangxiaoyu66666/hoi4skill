@@ -123,23 +123,17 @@ pub fn character_templates() -> Vec<CharacterTemplate> {
 }
 
 pub fn render_character_templates(templates: &[CharacterTemplate]) -> String {
-    templates
+    let rows = templates
         .iter()
         .map(|template| {
-            let fields = template
-                .required_fields
-                .iter()
-                .map(|value| (*value).to_string())
-                .collect::<Vec<_>>();
-            format!(
-                "{{\"id\": {}, \"role\": {}, \"required_fields\": {}}}",
-                json_str(template.id),
-                json_str(template.role),
-                json_array(&fields)
-            )
+            json::record!({
+                "id": template.id,
+                "role": template.role,
+                "required_fields": template.required_fields,
+            })
         })
-        .collect::<Vec<_>>()
-        .join(", ")
+        .collect::<Vec<_>>();
+    json::report_entries(&rows, false)
 }
 
 pub fn file_stem_string(path: &Path) -> String {

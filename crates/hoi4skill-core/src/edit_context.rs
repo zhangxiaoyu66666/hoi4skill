@@ -996,22 +996,22 @@ pub fn edit_context_ai_context_contract_json(
         "Write only inside allowed_edit_surface and preserve all unrelated files.".to_string(),
         "Treat every unknown_fact and blocked_until_verified item as unresolved until current local evidence proves it.".to_string(),
     ];
-    format!(
-        "{{\n  \"schema\": \"hoi4skill.ai_context_contract.v1\",\n  \"mod_root\": {},\n  \"tag\": {},\n  \"prefix\": {},\n  \"write_gate_status\": {},\n  \"strict_code_index\": {},\n  \"final_code_allowed_by_context\": {},\n  \"required_next_action\": {},\n  \"allowed_edit_surface\": {},\n  \"missing_evidence\": {},\n  \"verification_steps\": {},\n  \"unknown_facts\": {},\n  \"blocked_until_verified\": {},\n  \"ai_rules\": {}\n}}\n",
-        json_str(&mod_root.display().to_string()),
-        json_str(tag),
-        json_str(prefix),
-        json_str(write_gate.status),
-        json_bool(strict_code_index),
-        json_bool(final_code_allowed),
-        json_str(required_next_action),
-        json_array(&write_gate.allowed_edit_surface),
-        json_array(&write_gate.missing_evidence),
-        json_array(&write_gate.verification_steps),
-        json_array(unknown_facts),
-        json_array(blocked_until_verified),
-        json_array(&ai_rules),
-    )
+    json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.ai_context_contract.v1",
+        "mod_root" => mod_root.to_string_lossy(),
+        "tag" => tag,
+        "prefix" => prefix,
+        "write_gate_status" => write_gate.status,
+        "strict_code_index" => strict_code_index,
+        "final_code_allowed_by_context" => final_code_allowed,
+        "required_next_action" => required_next_action,
+        "allowed_edit_surface" => write_gate.allowed_edit_surface,
+        "missing_evidence" => write_gate.missing_evidence,
+        "verification_steps" => write_gate.verification_steps,
+        "unknown_facts" => unknown_facts,
+        "blocked_until_verified" => blocked_until_verified,
+        "ai_rules" => ai_rules,
+    })
 }
 
 pub fn render_indexed_resource_summary(index: &GameIndex, limit: usize) -> String {
@@ -1581,11 +1581,13 @@ fn edit_context_workflow_json_for_markdown(
         allow_existing_target_validation_suppression,
         has_game_index,
     ) {
-        let replacement = format!(
-            "{{\"ran\": true, \"ok\": false, \"status\": {}, \"suppressed_existing_target_errors\": true, \"detail\": {}}}",
-            json_str(workflow_validation_status(workflow_json)),
-            json_str("pre-existing target-mod validation errors omitted from edit context; prove this edit with changed-only strict validation for planned files")
-        );
+        let replacement = json::report_object! {
+            "ran" => true,
+            "ok" => false,
+            "status" => workflow_validation_status(workflow_json),
+            "suppressed_existing_target_errors" => true,
+            "detail" => "pre-existing target-mod validation errors omitted from edit context; prove this edit with changed-only strict validation for planned files",
+        };
         return replace_json_object_field(workflow_json, "validation", &replacement)
             .unwrap_or_else(|| workflow_json.to_string());
     }
@@ -1693,32 +1695,29 @@ pub fn edit_context_repair_insurance_json(
             .enumerate()
             .map(|(idx, issue)| validation_repair_item_json(idx + 1, &issue.message, index))
             .collect::<Vec<_>>()
-            .join(",\n")
     } else {
-        String::new()
+        Vec::new()
     };
     let issue_json = issues
         .iter()
         .map(|issue| {
-            format!(
-                "{{\"source\": {}, \"message\": {}}}",
-                json_str(&issue.source),
-                json_str(&issue.message)
-            )
+            json::report_object! {
+                "source" => issue.source,
+                "message" => issue.message,
+            }
         })
-        .collect::<Vec<_>>()
-        .join(", ");
-    format!(
-        "{{\n  \"schema\": \"hoi4skill.edit_context_repair_insurance.v1\",\n  \"status\": {},\n  \"strict_code_index_available\": {},\n  \"dry_run_issue_count\": {},\n  \"dry_run_issues\": [{}],\n  \"repair_items\": [\n{}\n  ],\n  \"ai_rules\": {},\n  \"next_commands\": {},\n  \"anti_hallucination_rule\": {}\n}}\n",
-        json_str(status),
-        json_bool(game_index.is_some()),
-        issues.len(),
-        issue_json,
-        repair_items,
-        json_array(&rules),
-        json_array(&next_commands),
-        json_str("A weak model may draft intent, but the CLI owns syntax, symbol lookup, final validation, and user questions for unknown mappings.")
-    )
+        .collect::<Vec<_>>();
+    json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.edit_context_repair_insurance.v1",
+        "status" => status,
+        "strict_code_index_available" => game_index.is_some(),
+        "dry_run_issue_count" => issues.len(),
+        "dry_run_issues" => json::embedded_rows(&issue_json),
+        "repair_items" => json::embedded_rows(&repair_items),
+        "ai_rules" => rules,
+        "next_commands" => next_commands,
+        "anti_hallucination_rule" => "A weak model may draft intent, but the CLI owns syntax, symbol lookup, final validation, and user questions for unknown mappings.",
+    })
 }
 
 #[derive(Clone)]

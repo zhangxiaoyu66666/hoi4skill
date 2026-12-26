@@ -337,58 +337,51 @@ pub fn ambiguity_report_json(
     questions: &[AmbiguityQuestion],
 ) -> String {
     let ok = questions.is_empty();
-    format!(
-        "{{\n  \"schema\": {},\n  \"ok\": {},\n  \"status\": {},\n  \"game_root\": {},\n  \"mod_root\": {},\n  \"text\": {},\n  \"question_count\": {},\n  \"questions\": {},\n  \"rule\": {}\n}}\n",
-        json_str("hoi4skill.ambiguity_report.v1"),
-        json_bool(ok),
-        json_str(if ok { "no_ambiguity_found" } else { "questions_required" }),
-        json_str(&game_root.display().to_string()),
-        json_optional_str(mod_root.map(|root| root.display().to_string()).as_deref()),
-        json_str(text),
-        questions.len(),
-        ambiguity_questions_json(questions),
-        json_str("unresolved candidates must be answered by the user before any code writer runs")
-    )
+    json::with_newline(json::report_object! {
+        "schema" => "hoi4skill.ambiguity_report.v1",
+        "ok" => ok,
+        "status" => if ok { "no_ambiguity_found" } else { "questions_required" },
+        "game_root" => game_root.to_string_lossy(),
+        "mod_root" => mod_root.map(|root| root.to_string_lossy()).as_deref(),
+        "text" => text,
+        "question_count" => questions.len(),
+        "questions" => json::embedded(&ambiguity_questions_json(questions)),
+        "rule" => "unresolved candidates must be answered by the user before any code writer runs",
+    })
 }
 
 fn ambiguity_questions_json(questions: &[AmbiguityQuestion]) -> String {
-    format!(
-        "[{}]",
-        questions
+    json::report_json(&json::embedded_rows(
+        &questions
             .iter()
             .map(ambiguity_question_json)
-            .collect::<Vec<_>>()
-            .join(", ")
-    )
+            .collect::<Vec<_>>(),
+    ))
 }
 
 fn ambiguity_question_json(question: &AmbiguityQuestion) -> String {
-    format!(
-        "{{\"id\": {}, \"kind\": {}, \"prompt\": {}, \"candidates\": {}, \"risk\": {}}}",
-        json_str(&question.id),
-        json_str(&question.kind),
-        json_str(&question.prompt),
-        ambiguity_candidates_json(&question.candidates),
-        json_str(&question.risk)
-    )
+    json::report_object! {
+        "id" => question.id,
+        "kind" => question.kind,
+        "prompt" => question.prompt,
+        "candidates" => json::embedded(&ambiguity_candidates_json(&question.candidates)),
+        "risk" => question.risk,
+    }
 }
 
 fn ambiguity_candidates_json(candidates: &[AmbiguityCandidate]) -> String {
-    format!(
-        "[{}]",
-        candidates
+    json::report_json(
+        &candidates
             .iter()
             .map(|candidate| {
-                format!(
-                    "{{\"id\": {}, \"source_kind\": {}, \"source_file\": {}, \"risk\": {}}}",
-                    json_str(&candidate.id),
-                    json_str(&candidate.source_kind),
-                    json_str(&candidate.source_file),
-                    json_str(&candidate.risk)
-                )
+                json::record!({
+                    "id": candidate.id,
+                    "source_kind": candidate.source_kind,
+                    "source_file": candidate.source_file,
+                    "risk": candidate.risk,
+                })
             })
-            .collect::<Vec<_>>()
-            .join(", ")
+            .collect::<Vec<_>>(),
     )
 }
 

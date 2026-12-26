@@ -133,80 +133,32 @@ pub fn scope_container_contract_json(
             .entry(scope_contract_modifier_family(modifier).to_string())
             .or_default() += 1;
     }
-    let mut map = BTreeMap::new();
-    map.insert(
-        "schema".to_string(),
-        json_str("hoi4skill.scope_container_contract.v1"),
-    );
-    map.insert("ok".to_string(), json_bool(ok).to_string());
-    map.insert(
-        "status".to_string(),
-        json_str(if ok {
-            "scope_container_contract_ready"
-        } else {
-            "blocked"
-        }),
-    );
-    map.insert(
-        "game_root".to_string(),
-        json_str(&game_root.display().to_string()),
-    );
-    map.insert(
-        "dependency_mod_roots".to_string(),
-        json_array(
-            &mod_paths
-                .iter()
-                .map(|path| path.display().to_string())
-                .collect::<Vec<_>>(),
-        ),
-    );
-    map.insert(
-        "modifier_count".to_string(),
-        index.modifiers.len().to_string(),
-    );
-    map.insert("effect_count".to_string(), index.effects.len().to_string());
-    map.insert(
-        "trigger_count".to_string(),
-        index.triggers.len().to_string(),
-    );
-    map.insert(
-        "modifier_family_counts".to_string(),
-        json_i64_entries(&family_counts),
-    );
-    map.insert("containers".to_string(), scope_container_rows_json(rows));
-    map.insert("scope_stack_model".to_string(), scope_stack_model_json());
-    map.insert(
-        "conditional_effect_contract".to_string(),
-        conditional_effect_contract_json(),
-    );
-    map.insert(
-        "wrong_container_samples".to_string(),
-        wrong_container_samples_json(),
-    );
-    map.insert("typo_samples".to_string(), json_array(typo_samples));
-    map.insert(
-        "unregistered_typo_samples".to_string(),
-        json_array(
-            &typo_samples
-                .iter()
-                .filter(|sample| !index.modifiers.contains(*sample))
-                .cloned()
-                .collect::<Vec<_>>(),
-        ),
-    );
-    map.insert("blocker_count".to_string(), blockers.len().to_string());
-    map.insert("blockers".to_string(), json_array(blockers));
-    map.insert(
-        "rules".to_string(),
-        json_array(&[
-            "unknown families are not writable; ask the user or extend the local index".to_string(),
-            "unregistered modifiers, effects, triggers, sprites, tags, states, provinces, and technologies are hard errors".to_string(),
-            "iterator effects must declare iterator, limit scope, effect scope, and ROOT/PREV/FROM meaning before apply".to_string(),
-            "shared modifiers need local evidence before broad use".to_string(),
-            "scope-compat-audit and symbol-registration-audit remain final gates".to_string(),
-        ]),
-    );
-    json_raw_object(&map)
+    json::report_object! {
+        "blocker_count" => blockers.len(),
+        "blockers" => blockers,
+        "conditional_effect_contract" => json::embedded(&conditional_effect_contract_json()),
+        "containers" => json::embedded(&scope_container_rows_json(rows)),
+        "dependency_mod_roots" => mod_paths.iter().map(|path| path.to_string_lossy()).collect::<Vec<_>>(),
+        "effect_count" => index.effects.len(),
+        "game_root" => game_root.to_string_lossy(),
+        "modifier_count" => index.modifiers.len(),
+        "modifier_family_counts" => json::entries(&family_counts),
+        "ok" => ok,
+        "rules" => [
+            "unknown families are not writable; ask the user or extend the local index",
+            "unregistered modifiers, effects, triggers, sprites, tags, states, provinces, and technologies are hard errors",
+            "iterator effects must declare iterator, limit scope, effect scope, and ROOT/PREV/FROM meaning before apply",
+            "shared modifiers need local evidence before broad use",
+            "scope-compat-audit and symbol-registration-audit remain final gates",
+        ],
+        "schema" => "hoi4skill.scope_container_contract.v1",
+        "scope_stack_model" => json::embedded(&scope_stack_model_json()),
+        "status" => if ok { "scope_container_contract_ready" } else { "blocked" },
+        "trigger_count" => index.triggers.len(),
+        "typo_samples" => typo_samples,
+        "unregistered_typo_samples" => typo_samples.iter().filter(|sample| !index.modifiers.contains(*sample)).cloned().collect::<Vec<_>>(),
+        "wrong_container_samples" => json::embedded(&wrong_container_samples_json()),
+    }
 }
 
 fn scope_stack_model_json() -> String {
@@ -228,51 +180,38 @@ fn scope_stack_model_json() -> String {
             "event/source scope passed by trigger or event caller; may chain as FROM.FROM only when explicitly validated",
         ),
     ];
-    format!(
-        "[{}]",
-        rows.iter()
+    json::report_json(
+        &rows
+            .iter()
             .map(|(token, rule)| {
-                let mut map = BTreeMap::new();
-                map.insert("token".to_string(), json_str(token));
-                map.insert("rule".to_string(), json_str(rule));
-                json_raw_object(&map)
+                json::record!({
+                    "rule": rule,
+                    "token": token,
+                })
             })
-            .collect::<Vec<_>>()
-            .join(", ")
+            .collect::<Vec<_>>(),
     )
 }
 
 fn conditional_effect_contract_json() -> String {
-    let mut map = BTreeMap::new();
-    map.insert(
-        "pattern".to_string(),
-        json_str("iterator = { limit = { triggers } scoped_effects }"),
-    );
-    map.insert(
-        "example".to_string(),
-        json_str("every_other_country + limit + ROOT/PREV effect block"),
-    );
-    map.insert(
-        "required_fields".to_string(),
-        json_array(&[
-            "iterator".to_string(),
-            "limit_triggers".to_string(),
-            "effect_scope".to_string(),
-            "root_scope".to_string(),
-            "prev_scope".to_string(),
-            "registered_effects".to_string(),
-        ]),
-    );
-    map.insert(
-        "forbidden_shortcuts".to_string(),
-        json_array(&[
-            "tag = XXX direct grant when user requested conditional execution".to_string(),
-            "unknown trigger names inside limit".to_string(),
-            "unknown effect names inside iterator body".to_string(),
-            "unexplained ROOT/PREV/FROM usage".to_string(),
-        ]),
-    );
-    json_raw_object(&map)
+    json::report_object! {
+        "example" => "every_other_country + limit + ROOT/PREV effect block",
+        "forbidden_shortcuts" => [
+            "tag = XXX direct grant when user requested conditional execution",
+            "unknown trigger names inside limit",
+            "unknown effect names inside iterator body",
+            "unexplained ROOT/PREV/FROM usage",
+        ],
+        "pattern" => "iterator = { limit = { triggers } scoped_effects }",
+        "required_fields" => [
+            "iterator",
+            "limit_triggers",
+            "effect_scope",
+            "root_scope",
+            "prev_scope",
+            "registered_effects",
+        ],
+    }
 }
 
 fn wrong_container_samples_json() -> String {
@@ -302,46 +241,30 @@ fn wrong_container_samples_json() -> String {
             "unregistered typo must fail instead of silently doing nothing",
         ),
     ];
-    format!(
-        "[{}]",
-        rows.iter()
+    json::report_json(
+        &rows
+            .iter()
             .map(|(container, symbol, error, reason)| {
-                let mut map = BTreeMap::new();
-                map.insert("container".to_string(), json_str(container));
-                map.insert("symbol".to_string(), json_str(symbol));
-                map.insert("error".to_string(), json_str(error));
-                map.insert("reason".to_string(), json_str(reason));
-                json_raw_object(&map)
+                json::record!({
+                    "container": container,
+                    "error": error,
+                    "reason": reason,
+                    "symbol": symbol,
+                })
             })
-            .collect::<Vec<_>>()
-            .join(", ")
+            .collect::<Vec<_>>(),
     )
 }
 
 fn scope_container_rows_json(rows: &[ScopeContainerRow]) -> String {
-    format!(
-        "[{}]",
-        rows.iter()
+    json::report_json(&rows.iter()
             .map(|row| {
-                let mut map = BTreeMap::new();
-                map.insert("container".to_string(), json_str(row.container));
-                map.insert(
-                    "allowed_families".to_string(),
-                    json_array(
-                        &row.allowed_families
-                            .iter()
-                            .map(|value| (*value).to_string())
-                            .collect::<Vec<_>>(),
-                    ),
-                );
-                map.insert(
-                    "exclusive".to_string(),
-                    json_bool(row.exclusive).to_string(),
-                );
-                map.insert("rule".to_string(), json_str(row.rule));
-                json_raw_object(&map)
+                json::record!({
+                    "allowed_families": row.allowed_families.iter().map(|value| (*value).to_string()).collect::<Vec<_>>(),
+                    "container": row.container,
+                    "exclusive": row.exclusive,
+                    "rule": row.rule,
+                })
             })
-            .collect::<Vec<_>>()
-            .join(", ")
-    )
+            .collect::<Vec<_>>())
 }

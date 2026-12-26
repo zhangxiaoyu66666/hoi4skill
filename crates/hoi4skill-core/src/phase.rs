@@ -2549,102 +2549,66 @@ pub fn render_core_capability_audit_json(
         .filter(|capability| capability.status.starts_with("planned"))
         .count();
     let ready_count = phases.iter().filter(|phase| phase.ready).count();
-    let mut map = BTreeMap::new();
-    map.insert(
-        "schema".to_string(),
-        json_str("hoi4skill.core_capability_audit.v1"),
-    );
-    map.insert("ok".to_string(), json_bool(all_selected_ready).to_string());
-    map.insert(
-        "status".to_string(),
-        json_str(if all_selected_ready {
-            "phase_ready"
-        } else {
-            "planned_gaps_present"
-        }),
-    );
-    map.insert("phase_filter".to_string(), json_optional_str(filter));
-    map.insert("phase_count".to_string(), phases.len().to_string());
-    map.insert("phase_ready_count".to_string(), ready_count.to_string());
-    map.insert(
-        "capability_count".to_string(),
-        capabilities.len().to_string(),
-    );
-    map.insert(
-        "implemented_count".to_string(),
-        implemented_count.to_string(),
-    );
-    map.insert("planned_count".to_string(), planned_count.to_string());
-    map.insert("phases".to_string(), render_phase_array(phases));
-    map.insert(
-        "capabilities".to_string(),
-        render_capability_array(capabilities),
-    );
-    map.insert(
-        "test_policy".to_string(),
-        json_array(&[
-            "fast local checks may run while editing a phase".to_string(),
-            "full validation runs only when a P stage is complete".to_string(),
-            "phase_report.json and phase_report.md must record completed, skipped, failed, risk, and ready_for_next_phase".to_string(),
-        ]),
-    );
-    map.insert(
-        "ai_code_rules".to_string(),
-        json_array(&[
-            "AI may plan, classify, choose templates, and explain choices".to_string(),
-            "AI must not invent Clausewitz symbols or engine syntax".to_string(),
-            "Rust CLI indexes, recommends, assembles, writes, and validates".to_string(),
-            "unknown trigger, effect, modifier, sprite, tag, technology, or scope symbol is a hard error".to_string(),
-        ]),
-    );
-    map.insert(
-        "next_commands".to_string(),
-        json_array(&[
-            "hoi4skill core-capability-audit --phase all --require-passed --output .hoi4skill/phase_report.json --markdown-output .hoi4skill/phase_report.md".to_string(),
-            "run phase-specific command targets from NON_VISUAL_LARGE_MOD_P_PLAN.md against the real target mod before release".to_string(),
-        ]),
-    );
-    json_raw_object(&map)
+    json::report_object! {
+        "ai_code_rules" => [
+            "AI may plan, classify, choose templates, and explain choices",
+            "AI must not invent Clausewitz symbols or engine syntax",
+            "Rust CLI indexes, recommends, assembles, writes, and validates",
+            "unknown trigger, effect, modifier, sprite, tag, technology, or scope symbol is a hard error",
+        ],
+        "capabilities" => render_capability_array(capabilities),
+        "capability_count" => capabilities.len(),
+        "implemented_count" => implemented_count,
+        "next_commands" => [
+            "hoi4skill core-capability-audit --phase all --require-passed --output .hoi4skill/phase_report.json --markdown-output .hoi4skill/phase_report.md",
+            "run phase-specific command targets from NON_VISUAL_LARGE_MOD_P_PLAN.md against the real target mod before release",
+        ],
+        "ok" => all_selected_ready,
+        "phase_count" => phases.len(),
+        "phase_filter" => filter,
+        "phase_ready_count" => ready_count,
+        "phases" => render_phase_array(phases),
+        "planned_count" => planned_count,
+        "schema" => "hoi4skill.core_capability_audit.v1",
+        "status" => if all_selected_ready { "phase_ready" } else { "planned_gaps_present" },
+        "test_policy" => [
+            "fast local checks may run while editing a phase",
+            "full validation runs only when a P stage is complete",
+            "phase_report.json and phase_report.md must record completed, skipped, failed, risk, and ready_for_next_phase",
+        ],
+    }
 }
 
-fn render_phase_array(phases: &[PhaseRow]) -> String {
-    format!(
-        "[{}]",
-        phases
-            .iter()
-            .map(|phase| {
-                let mut map = BTreeMap::new();
-                map.insert("id".to_string(), json_str(phase.id));
-                map.insert("title".to_string(), json_str(phase.title));
-                map.insert("status".to_string(), json_str(phase.status));
-                map.insert("ready".to_string(), json_bool(phase.ready).to_string());
-                map.insert("acceptance".to_string(), json_str(phase.acceptance));
-                json_raw_object(&map)
+fn render_phase_array(phases: &[PhaseRow]) -> Vec<json::Record> {
+    phases
+        .iter()
+        .map(|phase| {
+            json::record!({
+                "acceptance": phase.acceptance,
+                "id": phase.id,
+                "ready": phase.ready,
+                "status": phase.status,
+                "title": phase.title,
             })
-            .collect::<Vec<_>>()
-            .join(", ")
-    )
+        })
+        .collect()
 }
 
-fn render_capability_array(capabilities: &[CapabilityRow]) -> String {
-    format!(
-        "[{}]",
-        capabilities
-            .iter()
-            .map(|capability| {
-                let mut map = BTreeMap::new();
-                map.insert("phase".to_string(), json_str(capability.phase));
-                map.insert("id".to_string(), json_str(capability.id));
-                map.insert("command".to_string(), json_str(capability.command));
-                map.insert("status".to_string(), json_str(capability.status));
-                map.insert("lane".to_string(), json_str(capability.lane));
-                map.insert("evidence".to_string(), json_str(capability.evidence));
-                map.insert("note".to_string(), json_str(capability.note));
-                json_raw_object(&map)
+fn render_capability_array(capabilities: &[CapabilityRow]) -> Vec<json::Record> {
+    capabilities
+        .iter()
+        .map(|capability| {
+            json::record!({
+                "command": capability.command,
+                "evidence": capability.evidence,
+                "id": capability.id,
+                "lane": capability.lane,
+                "note": capability.note,
+                "phase": capability.phase,
+                "status": capability.status,
             })
-            .collect::<Vec<_>>()
-            .join(", ")
-    )
+        })
+        .collect()
 }
 
 pub fn render_core_capability_audit_markdown(

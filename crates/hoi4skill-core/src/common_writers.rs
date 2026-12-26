@@ -324,53 +324,25 @@ pub struct OnActionInsertReport<'a> {
 }
 
 pub fn on_action_insert_plan_json(report: OnActionInsertReport<'_>) -> String {
-    let mut map = BTreeMap::new();
-    map.insert(
-        "schema".to_string(),
-        json_str("hoi4skill.on_action_insert_plan.v1"),
-    );
-    map.insert("ok".to_string(), json_bool(report.ok).to_string());
-    map.insert(
-        "status".to_string(),
-        json_str(if report.ok {
-            "on_action_insert_plan_ready"
-        } else {
-            "on_action_insert_plan_blocked"
-        }),
-    );
-    map.insert(
-        "target_root".to_string(),
-        json_str(&report.target_root.display().to_string()),
-    );
-    map.insert("on_action".to_string(), json_str(report.on_action));
-    map.insert("event".to_string(), json_str(report.event));
-    map.insert("event_command".to_string(), json_str(report.event_command));
-    map.insert(
-        "target_file".to_string(),
-        json_optional_str(report.target_file),
-    );
-    map.insert("source_roots".to_string(), source_roots_json(report.roots));
-    map.insert(
-        "on_action_matches".to_string(),
-        symbol_matches_json(report.on_action_matches),
-    );
-    map.insert(
-        "event_matches".to_string(),
-        symbol_matches_json(report.event_matches),
-    );
-    map.insert("operations".to_string(), json_array(report.operations));
-    map.insert("blockers".to_string(), json_array(report.blockers));
-    map.insert("questions".to_string(), json_array(report.questions));
-    map.insert(
-        "rules".to_string(),
-        json_array(&[
-            "do not invent on_action ids; missing id is a blocker".to_string(),
-            "do not invent event ids; missing event is a blocker".to_string(),
-            "this command is plan-only and must be followed by final validate before writing"
-                .to_string(),
-        ]),
-    );
-    json_raw_object(&map) + "\n"
+    json::with_newline(json::report_object! {
+        "blockers" => report.blockers,
+        "event" => report.event,
+        "event_command" => report.event_command,
+        "event_matches" => json::embedded(&symbol_matches_json(report.event_matches)),
+        "ok" => report.ok,
+        "on_action" => report.on_action,
+        "on_action_matches" => json::embedded(&symbol_matches_json(report.on_action_matches)),
+        "operations" => report.operations,
+        "questions" => report.questions,
+        "rules" => [
+            "do not invent on_action ids; missing id is a blocker".to_string(), "do not invent event ids; missing event is a blocker".to_string(), "this command is plan-only and must be followed by final validate before writing".to_string(),
+        ],
+        "schema" => "hoi4skill.on_action_insert_plan.v1",
+        "source_roots" => json::embedded(&source_roots_json(report.roots)),
+        "status" => if report.ok { "on_action_insert_plan_ready" } else { "on_action_insert_plan_blocked" },
+        "target_file" => report.target_file,
+        "target_root" => report.target_root.to_string_lossy(),
+    })
 }
 
 pub struct CommonDefinitionReport<'a> {
@@ -388,45 +360,24 @@ pub struct CommonDefinitionReport<'a> {
 }
 
 pub fn common_definition_plan_json(report: CommonDefinitionReport<'_>) -> String {
-    let mut map = BTreeMap::new();
-    map.insert(
-        "schema".to_string(),
-        json_str("hoi4skill.common_definition_plan.v1"),
-    );
-    map.insert("ok".to_string(), json_bool(report.ok).to_string());
-    map.insert(
-        "status".to_string(),
-        json_str(if report.ok {
-            "common_definition_plan_ready"
-        } else {
-            "common_definition_plan_blocked"
-        }),
-    );
-    map.insert("command".to_string(), json_str(report.command));
-    map.insert("common_dir".to_string(), json_str(report.common_dir));
-    map.insert(
-        "target_root".to_string(),
-        json_str(&report.target_root.display().to_string()),
-    );
-    map.insert("id".to_string(), json_str(report.id));
-    map.insert("target_file".to_string(), json_str(report.target_file));
-    map.insert(
-        "changed_files".to_string(),
-        json_array(&[report.target_file.to_string()]),
-    );
-    map.insert("source_roots".to_string(), source_roots_json(report.roots));
-    map.insert("matches".to_string(), symbol_matches_json(report.matches));
-    map.insert("operations".to_string(), json_array(report.operations));
-    map.insert("blockers".to_string(), json_array(report.blockers));
-    map.insert(
-        "rules".to_string(),
-        json_array(&[
-            "existing definitions are blockers unless --allow-existing is explicit".to_string(),
-            "target files must stay inside the expected common directory".to_string(),
-            report.template_rule.to_string(),
-        ]),
-    );
-    json_raw_object(&map) + "\n"
+    json::with_newline(json::report_object! {
+        "blockers" => report.blockers,
+        "changed_files" => [report.target_file.to_string()],
+        "command" => report.command,
+        "common_dir" => report.common_dir,
+        "id" => report.id,
+        "matches" => json::embedded(&symbol_matches_json(report.matches)),
+        "ok" => report.ok,
+        "operations" => report.operations,
+        "rules" => [
+            "existing definitions are blockers unless --allow-existing is explicit".to_string(), "target files must stay inside the expected common directory".to_string(), report.template_rule.to_string(),
+        ],
+        "schema" => "hoi4skill.common_definition_plan.v1",
+        "source_roots" => json::embedded(&source_roots_json(report.roots)),
+        "status" => if report.ok { "common_definition_plan_ready" } else { "common_definition_plan_blocked" },
+        "target_file" => report.target_file,
+        "target_root" => report.target_root.to_string_lossy(),
+    })
 }
 
 pub struct CommonWriterRegistryRow {
@@ -633,92 +584,63 @@ pub fn common_writer_registry_json(
     blockers: &[String],
     ok: bool,
 ) -> String {
-    let mut map = BTreeMap::new();
-    map.insert(
-        "schema".to_string(),
-        json_str("hoi4skill.common_writer_registry.v1"),
-    );
-    map.insert("ok".to_string(), json_bool(ok).to_string());
-    map.insert(
-        "status".to_string(),
-        json_str(if ok {
-            "common_writer_registry_ready"
-        } else {
-            "common_writer_registry_blocked"
-        }),
-    );
-    map.insert("source_roots".to_string(), source_roots_json(roots));
-    map.insert(
-        "systems".to_string(),
-        format!(
-            "[{}]",
-            rows.iter()
-                .map(common_writer_registry_row_json)
-                .collect::<Vec<_>>()
-                .join(", ")
-        ),
-    );
-    map.insert("blockers".to_string(), json_array(blockers));
-    map.insert(
-        "rules".to_string(),
-        json_array(&[
-            "registry stores writer contracts and source-layer observations, not game or parent-mod source code".to_string(),
-            "unknown, ambiguous, or unsupported common systems must stop at review pack".to_string(),
-            "shared symbols require local evidence for every allowed container before apply".to_string(),
-        ]),
-    );
-    json_raw_object(&map) + "\n"
+    json::with_newline(json::report_object! {
+        "blockers" => blockers,
+        "ok" => ok,
+        "rules" => [
+            "registry stores writer contracts and source-layer observations, not game or parent-mod source code",
+            "unknown, ambiguous, or unsupported common systems must stop at review pack",
+            "shared symbols require local evidence for every allowed container before apply",
+        ],
+        "schema" => "hoi4skill.common_writer_registry.v1",
+        "source_roots" => json::embedded(&source_roots_json(roots)),
+        "status" => if ok { "common_writer_registry_ready" } else { "common_writer_registry_blocked" },
+        "systems" => json::embedded_rows(&rows.iter().map(common_writer_registry_row_json).collect::<Vec<_>>()),
+    })
 }
 
 fn common_writer_registry_row_json(row: &CommonWriterRegistryRow) -> String {
-    format!(
-        "{{\"system\": {}, \"common_dir\": {}, \"writer_status\": {}, \"allowed_containers\": {}, \"required_scope\": {}, \"symbol_kinds\": {}, \"apply_mode\": {}, \"rollback_mode\": {}, \"source_observations\": {}, \"note\": {}}}",
-        json_str(row.spec.system),
-        json_str(row.spec.common_dir),
-        json_str(row.spec.writer_status),
-        json_array(&row.spec.allowed_containers.iter().map(|value| value.to_string()).collect::<Vec<_>>()),
-        json_str(row.spec.required_scope),
-        json_array(&row.spec.symbol_kinds.iter().map(|value| value.to_string()).collect::<Vec<_>>()),
-        json_str(row.spec.apply_mode),
-        json_str(row.spec.rollback_mode),
-        json_array(&row.observations),
-        json_str(row.spec.note)
-    )
+    json::report_object! {
+        "system" => row.spec.system,
+        "common_dir" => row.spec.common_dir,
+        "writer_status" => row.spec.writer_status,
+        "allowed_containers" => row.spec.allowed_containers.iter().map(|value| value.to_string()).collect::<Vec<_>>(),
+        "required_scope" => row.spec.required_scope,
+        "symbol_kinds" => row.spec.symbol_kinds.iter().map(|value| value.to_string()).collect::<Vec<_>>(),
+        "apply_mode" => row.spec.apply_mode,
+        "rollback_mode" => row.spec.rollback_mode,
+        "source_observations" => row.observations,
+        "note" => row.spec.note,
+    }
 }
 
 fn source_roots_json(roots: &[SourceRoot]) -> String {
-    format!(
-        "[{}]",
-        roots
+    json::report_json(
+        &roots
             .iter()
             .map(|entry| {
-                format!(
-                    "{{\"role\": {}, \"root\": {}}}",
-                    json_str(entry.role),
-                    json_str(&entry.root.display().to_string())
-                )
+                json::record!({
+                    "role": entry.role,
+                    "root": entry.root.to_string_lossy(),
+                })
             })
-            .collect::<Vec<_>>()
-            .join(", ")
+            .collect::<Vec<_>>(),
     )
 }
 
 fn symbol_matches_json(matches: &[SymbolMatch]) -> String {
-    format!(
-        "[{}]",
-        matches
+    json::report_json(
+        &matches
             .iter()
             .map(|entry| {
-                format!(
-                    "{{\"role\": {}, \"root\": {}, \"file\": {}, \"relative_file\": {}, \"line\": {}}}",
-                    json_str(entry.role),
-                    json_str(&entry.root.display().to_string()),
-                    json_str(&entry.file.display().to_string()),
-                    json_str(&relative_slash_path(&entry.root, &entry.file)),
-                    entry.line
-                )
+                json::record!({
+                    "role": entry.role,
+                    "root": entry.root.to_string_lossy(),
+                    "file": entry.file.to_string_lossy(),
+                    "relative_file": relative_slash_path(&entry.root, &entry.file),
+                    "line": entry.line,
+                })
             })
-            .collect::<Vec<_>>()
-            .join(", ")
+            .collect::<Vec<_>>(),
     )
 }

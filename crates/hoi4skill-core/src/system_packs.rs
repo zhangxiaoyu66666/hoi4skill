@@ -137,21 +137,21 @@ pub fn system_pack_template_evidence(
             0
         };
         if count > 0 {
-            parts.push(format!(
-                "{{\"role\": {}, \"common_dir\": {}, \"file_count\": {}}}",
-                json_str(role),
-                json_str(common_dir),
-                count
-            ));
+            parts.push(json::report_object! {
+                "role" => role,
+                "common_dir" => common_dir,
+                "file_count" => count,
+            });
         }
     }
     if parts.is_empty() {
-        parts.push(format!(
-            "{{\"role\": \"none\", \"common_dir\": {}, \"file_count\": 0}}",
-            json_str(common_dir)
-        ));
+        parts.push(json::report_object! {
+            "role" => "none",
+            "common_dir" => common_dir,
+            "file_count" => 0,
+        });
     }
-    Ok(format!("[{}]", parts.join(", ")))
+    Ok(json::report_json(&json::embedded_rows(&parts)))
 }
 
 pub fn system_pack_dependency_edges(pack: SystemPackSpec) -> Vec<String> {
@@ -195,88 +195,41 @@ pub struct SystemPackReport<'a> {
 }
 
 pub fn system_pack_plan_json(report: SystemPackReport<'_>) -> String {
-    let mut map = BTreeMap::new();
-    map.insert(
-        "schema".to_string(),
-        json_str("hoi4skill.system_pack_plan.v1"),
-    );
-    map.insert("ok".to_string(), json_bool(report.ok).to_string());
-    map.insert(
-        "status".to_string(),
-        json_str(if report.ok {
-            "system_pack_plan_ready"
-        } else {
-            "system_pack_plan_blocked"
-        }),
-    );
-    map.insert("pack".to_string(), json_str(report.pack.id));
-    map.insert("title".to_string(), json_str(report.pack.title));
-    map.insert("prefix".to_string(), json_str(report.prefix));
-    map.insert(
-        "target_root".to_string(),
-        json_str(&report.target_root.display().to_string()),
-    );
-    map.insert(
-        "common_dirs".to_string(),
-        json_array(
-            &report
-                .pack
-                .common_dirs
-                .iter()
-                .map(|value| value.to_string())
-                .collect::<Vec<_>>(),
-        ),
-    );
-    map.insert(
-        "definition_roles".to_string(),
-        json_array(
-            &report
-                .pack
-                .definition_roles
-                .iter()
-                .map(|value| value.to_string())
-                .collect::<Vec<_>>(),
-        ),
-    );
-    map.insert(
-        "dependency_graph".to_string(),
-        json_array(report.dependency_edges),
-    );
-    map.insert("target_files".to_string(), json_array(report.target_files));
-    map.insert("template_mode".to_string(), json_str(report.template_mode));
-    map.insert(
-        "template_evidence".to_string(),
-        format!("[{}]", report.template_evidence.join(", ")),
-    );
-    map.insert(
-        "requested_references".to_string(),
-        reference_pairs_json(report.references),
-    );
-    map.insert("user_summary".to_string(), json_str(report.pack.summary));
-    map.insert(
-        "runtime_checks".to_string(),
-        json_array(&[
-            "validate --strict-code-index".to_string(),
-            "runtime-error-baseline before change".to_string(),
-            report.pack.runtime_check.to_string(),
-        ]),
-    );
-    map.insert(
-        "apply_command".to_string(),
-        json_str("hoi4skill system-pack-apply --input <plan.json> --execute --final-check"),
-    );
-    map.insert("blockers".to_string(), json_array(report.blockers));
-    json_raw_object(&map) + "\n"
+    json::with_newline(json::report_object! {
+        "apply_command" => "hoi4skill system-pack-apply --input <plan.json> --execute --final-check",
+        "blockers" => report.blockers,
+        "common_dirs" => report .pack .common_dirs.iter().map(|value| value.to_string()).collect::<Vec<_>>(),
+        "definition_roles" => report .pack .definition_roles.iter().map(|value| value.to_string()).collect::<Vec<_>>(),
+        "dependency_graph" => report.dependency_edges,
+        "ok" => report.ok,
+        "pack" => report.pack.id,
+        "prefix" => report.prefix,
+        "requested_references" => json::embedded(&reference_pairs_json(report.references)),
+        "runtime_checks" => [
+            "validate --strict-code-index".to_string(), "runtime-error-baseline before change".to_string(), report.pack.runtime_check.to_string(),
+        ],
+        "schema" => "hoi4skill.system_pack_plan.v1",
+        "status" => if report.ok { "system_pack_plan_ready" } else { "system_pack_plan_blocked" },
+        "target_files" => report.target_files,
+        "target_root" => report.target_root.to_string_lossy(),
+        "template_evidence" => json::embedded_rows(report.template_evidence),
+        "template_mode" => report.template_mode,
+        "title" => report.pack.title,
+        "user_summary" => report.pack.summary,
+    })
 }
 
 fn reference_pairs_json(references: &[(String, String)]) -> String {
-    format!(
-        "[{}]",
-        references
+    json::report_json(
+        &references
             .iter()
-            .map(|(kind, id)| format!("{{\"kind\": {}, \"id\": {}}}", json_str(kind), json_str(id)))
-            .collect::<Vec<_>>()
-            .join(", ")
+            .map(|(kind, id)| {
+                json::record!({
+                    "kind": kind,
+                    "id": id,
+                })
+            })
+            .collect::<Vec<_>>(),
     )
 }
 
@@ -354,44 +307,16 @@ pub fn system_pack_apply_json(
     blockers: &[String],
     rollback_blockers: &[String],
 ) -> String {
-    let mut map = BTreeMap::new();
-    map.insert(
-        "schema".to_string(),
-        json_str("hoi4skill.system_pack_apply.v1"),
-    );
-    map.insert("ok".to_string(), json_bool(ok).to_string());
-    map.insert(
-        "status".to_string(),
-        json_str(if ok {
-            "system_pack_applied"
-        } else {
-            "system_pack_apply_blocked"
-        }),
-    );
-    map.insert("input".to_string(), json_str(&input.display().to_string()));
-    map.insert(
-        "transaction".to_string(),
-        json_str(if ok {
-            "committed_schema_skeleton_files"
-        } else if changed_files.is_empty() {
-            "not_started_no_files_changed"
-        } else {
-            "rollback_attempted"
-        }),
-    );
-    map.insert("changed_files".to_string(), json_array(changed_files));
-    map.insert(
-        "rollback_ok".to_string(),
-        json_bool(rollback_blockers.is_empty()).to_string(),
-    );
-    map.insert(
-        "rollback_blockers".to_string(),
-        json_array(rollback_blockers),
-    );
-    map.insert("blockers".to_string(), json_array(blockers));
-    map.insert(
-        "final_check".to_string(),
-        json_str("rerun validate --strict-code-index and runtime-error-regression after filling generated skeletons"),
-    );
-    json_raw_object(&map) + "\n"
+    json::with_newline(json::report_object! {
+        "blockers" => blockers,
+        "changed_files" => changed_files,
+        "final_check" => "rerun validate --strict-code-index and runtime-error-regression after filling generated skeletons",
+        "input" => input.to_string_lossy(),
+        "ok" => ok,
+        "rollback_blockers" => rollback_blockers,
+        "rollback_ok" => rollback_blockers.is_empty(),
+        "schema" => "hoi4skill.system_pack_apply.v1",
+        "status" => if ok { "system_pack_applied" } else { "system_pack_apply_blocked" },
+        "transaction" => if ok { "committed_schema_skeleton_files" } else if changed_files.is_empty() { "not_started_no_files_changed" } else { "rollback_attempted" },
+    })
 }
