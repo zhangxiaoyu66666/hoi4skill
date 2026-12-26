@@ -1436,7 +1436,7 @@ fn work_package_release_claim_archives_active_claim_and_reopens_package() {
     assert!(missing_reason.is_err());
     assert!(missing_reason.unwrap_err().contains("missing --reason"));
 
-    cmd_work_package_release_claim(&[
+    let release_args = [
         "--mod-root".to_string(),
         mod_root.to_string_lossy().to_string(),
         "--package".to_string(),
@@ -1447,8 +1447,18 @@ fn work_package_release_claim_archives_active_claim_and_reopens_package() {
         "handoff reassigned".to_string(),
         "--output".to_string(),
         release_output.to_string_lossy().to_string(),
-    ])
-    .unwrap();
+    ];
+    let original = fs::read(&active_claim).unwrap();
+    let mut claim: serde_json::Value = serde_json::from_slice(&original).unwrap();
+    claim["package"]["id"] = serde_json::json!("different_package");
+    claim["evidence"] = serde_json::json!({"id":"country_rus"});
+    fs::write(&active_claim, json::report_json(&claim)).unwrap();
+    let mismatch = cmd_work_package_release_claim(&release_args).unwrap_err();
+    assert!(mismatch.contains("does not belong to package"));
+    assert!(active_claim.exists() && !release_output.exists());
+    claim["package"]["id"] = serde_json::json!("country_rus");
+    fs::write(&active_claim, serde_json::to_vec(&claim).unwrap()).unwrap();
+    cmd_work_package_release_claim(&release_args).unwrap();
 
     assert!(!active_claim.exists());
     let release = read_utf8_lossy(&release_output).unwrap();

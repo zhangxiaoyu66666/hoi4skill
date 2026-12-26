@@ -1115,24 +1115,7 @@ pub fn large_mod_production_evidence_step_json(
     command: &str,
     result: EngineResult<()>,
 ) -> String {
-    match result {
-        Ok(()) => json::report_object! {
-            "id" => id,
-            "ok" => true,
-            "path" => path.to_string_lossy(),
-            "exists" => path.exists(),
-            "command" => command,
-            "error" => serde_json::Value::Null,
-        },
-        Err(error) => json::report_object! {
-            "id" => id,
-            "ok" => false,
-            "path" => path.to_string_lossy(),
-            "exists" => path.exists(),
-            "command" => command,
-            "error" => error.to_string(),
-        },
-    }
+    json::report_json(&ProductionEvidenceStep::new(id, path, command, result))
 }
 
 pub struct AuthorIntentWorkflowRun {

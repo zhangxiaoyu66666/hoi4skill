@@ -1982,8 +1982,8 @@ pub(super) fn resolve_gui_request_style_template_package(
         if !gui_one_shot_path_sets_match(&requested_style_roots, &source_parent_mods) {
             return Err(format!(
                 "style-template-package parent_mods do not match requested parent/style sources: package={} requested={}",
-                json_array(&source_parent_mods),
-                json_array(&requested_style_roots)
+                json::report_json(&source_parent_mods),
+                json::report_json(&requested_style_roots)
             ));
         }
         fs::write(&style_tokens_path, read_utf8_lossy(&source.style_tokens)?)

@@ -1,4 +1,5 @@
 use super::*;
+mod reports;
 
 #[allow(clippy::too_many_arguments)]
 pub(super) fn gui_runtime_runner_report_json(
@@ -141,75 +142,73 @@ pub(super) fn gui_runtime_runner_report_json(
         ),
     ];
     let objective = [
-        gui_request_acceptance_item_json(
+        GuiAcceptanceItem::new(
             "runtime_session_plan",
             "When requested, runner consumes a ready runtime session plan before launch.",
             session_plan_ready,
             "gui_runtime_session_plan.session_plan_ready",
         ),
-        gui_request_acceptance_item_json(
+        GuiAcceptanceItem::new(
             "runtime_launch_plan",
             "Runtime launch plan is ready before the runner starts HOI4.",
             launch_plan_ready,
             "gui_runtime_launch_plan.launch_plan_ready",
         ),
-        gui_request_acceptance_item_json(
+        GuiAcceptanceItem::new(
             "baseline_error_log",
             "When executing, the pre-run error.log baseline is captured if it exists.",
             !execute || baseline_copied || !error_log.is_file(),
             "baseline_output",
         ),
-        gui_request_acceptance_item_json(
+        GuiAcceptanceItem::new(
             "process_start",
             "When executing, HOI4 process start is reported with pid or launch_error.",
             !execute || process_started,
             "process_started + process_id",
         ),
     ];
-    Ok(format!(
-        "{{\n  \"schema\": \"hoi4skill.gui_runtime_runner.v1\",\n  \"status\": {},\n  \"ok\": {},\n  \"runner_ready\": {},\n  \"require_session_plan\": {},\n  \"session_plan_ready\": {},\n  \"executed\": {},\n  \"process_started\": {},\n  \"process_id\": {},\n  \"launch_error\": {},\n  \"mod_root\": {},\n  \"game_root\": {},\n  \"runtime_session_plan\": {},\n  \"apply_report\": {},\n  \"runtime_launch_plan\": {},\n  \"launch_plan_ready\": {},\n  \"hoi4_exe\": {},\n  \"descriptor\": {},\n  \"window_name\": {},\n  \"launch_command\": {},\n  \"launch_args\": {},\n  \"error_log\": {},\n  \"baseline_output\": {},\n  \"baseline_status\": {},\n  \"screenshot_output\": {},\n  \"objective_acceptance\": [\n{}\n  ],\n  \"next_commands\": {},\n  \"stop_conditions\": {}\n}}\n",
-        json_str(status),
-        json_bool(runner_ready),
-        json_bool(runner_ready),
-        json_bool(require_session_plan),
-        json_bool(session_plan_ready),
-        json_bool(execute),
-        json_bool(process_started),
-        process_id
-            .map(|id| id.to_string())
-            .unwrap_or_else(|| "null".to_string()),
-        json_optional_str(launch_error.as_deref()),
-        json_str(&mod_root.display().to_string()),
-        json_str(&game_root.display().to_string()),
-        json_optional_str(
-            runtime_session_plan
-                .map(|path| path.display().to_string())
-                .as_deref()
-        ),
-        json_optional_str(apply_report.map(|path| path.display().to_string()).as_deref()),
-        json_optional_str(
-            runtime_launch_plan
-                .map(|path| path.display().to_string())
-                .as_deref()
-        ),
-        json_bool(launch_plan_ready),
-        json_str(&hoi4_exe.display().to_string()),
-        json_str(&descriptor.display().to_string()),
-        json_optional_str(resolved_window_name.as_deref()),
-        json_str(&launch_command),
-        json_array(&command_args),
-        json_str(&error_log.display().to_string()),
-        json_str(&baseline_output.display().to_string()),
-        json_str(&baseline_status),
-        json_optional_str(screenshot_output.map(|path| path.display().to_string()).as_deref()),
-        objective.join(",\n"),
-        json_array(&next_commands),
-        json_array(&[
-            "The runner report is launch evidence only; it is not visual or game-smoke acceptance.".to_string(),
-            "Do not claim playable GUI until gui-game-smoke-report and gui-playability-gate pass.".to_string(),
-            "Use --execute only when the user intentionally wants HOI4 to start.".to_string(),
-        ]),
-    ))
+    Ok(json::report_json(&reports::GuiRuntimeRunner {
+        schema: "hoi4skill.gui_runtime_runner.v1",
+        status,
+        ok: runner_ready,
+        runner_ready,
+        require_session_plan,
+        session_plan_ready,
+        executed: execute,
+        process_started,
+        process_id,
+        launch_error: launch_error.as_deref(),
+        mod_root: &mod_root.to_string_lossy(),
+        game_root: &game_root.to_string_lossy(),
+        runtime_session_plan: runtime_session_plan
+            .map(|path| path.to_string_lossy())
+            .as_deref(),
+        apply_report: apply_report.map(|path| path.to_string_lossy()).as_deref(),
+        runtime_launch_plan: runtime_launch_plan
+            .map(|path| path.to_string_lossy())
+            .as_deref(),
+        launch_plan_ready,
+        hoi4_exe: &hoi4_exe.to_string_lossy(),
+        descriptor: &descriptor.to_string_lossy(),
+        window_name: resolved_window_name.as_deref(),
+        launch_command: &launch_command,
+        launch_args: &command_args,
+        error_log: &error_log.to_string_lossy(),
+        baseline_output: &baseline_output.to_string_lossy(),
+        baseline_status: &baseline_status,
+        screenshot_output: screenshot_output
+            .map(|path| path.to_string_lossy())
+            .as_deref(),
+        objective_acceptance: &objective,
+        next_commands: &next_commands,
+        stop_conditions: &[
+            "The runner report is launch evidence only; it is not visual or \
+            game-smoke acceptance.",
+            "Do not claim playable GUI until gui-game-smoke-report and \
+            gui-playability-gate pass.",
+            "Use --execute only when the user intentionally wants HOI4 to start.",
+        ],
+    }) + "\n")
 }
 
 pub(super) fn probe_windows_process_list_json(
@@ -356,80 +355,79 @@ pub(super) fn gui_runtime_click_plan_report_json(
     if let Some(error) = &after_screenshot_error {
         blockers.push(format!("post_click_screenshot_capture_failed:{error}"));
     }
-    let objective = [gui_request_acceptance_item_json(
+    let objective = [GuiAcceptanceItem::new(
             "runtime_session_plan",
             "When requested, click planning is tied to a ready runtime session plan.",
             session_plan_ready,
             "gui_runtime_session_plan.session_plan_ready",
         ),
-        gui_request_acceptance_item_json(
+        GuiAcceptanceItem::new(
             "layout_probe",
             "Layout probe is ready before click planning.",
             layout_ready,
             "gui_runtime_layout_probe.layout_probe_ready",
         ),
-        gui_request_acceptance_item_json(
+        GuiAcceptanceItem::new(
             "target_widget",
             "Target widget is present in click_targets.",
             target_named && target_found,
             "click_targets.name",
         ),
-        gui_request_acceptance_item_json(
+        GuiAcceptanceItem::new(
             "click_coordinate",
             "Target widget has computed center click coordinates.",
             coordinate_ready,
             "click_x + click_y",
         ),
-        gui_request_acceptance_item_json(
+        GuiAcceptanceItem::new(
             "execute_status",
             "If execution was requested, Windows click command completed.",
             !execute || executed,
             "execute + executed",
         ),
-        gui_request_acceptance_item_json(
+        GuiAcceptanceItem::new(
             "post_click_evidence_contract",
             "Executed clicks declare where post-click log or screenshot evidence will be collected.",
             !execute || post_click_evidence_planned,
             "after_log or after_screenshot",
         )];
-    Ok(format!(
-        "{{\n  \"schema\": \"hoi4skill.gui_runtime_click_plan.v1\",\n  \"status\": {},\n  \"ok\": {},\n  \"click_plan_ready\": {},\n  \"require_session_plan\": {},\n  \"session_plan_ready\": {},\n  \"executed\": {},\n  \"execute_error\": {},\n  \"post_click_evidence_planned\": {},\n  \"after_log\": {},\n  \"after_screenshot\": {},\n  \"capture_after_screenshot\": {},\n  \"after_screenshot_capture_error\": {},\n  \"mod_root\": {},\n  \"runtime_session_plan\": {},\n  \"layout_probe\": {},\n  \"target_widget\": {},\n  \"target_found\": {},\n  \"coordinate_ready\": {},\n  \"click_x\": {},\n  \"click_y\": {},\n  \"blockers\": {},\n  \"objective_acceptance\": [\n{}\n  ],\n  \"stop_conditions\": {}\n}}\n",
-        json_str(status),
-        json_bool(click_plan_ready),
-        json_bool(click_plan_ready),
-        json_bool(require_session_plan),
-        json_bool(session_plan_ready),
-        json_bool(executed),
-        json_optional_str(execute_error.as_deref()),
-        json_bool(post_click_evidence_planned),
-        json_optional_str(after_log.map(|path| path.display().to_string()).as_deref()),
-        json_optional_str(after_screenshot.map(|path| path.display().to_string()).as_deref()),
-        json_bool(capture_after_screenshot),
-        json_optional_str(after_screenshot_error.as_deref()),
-        json_str(&mod_root.display().to_string()),
-        json_optional_str(
-            runtime_session_plan
-                .map(|path| path.display().to_string())
-                .as_deref()
-        ),
-        json_str(&layout_probe.display().to_string()),
-        json_optional_str(resolved_target_widget.as_deref()),
-        json_bool(target_found),
-        json_bool(coordinate_ready),
-        click_x
-            .map(|value| value.to_string())
-            .unwrap_or_else(|| "null".to_string()),
-        click_y
-            .map(|value| value.to_string())
-            .unwrap_or_else(|| "null".to_string()),
-        json_array(&blockers),
-        objective.join(",\n"),
-        json_array(&[
-            "Do not execute clicks unless layout_probe_ready=true and the target widget has a computed center point.".to_string(),
-            "Use dry-run click plans by default; --execute is reserved for intentional local playtest automation.".to_string(),
-            "After executing, rerun gui-runtime-click-probe with post-click logs before accepting runtime evidence.".to_string(),
-        ]),
-    ))
+    Ok(json::report_json(&reports::GuiRuntimeClickPlan {
+        schema: "hoi4skill.gui_runtime_click_plan.v1",
+        status,
+        ok: click_plan_ready,
+        click_plan_ready,
+        require_session_plan,
+        session_plan_ready,
+        executed,
+        execute_error: execute_error.as_deref(),
+        post_click_evidence_planned,
+        after_log: after_log.map(|path| path.to_string_lossy()).as_deref(),
+        after_screenshot: after_screenshot
+            .map(|path| path.to_string_lossy())
+            .as_deref(),
+        capture_after_screenshot,
+        after_screenshot_capture_error: after_screenshot_error.as_deref(),
+        mod_root: &mod_root.to_string_lossy(),
+        runtime_session_plan: runtime_session_plan
+            .map(|path| path.to_string_lossy())
+            .as_deref(),
+        layout_probe: &layout_probe.to_string_lossy(),
+        target_widget: resolved_target_widget.as_deref(),
+        target_found,
+        coordinate_ready,
+        click_x,
+        click_y,
+        blockers: &blockers,
+        objective_acceptance: &objective,
+        stop_conditions: &[
+            "Do not execute clicks unless layout_probe_ready=true and the target \
+            widget has a computed center point.",
+            "Use dry-run click plans by default; --execute is reserved for \
+            intentional local playtest automation.",
+            "After executing, rerun gui-runtime-click-probe with post-click logs \
+            before accepting runtime evidence.",
+        ],
+    }) + "\n")
 }
 
 pub(super) fn gui_runtime_pixel_probe_report_json(
@@ -499,60 +497,60 @@ pub(super) fn gui_runtime_pixel_probe_report_json(
     } else {
         "blocked_target_pixels_not_visible"
     };
-    let objective = [gui_request_acceptance_item_json(
+    let objective = [GuiAcceptanceItem::new(
             "layout_probe",
             "Layout probe is ready before pixel probing.",
             layout_ready,
             "gui_runtime_layout_probe.layout_probe_ready",
         ),
-        gui_request_acceptance_item_json(
+        GuiAcceptanceItem::new(
             "screenshot_decode",
             "Runtime screenshot is a readable PNG image.",
             screenshot_exists && decode_ready,
             "screenshot png decode",
         ),
-        gui_request_acceptance_item_json(
+        GuiAcceptanceItem::new(
             "target_regions",
             "At least one target widget rectangle is available for pixel probing.",
             target_ready,
             "layout_probe.click_targets",
         ),
-        gui_request_acceptance_item_json(
+        GuiAcceptanceItem::new(
             "visible_pixels",
             "Every target region is inside the screenshot and has non-empty/non-flat pixel evidence.",
             regions_ready,
             "region opaque ratio + color range",
         )];
-    Ok(format!(
-        "{{\n  \"schema\": \"hoi4skill.gui_runtime_pixel_probe.v1\",\n  \"status\": {},\n  \"ok\": {},\n  \"pixel_probe_ready\": {},\n  \"mod_root\": {},\n  \"screenshot\": {},\n  \"layout_probe\": {},\n  \"layout_probe_ready\": {},\n  \"screenshot_exists\": {},\n  \"decode_ready\": {},\n  \"image\": {},\n  \"target_widgets\": {},\n  \"min_opaque_ratio\": {},\n  \"min_color_range\": {},\n  \"regions\": [\n{}\n  ],\n  \"blockers\": {},\n  \"objective_acceptance\": [\n{}\n  ],\n  \"stop_conditions\": {}\n}}\n",
-        json_str(status),
-        json_bool(pixel_probe_ready),
-        json_bool(pixel_probe_ready),
-        json_str(&mod_root.display().to_string()),
-        json_str(&screenshot.display().to_string()),
-        json_str(&layout_probe.display().to_string()),
-        json_bool(layout_ready),
-        json_bool(screenshot_exists),
-        json_bool(decode_ready),
-        decoded
-            .as_ref()
-            .map(|image| format!(
-                "{{\"format\": \"png\", \"width\": {}, \"height\": {}}}",
-                image.width, image.height
-            ))
-            .unwrap_or_else(|| "null".to_string()),
-        json_array(target_widgets),
+    Ok(json::report_json(&reports::GuiRuntimePixelProbe {
+        schema: "hoi4skill.gui_runtime_pixel_probe.v1",
+        status,
+        ok: pixel_probe_ready,
+        pixel_probe_ready,
+        mod_root: &mod_root.to_string_lossy(),
+        screenshot: &screenshot.to_string_lossy(),
+        layout_probe: &layout_probe.to_string_lossy(),
+        layout_probe_ready: layout_ready,
+        screenshot_exists,
+        decode_ready,
+        image: decoded.as_ref().map(|image| reports::ImageDimensions {
+            format: "png",
+            width: image.width,
+            height: image.height,
+        }),
+        target_widgets,
         min_opaque_ratio,
         min_color_range,
-        gui_pixel_region_probes_json(&region_probes),
-        json_array(&blockers),
-        objective.join(",\n"),
-        json_array(&[
-            "Do not claim pixel-level GUI visibility while pixel_probe_ready=false.".to_string(),
-            "A target region outside the screenshot means the GUI is not correctly framed for runtime acceptance.".to_string(),
-            "Flat or blank target regions need a new screenshot, corrected layout, or a visible widget style before passing.".to_string(),
-        ]),
-    ))
+        regions: &region_probes,
+        blockers: &blockers,
+        objective_acceptance: &objective,
+        stop_conditions: &[
+            "Do not claim pixel-level GUI visibility while pixel_probe_ready=false.",
+            "A target region outside the screenshot means the GUI is not \
+            correctly framed for runtime acceptance.",
+            "Flat or blank target regions need a new screenshot, corrected \
+            layout, or a visible widget style before passing.",
+        ],
+    }) + "\n")
 }
 
 pub(super) fn decode_gui_runtime_png(path: &Path) -> Result<GuiDecodedPng, String> {

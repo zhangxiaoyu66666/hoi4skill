@@ -1,4 +1,5 @@
 use super::*;
+mod reports;
 
 pub(super) fn large_mod_production_evidence_refresh_json(
     blueprint: &LargeModBlueprint,
@@ -24,7 +25,7 @@ pub(super) fn large_mod_production_evidence_refresh_json(
             .map_err(|e| format!("write {}: {e}", semiauto_md.display()))?;
         Ok(())
     });
-    steps.push(large_mod_production_evidence_step_json(
+    steps.push(ProductionEvidenceStep::new(
         "semiauto_gate",
         &semiauto_json,
         "large-mod-semi-auto-gate",
@@ -45,7 +46,7 @@ pub(super) fn large_mod_production_evidence_refresh_json(
             .map_err(|e| format!("write {}: {e}", capability_path.display()))
             .map_err(hoi4skill_core::EngineError::from)
     });
-    steps.push(large_mod_production_evidence_step_json(
+    steps.push(ProductionEvidenceStep::new(
         "capability_audit",
         &capability_path,
         "large-mod-capability-audit",
@@ -64,7 +65,7 @@ pub(super) fn large_mod_production_evidence_refresh_json(
             .map_err(|e| format!("write {}: {e}", content_path.display()))
             .map_err(hoi4skill_core::EngineError::from)
     });
-    steps.push(large_mod_production_evidence_step_json(
+    steps.push(ProductionEvidenceStep::new(
         "content_audit",
         &content_path,
         "large-mod-content-audit",
@@ -76,7 +77,7 @@ pub(super) fn large_mod_production_evidence_refresh_json(
         large_mod_ownership_map_json(blueprint, packages, blueprint_path, Some(mod_root));
     let ownership_result = fs::write(&ownership_path, ownership_json)
         .map_err(|e| format!("write {}: {e}", ownership_path.display()));
-    steps.push(large_mod_production_evidence_step_json(
+    steps.push(ProductionEvidenceStep::new(
         "ownership_map",
         &ownership_path,
         "large-mod-ownership-map",
@@ -88,7 +89,7 @@ pub(super) fn large_mod_production_evidence_refresh_json(
         large_mod_dependency_graph_json(blueprint, packages, blueprint_path, Some(mod_root));
     let dependency_result = fs::write(&dependency_path, dependency_json)
         .map_err(|e| format!("write {}: {e}", dependency_path.display()));
-    steps.push(large_mod_production_evidence_step_json(
+    steps.push(ProductionEvidenceStep::new(
         "dependency_graph",
         &dependency_path,
         "large-mod-dependency-graph",
@@ -100,7 +101,7 @@ pub(super) fn large_mod_production_evidence_refresh_json(
         work_package_readiness_json(blueprint, packages, blueprint_path, Some(mod_root))?;
     let readiness_result = fs::write(&readiness_path, readiness_json)
         .map_err(|e| format!("write {}: {e}", readiness_path.display()));
-    steps.push(large_mod_production_evidence_step_json(
+    steps.push(ProductionEvidenceStep::new(
         "readiness",
         &readiness_path,
         "work-package-readiness",
@@ -114,7 +115,7 @@ pub(super) fn large_mod_production_evidence_refresh_json(
         fs::write(&package_context_path, json)
             .map_err(|e| format!("write {}: {e}", package_context_path.display()))
     });
-    steps.push(large_mod_production_evidence_step_json(
+    steps.push(ProductionEvidenceStep::new(
         "package_context_refresh",
         &package_context_path,
         "large-mod-package-context-refresh",
@@ -128,7 +129,7 @@ pub(super) fn large_mod_production_evidence_refresh_json(
         fs::write(&ai_context_contract_path, json)
             .map_err(|e| format!("write {}: {e}", ai_context_contract_path.display()))
     });
-    steps.push(large_mod_production_evidence_step_json(
+    steps.push(ProductionEvidenceStep::new(
         "ai_context_contract",
         &ai_context_contract_path,
         "large-mod-ai-context-contract",
@@ -151,7 +152,7 @@ pub(super) fn large_mod_production_evidence_refresh_json(
             parse_json_string_array_field(&changed_scope, "affected_country_packages");
         let changed_scope_result = fs::write(&changed_scope_path, changed_scope)
             .map_err(|e| format!("write {}: {e}", changed_scope_path.display()));
-        steps.push(large_mod_production_evidence_step_json(
+        steps.push(ProductionEvidenceStep::new(
             "changed_scope",
             &changed_scope_path,
             "identify-work-packages --changed-only-scope",
@@ -175,7 +176,7 @@ pub(super) fn large_mod_production_evidence_refresh_json(
                 sample_args.push("--game-root".to_string());
                 sample_args.push(game_root.to_string());
             }
-            steps.push(large_mod_production_evidence_step_json(
+            steps.push(ProductionEvidenceStep::new(
                 &format!("sample_acceptance_{package_id}"),
                 &sample_path,
                 "large-mod-sample-acceptance --check-written",
@@ -193,7 +194,7 @@ pub(super) fn large_mod_production_evidence_refresh_json(
             loc_path.display().to_string(),
         ];
         append_changed_only_args(&validation_changed_paths, &mut loc_args);
-        steps.push(large_mod_production_evidence_step_json(
+        steps.push(ProductionEvidenceStep::new(
             "localisation_audit",
             &loc_path,
             if validation_changed_paths.is_empty() {
@@ -211,7 +212,7 @@ pub(super) fn large_mod_production_evidence_refresh_json(
             gfx_path.display().to_string(),
         ];
         append_changed_only_args(&validation_changed_paths, &mut gfx_args);
-        steps.push(large_mod_production_evidence_step_json(
+        steps.push(ProductionEvidenceStep::new(
             "gfx_audit",
             &gfx_path,
             if validation_changed_paths.is_empty() {
@@ -229,7 +230,7 @@ pub(super) fn large_mod_production_evidence_refresh_json(
             logic_path.display().to_string(),
         ];
         append_changed_only_args(&validation_changed_paths, &mut logic_args);
-        steps.push(large_mod_production_evidence_step_json(
+        steps.push(ProductionEvidenceStep::new(
             "logic_audit",
             &logic_path,
             if validation_changed_paths.is_empty() {
@@ -270,7 +271,7 @@ pub(super) fn large_mod_production_evidence_refresh_json(
         } else {
             write_empty_text_alignment_report(mod_root, &text_alignment_path).map_err(String::from)
         };
-        steps.push(large_mod_production_evidence_step_json(
+        steps.push(ProductionEvidenceStep::new(
             "text_alignment",
             &text_alignment_path,
             if explicit_text_alignment {
@@ -300,21 +301,21 @@ pub(super) fn large_mod_production_evidence_refresh_json(
             || map.flags.contains("refresh-validation-baseline")
             || map.flags.contains("write-validation-baseline")
         {
-            steps.push(large_mod_production_evidence_step_json(
+            steps.push(ProductionEvidenceStep::new(
                 "validation_baseline",
                 &validation_baseline_path,
                 "validation-baseline --strict-code-index",
                 cmd_validation_baseline(&baseline_args).map_err(hoi4skill_core::EngineError::from),
             ));
         } else if !validation_baseline_path.exists() {
-            steps.push(large_mod_production_evidence_step_json(
+            steps.push(ProductionEvidenceStep::new(
                 "validation_baseline",
                 &validation_baseline_path,
                 "validation-baseline --strict-code-index",
                 Err("missing pre-change validation baseline; run large-mod-production-evidence-refresh before AI writes, or run validation-baseline before changed-only evidence".to_string().into()),
             ));
         } else {
-            steps.push(large_mod_production_evidence_step_json(
+            steps.push(ProductionEvidenceStep::new(
                 "validation_baseline",
                 &validation_baseline_path,
                 "validation-baseline --strict-code-index",
@@ -331,7 +332,7 @@ pub(super) fn large_mod_production_evidence_refresh_json(
             validation_full_path.display().to_string(),
         ];
         append_validation_dependency_args(map, &mut full_args);
-        steps.push(large_mod_production_evidence_step_json(
+        steps.push(ProductionEvidenceStep::new(
             "strict_validation_full_snapshot",
             &validation_full_path,
             "validation-baseline --strict-code-index --output validation_full.json",
@@ -364,7 +365,7 @@ pub(super) fn large_mod_production_evidence_refresh_json(
                     .to_string(),
             )
         };
-        steps.push(large_mod_production_evidence_step_json(
+        steps.push(ProductionEvidenceStep::new(
             "strict_validation",
             &validation_path,
             if validation_changed_paths.is_empty() {
@@ -384,7 +385,7 @@ pub(super) fn large_mod_production_evidence_refresh_json(
             .map_err(|e| format!("write {}: {e}", production_path.display()))
             .map_err(hoi4skill_core::EngineError::from)
     });
-    steps.push(large_mod_production_evidence_step_json(
+    steps.push(ProductionEvidenceStep::new(
         "production_gate",
         &production_path,
         "large-mod-production-gate",
@@ -403,10 +404,7 @@ pub(super) fn large_mod_production_evidence_refresh_json(
     let production_blocking_count = production_text
         .as_deref()
         .and_then(|text| status_json_usize_field(text, "blocking_count"));
-    let failed_step_count = steps
-        .iter()
-        .filter(|step| step.contains("\"ok\": false"))
-        .count();
+    let failed_step_count = steps.iter().filter(|step| !step.ok).count();
     let status = if release_ready {
         "release_ready"
     } else if semiauto_ready {
@@ -423,31 +421,33 @@ pub(super) fn large_mod_production_evidence_refresh_json(
     let explicit_dependency_count = repeated_values(map, "mod-path").len()
         + repeated_values(map, "dependency-mod").len()
         + repeated_values(map, "dependency-mod-path").len();
-    Ok(format!(
-        "{{\n  \"schema\": \"hoi4skill.large_mod_production_evidence_refresh.v1\",\n  \"status\": {},\n  \"semiauto_ready\": {},\n  \"release_ready\": {},\n  \"mod\": {},\n  \"acronym\": {},\n  \"mod_root\": {},\n  \"blueprint\": {},\n  \"dependency_mode\": {{\"explicit_dependency_count\": {}, \"auto_mod_paths\": {}, \"resolve_dependencies\": {}, \"launcher_dir\": {}}},\n  \"changed_source_count\": {},\n  \"changed_file_count\": {},\n  \"changed_files\": {},\n  \"step_count\": {},\n  \"failed_step_count\": {},\n  \"production_blocking_count\": {},\n  \"steps\": [\n{}\n  ],\n  \"next_commands\": {},\n  \"stop_conditions\": {}\n}}\n",
-        json_str(status),
-        json_bool(semiauto_ready),
-        json_bool(release_ready),
-        json_str(&blueprint.name),
-        json_str(&blueprint.acronym),
-        json_str(&root),
-        json_str(&blueprint_path.display().to_string()),
-        explicit_dependency_count,
-        json_bool(map.flags.contains("auto-mod-paths")),
-        json_bool(map.flags.contains("resolve-dependencies")),
-        json_optional_str(value(map, "launcher-dir")),
-        validation_changed_paths.len(),
-        validation_changed_paths.len(),
-        json_array(&validation_changed_paths),
-        steps.len(),
-        failed_step_count,
-        production_blocking_count
-            .map(|value| value.to_string())
-            .unwrap_or_else(|| "null".to_string()),
-        steps.join(",\n"),
-        json_array(&next_commands),
-        json_array(&large_mod_production_evidence_refresh_stop_conditions()),
-    ))
+    Ok(
+        json::report_json(&reports::LargeModProductionEvidenceRefresh {
+            schema: "hoi4skill.large_mod_production_evidence_refresh.v1",
+            status,
+            semiauto_ready,
+            release_ready,
+            r#mod: &blueprint.name,
+            acronym: &blueprint.acronym,
+            mod_root: &root,
+            blueprint: &blueprint_path.to_string_lossy(),
+            dependency_mode: reports::LargeModProductionEvidenceRefreshDependencyMode {
+                explicit_dependency_count,
+                auto_mod_paths: map.flags.contains("auto-mod-paths"),
+                resolve_dependencies: map.flags.contains("resolve-dependencies"),
+                launcher_dir: value(map, "launcher-dir"),
+            },
+            changed_source_count: validation_changed_paths.len(),
+            changed_file_count: validation_changed_paths.len(),
+            changed_files: &validation_changed_paths,
+            step_count: steps.len(),
+            failed_step_count,
+            production_blocking_count,
+            steps: &steps,
+            next_commands: &next_commands,
+            stop_conditions: &large_mod_production_evidence_refresh_stop_conditions(),
+        }) + "\n",
+    )
 }
 
 pub(super) fn append_validation_dependency_args(map: &ArgMap, args: &mut Vec<String>) {
@@ -1155,50 +1155,40 @@ pub(super) fn large_mod_package_context_refresh_json(
             Some(mod_root),
             &output_dir,
         );
-        let context_path = output_dir.join("context.md");
-        let manifest_path = output_dir.join("manifest.json");
-        match result {
-            Ok(_) => {
-                generated_count += 1;
-                entries.push(format!(
-                    "    {{\"package\": {}, \"ok\": true, \"context\": {}, \"manifest\": {}, \"error\": null}}",
-                    json_str(&package.id),
-                    json_str(&context_path.display().to_string()),
-                    json_str(&manifest_path.display().to_string()),
-                ));
-            }
-            Err(error) => entries.push(format!(
-                "    {{\"package\": {}, \"ok\": false, \"context\": {}, \"manifest\": {}, \"error\": {}}}",
-                json_str(&package.id),
-                json_str(&context_path.display().to_string()),
-                json_str(&manifest_path.display().to_string()),
-                json_str(&error.to_string()),
-            )),
+        if result.is_ok() {
+            generated_count += 1;
         }
+        entries.push(reports::ContextEntry {
+            package: &package.id,
+            ok: result.is_ok(),
+            context: output_dir.join("context.md").display().to_string(),
+            manifest: output_dir.join("manifest.json").display().to_string(),
+            error: result.err().map(|e| e.to_string()),
+        });
     }
     let root = mod_root.display().to_string();
     let next_commands = vec![
         format!("hoi4skill large-mod-package-context-refresh --mod-root {root} --output .hoi4skill/package_context_refresh.json"),
         format!("hoi4skill large-mod-production-gate --mod-root {root} --require-semiauto-ready --output .hoi4skill/production_gate.json"),
     ];
-    Ok(format!(
-        "{{\n  \"schema\": \"hoi4skill.large_mod_package_context_refresh.v1\",\n  \"status\": {},\n  \"context_ready\": {},\n  \"mod\": {},\n  \"acronym\": {},\n  \"mod_root\": {},\n  \"blueprint\": {},\n  \"selected_package_count\": {},\n  \"generated_count\": {},\n  \"entries\": [\n{}\n  ],\n  \"next_commands\": {},\n  \"stop_conditions\": {}\n}}\n",
-        json_str(if generated_count == entries.len() {
+    Ok(json::report_json(&reports::LargeModPackageContextRefresh {
+        schema: "hoi4skill.large_mod_package_context_refresh.v1",
+        status: if generated_count == entries.len() {
             "context_ready"
         } else {
             "needs_review"
-        }),
-        json_bool(generated_count == entries.len()),
-        json_str(&blueprint.name),
-        json_str(&blueprint.acronym),
-        json_str(&root),
-        json_str(&blueprint_path.display().to_string()),
-        entries.len(),
+        },
+        context_ready: generated_count == entries.len(),
+        r#mod: &blueprint.name,
+        acronym: &blueprint.acronym,
+        mod_root: &root,
+        blueprint: &blueprint_path.to_string_lossy(),
+        selected_package_count: entries.len(),
         generated_count,
-        entries.join(",\n"),
-        json_array(&next_commands),
-        json_array(&large_mod_package_context_refresh_stop_conditions()),
-    ))
+        entries: &entries,
+        next_commands: &next_commands,
+        stop_conditions: &large_mod_package_context_refresh_stop_conditions(),
+    }) + "\n")
 }
 
 pub(super) fn large_mod_ai_context_contract_json(

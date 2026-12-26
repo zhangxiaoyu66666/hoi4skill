@@ -1433,18 +1433,32 @@ pub(super) fn gui_request_workflow_objective_acceptance_json(
     json::report_json(&json::embedded_rows(&items))
 }
 
+#[derive(serde::Serialize)]
+pub struct GuiAcceptanceItem<'a> {
+    id: &'a str,
+    requirement: &'a str,
+    ok: bool,
+    evidence: &'a str,
+}
+
+impl<'a> GuiAcceptanceItem<'a> {
+    pub fn new(id: &'a str, requirement: &'a str, ok: bool, evidence: &'a str) -> Self {
+        Self {
+            id,
+            requirement,
+            ok,
+            evidence,
+        }
+    }
+}
+
 pub fn gui_request_acceptance_item_json(
     id: &str,
     requirement: &str,
     ok: bool,
     evidence: &str,
 ) -> String {
-    json::report_object! {
-        "id" => id,
-        "requirement" => requirement,
-        "ok" => ok,
-        "evidence" => evidence,
-    }
+    json::report_json(&GuiAcceptanceItem::new(id, requirement, ok, evidence))
 }
 
 pub(super) fn gui_request_apply_blocked_recommended_game_code_json(

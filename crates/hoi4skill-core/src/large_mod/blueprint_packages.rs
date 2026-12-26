@@ -2623,62 +2623,19 @@ pub fn author_work_packages_six_lane_dispatch_ready(
     requests: &[AuthorWorkPackageRequest],
     valid_packages: &BTreeSet<String>,
 ) -> bool {
-    let mut lanes = BTreeSet::new();
-    for request in requests {
-        if !valid_packages.contains(&request.package) {
-            continue;
-        }
-        for lane in large_mod_semiauto_request_lanes(&request.package, &request.text) {
-            lanes.insert(lane);
-        }
-    }
-    large_mod_content_family_ids()
-        .iter()
-        .all(|lane| lanes.contains(lane))
+    let required = large_mod_content_family_ids();
+    dispatch_ready(
+        &dispatch_lanes(requests, valid_packages, &required),
+        &required,
+    )
 }
 
 pub fn author_work_packages_dispatch_lane_matrix_json(
     requests: &[AuthorWorkPackageRequest],
     valid_packages: &BTreeSet<String>,
 ) -> String {
-    let mut package_lanes = BTreeMap::<String, BTreeSet<String>>::new();
-    let mut unknown_packages = BTreeSet::new();
-    for request in requests {
-        if !valid_packages.contains(&request.package) {
-            unknown_packages.insert(request.package.clone());
-            continue;
-        }
-        let entry = package_lanes.entry(request.package.clone()).or_default();
-        for lane in large_mod_semiauto_request_lanes(&request.package, &request.text) {
-            entry.insert(lane);
-        }
-    }
     let required = large_mod_content_family_ids();
-    let mut rows = Vec::new();
-    for (package, lanes) in package_lanes {
-        let missing = required
-            .iter()
-            .filter(|lane| !lanes.contains(*lane))
-            .cloned()
-            .collect::<Vec<_>>();
-        rows.push(json::record!({
-            "package": package,
-            "package_exists": true,
-            "lanes": lanes,
-            "missing_lanes": missing,
-            "six_lane_package_ready": missing.is_empty(),
-        }));
-    }
-    for package in unknown_packages {
-        rows.push(json::record!({
-            "package": package,
-            "package_exists": false,
-            "lanes": [] as [(); 0],
-            "missing_lanes": required,
-            "six_lane_package_ready": false,
-        }));
-    }
-    json::report_entries(&rows, true)
+    json::report_entries(&dispatch_lanes(requests, valid_packages, &required), true)
 }
 
 pub(super) fn clean_author_work_package_request_text(text: &str) -> String {
@@ -2724,28 +2681,13 @@ pub fn author_work_packages_entry_json(
     repair_bundle: Option<&str>,
     error: Option<&str>,
 ) -> String {
-    let input_repair_prompt = repair_bundle.map(|bundle| {
-        Path::new(bundle)
-            .parent()
-            .map(|dir| dir.join("input_repair_prompt.md"))
-            .unwrap_or_else(|| PathBuf::from("input_repair_prompt.md"))
-            .display()
-            .to_string()
-    });
-    let apply_command = repair_bundle.map(|bundle| {
-        format!(
-            "hoi4skill apply-work-package-repair --repair-bundle {bundle} --input <ai_repair_inputs.md> --execute --game-root <HOI4 root>"
-        )
-    });
-    json::report_object! {
-        "package" => package,
-        "status" => status,
-        "manifest" => manifest.to_string_lossy(),
-        "repair_bundle" => repair_bundle,
-        "input_repair_prompt" => input_repair_prompt.as_deref(),
-        "apply_command" => apply_command.as_deref(),
-        "error" => error,
-    }
+    json::report_json(&AuthorPackageEntry::new(
+        package.to_owned(),
+        status.to_owned(),
+        manifest.to_path_buf(),
+        repair_bundle.map(str::to_owned),
+        error.map(str::to_owned),
+    ))
 }
 
 pub fn author_work_packages_stop_conditions() -> Vec<String> {

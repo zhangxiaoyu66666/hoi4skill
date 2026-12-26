@@ -4742,8 +4742,9 @@ pub struct GuiDecodedPng {
     pub rgba: Vec<u8>,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize)]
 pub struct GuiPixelTarget {
+    #[serde(rename = "target_widget")]
     pub name: String,
     pub x: i64,
     pub y: i64,
@@ -4751,14 +4752,17 @@ pub struct GuiPixelTarget {
     pub height: i64,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize)]
 pub struct GuiPixelRegionProbe {
+    #[serde(flatten)]
     pub target: GuiPixelTarget,
     pub within_screenshot: bool,
     pub sample_count: usize,
     pub opaque_pixels: usize,
     pub nonblank_pixels: usize,
+    #[serde(serialize_with = "pixel_ratio")]
     pub opaque_ratio: f64,
+    #[serde(serialize_with = "pixel_ratio")]
     pub nonblank_ratio: f64,
     pub color_range: u8,
     pub ready: bool,
@@ -4872,29 +4876,12 @@ pub fn gui_pixel_probe_region(
     }
 }
 
+fn pixel_ratio<S: serde::Serializer>(value: &f64, serializer: S) -> Result<S::Ok, S::Error> {
+    serde::Serialize::serialize(&json::decimal(*value, 6), serializer)
+}
+
 pub fn gui_pixel_region_probes_json(probes: &[GuiPixelRegionProbe]) -> String {
-    let rows = probes
-        .iter()
-        .map(|probe| {
-            json::record!({
-                "target_widget": probe.target.name,
-                "x": probe.target.x,
-                "y": probe.target.y,
-                "width": probe.target.width,
-                "height": probe.target.height,
-                "within_screenshot": probe.within_screenshot,
-                "sample_count": probe.sample_count,
-                "opaque_pixels": probe.opaque_pixels,
-                "nonblank_pixels": probe.nonblank_pixels,
-                "opaque_ratio": json::decimal(probe.opaque_ratio, 6),
-                "nonblank_ratio": json::decimal(probe.nonblank_ratio, 6),
-                "color_range": probe.color_range,
-                "ready": probe.ready,
-                "blockers": probe.blockers,
-            })
-        })
-        .collect::<Vec<_>>();
-    json::report_entries(&rows, true)
+    json::report_entries(probes, true)
 }
 
 pub(super) fn gui_layout_widget_has_click_point(widget: &GuiLayoutWidget) -> bool {

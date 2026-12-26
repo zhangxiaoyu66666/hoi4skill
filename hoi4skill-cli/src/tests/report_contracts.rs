@@ -212,3 +212,61 @@ fn ordered_rows_preserve_page_totals_template_keys_and_empty_glossary_notes() {
     assert!(disk["entries"][0].get("note").is_none());
     fs::remove_dir_all(root).unwrap();
 }
+
+#[test]
+fn dispatch_readiness_counts_the_union_of_known_work_packages() {
+    use hoi4skill_core::large_mod::{
+        dispatch_lanes, dispatch_ready, large_mod_content_family_ids, AuthorWorkPackageRequest,
+    };
+    let required = large_mod_content_family_ids();
+    let requests = required
+        .iter()
+        .map(|lane| AuthorWorkPackageRequest {
+            package: lane.clone(),
+            text: String::new(),
+        })
+        .collect::<Vec<_>>();
+    let mut valid: BTreeSet<_> = required.iter().cloned().collect();
+    let rows = dispatch_lanes(&requests, &valid, &required);
+    assert!(dispatch_ready(&rows, &required));
+    let json = serde_json::to_value(&rows).unwrap();
+    assert!(json
+        .as_array()
+        .unwrap()
+        .iter()
+        .all(|row| row["six_lane_package_ready"] == false));
+    valid.remove(&required[0]);
+    let partial = dispatch_lanes(&requests, &valid, &required);
+    assert!(!dispatch_ready(&partial, &required));
+    let unknown = serde_json::to_value(partial.last().unwrap()).unwrap();
+    assert_eq!(unknown["package_exists"], false);
+    assert_eq!(unknown["missing_lanes"], serde_json::json!(required));
+}
+
+#[test]
+fn pixel_report_keeps_flat_coordinates_and_six_decimal_places() {
+    use hoi4skill_core::large_mod::{GuiPixelRegionProbe, GuiPixelTarget};
+    let probe = GuiPixelRegionProbe {
+        target: GuiPixelTarget {
+            name: "甲".into(),
+            x: -1,
+            y: 3,
+            width: 6,
+            height: 1,
+        },
+        within_screenshot: false,
+        sample_count: 6,
+        opaque_pixels: 2,
+        nonblank_pixels: 1,
+        opaque_ratio: 2.0 / 6.0,
+        nonblank_ratio: 1.0 / 6.0,
+        color_range: 42,
+        ready: false,
+        blockers: vec![],
+    };
+    let actual = json::report_json(&probe);
+    assert!(
+        actual.starts_with(r#"{"target_widget": "甲", "x": -1, "y": 3, "width": 6, "height": 1,"#)
+    );
+    assert!(actual.contains(r#""opaque_ratio": 0.333333, "nonblank_ratio": 0.166667"#));
+}

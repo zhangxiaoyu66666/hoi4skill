@@ -6,6 +6,8 @@ use crate::*;
 use std::time::Instant;
 
 pub use smoke_audits::command_path_arg;
+mod author_reports;
+pub use author_reports::*;
 pub mod blueprint_packages;
 pub mod gates_json_status;
 pub mod gui_runtime_probes;

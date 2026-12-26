@@ -1,4 +1,5 @@
 use super::*;
+mod reports;
 
 pub(crate) fn cmd_plan_large_mod(args: &[String]) -> Result<(), String> {
     let map = parse_args(args);
@@ -896,20 +897,19 @@ pub(crate) fn cmd_author_work_packages(args: &[String]) -> Result<(), String> {
     let mut planned_count = 0usize;
     let mut failed_count = 0usize;
     let mut blocked_count = 0usize;
-    let dispatch_lane_matrix =
-        author_work_packages_dispatch_lane_matrix_json(&requests, &valid_packages);
-    let six_lane_dispatch_ready =
-        author_work_packages_six_lane_dispatch_ready(&requests, &valid_packages);
+    let required_content_lanes = large_mod_content_family_ids();
+    let dispatch_lane_matrix = dispatch_lanes(&requests, &valid_packages, &required_content_lanes);
+    let six_lane_dispatch_ready = dispatch_ready(&dispatch_lane_matrix, &required_content_lanes);
     for request in requests {
         let output = author_dir.join(format!("{}.json", request.package));
         if !valid_packages.contains(&request.package) {
             blocked_count += 1;
-            entries.push(author_work_packages_entry_json(
-                &request.package,
-                "unknown_package",
-                &output,
+            entries.push(AuthorPackageEntry::new(
+                request.package,
+                "unknown_package".into(),
+                output,
                 None,
-                Some("package is not present in the large-mod blueprint"),
+                Some("package is not present in the large-mod blueprint".into()),
             ));
             if map.flags.contains("stop-on-failure") {
                 break;
@@ -922,7 +922,7 @@ pub(crate) fn cmd_author_work_packages(args: &[String]) -> Result<(), String> {
             "--package".to_string(),
             request.package.clone(),
             "--text".to_string(),
-            request.text.clone(),
+            request.text,
             "--output".to_string(),
             output.display().to_string(),
             "--allow-failure".to_string(),
@@ -951,22 +951,22 @@ pub(crate) fn cmd_author_work_packages(args: &[String]) -> Result<(), String> {
             author_args.push(mod_path.to_string());
         }
         let result = cmd_author_work_package(&author_args);
-        let (status, repair_bundle, error) = match result {
+        let (status, repair_bundle) = match result {
             Ok(()) => {
                 let text = read_utf8_lossy(&output).unwrap_or_default();
                 let status =
                     json_string_field(&text, "status").unwrap_or_else(|| "unknown".to_string());
                 let repair_bundle = json_string_field(&text, "repair_bundle");
-                (status, repair_bundle, None::<String>)
+                (status, repair_bundle)
             }
             Err(err) => {
                 failed_count += 1;
-                entries.push(author_work_packages_entry_json(
-                    &request.package,
-                    "command_failed",
-                    &output,
+                entries.push(AuthorPackageEntry::new(
+                    request.package,
+                    "command_failed".into(),
+                    output,
                     None,
-                    Some(&err),
+                    Some(err),
                 ));
                 if map.flags.contains("stop-on-failure") {
                     break;
@@ -980,14 +980,15 @@ pub(crate) fn cmd_author_work_packages(args: &[String]) -> Result<(), String> {
             "failed_repair_ready" => failed_count += 1,
             _ => blocked_count += 1,
         }
-        entries.push(author_work_packages_entry_json(
-            &request.package,
-            &status,
-            &output,
-            repair_bundle.as_deref(),
-            error.as_deref(),
+        let stop = status == "failed_repair_ready" && map.flags.contains("stop-on-failure");
+        entries.push(AuthorPackageEntry::new(
+            request.package,
+            status,
+            output,
+            repair_bundle,
+            None,
         ));
-        if status == "failed_repair_ready" && map.flags.contains("stop-on-failure") {
+        if stop {
             break;
         }
     }
@@ -1040,32 +1041,32 @@ pub(crate) fn cmd_author_work_packages(args: &[String]) -> Result<(), String> {
             mod_root.display()
         ),
     ];
-    let manifest = format!(
-        "{{\n  \"schema\": \"hoi4skill.author_work_packages.v1\",\n  \"status\": {},\n  \"mod\": {},\n  \"acronym\": {},\n  \"mod_root\": {},\n  \"blueprint\": {},\n  \"request_source\": {},\n  \"auto_dispatched\": {},\n  \"request_file\": {},\n  \"generated_request_file\": {},\n  \"request_sources_report\": {},\n  \"request_count\": {},\n  \"required_content_lanes\": {},\n  \"six_lane_dispatch_ready\": {},\n  \"dispatch_lane_matrix\": [\n{}\n  ],\n  \"ok_count\": {},\n  \"planned_count\": {},\n  \"failed_repair_ready_count\": {},\n  \"blocked_count\": {},\n  \"project_author_queue\": {},\n  \"refreshed_artifacts\": {},\n  \"entries\": [\n{}\n  ],\n  \"next_commands\": {},\n  \"stop_conditions\": {}\n}}\n",
-        json_str(status),
-        json_str(&blueprint.name),
-        json_str(&blueprint.acronym),
-        json_str(&mod_root.display().to_string()),
-        json_str(&blueprint_path.display().to_string()),
-        json_str(request_source),
-        json_bool(auto_dispatched),
-        json_str(&request_path.display().to_string()),
-        json_optional_str(generated_request_file.as_deref()),
-        json_optional_str(request_sources_report.as_deref()),
-        entries.len(),
-        json_array(&large_mod_content_family_ids()),
-        json_bool(six_lane_dispatch_ready),
-        dispatch_lane_matrix,
+    let manifest = json::report_json(&reports::AuthorWorkPackages {
+        schema: "hoi4skill.author_work_packages.v1",
+        status,
+        r#mod: &blueprint.name,
+        acronym: &blueprint.acronym,
+        mod_root: &mod_root.to_string_lossy(),
+        blueprint: &blueprint_path.to_string_lossy(),
+        request_source,
+        auto_dispatched,
+        request_file: &request_path.to_string_lossy(),
+        generated_request_file: generated_request_file.as_deref(),
+        request_sources_report: request_sources_report.as_deref(),
+        request_count: entries.len(),
+        required_content_lanes: &required_content_lanes,
+        six_lane_dispatch_ready,
+        dispatch_lane_matrix: &dispatch_lane_matrix,
         ok_count,
         planned_count,
-        failed_count,
+        failed_repair_ready_count: failed_count,
         blocked_count,
-        json_str(&project_author_queue.display().to_string()),
-        json_array(&refreshed_artifact_paths),
-        entries.join(",\n"),
-        json_array(&next_commands),
-        json_array(&author_work_packages_stop_conditions()),
-    );
+        project_author_queue: &project_author_queue.to_string_lossy(),
+        refreshed_artifacts: &refreshed_artifact_paths,
+        entries: &entries,
+        next_commands: &next_commands,
+        stop_conditions: &author_work_packages_stop_conditions(),
+    }) + "\n";
     refresh_large_mod_author_work_package_artifacts(
         &blueprint,
         &packages,
@@ -1927,14 +1928,15 @@ pub(crate) fn cmd_work_package_release_claim(args: &[String]) -> Result<(), Stri
         })?;
 
     let claim_text = read_utf8_lossy(&claim_path)?;
-    if !claim_text.contains("\"schema\": \"hoi4skill.work_package_claim.v1\"") {
+    let claim = serde_json::from_str::<reports::Claim>(&claim_text).ok();
+    let Some(claim) = claim.filter(|claim| claim.schema == "hoi4skill.work_package_claim.v1")
+    else {
         return Err(format!(
             "{} is not a hoi4skill work package claim",
             claim_path.display()
         ));
-    }
-    let package_marker = format!("\"id\": {}", json_str(&package_id));
-    if !claim_text.contains(&package_marker) {
+    };
+    if claim.package.as_ref().map(|item| item.id.as_str()) != Some(package_id.as_str()) {
         return Err(format!(
             "{} does not belong to package `{package_id}`",
             claim_path.display()
@@ -3175,7 +3177,12 @@ pub(crate) fn cmd_large_mod_repair_workflow(args: &[String]) -> Result<(), Strin
         || map.flags.contains("no-production-rerun")
         || map.flags.contains("repair-only");
     let production_result = if skip_production {
-        write_large_mod_repair_workflow_skipped_production(&mod_root, &production_output)
+        write_large_mod_build_workflow_skipped_stage(
+            &mod_root,
+            &production_output,
+            "hoi4skill.large_mod_production_workflow.v1",
+            "large-mod-repair-workflow --skip-production-rerun",
+        )
     } else {
         let mut production_args = vec![
             "--mod-root".to_string(),
@@ -3572,24 +3579,14 @@ pub(super) fn write_large_mod_build_workflow_skipped_stage(
     schema: &str,
     reason: &str,
 ) -> Result<(), String> {
-    let json = format!(
-        "{{\n  \"schema\": {},\n  \"status\": \"skipped\",\n  \"ok\": false,\n  \"mod_root\": {},\n  \"reason\": {}\n}}\n",
-        json_str(schema),
-        json_str(&mod_root.display().to_string()),
-        json_str(reason)
-    );
+    let json = json::report_json(&reports::SkippedStage {
+        schema,
+        status: "skipped",
+        ok: false,
+        mod_root: &mod_root.to_string_lossy(),
+        reason,
+    }) + "\n";
     write_or_print(&json, Some(&output.display().to_string()))
-}
-
-pub(super) fn write_large_mod_repair_workflow_skipped_production(
-    mod_root: &Path,
-    production_output: &Path,
-) -> Result<(), String> {
-    let json = format!(
-        "{{\n  \"schema\": \"hoi4skill.large_mod_production_workflow.v1\",\n  \"status\": \"skipped\",\n  \"ok\": false,\n  \"mod_root\": {},\n  \"reason\": \"large-mod-repair-workflow --skip-production-rerun\"\n}}\n",
-        json_str(&mod_root.display().to_string())
-    );
-    write_or_print(&json, Some(&production_output.display().to_string()))
 }
 
 pub(super) fn write_large_mod_production_workflow_skipped_evidence(
@@ -3598,12 +3595,16 @@ pub(super) fn write_large_mod_production_workflow_skipped_evidence(
     evidence_output: &Path,
     changed_count: usize,
 ) -> Result<(), String> {
-    let json = format!(
-        "{{\n  \"schema\": \"hoi4skill.large_mod_production_evidence_refresh.v1\",\n  \"status\": \"skipped\",\n  \"semiauto_ready\": false,\n  \"release_ready\": false,\n  \"mod_root\": {},\n  \"changed_file_count\": {},\n  \"changed_file\": {},\n  \"reason\": \"large-mod-production-workflow --skip-evidence-refresh\"\n}}\n",
-        json_str(&mod_root.display().to_string()),
-        changed_count,
-        json_str(&changed_output.display().to_string())
-    );
+    let json = json::report_json(&reports::LargeModProductionEvidenceRefresh {
+        schema: "hoi4skill.large_mod_production_evidence_refresh.v1",
+        status: "skipped",
+        semiauto_ready: false,
+        release_ready: false,
+        mod_root: &mod_root.to_string_lossy(),
+        changed_file_count: changed_count,
+        changed_file: &changed_output.to_string_lossy(),
+        reason: "large-mod-production-workflow --skip-evidence-refresh",
+    }) + "\n";
     write_or_print(&json, Some(&evidence_output.display().to_string()))
 }
 
