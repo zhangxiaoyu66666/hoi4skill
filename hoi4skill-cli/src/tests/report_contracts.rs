@@ -147,3 +147,68 @@ fn source_classification_and_session_readiness_match_both_entry_points() {
     ));
     fs::remove_dir_all(root).unwrap();
 }
+
+#[test]
+fn ordered_rows_preserve_page_totals_template_keys_and_empty_glossary_notes() {
+    let root = unique_temp_dir("ordered-reports");
+    let parent = root.join("parent");
+    let target = root.join("target");
+    for dir in [&parent, &target] {
+        fs::create_dir_all(dir).unwrap();
+        for file in ["a.txt", "b.txt", "c.txt"] {
+            fs::write(dir.join(file), "sample = yes").unwrap();
+        }
+    }
+    let path = root.join("report.json");
+    let output = path.display().to_string();
+    for size in [0usize, 1, 3] {
+        cmd_override_risk_audit(&[
+            "--mod-root".into(),
+            target.display().to_string(),
+            "--mod-path".into(),
+            parent.display().to_string(),
+            "--max-items".into(),
+            size.to_string(),
+            "--output".into(),
+            output.clone(),
+        ])
+        .unwrap();
+        let data: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+        assert_eq!(data["overlap_count"], 3);
+        let rows = data["overlaps"].as_array().unwrap();
+        assert_eq!(rows.len(), size);
+        assert!(rows
+            .iter()
+            .all(|row| row["same"] == true && row["target_hash"] == row["parent_hash"]));
+    }
+    cmd_character_template_recommend(&[
+        "--role".into(),
+        "advisor".into(),
+        "--output".into(),
+        output.clone(),
+    ])
+    .unwrap();
+    let text = fs::read_to_string(&path).unwrap();
+    assert!(text.contains(r#""templates": [{"id": "political_advisor_character", "role": "advisor", "required_fields": ["#));
+    cmd_localisation_glossary(&[
+        "--mod-root".into(),
+        target.display().to_string(),
+        "--from".into(),
+        "simp_chinese".into(),
+        "--to".into(),
+        "english".into(),
+        "--set".into(),
+        "名称=Name".into(),
+        "--output".into(),
+        output,
+    ])
+    .unwrap();
+    let report: Value = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
+    assert_eq!(report["entries"][0]["note"], "");
+    assert_eq!(report["violations"], serde_json::json!([]));
+    let disk: Value =
+        serde_json::from_slice(&fs::read(target.join(DEFAULT_LOCALISATION_GLOSSARY)).unwrap())
+            .unwrap();
+    assert!(disk["entries"][0].get("note").is_none());
+    fs::remove_dir_all(root).unwrap();
+}

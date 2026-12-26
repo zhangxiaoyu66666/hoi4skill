@@ -1,5 +1,20 @@
 use crate::*;
 
+#[derive(serde::Serialize)]
+struct GlossaryReport<'a> {
+    schema: &'static str,
+    path: &'a str,
+    from: &'a str,
+    to: &'a str,
+    changed: bool,
+    entries_total: usize,
+    pair_entries_total: usize,
+    checked_values: usize,
+    violation_count: usize,
+    entries: Vec<GlossaryTerm<'a>>,
+    violations: &'a [LocalisationGlossaryViolation],
+}
+
 pub(crate) fn localisation_glossary_path(
     map: &ArgMap,
     mod_root: Option<&Path>,
@@ -111,32 +126,19 @@ pub(crate) fn cmd_localisation_glossary_options(map: crate::args::ArgMap) -> Res
         }
     }
 
-    let report = format!(
-        concat!(
-            "{{\"schema\": \"hoi4skill.localisation_glossary.report.v1\", ",
-            "\"path\": {}, \"from\": {}, \"to\": {}, \"changed\": {}, ",
-            "\"entries_total\": {}, \"pair_entries_total\": {}, \"checked_values\": {}, ",
-            "\"violation_count\": {}, \"entries\": [{}], \"violations\": [{}]}}\n"
-        ),
-        json_str(&slash_path(&path)),
-        json_str(&from),
-        json_str(&to),
+    let report = json::report_json(&GlossaryReport {
+        schema: "hoi4skill.localisation_glossary.report.v1",
+        path: &slash_path(&path),
+        from: &from,
+        to: &to,
         changed,
-        glossary.entries.len(),
-        pair_entries.len(),
+        entries_total: glossary.entries.len(),
+        pair_entries_total: pair_entries.len(),
         checked_values,
-        violations.len(),
-        pair_entries
-            .iter()
-            .map(localisation_glossary_entry_json)
-            .collect::<Vec<_>>()
-            .join(", "),
-        violations
-            .iter()
-            .map(localisation_glossary_violation_json)
-            .collect::<Vec<_>>()
-            .join(", ")
-    );
+        violation_count: violations.len(),
+        entries: pair_entries.iter().map(glossary_term).collect(),
+        violations: &violations,
+    }) + "\n";
     write_or_print(
         &report,
         value(&map, "output").or_else(|| value(&map, "report")),

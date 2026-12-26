@@ -1,4 +1,5 @@
 use crate::*;
+mod reports;
 
 pub(crate) fn cmd_character_intent_plan(args: &[String]) -> Result<(), String> {
     let map = parse_args(args);
@@ -59,29 +60,33 @@ pub(crate) fn cmd_character_intent_plan(args: &[String]) -> Result<(), String> {
         );
     }
     let ok = blockers.is_empty();
-    let json = format!(
-        "{{\n  \"schema\": {},\n  \"ok\": {},\n  \"status\": {},\n  \"text\": {},\n  \"tag\": {},\n  \"role\": {},\n  \"id\": {},\n  \"name\": {},\n  \"ideology\": {},\n  \"traits\": {},\n  \"portrait\": {},\n  \"planned_files\": {},\n  \"operations\": {},\n  \"blockers\": {},\n  \"questions\": {},\n  \"rule\": {}\n}}\n",
-        json_str("hoi4skill.character_intent_plan.v1"),
-        json_bool(ok),
-        json_str(if ok { "character_plan_ready" } else { "blocked" }),
-        json_str(&text),
-        json_optional_str(tag.as_deref()),
-        json_str(&role),
-        json_str(&id),
-        json_str(&name),
-        json_optional_str(ideology.as_deref()),
-        json_array(&traits),
-        json_optional_str(portrait.as_deref()),
-        json_array(&[
-            "common/characters/generated_characters.txt".to_string(),
-            "history/countries/<TAG>.txt recruit_character entry when tag is supplied".to_string(),
-            "localisation/simp_chinese/generated_characters_l_simp_chinese.yml".to_string(),
-        ]),
-        json_array(&character_operations(&role, &id, tag.as_deref())),
-        json_array(&blockers),
-        json_array(&questions),
-        json_str("character plans separate leader/advisor/commander roles; portraits and traits must be indexed or explicitly registered before final code")
-    );
+    let json = json::report_json(&reports::CharacterIntentPlan {
+        schema: "hoi4skill.character_intent_plan.v1",
+        ok,
+        status: if ok {
+            "character_plan_ready"
+        } else {
+            "blocked"
+        },
+        text: &text,
+        tag: tag.as_deref(),
+        role: &role,
+        id: &id,
+        name: &name,
+        ideology: ideology.as_deref(),
+        traits: &traits,
+        portrait: portrait.as_deref(),
+        planned_files: &[
+            "common/characters/generated_characters.txt",
+            "history/countries/<TAG>.txt recruit_character entry when tag is supplied",
+            "localisation/simp_chinese/generated_characters_l_simp_chinese.yml",
+        ],
+        operations: &character_operations(&role, &id, tag.as_deref()),
+        blockers: &blockers,
+        questions: &questions,
+        rule: "character plans separate leader/advisor/commander roles; portraits \
+            and traits must be indexed or explicitly registered before final code",
+    }) + "\n";
     write_or_print(&json, value(&map, "output"))?;
     if map.flags.contains("require-passed") && !ok {
         return Err(blockers.join("; "));
@@ -96,15 +101,19 @@ pub(crate) fn cmd_character_template_recommend(args: &[String]) -> Result<(), St
         .into_iter()
         .filter(|template| template.role == role)
         .collect::<Vec<_>>();
-    let json = format!(
-        "{{\n  \"schema\": {},\n  \"ok\": {},\n  \"status\": {},\n  \"role\": {},\n  \"templates\": [{}],\n  \"rule\": {}\n}}\n",
-        json_str("hoi4skill.character_template_recommend.v1"),
-        json_bool(!templates.is_empty()),
-        json_str(if templates.is_empty() { "no_template" } else { "template_ready" }),
-        json_str(&role),
-        render_character_templates(&templates),
-        json_str("AI may select a template; Rust writers still validate trait, portrait, ideology, and recruit usage")
-    );
+    let json = json::report_json(&reports::CharacterTemplateRecommend {
+        schema: "hoi4skill.character_template_recommend.v1",
+        ok: !templates.is_empty(),
+        status: if templates.is_empty() {
+            "no_template"
+        } else {
+            "template_ready"
+        },
+        role: &role,
+        templates: &templates,
+        rule: "AI may select a template; Rust writers still validate trait, \
+            portrait, ideology, and recruit usage",
+    }) + "\n";
     write_or_print(&json, value(&map, "output"))
 }
 
@@ -142,22 +151,18 @@ pub(crate) fn cmd_portrait_register_plan(args: &[String]) -> Result<(), String> 
             .and_then(OsStr::to_str)
             .unwrap_or("portrait.dds")
     );
-    let json = format!(
-        "{{\n  \"schema\": {},\n  \"ok\": {},\n  \"status\": {},\n  \"role\": {},\n  \"file\": {},\n  \"sprite\": {},\n  \"texturefile\": {},\n  \"planned_files\": {},\n  \"blockers\": {},\n  \"rule\": {}\n}}\n",
-        json_str("hoi4skill.portrait_register_plan.v1"),
-        json_bool(ok),
-        json_str(if ok { "portrait_plan_ready" } else { "blocked" }),
-        json_str(role),
-        json_str(&path.display().to_string()),
-        json_str(&sprite),
-        json_str(&texturefile),
-        json_array(&[
-            "interface/generated_portraits.gfx".to_string(),
-            texturefile.clone(),
-        ]),
-        json_array(&blockers),
-        json_str("portrait sprites must be registered before character plans reference them")
-    );
+    let json = json::report_json(&reports::PortraitRegisterPlan {
+        schema: "hoi4skill.portrait_register_plan.v1",
+        ok,
+        status: if ok { "portrait_plan_ready" } else { "blocked" },
+        role,
+        file: &path.to_string_lossy(),
+        sprite: &sprite,
+        texturefile: &texturefile,
+        planned_files: ["interface/generated_portraits.gfx", &texturefile],
+        blockers: &blockers,
+        rule: "portrait sprites must be registered before character plans reference them",
+    }) + "\n";
     write_or_print(&json, value(&map, "output"))?;
     if map.flags.contains("require-passed") && !ok {
         return Err(blockers.join("; "));
@@ -180,17 +185,17 @@ pub(crate) fn cmd_character_scope_audit(args: &[String]) -> Result<(), String> {
         ));
     }
     let ok = blockers.is_empty();
-    let json = format!(
-        "{{\n  \"schema\": {},\n  \"ok\": {},\n  \"status\": {},\n  \"character\": {},\n  \"role\": {},\n  \"usage\": {},\n  \"blockers\": {},\n  \"rule\": {}\n}}\n",
-        json_str("hoi4skill.character_scope_audit.v1"),
-        json_bool(ok),
-        json_str(if ok { "character_scope_ok" } else { "blocked" }),
-        json_str(&character),
-        json_str(role),
-        json_str(&usage),
-        json_array(&blockers),
-        json_str("leaders/advisors/commanders have different fields; do not mix role containers or recruitment usage")
-    );
+    let json = json::report_json(&reports::CharacterScopeAudit {
+        schema: "hoi4skill.character_scope_audit.v1",
+        ok,
+        status: if ok { "character_scope_ok" } else { "blocked" },
+        character: &character,
+        role,
+        usage: &usage,
+        blockers: &blockers,
+        rule: "leaders/advisors/commanders have different fields; do not mix role \
+            containers or recruitment usage",
+    }) + "\n";
     write_or_print(&json, value(&map, "output"))?;
     if map.flags.contains("require-passed") && !ok {
         return Err(blockers.join("; "));

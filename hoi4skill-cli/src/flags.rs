@@ -6,6 +6,7 @@
 
 #[allow(unused_imports)]
 use crate::*;
+mod reports;
 
 const FLAG_NORMAL_WIDTH: u32 = 82;
 const FLAG_NORMAL_HEIGHT: u32 = 52;
@@ -419,43 +420,33 @@ fn flag_image_import_json(
     blockers: &[String],
     questions: &[String],
 ) -> String {
-    let source_width = image
-        .map(|image| image.width.to_string())
-        .unwrap_or_else(|| "null".to_string());
-    let source_height = image
-        .map(|image| image.height.to_string())
-        .unwrap_or_else(|| "null".to_string());
-    format!(
-        "{{\n  \"schema\": {},\n  \"ok\": {},\n  \"status\": {},\n  \"executed\": {},\n  \"overwrite\": {},\n  \"source\": {},\n  \"source_width\": {},\n  \"source_height\": {},\n  \"mod_root\": {},\n  \"flag_id\": {},\n  \"outputs\": [{}],\n  \"blockers\": {},\n  \"questions\": {},\n  \"rule\": {}\n}}\n",
-        json_str("hoi4skill.flag_image_import.v1"),
-        json_bool(ok),
-        json_str(status),
-        json_bool(executed),
-        json_bool(overwrite),
-        json_str(&input.display().to_string()),
-        source_width,
-        source_height,
-        json_str(&mod_root.display().to_string()),
-        json_str(flag_id),
-        outputs
-            .iter()
-            .map(flag_output_json)
-            .collect::<Vec<_>>()
-            .join(", "),
-        json_array(blockers),
-        json_array(questions),
-        json_str("country flags must be emitted as a complete normal 82x52, medium 41x26, and small 10x7 TGA triplet; existing assets require --overwrite")
-    )
+    json::report_json(&reports::FlagImageImport {
+        schema: "hoi4skill.flag_image_import.v1",
+        ok,
+        status,
+        executed,
+        overwrite,
+        source: &input.to_string_lossy(),
+        source_width: image.map(|image| image.width),
+        source_height: image.map(|image| image.height),
+        mod_root: &mod_root.to_string_lossy(),
+        flag_id,
+        outputs: outputs.iter().map(flag_output_view).collect(),
+        blockers,
+        questions,
+        rule: "country flags must be emitted as a complete normal 82x52, medium \
+            41x26, and small 10x7 TGA triplet; existing assets require \
+            --overwrite",
+    }) + "\n"
 }
 
-fn flag_output_json(output: &FlagOutput) -> String {
-    format!(
-        "{{\"kind\": {}, \"path\": {}, \"width\": {}, \"height\": {}, \"written\": {}, \"exists_after\": {}}}",
-        json_str(output.kind),
-        json_str(&output.path.display().to_string()),
-        output.width,
-        output.height,
-        json_bool(output.written),
-        json_bool(output.path.exists()),
-    )
+fn flag_output_view(output: &FlagOutput) -> reports::FlagOutputView<'_> {
+    reports::FlagOutputView {
+        kind: output.kind,
+        path: output.path.to_string_lossy(),
+        width: output.width,
+        height: output.height,
+        written: output.written,
+        exists_after: output.path.exists(),
+    }
 }

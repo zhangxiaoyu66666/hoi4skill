@@ -2,9 +2,10 @@
 
 use crate::*;
 
+#[derive(serde::Serialize)]
 pub struct CharacterTemplate {
-    pub role: &'static str,
     pub id: &'static str,
+    pub role: &'static str,
     pub required_fields: Vec<&'static str>,
 }
 
@@ -123,17 +124,7 @@ pub fn character_templates() -> Vec<CharacterTemplate> {
 }
 
 pub fn render_character_templates(templates: &[CharacterTemplate]) -> String {
-    let rows = templates
-        .iter()
-        .map(|template| {
-            json::record!({
-                "id": template.id,
-                "role": template.role,
-                "required_fields": template.required_fields,
-            })
-        })
-        .collect::<Vec<_>>();
-    json::report_entries(&rows, false)
+    json::report_entries(templates, false)
 }
 
 pub fn file_stem_string(path: &Path) -> String {

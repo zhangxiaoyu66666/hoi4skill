@@ -1,4 +1,5 @@
 use crate::*;
+mod reports;
 
 pub(crate) fn cmd_compile_intent(args: &[String]) -> Result<(), String> {
     let map = parse_args(args);
@@ -1072,19 +1073,19 @@ pub(crate) fn author_intent_plan_json(
     let questions = author_intent_questions(systems, map);
     let parent_templates =
         author_intent_parent_templates_json(input, generation_prefix, generation_tag);
-    format!(
-        "{{\n  \"schema\": \"hoi4skill.author_intent_plan.v1\",\n  \"input\": {},\n  \"intent\": {},\n  \"systems\": {},\n  \"primary_writer\": {},\n  \"context\": {},\n  \"ok\": {},\n  \"ready_to_execute\": {},\n  \"strict_code_index\": {},\n  \"code_index_checked\": {},\n  \"effect_strategies\": {},\n  \"intent_compile\": {},\n  \"writer_commands\": {},\n  \"parent_templates\": {},\n  \"questions_for_user\": {},\n  \"blockers\": {},\n  \"anti_hallucination_rules\": {}\n}}\n",
-        json_str(input),
-        json_str(intent),
-        json_array(systems),
-        json_str(writer),
-        json_str(context),
-        json_bool(errors.is_empty()),
-        json_bool(ready),
-        json_bool(strict_code_index),
-        json_bool(index.is_some()),
-        json_array(&suggestion_effect_strategies(suggestions)),
-        compile_intent_json(
+    json::report_json(&reports::AuthorIntentPlan {
+        schema: "hoi4skill.author_intent_plan.v1",
+        input,
+        intent,
+        systems,
+        primary_writer: writer,
+        context,
+        ok: errors.is_empty(),
+        ready_to_execute: ready,
+        strict_code_index,
+        code_index_checked: index.is_some(),
+        effect_strategies: &suggestion_effect_strategies(suggestions),
+        intent_compile: json::embedded(&compile_intent_json(
             input,
             intent,
             context,
@@ -1094,13 +1095,13 @@ pub(crate) fn author_intent_plan_json(
             errors,
             generation_prefix,
             generation_tag,
-        ),
-        json_array(&commands),
-        parent_templates,
-        json_array(&questions),
-        json_array(blockers),
-        json_array(&author_intent_anti_hallucination_rules())
-    )
+        )),
+        writer_commands: &commands,
+        parent_templates: json::embedded(&parent_templates),
+        questions_for_user: &questions,
+        blockers,
+        anti_hallucination_rules: &author_intent_anti_hallucination_rules(),
+    }) + "\n"
 }
 
 pub(crate) fn author_intent_next_commands(

@@ -1,4 +1,5 @@
 use crate::*;
+mod reports;
 
 pub(crate) fn cmd_hoi4_runtime_session_plan(args: &[String]) -> Result<(), String> {
     let map = parse_args(args);
@@ -42,34 +43,41 @@ pub(crate) fn cmd_hoi4_runtime_session_plan(args: &[String]) -> Result<(), Strin
         ));
     }
     let ok = blockers.is_empty();
-    let report = format!(
-        "{{\n  \"schema\": {},\n  \"ok\": {},\n  \"status\": {},\n  \"mod_root\": {},\n  \"game_root\": {},\n  \"launcher_dir\": {},\n  \"logs_dir\": {},\n  \"hoi4_exe\": {},\n  \"expected_logs\": {},\n  \"blocking_count\": {},\n  \"blockers\": {},\n  \"manual_steps\": {},\n  \"next_commands\": {},\n  \"rules\": {}\n}}\n",
-        json_str("hoi4skill.hoi4_runtime_session_plan.v1"),
-        json_bool(ok),
-        json_str(if ok { "runtime_session_plan_ready" } else { "blocked" }),
-        json_str(&mod_root.display().to_string()),
-        json_str(&game_root.display().to_string()),
-        json_str(&launcher_dir.display().to_string()),
-        json_str(&logs_dir.display().to_string()),
-        json_str(&game_root.join("hoi4.exe").display().to_string()),
-        json_array(&[
+    let report = json::report_json(&reports::Hoi4RuntimeSessionPlan {
+        schema: "hoi4skill.hoi4_runtime_session_plan.v1",
+        ok,
+        status: if ok {
+            "runtime_session_plan_ready"
+        } else {
+            "blocked"
+        },
+        mod_root: &mod_root.to_string_lossy(),
+        game_root: &game_root.to_string_lossy(),
+        launcher_dir: &launcher_dir.to_string_lossy(),
+        logs_dir: &logs_dir.to_string_lossy(),
+        hoi4_exe: &game_root.join("hoi4.exe").to_string_lossy(),
+        expected_logs: &[
             logs_dir.join("error.log").display().to_string(),
             logs_dir.join("map.log").display().to_string(),
             logs_dir.join("setup.log").display().to_string(),
-        ]),
-        blockers.len(),
-        json_array(&blockers),
-        json_array(&[
-            "enable the target mod and required parent mods in the launcher".to_string(),
-            "launch HOI4 to the main menu and wait until logs stop changing".to_string(),
-            "run hoi4-runtime-session-runner with --manual-confirmed and the plan report".to_string(),
-        ]),
-        json_array(&["hoi4skill hoi4-runtime-session-runner --input runtime_session_plan.json --manual-confirmed --require-passed".to_string()]),
-        json_array(&[
-            "runtime evidence must prove the game, mod, and logs were checked after this plan was created".to_string(),
-            "runner is evidence collection first; direct process automation belongs to the desktop/runtime runner layer".to_string(),
-        ])
-    );
+        ],
+        blocking_count: blockers.len(),
+        blockers: &blockers,
+        manual_steps: &[
+            "enable the target mod and required parent mods in the launcher",
+            "launch HOI4 to the main menu and wait until logs stop changing",
+            "run hoi4-runtime-session-runner with --manual-confirmed and the plan \
+            report",
+        ],
+        next_commands: &["hoi4skill hoi4-runtime-session-runner --input \
+            runtime_session_plan.json --manual-confirmed --require-passed"],
+        rules: &[
+            "runtime evidence must prove the game, mod, and logs were checked \
+            after this plan was created",
+            "runner is evidence collection first; direct process automation \
+            belongs to the desktop/runtime runner layer",
+        ],
+    }) + "\n";
     write_or_print(&report, value(&map, "output"))?;
     if map.flags.contains("require-passed") && !ok {
         return Err(blockers.join("; "));
@@ -112,31 +120,37 @@ pub(crate) fn cmd_hoi4_runtime_session_runner(args: &[String]) -> Result<(), Str
                 path.display()
             ));
         }
-        log_rows.push(format!(
-            "{{\"path\": {}, \"exists\": {}, \"bytes\": {}}}",
-            json_str(&path.display().to_string()),
-            json_bool(exists),
-            bytes
-        ));
+        log_rows.push(reports::LogEvidence {
+            path: path.display().to_string(),
+            exists,
+            bytes,
+        });
     }
     let ok = blockers.is_empty();
-    let report = format!(
-        "{{\n  \"schema\": {},\n  \"ok\": {},\n  \"status\": {},\n  \"input\": {},\n  \"manual_confirmed\": {},\n  \"logs_dir\": {},\n  \"logs\": [{}],\n  \"blocking_count\": {},\n  \"blockers\": {},\n  \"next_commands\": {},\n  \"rules\": {}\n}}\n",
-        json_str("hoi4skill.hoi4_runtime_session_runner.v1"),
-        json_bool(ok),
-        json_str(if ok { "runtime_session_evidence_ready" } else { "blocked" }),
-        json_str(&input.display().to_string()),
-        json_bool(map.flags.contains("manual-confirmed")),
-        json_str(&logs_dir.display().to_string()),
-        log_rows.join(", "),
-        blockers.len(),
-        json_array(&blockers),
-        json_array(&["hoi4skill map-runtime-gate --error-log <error.log> --map-log <map.log> --setup-log <setup.log> --require-passed".to_string()]),
-        json_array(&[
-            "logs must exist after the user or desktop runner launched HOI4 with the target mod enabled".to_string(),
-            "map-runtime-gate remains the blocker for new runtime errors".to_string(),
-        ])
-    );
+    let report = json::report_json(&reports::Hoi4RuntimeSessionRunner {
+        schema: "hoi4skill.hoi4_runtime_session_runner.v1",
+        ok,
+        status: if ok {
+            "runtime_session_evidence_ready"
+        } else {
+            "blocked"
+        },
+        input: &input.to_string_lossy(),
+        manual_confirmed: map.flags.contains("manual-confirmed"),
+        logs_dir: &logs_dir.to_string_lossy(),
+        logs: &log_rows,
+        blocking_count: blockers.len(),
+        blockers: &blockers,
+        next_commands: &[
+            "hoi4skill map-runtime-gate --error-log <error.log> --map-log \
+            <map.log> --setup-log <setup.log> --require-passed",
+        ],
+        rules: &[
+            "logs must exist after the user or desktop runner launched HOI4 with \
+            the target mod enabled",
+            "map-runtime-gate remains the blocker for new runtime errors",
+        ],
+    }) + "\n";
     write_or_print(&report, value(&map, "output"))?;
     if map.flags.contains("require-passed") && !ok {
         return Err(blockers.join("; "));

@@ -1,4 +1,5 @@
 use crate::*;
+mod reports;
 
 pub(crate) fn cmd_oob_plan(args: &[String]) -> Result<(), String> {
     let map = parse_args(args);
@@ -38,24 +39,24 @@ pub(crate) fn cmd_oob_plan(args: &[String]) -> Result<(), String> {
             .push("which indexed sub-unit or division template should the OOB use?".to_string());
     }
     let ok = blockers.is_empty();
-    let json = format!(
-        "{{\n  \"schema\": {},\n  \"ok\": {},\n  \"status\": {},\n  \"tag\": {},\n  \"text\": {},\n  \"oob_id\": {},\n  \"sub_units\": {},\n  \"equipment\": {},\n  \"planned_files\": {},\n  \"blockers\": {},\n  \"questions\": {},\n  \"rule\": {}\n}}\n",
-        json_str("hoi4skill.oob_plan.v1"),
-        json_bool(ok),
-        json_str(if ok { "oob_plan_ready" } else { "blocked" }),
-        json_str(&tag),
-        json_str(text),
-        json_str(&oob_id),
-        json_array(&sub_units),
-        json_array(&equipment),
-        json_array(&[
+    let json = json::report_json(&reports::OobPlan {
+        schema: "hoi4skill.oob_plan.v1",
+        ok,
+        status: if ok { "oob_plan_ready" } else { "blocked" },
+        tag: &tag,
+        text,
+        oob_id: &oob_id,
+        sub_units: &sub_units,
+        equipment: &equipment,
+        planned_files: &[
             format!("history/units/{oob_id}.txt"),
             format!("history/countries/<TAG>.txt load_oob = \"{oob_id}\""),
-        ]),
-        json_array(&blockers),
-        json_array(&questions),
-        json_str("OOB plans may reference only indexed sub-units, equipment, and explicit load_oob IDs; do not guess division template syntax")
-    );
+        ],
+        blockers: &blockers,
+        questions: &questions,
+        rule: "OOB plans may reference only indexed sub-units, equipment, and \
+            explicit load_oob IDs; do not guess division template syntax",
+    }) + "\n";
     write_or_print(&json, value(&map, "output"))?;
     if map.flags.contains("require-passed") && !ok {
         return Err(blockers.join("; "));
@@ -276,17 +277,21 @@ pub(crate) fn cmd_oob_relocation_apply(args: &[String]) -> Result<(), String> {
     }
 
     let ok = blockers.is_empty();
-    let json = format!(
-        "{{\n  \"schema\": {},\n  \"ok\": {},\n  \"status\": {},\n  \"input\": {},\n  \"changed_files\": {},\n  \"backup_file\": {},\n  \"blockers\": {},\n  \"rule\": {}\n}}\n",
-        json_str("hoi4skill.oob_relocation_apply.v1"),
-        json_bool(ok),
-        json_str(if ok { "oob_relocation_applied" } else { "blocked" }),
-        json_str(&input.display().to_string()),
-        json_array(&changed_files),
-        json_optional_str(backup_file.as_deref()),
-        json_array(&blockers),
-        json_str("OOB rewrite is performed by Rust after province and sub-unit validation; AI must not directly edit history/units")
-    );
+    let json = json::report_json(&reports::OobRelocationApply {
+        schema: "hoi4skill.oob_relocation_apply.v1",
+        ok,
+        status: if ok {
+            "oob_relocation_applied"
+        } else {
+            "blocked"
+        },
+        input: &input.to_string_lossy(),
+        changed_files: &changed_files,
+        backup_file: backup_file.as_deref(),
+        blockers: &blockers,
+        rule: "OOB rewrite is performed by Rust after province and sub-unit \
+            validation; AI must not directly edit history/units",
+    }) + "\n";
     write_or_print(&json, value(&map, "output"))?;
     if !ok {
         return Err(blockers.join("; "));
@@ -323,19 +328,24 @@ pub(crate) fn cmd_tech_equipment_plan(args: &[String]) -> Result<(), String> {
         blockers.push("missing --technology or --equipment".to_string());
     }
     let ok = blockers.is_empty();
-    let json = format!(
-        "{{\n  \"schema\": {},\n  \"ok\": {},\n  \"status\": {},\n  \"tag\": {},\n  \"text\": {},\n  \"technologies\": {},\n  \"equipment\": {},\n  \"operations\": {},\n  \"blockers\": {},\n  \"rule\": {}\n}}\n",
-        json_str("hoi4skill.tech_equipment_plan.v1"),
-        json_bool(ok),
-        json_str(if ok { "tech_equipment_plan_ready" } else { "blocked" }),
-        json_str(&tag),
-        json_str(text),
-        json_array(&technologies),
-        json_array(&equipment),
-        json_array(&tech_equipment_operations(&technologies, &equipment)),
-        json_array(&blockers),
-        json_str("technology and equipment stockpile plans must use indexed technology and equipment IDs before country history or focus effects are assembled")
-    );
+    let json = json::report_json(&reports::TechEquipmentPlan {
+        schema: "hoi4skill.tech_equipment_plan.v1",
+        ok,
+        status: if ok {
+            "tech_equipment_plan_ready"
+        } else {
+            "blocked"
+        },
+        tag: &tag,
+        text,
+        technologies: &technologies,
+        equipment: &equipment,
+        operations: &tech_equipment_operations(&technologies, &equipment),
+        blockers: &blockers,
+        rule: "technology and equipment stockpile plans must use indexed technology \
+            and equipment IDs before country history or focus effects are \
+            assembled",
+    }) + "\n";
     write_or_print(&json, value(&map, "output"))?;
     if map.flags.contains("require-passed") && !ok {
         return Err(blockers.join("; "));
@@ -370,24 +380,24 @@ pub(crate) fn cmd_history_country_plan(args: &[String]) -> Result<(), String> {
         }
     }
     let ok = blockers.is_empty();
-    let json = format!(
-        "{{\n  \"schema\": {},\n  \"ok\": {},\n  \"status\": {},\n  \"tag\": {},\n  \"capital_province_id\": {},\n  \"ruling_party\": {},\n  \"oob\": {},\n  \"planned_file\": {},\n  \"operations\": {},\n  \"blockers\": {},\n  \"rule\": {}\n}}\n",
-        json_str("hoi4skill.history_country_plan.v1"),
-        json_bool(ok),
-        json_str(if ok { "history_country_plan_ready" } else { "blocked" }),
-        json_str(&tag),
-        capital,
-        json_optional_str(ruling_party.as_deref()),
-        json_optional_str(oob.as_deref()),
-        json_str(&format!("history/countries/{tag}.txt or changed-only patch")),
-        json_array(&history_country_operations(
-            capital,
-            ruling_party.as_deref(),
-            oob.as_deref(),
-        )),
-        json_array(&blockers),
-        json_str("country history plans verify capital as a province id and avoid full-file copies unless explicitly authorized")
-    );
+    let json = json::report_json(&reports::HistoryCountryPlan {
+        schema: "hoi4skill.history_country_plan.v1",
+        ok,
+        status: if ok {
+            "history_country_plan_ready"
+        } else {
+            "blocked"
+        },
+        tag: &tag,
+        capital_province_id: capital,
+        ruling_party: ruling_party.as_deref(),
+        oob: oob.as_deref(),
+        planned_file: &format!("history/countries/{tag}.txt or changed-only patch"),
+        operations: &history_country_operations(capital, ruling_party.as_deref(), oob.as_deref()),
+        blockers: &blockers,
+        rule: "country history plans verify capital as a province id and avoid \
+            full-file copies unless explicitly authorized",
+    }) + "\n";
     write_or_print(&json, value(&map, "output"))?;
     if map.flags.contains("require-passed") && !ok {
         return Err(blockers.join("; "));

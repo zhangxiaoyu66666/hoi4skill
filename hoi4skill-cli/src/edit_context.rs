@@ -1,4 +1,5 @@
 use crate::*;
+mod reports;
 
 pub(crate) fn cmd_prepare_edit_context(args: &[String]) -> Result<(), String> {
     cmd_prepare_edit_context_options(parse_args(args))
@@ -536,17 +537,10 @@ pub(crate) fn cmd_ai_repair_bundle_options(map: crate::args::ArgMap) -> Result<(
         ("ai_repair_prompt", repair_prompt_path.display().to_string()),
     ];
     artifacts.extend(optional_artifacts);
-    let artifacts_json = artifacts
+    let artifact_rows = artifacts
         .iter()
-        .map(|(name, path)| {
-            format!(
-                "{{\"name\": {}, \"path\": {}}}",
-                json_str(name),
-                json_str(path)
-            )
-        })
-        .collect::<Vec<_>>()
-        .join(", ");
+        .map(|(name, path)| reports::RepairArtifact { name, path })
+        .collect::<Vec<_>>();
     let dependency_args = repair_bundle_dependency_command_args(&map)?;
     let changed_files_for_commands = repair_failed_output_changed_files(&map);
     let changed_args = failed_output_changed_command_args(&changed_files_for_commands);
@@ -584,21 +578,21 @@ pub(crate) fn cmd_ai_repair_bundle_options(map: crate::args::ArgMap) -> Result<(
             command_path_arg(&gfx_audit_path)
         ));
     }
-    let manifest = format!(
-        "{{\n  \"schema\": \"hoi4skill.ai_repair_bundle.v1\",\n  \"status\": {},\n  \"validation_ok\": {},\n  \"mod_root\": {},\n  \"game_root\": {},\n  \"edit_context\": {},\n  \"output_dir\": {},\n  \"artifacts\": [{}],\n  \"next_commands\": {}\n}}\n",
-        if repair_findings {
-            json_str("repair_prompt_ready")
+    let manifest = json::report_json(&reports::AiRepairBundle {
+        schema: "hoi4skill.ai_repair_bundle.v1",
+        status: if repair_findings {
+            "repair_prompt_ready"
         } else {
-            json_str("validation_clean")
+            "validation_clean"
         },
-        json_bool(validation_ok),
-        json_str(&mod_root.display().to_string()),
-        json_str(&game_root.display().to_string()),
-        json_str(&edit_context.display().to_string()),
-        json_str(&output_dir.display().to_string()),
-        artifacts_json,
-        json_array(&next_commands)
-    );
+        validation_ok,
+        mod_root: &mod_root.to_string_lossy(),
+        game_root: &game_root.to_string_lossy(),
+        edit_context: &edit_context.to_string_lossy(),
+        output_dir: &output_dir.to_string_lossy(),
+        artifacts: &artifact_rows,
+        next_commands: &next_commands,
+    }) + "\n";
     write_or_print(&manifest, Some(&manifest_path.display().to_string()))
 }
 

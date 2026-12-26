@@ -1,4 +1,5 @@
 use crate::*;
+mod reports;
 
 pub(crate) fn cmd_mio_intent_plan(args: &[String]) -> Result<(), String> {
     let map = parse_args(args);
@@ -17,21 +18,21 @@ pub(crate) fn cmd_mio_intent_plan(args: &[String]) -> Result<(), String> {
         questions.push("which indexed MIO modifier or trait should this use?".to_string());
     }
     let ok = blockers.is_empty();
-    let json = format!(
-        "{{\n  \"schema\": {},\n  \"ok\": {},\n  \"status\": {},\n  \"text\": {},\n  \"modifiers\": {},\n  \"planned_files\": {},\n  \"blockers\": {},\n  \"questions\": {},\n  \"rule\": {}\n}}\n",
-        json_str("hoi4skill.mio_intent_plan.v1"),
-        json_bool(ok),
-        json_str(if ok { "mio_plan_ready" } else { "blocked" }),
-        json_str(&text),
-        json_array(&modifiers),
-        json_array(&[
-            "common/military_industrial_organization/generated_mios.txt".to_string(),
-            "localisation/simp_chinese/generated_mios_l_simp_chinese.yml".to_string(),
-        ]),
-        json_array(&blockers),
-        json_array(&questions),
-        json_str("MIO authoring may use only MIO-family modifiers in MIO containers; do not convert MIO bonuses into national spirits")
-    );
+    let json = json::report_json(&reports::MioIntentPlan {
+        schema: "hoi4skill.mio_intent_plan.v1",
+        ok,
+        status: if ok { "mio_plan_ready" } else { "blocked" },
+        text: &text,
+        modifiers: &modifiers,
+        planned_files: &[
+            "common/military_industrial_organization/generated_mios.txt",
+            "localisation/simp_chinese/generated_mios_l_simp_chinese.yml",
+        ],
+        blockers: &blockers,
+        questions: &questions,
+        rule: "MIO authoring may use only MIO-family modifiers in MIO containers; \
+            do not convert MIO bonuses into national spirits",
+    }) + "\n";
     write_or_print(&json, value(&map, "output"))?;
     if map.flags.contains("require-passed") && !ok {
         return Err(blockers.join("; "));
@@ -57,17 +58,17 @@ pub(crate) fn cmd_tech_scope_audit(args: &[String]) -> Result<(), String> {
         ));
     }
     let ok = blockers.is_empty();
-    let json = format!(
-        "{{\n  \"schema\": {},\n  \"ok\": {},\n  \"status\": {},\n  \"technology\": {},\n  \"effect\": {},\n  \"compatible_containers\": {},\n  \"blockers\": {},\n  \"rule\": {}\n}}\n",
-        json_str("hoi4skill.tech_scope_audit.v1"),
-        json_bool(ok),
-        json_str(if ok { "technology_scope_ok" } else { "blocked" }),
-        json_str(&technology),
-        json_str(&effect),
-        json_array(&["technology".to_string(), "country_history".to_string(), "focus_effect".to_string()]),
-        json_array(&blockers),
-        json_str("technology effects must reference indexed technology IDs and stay out of MIO/equipment-only containers")
-    );
+    let json = json::report_json(&reports::TechScopeAudit {
+        schema: "hoi4skill.tech_scope_audit.v1",
+        ok,
+        status: if ok { "technology_scope_ok" } else { "blocked" },
+        technology: &technology,
+        effect: &effect,
+        compatible_containers: &["technology", "country_history", "focus_effect"],
+        blockers: &blockers,
+        rule: "technology effects must reference indexed technology IDs and stay \
+            out of MIO/equipment-only containers",
+    }) + "\n";
     write_or_print(&json, value(&map, "output"))?;
     if map.flags.contains("require-passed") && !ok {
         return Err(blockers.join("; "));
@@ -90,23 +91,23 @@ pub(crate) fn cmd_equipment_scope_audit(args: &[String]) -> Result<(), String> {
         ));
     }
     let ok = blockers.is_empty();
-    let json = format!(
-        "{{\n  \"schema\": {},\n  \"ok\": {},\n  \"status\": {},\n  \"equipment\": {},\n  \"container\": {},\n  \"allowed_containers\": {},\n  \"blockers\": {},\n  \"rule\": {}\n}}\n",
-        json_str("hoi4skill.equipment_scope_audit.v1"),
-        json_bool(ok),
-        json_str(if ok { "equipment_scope_ok" } else { "blocked" }),
-        json_str(&equipment),
-        json_str(&container),
-        json_array(&[
-            "equipment".to_string(),
-            "technology".to_string(),
-            "mio".to_string(),
-            "stockpile_effect".to_string(),
-            "production_line".to_string(),
-        ]),
-        json_array(&blockers),
-        json_str("equipment IDs may be used in equipment, technology, MIO, stockpile, or production contexts; not as country-wide national-spirit modifiers")
-    );
+    let json = json::report_json(&reports::EquipmentScopeAudit {
+        schema: "hoi4skill.equipment_scope_audit.v1",
+        ok,
+        status: if ok { "equipment_scope_ok" } else { "blocked" },
+        equipment: &equipment,
+        container: &container,
+        allowed_containers: &[
+            "equipment",
+            "technology",
+            "mio",
+            "stockpile_effect",
+            "production_line",
+        ],
+        blockers: &blockers,
+        rule: "equipment IDs may be used in equipment, technology, MIO, stockpile, \
+            or production contexts; not as country-wide national-spirit modifiers",
+    }) + "\n";
     write_or_print(&json, value(&map, "output"))?;
     if map.flags.contains("require-passed") && !ok {
         return Err(blockers.join("; "));
@@ -130,24 +131,22 @@ pub(crate) fn cmd_modifier_family_catalog(args: &[String]) -> Result<(), String>
         .iter()
         .filter(|modifier| modifier_family(modifier) == family)
         .take(max_items)
-        .map(|modifier| {
-            format!(
-                "{{\"modifier\": {}, \"family\": {}, \"rule\": {}}}",
-                json_str(modifier),
-                json_str(&family),
-                json_str(modifier_family_rule(&family))
-            )
+        .map(|modifier| reports::ModifierFamily {
+            modifier,
+            family: &family,
+            rule: modifier_family_rule(&family),
         })
         .collect::<Vec<_>>();
-    let json = format!(
-        "{{\n  \"schema\": {},\n  \"ok\": true,\n  \"status\": {},\n  \"family\": {},\n  \"reported_count\": {},\n  \"modifiers\": [{}],\n  \"rule\": {}\n}}\n",
-        json_str("hoi4skill.modifier_family_catalog.v1"),
-        json_str("modifier_family_ready"),
-        json_str(&family),
-        rows.len(),
-        rows.join(", "),
-        json_str("modifier families are routing hints; final writes still require scope-compatible containers")
-    );
+    let json = json::report_json(&reports::ModifierFamilyCatalog {
+        schema: "hoi4skill.modifier_family_catalog.v1",
+        ok: true,
+        status: "modifier_family_ready",
+        family: &family,
+        reported_count: rows.len(),
+        modifiers: &rows,
+        rule: "modifier families are routing hints; final writes still require \
+            scope-compatible containers",
+    }) + "\n";
     write_or_print(&json, value(&map, "output"))
 }
 

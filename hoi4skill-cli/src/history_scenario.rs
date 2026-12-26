@@ -1,4 +1,5 @@
 use crate::*;
+mod reports;
 
 pub(crate) fn cmd_history_scenario_plan(args: &[String]) -> Result<(), String> {
     let map = parse_args(args);
@@ -441,15 +442,19 @@ pub(crate) fn cmd_history_transaction_audit(args: &[String]) -> Result<(), Strin
         }
     }
     let ok = blockers.is_empty();
-    let json = format!(
-        "{{\n  \"schema\": {},\n  \"ok\": {},\n  \"status\": {},\n  \"input\": {},\n  \"blockers\": {},\n  \"rule\": {}\n}}\n",
-        json_str("hoi4skill.history_transaction_audit.v1"),
-        json_bool(ok),
-        json_str(if ok { "history_transaction_ok" } else { "blocked" }),
-        json_str(&input.display().to_string()),
-        json_array(&blockers),
-        json_str("country/state/OOB/diplomacy components must all be ready before a start-date transaction can apply")
-    );
+    let json = json::report_json(&reports::HistoryTransactionAudit {
+        schema: "hoi4skill.history_transaction_audit.v1",
+        ok,
+        status: if ok {
+            "history_transaction_ok"
+        } else {
+            "blocked"
+        },
+        input: &input.to_string_lossy(),
+        blockers: &blockers,
+        rule: "country/state/OOB/diplomacy components must all be ready before a \
+            start-date transaction can apply",
+    }) + "\n";
     write_or_print(&json, value(&map, "output"))?;
     if map.flags.contains("require-passed") && !ok {
         return Err(blockers.join("; "));
@@ -517,26 +522,29 @@ pub(crate) fn cmd_history_startdate_gate(args: &[String]) -> Result<(), String> 
             .push("missing --taxonomy built from local game/parent unit definitions".to_string());
     }
     let ok = blockers.is_empty();
-    let json = format!(
-        "{{\n  \"schema\": {},\n  \"ok\": {},\n  \"status\": {},\n  \"input\": {},\n  \"taxonomy\": {},\n  \"planned_files\": {},\n  \"blockers\": {},\n  \"rules\": {}\n}}\n",
-        json_str("hoi4skill.history_startdate_gate.v1"),
-        json_bool(ok),
-        json_str(if ok { "history_startdate_ready" } else { "blocked" }),
-        json_str(&input.display().to_string()),
-        json_optional_str(
-            taxonomy_text
-                .as_ref()
-                .map(|(path, _)| path.display().to_string())
-                .as_deref()
-        ),
-        json_array(&planned_files),
-        json_array(&blockers),
-        json_array(&[
-            "country/history, state/history, OOB, technology, and diplomacy evidence must be in one transaction before apply".to_string(),
-            "unit taxonomy must come from local game/parent/target code; do not hardcode parent-mod special units".to_string(),
-            "OOB deployment must use province evidence from the verified target state".to_string(),
-        ])
-    );
+    let json = json::report_json(&reports::HistoryStartdateGate {
+        schema: "hoi4skill.history_startdate_gate.v1",
+        ok,
+        status: if ok {
+            "history_startdate_ready"
+        } else {
+            "blocked"
+        },
+        input: &input.to_string_lossy(),
+        taxonomy: taxonomy_text
+            .as_ref()
+            .map(|(path, _)| path.to_string_lossy())
+            .as_deref(),
+        planned_files: &planned_files,
+        blockers: &blockers,
+        rules: &[
+            "country/history, state/history, OOB, technology, and diplomacy \
+            evidence must be in one transaction before apply",
+            "unit taxonomy must come from local game/parent/target code; do not \
+            hardcode parent-mod special units",
+            "OOB deployment must use province evidence from the verified target state",
+        ],
+    }) + "\n";
     write_or_print(&json, value(&map, "output"))?;
     if map.flags.contains("require-passed") && !ok {
         return Err(blockers.join("; "));

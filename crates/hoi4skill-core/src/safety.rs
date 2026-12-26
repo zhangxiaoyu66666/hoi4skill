@@ -159,6 +159,7 @@ pub fn semantic_repair_next_commands(kind: Option<&str>, symbol: Option<&str>) -
     commands
 }
 
+#[derive(serde::Serialize)]
 pub struct WeakAiRegressionCase {
     pub id: &'static str,
     pub lane: &'static str,
@@ -243,13 +244,7 @@ pub fn weak_ai_regression_cases() -> Vec<WeakAiRegressionCase> {
 }
 
 pub fn weak_ai_regression_case_json(case: &WeakAiRegressionCase) -> String {
-    json::report_object! {
-        "id" => case.id,
-        "lane" => case.lane,
-        "bad_input" => case.bad_input,
-        "expected_blocker" => case.expected_blocker,
-        "repair_gate" => case.repair_gate,
-    }
+    json::report_json(case)
 }
 
 pub struct SymbolAuditRow {

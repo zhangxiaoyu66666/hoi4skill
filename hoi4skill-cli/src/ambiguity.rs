@@ -1,4 +1,5 @@
 use crate::*;
+mod reports;
 
 pub(crate) fn cmd_ambiguity_report(args: &[String]) -> Result<(), String> {
     let map = parse_args(args);
@@ -44,17 +45,21 @@ pub(crate) fn cmd_answer_ambiguity(args: &[String]) -> Result<(), String> {
         .cloned()
         .collect::<Vec<_>>();
     let ok = unresolved.is_empty();
-    let json = format!(
-        "{{\n  \"schema\": {},\n  \"ok\": {},\n  \"status\": {},\n  \"input\": {},\n  \"answers\": {},\n  \"question_ids\": {},\n  \"unresolved_question_ids\": {},\n  \"rule\": {}\n}}\n",
-        json_str("hoi4skill.resolved_intent.v1"),
-        json_bool(ok),
-        json_str(if ok { "ambiguity_resolved" } else { "questions_unanswered" }),
-        json_str(&input.display().to_string()),
-        json_str(&answers.display().to_string()),
-        json_array(&question_ids),
-        json_array(&unresolved),
-        json_str("every ambiguity-report question id must be answered explicitly before any writer receives the intent")
-    );
+    let json = json::report_json(&reports::ResolvedIntent {
+        schema: "hoi4skill.resolved_intent.v1",
+        ok,
+        status: if ok {
+            "ambiguity_resolved"
+        } else {
+            "questions_unanswered"
+        },
+        input: &input.to_string_lossy(),
+        answers: &answers.to_string_lossy(),
+        question_ids: &question_ids,
+        unresolved_question_ids: &unresolved,
+        rule: "every ambiguity-report question id must be answered explicitly \
+            before any writer receives the intent",
+    }) + "\n";
     write_or_print(&json, value(&map, "output"))?;
     if map.flags.contains("require-passed") && !ok {
         return Err(format!(
@@ -77,15 +82,19 @@ pub(crate) fn cmd_ambiguity_gate(args: &[String]) -> Result<(), String> {
         blockers.push("resolved intent still has unanswered ambiguity questions".to_string());
     }
     let ok = blockers.is_empty();
-    let json = format!(
-        "{{\n  \"schema\": {},\n  \"ok\": {},\n  \"status\": {},\n  \"input\": {},\n  \"blockers\": {},\n  \"rule\": {}\n}}\n",
-        json_str("hoi4skill.ambiguity_gate.v1"),
-        json_bool(ok),
-        json_str(if ok { "ambiguity_gate_passed" } else { "blocked" }),
-        json_str(&input.display().to_string()),
-        json_array(&blockers),
-        json_str("ambiguous tag, cosmetic, icon, flag, unit, and map references must be resolved before Rust writers assemble code")
-    );
+    let json = json::report_json(&reports::AmbiguityGate {
+        schema: "hoi4skill.ambiguity_gate.v1",
+        ok,
+        status: if ok {
+            "ambiguity_gate_passed"
+        } else {
+            "blocked"
+        },
+        input: &input.to_string_lossy(),
+        blockers: &blockers,
+        rule: "ambiguous tag, cosmetic, icon, flag, unit, and map references must \
+            be resolved before Rust writers assemble code",
+    }) + "\n";
     write_or_print(&json, value(&map, "output"))?;
     if map.flags.contains("require-passed") && !ok {
         return Err(blockers.join("; "));

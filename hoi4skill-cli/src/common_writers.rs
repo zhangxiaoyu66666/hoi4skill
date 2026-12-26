@@ -1,4 +1,5 @@
 use crate::*;
+mod reports;
 
 pub(crate) fn cmd_on_action_insert_plan(args: &[String]) -> Result<(), String> {
     let map = parse_args(args);
@@ -371,24 +372,29 @@ pub(crate) fn cmd_common_writer_apply(args: &[String]) -> Result<(), String> {
     )
     .map_err(|e| format!("write {}: {e}", rollback_path.display()))?;
     let ok = blockers.is_empty();
-    let report = format!(
-        "{{\n  \"schema\": {},\n  \"ok\": {},\n  \"status\": {},\n  \"input\": {},\n  \"execute\": {},\n  \"final_check\": {},\n  \"atomic\": {},\n  \"changed_files\": {},\n  \"changed_files_report\": {},\n  \"rollback_plan\": {},\n  \"blockers\": {},\n  \"rules\": {}\n}}\n",
-        json_str("hoi4skill.common_writer_apply.v1"),
-        json_bool(ok),
-        json_str(if ok { "common_writer_review_pack_ready" } else { "blocked" }),
-        json_str(&input.display().to_string()),
-        json_bool(map.flags.contains("execute")),
-        json_bool(map.flags.contains("final-check")),
-        json_bool(map.flags.contains("atomic")),
-        json_array(&changed_files),
-        json_str(&changed_path.display().to_string()),
-        json_str(&rollback_path.display().to_string()),
-        json_array(&blockers),
-        json_array(&[
-            "common-writer-apply is the P73 apply gate; schema-specific writers must consume this review pack before mutating common files".to_string(),
-            "final release still requires validate --strict-code-index and runtime-evidence-gate".to_string(),
-        ])
-    );
+    let report = json::report_json(&reports::CommonWriterApply {
+        schema: "hoi4skill.common_writer_apply.v1",
+        ok,
+        status: if ok {
+            "common_writer_review_pack_ready"
+        } else {
+            "blocked"
+        },
+        input: &input.to_string_lossy(),
+        execute: map.flags.contains("execute"),
+        final_check: map.flags.contains("final-check"),
+        atomic: map.flags.contains("atomic"),
+        changed_files: &changed_files,
+        changed_files_report: &changed_path.to_string_lossy(),
+        rollback_plan: &rollback_path.to_string_lossy(),
+        blockers: &blockers,
+        rules: &[
+            "common-writer-apply is the P73 apply gate; schema-specific writers \
+            must consume this review pack before mutating common files",
+            "final release still requires validate --strict-code-index and \
+            runtime-evidence-gate",
+        ],
+    }) + "\n";
     write_or_print(&report, value(&map, "output"))?;
     if map.flags.contains("require-passed") && !ok {
         return Err(blockers.join("; "));

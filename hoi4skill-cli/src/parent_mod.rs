@@ -1,4 +1,5 @@
 use crate::*;
+mod reports;
 
 pub(crate) fn cmd_parent_mod_diff_plan(args: &[String]) -> Result<(), String> {
     let map = parse_args(args);
@@ -34,21 +35,21 @@ pub(crate) fn cmd_parent_mod_diff_plan(args: &[String]) -> Result<(), String> {
         vec![format!("target changed file `{changed}` does not exist")]
     };
     let ok = blockers.is_empty();
-    let json = format!(
-        "{{\n  \"schema\": {},\n  \"ok\": {},\n  \"status\": {},\n  \"changed\": {},\n  \"relation\": {},\n  \"target_file\": {},\n  \"parent_file\": {},\n  \"target_hash\": {},\n  \"parent_hash\": {},\n  \"recommended_refresh\": {},\n  \"blockers\": {},\n  \"rule\": {}\n}}\n",
-        json_str("hoi4skill.parent_mod_diff_plan.v1"),
-        json_bool(ok),
-        json_str(if ok { "parent_diff_ready" } else { "blocked" }),
-        json_str(&changed),
-        json_str(relation),
-        json_str(&target_file.display().to_string()),
-        json_str(&parent_file.display().to_string()),
-        json_optional_str(target_hash.as_deref()),
-        json_optional_str(parent_hash.as_deref()),
-        json_array(&[changed.to_string()]),
-        json_array(&blockers),
-        json_str("parent-mod edits compare same relative paths and refresh only affected templates/files")
-    );
+    let json = json::report_json(&reports::ParentModDiffPlan {
+        schema: "hoi4skill.parent_mod_diff_plan.v1",
+        ok,
+        status: if ok { "parent_diff_ready" } else { "blocked" },
+        changed: &changed,
+        relation,
+        target_file: &target_file.to_string_lossy(),
+        parent_file: &parent_file.to_string_lossy(),
+        target_hash: target_hash.as_deref(),
+        parent_hash: parent_hash.as_deref(),
+        recommended_refresh: std::slice::from_ref(&changed),
+        blockers: &blockers,
+        rule: "parent-mod edits compare same relative paths and refresh only \
+            affected templates/files",
+    }) + "\n";
     write_or_print(&json, value(&map, "output"))?;
     if map.flags.contains("require-passed") && !ok {
         return Err(blockers.join("; "));
@@ -62,42 +63,43 @@ pub(crate) fn cmd_override_risk_audit(args: &[String]) -> Result<(), String> {
     let parent = required_root_value(&map, "mod-path")?;
     let target_files = indexed_text_files(&target)?;
     let parent_files = indexed_text_files(&parent)?;
-    let parent_set = parent_files.iter().cloned().collect::<BTreeSet<_>>();
-    let mut overlaps = Vec::new();
+    let max_items = parse_usize_option(&map, "max-items", 200)?;
+    let mut overlap_count = 0;
+    let mut rows = Vec::new();
+    // indexed_text_files already sorts the paths. Keep only the requested
+    // evidence but still report read failures beyond the displayed page.
     for file in &target_files {
-        if parent_set.contains(file) {
-            let target_hash = file_hash_hex(&target.join(file.replace('/', "\\")))?;
-            let parent_hash = file_hash_hex(&parent.join(file.replace('/', "\\")))?;
-            overlaps.push((file.clone(), target_hash, parent_hash));
+        if parent_files.binary_search(file).is_err() {
+            continue;
+        }
+        overlap_count += 1;
+        let relative = file.replace('/', "\\");
+        let target_hash = file_hash_hex(&target.join(&relative))?;
+        let parent_hash = file_hash_hex(&parent.join(&relative))?;
+        if rows.len() < max_items {
+            rows.push(reports::FileOverlap {
+                file,
+                same: target_hash == parent_hash,
+                target_hash,
+                parent_hash,
+            });
         }
     }
-    let rows = overlaps
-        .iter()
-        .take(parse_usize_option(&map, "max-items", 200)?)
-        .map(|(file, target_hash, parent_hash)| {
-            format!(
-                "{{\"file\": {}, \"target_hash\": {}, \"parent_hash\": {}, \"same\": {}}}",
-                json_str(file),
-                json_str(target_hash),
-                json_str(parent_hash),
-                json_bool(target_hash == parent_hash)
-            )
-        })
-        .collect::<Vec<_>>();
-    let json = format!(
-        "{{\n  \"schema\": {},\n  \"ok\": true,\n  \"status\": {},\n  \"target_file_count\": {},\n  \"parent_file_count\": {},\n  \"overlap_count\": {},\n  \"overlaps\": [{}],\n  \"rule\": {}\n}}\n",
-        json_str("hoi4skill.override_risk_audit.v1"),
-        json_str(if overlaps.is_empty() {
+    let json = json::report_json(&reports::OverrideRiskAudit {
+        schema: "hoi4skill.override_risk_audit.v1",
+        ok: true,
+        status: if overlap_count == 0 {
             "no_overrides_found"
         } else {
             "override_risk_reported"
-        }),
-        target_files.len(),
-        parent_files.len(),
-        overlaps.len(),
-        rows.join(", "),
-        json_str("same relative-path files are override risks; inspect hash changes before letting AI rewrite inherited systems")
-    );
+        },
+        target_file_count: target_files.len(),
+        parent_file_count: parent_files.len(),
+        overlap_count,
+        overlaps: &rows,
+        rule: "same relative-path files are override risks; inspect hash changes \
+            before letting AI rewrite inherited systems",
+    }) + "\n";
     write_or_print(&json, value(&map, "output"))
 }
 
@@ -112,35 +114,34 @@ pub(crate) fn cmd_dependency_freshness_check(args: &[String]) -> Result<(), Stri
     if parents.is_empty() {
         return Err("missing --mod-path".to_string());
     }
-    let mut roots = Vec::new();
-    if let Some(game_root) = &game_root {
-        roots.push(("game".to_string(), game_root.clone()));
-    }
-    for parent in &parents {
-        roots.push(("parent_mod".to_string(), parent.clone()));
-    }
-    roots.push(("target_mod".to_string(), target.clone()));
-    let rows = roots
+    let roots = game_root
         .iter()
+        .map(|root| ("game", root))
+        .chain(parents.iter().map(|root| ("parent_mod", root)))
+        .chain(std::iter::once(("target_mod", &target)));
+    let rows = roots
         .map(|(kind, root)| {
             let hash = root_fingerprint(root).unwrap_or_else(|_| "missing".to_string());
-            format!(
-                "{{\"kind\": {}, \"root\": {}, \"fingerprint\": {}}}",
-                json_str(kind),
-                json_str(&root.display().to_string()),
-                json_str(&hash)
-            )
+            reports::RootFingerprint {
+                kind,
+                root: root.to_string_lossy(),
+                fingerprint: hash,
+            }
         })
         .collect::<Vec<_>>();
-    let json = format!(
-        "{{\n  \"schema\": {},\n  \"ok\": true,\n  \"status\": {},\n  \"root_count\": {},\n  \"roots\": [{}],\n  \"recommended_refresh\": {},\n  \"rule\": {}\n}}\n",
-        json_str("hoi4skill.dependency_freshness_check.v1"),
-        json_str("freshness_snapshot_ready"),
-        rows.len(),
-        rows.join(", "),
-        json_array(&["knowledge-base-refresh --incremental --previous <old> with only changed roots/files".to_string()]),
-        json_str("freshness checks produce fingerprints for incremental comparison; do not rebuild all templates when only a subset changed")
-    );
+    let json = json::report_json(&reports::DependencyFreshnessCheck {
+        schema: "hoi4skill.dependency_freshness_check.v1",
+        ok: true,
+        status: "freshness_snapshot_ready",
+        root_count: rows.len(),
+        roots: &rows,
+        recommended_refresh: &[
+            "knowledge-base-refresh --incremental --previous <old> with only \
+            changed roots/files",
+        ],
+        rule: "freshness checks produce fingerprints for incremental comparison; do \
+            not rebuild all templates when only a subset changed",
+    }) + "\n";
     write_or_print(&json, value(&map, "output"))
 }
 
@@ -154,20 +155,20 @@ pub(crate) fn cmd_stale_template_audit(args: &[String]) -> Result<(), String> {
         "parent_hash_changed",
     ];
     let stale = stale_markers.iter().any(|marker| text.contains(marker));
-    let json = format!(
-        "{{\n  \"schema\": {},\n  \"ok\": {},\n  \"status\": {},\n  \"knowledge\": {},\n  \"stale_detected\": {},\n  \"refresh_scope\": {},\n  \"rule\": {}\n}}\n",
-        json_str("hoi4skill.stale_template_audit.v1"),
-        json_bool(!stale),
-        json_str(if stale {
+    let json = json::report_json(&reports::StaleTemplateAudit {
+        schema: "hoi4skill.stale_template_audit.v1",
+        ok: !stale,
+        status: if stale {
             "stale_templates_detected"
         } else {
             "templates_current"
-        }),
-        json_str(&knowledge.display().to_string()),
-        json_bool(stale),
-        json_array(&["refresh only changed file hashes and their related templates".to_string()]),
-        json_str("AI must not reuse stale parent-mod templates after dependency fingerprints change")
-    );
+        },
+        knowledge: &knowledge.to_string_lossy(),
+        stale_detected: stale,
+        refresh_scope: &["refresh only changed file hashes and their related templates"],
+        rule: "AI must not reuse stale parent-mod templates after dependency \
+            fingerprints change",
+    }) + "\n";
     write_or_print(&json, value(&map, "output"))?;
     if map.flags.contains("require-passed") && stale {
         return Err("stale templates detected".to_string());

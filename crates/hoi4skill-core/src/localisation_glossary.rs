@@ -197,7 +197,7 @@ pub fn localisation_glossary_entry_json(entry: &LocalisationGlossaryEntry) -> St
 
 // The disk glossary omits empty notes. The translation report always includes them.
 #[derive(serde::Serialize)]
-pub(crate) struct GlossaryTerm<'a> {
+pub struct GlossaryTerm<'a> {
     from: &'a str,
     to: &'a str,
     source: &'a str,
@@ -205,7 +205,7 @@ pub(crate) struct GlossaryTerm<'a> {
     note: &'a str,
 }
 
-pub(crate) fn glossary_term(entry: &LocalisationGlossaryEntry) -> GlossaryTerm<'_> {
+pub fn glossary_term(entry: &LocalisationGlossaryEntry) -> GlossaryTerm<'_> {
     GlossaryTerm {
         from: &entry.from,
         to: &entry.to,
