@@ -26,7 +26,7 @@ impl MapDataRoot {
         self.source_plan.visible_file(self.source_index, relative)
     }
 
-    fn collect_files(&self, relative: &str) -> Result<Vec<PathBuf>, String> {
+    fn collect_files(&self, relative: &str) -> EngineResult<Vec<PathBuf>> {
         self.source_plan.collect_files(self.source_index, relative)
     }
 }
@@ -36,7 +36,7 @@ pub fn map_data_roots(
     game_root: Option<&Path>,
     dependency_roots: &[PathBuf],
     options: LayeredScanOptions,
-) -> Result<(Vec<MapDataRoot>, LayeredScanReport), String> {
+) -> EngineResult<(Vec<MapDataRoot>, LayeredScanReport)> {
     let mut source_roots = Vec::new();
     if let Some(root) = game_root {
         source_roots.push(root.to_path_buf());
@@ -76,14 +76,11 @@ pub fn layered_history_state_views(
     mod_root: Option<&Path>,
     game_root: Option<&Path>,
     dependency_roots: &[PathBuf],
-) -> Result<
-    (
-        Vec<HistoryStateStyle>,
-        Vec<DependencyHistoryState>,
-        Vec<HistoryStateStyle>,
-    ),
-    String,
-> {
+) -> EngineResult<(
+    Vec<HistoryStateStyle>,
+    Vec<DependencyHistoryState>,
+    Vec<HistoryStateStyle>,
+)> {
     let mut source_roots = Vec::new();
     if let Some(root) = game_root {
         source_roots.push(root.to_path_buf());
@@ -203,7 +200,7 @@ pub struct MapDataFile {
 pub fn map_data_audit_json(
     roots: &[MapDataRoot],
     layered_scan: &LayeredScanReport,
-) -> Result<String, String> {
+) -> EngineResult<String> {
     let mut files = Vec::new();
     let mut state_count = 0usize;
     let mut province_count = 0usize;
@@ -311,10 +308,7 @@ fn map_data_slashes(raw: &str) -> String {
     raw.replace('\\', "/")
 }
 
-pub fn map_data_globbed_files(
-    root: &MapDataRoot,
-    relative_dir: &str,
-) -> Result<Vec<String>, String> {
+pub fn map_data_globbed_files(root: &MapDataRoot, relative_dir: &str) -> EngineResult<Vec<String>> {
     let mut out = Vec::new();
     for path in root.collect_files(relative_dir)? {
         if path.extension().and_then(|ext| ext.to_str()) == Some("txt") {
@@ -325,7 +319,7 @@ pub fn map_data_globbed_files(
     Ok(out)
 }
 
-fn map_data_globbed_files_in_root(root: &Path, relative_dir: &str) -> Result<Vec<String>, String> {
+fn map_data_globbed_files_in_root(root: &Path, relative_dir: &str) -> EngineResult<Vec<String>> {
     let dir = root.join(relative_dir);
     if !dir.is_dir() {
         return Ok(Vec::new());
@@ -369,7 +363,7 @@ pub fn state_transaction_operations_from_text(
     game_root: Option<&Path>,
     dependency_roots: &[PathBuf],
     index: &GameIndex,
-) -> Result<Vec<StateTransactionOperation>, String> {
+) -> EngineResult<Vec<StateTransactionOperation>> {
     let (target_states, parent_states, game_states) =
         layered_history_state_views(Some(mod_root), game_root, dependency_roots)?;
     let plan = compile_state_resource_text_plan(text, index);
@@ -498,7 +492,7 @@ fn compile_supply_route_text_plan(
     game_root: Option<&Path>,
     dependency_roots: &[PathBuf],
     index: &GameIndex,
-) -> Result<SupplyRouteTextPlan, String> {
+) -> EngineResult<SupplyRouteTextPlan> {
     let requested_fortification = map_text_requests_fortification(text);
     let mut blockers = Vec::new();
     let mut questions = Vec::new();
@@ -801,12 +795,12 @@ fn state_name_aliases(key: &str, localised_names: &BTreeSet<String>) -> Vec<Stri
 fn largest_victory_point_for_state(
     root: &Path,
     state: &HistoryStateStyle,
-) -> Result<Option<(i64, i64)>, String> {
+) -> EngineResult<Option<(i64, i64)>> {
     let Some(state_id) = state.id else {
         return Ok(None);
     };
     let path = root.join(&state.file);
-    let text = strip_comments(&read_utf8_lossy(&path)?);
+    let text = strip_comments(&try_read_utf8_lossy(&path)?);
     let mut best: Option<(i64, i64)> = None;
     for block in direct_blocks_named(&text, "state") {
         if block_assignment(&block, "id").and_then(|value| value.parse::<i64>().ok())
@@ -993,7 +987,7 @@ pub fn map_override_risk_audit_json(
     game_root: Option<&Path>,
     dependency_roots: &[PathBuf],
     plan: Option<&Path>,
-) -> Result<String, String> {
+) -> EngineResult<String> {
     let mut rows = Vec::new();
     for spec in map_data_file_specs() {
         let rel = map_data_slashes(spec.0);
@@ -1042,7 +1036,7 @@ pub fn map_override_risk_audit_json(
             blockers.push(format!("map plan `{}` does not exist", plan.display()));
             Vec::new()
         } else {
-            let text = read_utf8_lossy(plan)?;
+            let text = try_read_utf8_lossy(plan)?;
             json_string_array_field_simple(&text, "changed_files")
                 .into_iter()
                 .filter(|rel| !mod_root.join(rel.replace('/', "\\")).exists())
@@ -1083,7 +1077,7 @@ fn map_override_row_json(
     risk: &str,
     target: &Path,
     source: &Path,
-) -> Result<String, String> {
+) -> EngineResult<String> {
     let target_hash = simple_file_hash_hex(target)?;
     let source_hash = simple_file_hash_hex(source)?;
     Ok(format!(
@@ -1097,8 +1091,8 @@ fn map_override_row_json(
     ))
 }
 
-fn simple_file_hash_hex(path: &Path) -> Result<String, String> {
-    let bytes = fs::read(path).map_err(|e| format!("read {}: {e}", path.display()))?;
+fn simple_file_hash_hex(path: &Path) -> EngineResult<String> {
+    let bytes = crate::io_util::read_bytes(path)?;
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
     std::hash::Hash::hash(&bytes, &mut hasher);
     Ok(format!("{:016x}", std::hash::Hasher::finish(&hasher)))
@@ -1121,7 +1115,7 @@ pub fn map_runtime_line_is_relevant(line: &str) -> bool {
     .any(|needle| lower.contains(needle))
 }
 
-pub fn map_release_gate_json(mod_root: &Path, reports: &[PathBuf]) -> Result<String, String> {
+pub fn map_release_gate_json(mod_root: &Path, reports: &[PathBuf]) -> EngineResult<String> {
     let mut blockers = Vec::new();
     if reports.is_empty() {
         blockers
@@ -1135,7 +1129,7 @@ pub fn map_release_gate_json(mod_root: &Path, reports: &[PathBuf]) -> Result<Str
             blockers.push(format!("report `{}` does not exist", report.display()));
             continue;
         }
-        let text = read_utf8_lossy(report)?;
+        let text = try_read_utf8_lossy(report)?;
         let schema = json_schema_name(&text).unwrap_or_else(|| "unknown".to_string());
         if schema == "hoi4skill.map_runtime_gate.v1" {
             has_runtime = true;
@@ -1159,7 +1153,7 @@ pub fn map_release_gate_json(mod_root: &Path, reports: &[PathBuf]) -> Result<Str
     }
     if reports.iter().any(|path| {
         path.exists()
-            && read_utf8_lossy(path)
+            && try_read_utf8_lossy(path)
                 .map(|text| text.contains("hoi4skill.map_topology_plan.v1"))
                 .unwrap_or(false)
     }) && !has_topology_gate
@@ -1234,10 +1228,10 @@ pub fn rgb_string(rgb: (i64, i64, i64)) -> String {
     format!("{},{},{}", rgb.0, rgb.1, rgb.2)
 }
 
-pub fn map_rgb_exists(roots: &[MapDataRoot], rgb: (i64, i64, i64)) -> Result<bool, String> {
+pub fn map_rgb_exists(roots: &[MapDataRoot], rgb: (i64, i64, i64)) -> EngineResult<bool> {
     for root in roots {
         if let Some(path) = root.visible_file("map/definition.csv") {
-            for line in read_utf8_lossy(&path)?.lines() {
+            for line in try_read_utf8_lossy(&path)?.lines() {
                 let cols = line.split(';').map(str::trim).collect::<Vec<_>>();
                 if cols.len() >= 4
                     && parse_int(cols[1]) == Some(rgb.0)
@@ -1252,10 +1246,7 @@ pub fn map_rgb_exists(roots: &[MapDataRoot], rgb: (i64, i64, i64)) -> Result<boo
     Ok(false)
 }
 
-pub fn map_topology_references(
-    roots: &[MapDataRoot],
-    province: i64,
-) -> Result<Vec<String>, String> {
+pub fn map_topology_references(roots: &[MapDataRoot], province: i64) -> EngineResult<Vec<String>> {
     let mut refs = BTreeSet::new();
     for root in roots {
         for rel in ["history/states", "history/units", "map/strategicregions"] {
@@ -1264,7 +1255,7 @@ pub fn map_topology_references(
                     .and_then(OsStr::to_str)
                     .is_some_and(|extension| extension.eq_ignore_ascii_case("txt"))
             }) {
-                let text = read_utf8_lossy(&file)?;
+                let text = try_read_utf8_lossy(&file)?;
                 if collect_i64_from_text(&text).contains(&province) {
                     refs.insert(format!("{}:{}", root.layer, rel_slash(&root.path, &file)));
                 }
@@ -1277,7 +1268,7 @@ pub fn map_topology_references(
             "map/weatherpositions.txt",
         ] {
             if let Some(file) = root.visible_file(rel) {
-                if collect_i64_from_text(&read_utf8_lossy(&file)?).contains(&province) {
+                if collect_i64_from_text(&try_read_utf8_lossy(&file)?).contains(&province) {
                     refs.insert(format!("{}:{rel}", root.layer));
                 }
             }
@@ -1308,9 +1299,7 @@ pub fn map_topology_changed_files(
     files.into_iter().collect()
 }
 
-pub fn scan_strategic_regions(
-    roots: &[MapDataRoot],
-) -> Result<Vec<StrategicRegionSummary>, String> {
+pub fn scan_strategic_regions(roots: &[MapDataRoot]) -> EngineResult<Vec<StrategicRegionSummary>> {
     let mut out = Vec::new();
     for root in roots {
         for file in root
@@ -1323,7 +1312,7 @@ pub fn scan_strategic_regions(
             })
         {
             let rel = rel_slash(&root.path, &file);
-            let text = strip_comments(&read_utf8_lossy(&file)?);
+            let text = strip_comments(&try_read_utf8_lossy(&file)?);
             for block in direct_blocks_named(&text, "strategic_region") {
                 out.push(StrategicRegionSummary {
                     layer: root.layer.clone(),
@@ -1458,11 +1447,11 @@ pub fn supply_network_file_json(file: &NetworkFileEvidence) -> String {
     )
 }
 
-pub fn scan_existing_supply_nodes(roots: &[MapDataRoot]) -> Result<BTreeSet<i64>, String> {
+pub fn scan_existing_supply_nodes(roots: &[MapDataRoot]) -> EngineResult<BTreeSet<i64>> {
     let mut nodes = BTreeSet::new();
     for root in roots {
         if let Some(path) = root.visible_file("map/supply_nodes.txt") {
-            collect_i64_from_text(&read_utf8_lossy(&path)?)
+            collect_i64_from_text(&try_read_utf8_lossy(&path)?)
                 .into_iter()
                 .for_each(|id| {
                     nodes.insert(id);
@@ -1472,11 +1461,11 @@ pub fn scan_existing_supply_nodes(roots: &[MapDataRoot]) -> Result<BTreeSet<i64>
     Ok(nodes)
 }
 
-pub fn scan_existing_railway_lines(roots: &[MapDataRoot]) -> Result<Vec<Vec<i64>>, String> {
+pub fn scan_existing_railway_lines(roots: &[MapDataRoot]) -> EngineResult<Vec<Vec<i64>>> {
     let mut lines = Vec::new();
     for root in roots {
         if let Some(path) = root.visible_file("map/railways.txt") {
-            for line in read_utf8_lossy(&path)?.lines() {
+            for line in try_read_utf8_lossy(&path)?.lines() {
                 let ids = collect_i64_from_text(line);
                 if ids.len() >= 2 {
                     lines.push(ids);
@@ -1692,22 +1681,26 @@ pub fn supply_network_write_target_overrides(
     plan: &str,
     mod_root: &Path,
     output_dir: &Path,
-) -> Result<(Vec<String>, Vec<String>), String> {
+) -> EngineResult<(Vec<String>, Vec<String>)> {
     let operations = supply_network_direct_operations(plan);
     if operations.is_empty() {
-        return Err("supply network plan has no writable operations".to_string());
+        return Err(EngineError::Analysis(
+            "supply network plan has no writable operations".to_string(),
+        ));
     }
     if operations.iter().any(|op| !op.ok) {
-        return Err("supply network plan contains non-ok operations".to_string());
+        return Err(EngineError::Analysis(
+            "supply network plan contains non-ok operations".to_string(),
+        ));
     }
     if let Some(op) = operations
         .iter()
         .find(|op| !matches!(op.kind.as_str(), "railway" | "supply_node"))
     {
-        return Err(format!(
+        return Err(EngineError::Analysis(format!(
             "direct supply-network writer does not yet support `{}`; use state-transaction for state buildings",
             op.kind
-        ));
+        )));
     }
     let backup_dir = output_dir.join("backups");
     fs::create_dir_all(&backup_dir).map_err(|e| format!("create {}: {e}", backup_dir.display()))?;
@@ -1720,12 +1713,12 @@ pub fn supply_network_write_target_overrides(
     for (source_file, ops) in by_file {
         let target = mod_root.join(source_file.replace('/', "\\"));
         if !target.exists() {
-            return Err(format!(
+            return Err(EngineError::Analysis(format!(
                 "target network file `{}` does not exist; direct writer will not copy parent/game map files",
                 target.display()
-            ));
+            )));
         }
-        let original = read_utf8_lossy(&target)?;
+        let original = try_read_utf8_lossy(&target)?;
         let mut edited = original.clone();
         if !edited.ends_with('\n') {
             edited.push('\n');
@@ -1734,7 +1727,9 @@ pub fn supply_network_write_target_overrides(
             match op.kind.as_str() {
                 "railway" => {
                     if op.province_ids.len() < 2 {
-                        return Err("railway operation missing two endpoints".to_string());
+                        return Err(EngineError::Analysis(
+                            "railway operation missing two endpoints".to_string(),
+                        ));
                     }
                     edited.push_str(&format!(
                         "{} {} {}\n",
@@ -1745,7 +1740,9 @@ pub fn supply_network_write_target_overrides(
                 }
                 "supply_node" => {
                     let Some(province) = op.province_ids.first() else {
-                        return Err("supply_node operation missing province".to_string());
+                        return Err(EngineError::Analysis(
+                            "supply_node operation missing province".to_string(),
+                        ));
                     };
                     edited.push_str(&format!("{province}\n"));
                 }
@@ -1757,8 +1754,8 @@ pub fn supply_network_write_target_overrides(
             .map(|ch| if ch == '/' || ch == '\\' { '_' } else { ch })
             .collect::<String>();
         let backup = backup_dir.join(format!("{backup_name}.bak"));
-        fs::write(&backup, original).map_err(|e| format!("write {}: {e}", backup.display()))?;
-        fs::write(&target, edited).map_err(|e| format!("write {}: {e}", target.display()))?;
+        crate::io_util::write_bytes(&backup, original)?;
+        crate::io_util::write_bytes(&target, edited)?;
         written.push(source_file);
         backups.push(backup.display().to_string());
     }
@@ -1811,7 +1808,7 @@ pub fn province_query_json(
     building_filters: &[String],
     vp_only: bool,
     text: &str,
-) -> Result<String, String> {
+) -> EngineResult<String> {
     let (target_states, parent_states, game_states) =
         layered_history_state_views(mod_root, game_root, dependency_roots)?;
     let game_index = game_root
@@ -1999,12 +1996,12 @@ fn province_query_evidence(
 fn province_query_state_provinces(
     root: &Path,
     state: &HistoryStateStyle,
-) -> Result<Vec<i64>, String> {
+) -> EngineResult<Vec<i64>> {
     let Some(state_id) = state.id else {
         return Ok(state.province_sample.clone());
     };
     let path = root.join(&state.file);
-    let text = strip_comments(&read_utf8_lossy(&path)?);
+    let text = strip_comments(&try_read_utf8_lossy(&path)?);
     for block in direct_blocks_named(&text, "state") {
         if block_assignment(&block, "id").and_then(|value| value.parse::<i64>().ok())
             == Some(state_id)
@@ -2351,28 +2348,32 @@ pub fn state_transaction_write_target_overrides(
     plan: &str,
     mod_root: &Path,
     output_dir: &Path,
-) -> Result<(Vec<String>, Vec<String>), String> {
+) -> EngineResult<(Vec<String>, Vec<String>)> {
     let operations = state_transaction_direct_operations(plan);
     if operations.is_empty() {
-        return Err("state transaction has no writable operations".to_string());
+        return Err(EngineError::Analysis(
+            "state transaction has no writable operations".to_string(),
+        ));
     }
     if operations.iter().any(|op| !op.ok) {
-        return Err("state transaction contains non-ok operations".to_string());
+        return Err(EngineError::Analysis(
+            "state transaction contains non-ok operations".to_string(),
+        ));
     }
     if let Some(op) = operations.iter().find(|op| op.source_layer != "target") {
-        return Err(format!(
+        return Err(EngineError::Analysis(format!(
             "direct state override writing only supports target source files; `{}` came from `{}`",
             op.source_file, op.source_layer
-        ));
+        )));
     }
     if let Some(op) = operations
         .iter()
         .find(|op| !state_transaction_direct_field_supported(&op.field))
     {
-        return Err(format!(
+        return Err(EngineError::Analysis(format!(
             "direct state override writer does not yet support field `{}`",
             op.field
-        ));
+        )));
     }
     let backup_dir = output_dir.join("backups");
     fs::create_dir_all(&backup_dir).map_err(|e| format!("create {}: {e}", backup_dir.display()))?;
@@ -2385,12 +2386,12 @@ pub fn state_transaction_write_target_overrides(
     for (source_file, ops) in by_file {
         let target = mod_root.join(source_file.replace('/', "\\"));
         if !target.exists() {
-            return Err(format!(
+            return Err(EngineError::Analysis(format!(
                 "target state file `{}` does not exist; parent/game override copy is not implemented in P52 direct writer",
                 target.display()
-            ));
+            )));
         }
-        let original = read_utf8_lossy(&target)?;
+        let original = try_read_utf8_lossy(&target)?;
         let mut edited = original.clone();
         for op in ops {
             edited = replace_clausewitz_assignment(&edited, &op.field, &op.new_value).ok_or_else(
@@ -2408,8 +2409,8 @@ pub fn state_transaction_write_target_overrides(
             .map(|ch| if ch == '/' || ch == '\\' { '_' } else { ch })
             .collect::<String>();
         let backup = backup_dir.join(format!("{backup_name}.bak"));
-        fs::write(&backup, original).map_err(|e| format!("write {}: {e}", backup.display()))?;
-        fs::write(&target, edited).map_err(|e| format!("write {}: {e}", target.display()))?;
+        crate::io_util::write_bytes(&backup, original)?;
+        crate::io_util::write_bytes(&target, edited)?;
         written.push(source_file);
         backups.push(backup.display().to_string());
     }
@@ -2519,7 +2520,7 @@ pub fn map_intent_plan_json(
     game_root: Option<&Path>,
     dependency_roots: &[PathBuf],
     index: Option<&GameIndex>,
-) -> Result<String, String> {
+) -> EngineResult<String> {
     let lanes = classify_map_lanes(text);
     let state_id = first_labeled_number(text, "state");
     let province_id = first_labeled_number(text, "province");

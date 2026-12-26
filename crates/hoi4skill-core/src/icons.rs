@@ -38,7 +38,7 @@ pub fn register_gui_asset(
     execute: bool,
     approved: bool,
     expected_dimensions: Option<(u32, u32)>,
-) -> Result<GuiAssetRegistrationReport, String> {
+) -> EngineResult<GuiAssetRegistrationReport> {
     let mut blockers = Vec::new();
     let mut questions = Vec::new();
     let texturefile = texturefile.replace('\\', "/");
@@ -406,13 +406,13 @@ fn gui_image_probe_json(probe: Option<&GuiImageProbe>) -> String {
         .unwrap_or_else(|| "null".to_string())
 }
 
-pub fn probe_gui_image_asset(path: &Path) -> Result<GuiImageProbe, String> {
-    let bytes = fs::read(path).map_err(|e| format!("read {}: {e}", path.display()))?;
+pub fn probe_gui_image_asset(path: &Path) -> EngineResult<GuiImageProbe> {
+    let bytes = crate::io_util::read_bytes(path)?;
     probe_gui_image_bytes(path, &bytes)
 }
 
 /// Inspect a texture header. Only the first 128 bytes are needed.
-pub fn probe_gui_image_bytes(path: &Path, bytes: &[u8]) -> Result<GuiImageProbe, String> {
+pub fn probe_gui_image_bytes(path: &Path, bytes: &[u8]) -> EngineResult<GuiImageProbe> {
     if bytes.starts_with(&[0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a]) {
         return probe_png_image_header(bytes);
     }
@@ -426,12 +426,16 @@ pub fn probe_gui_image_bytes(path: &Path, bytes: &[u8]) -> Result<GuiImageProbe,
     {
         return probe_tga_image_header(bytes);
     }
-    Err("unsupported or unreadable GUI image header".to_string())
+    Err(EngineError::Analysis(
+        "unsupported or unreadable GUI image header".to_string(),
+    ))
 }
 
-fn probe_png_image_header(bytes: &[u8]) -> Result<GuiImageProbe, String> {
+fn probe_png_image_header(bytes: &[u8]) -> EngineResult<GuiImageProbe> {
     if bytes.len() < 33 || &bytes[12..16] != b"IHDR" {
-        return Err("PNG IHDR header is missing".to_string());
+        return Err(EngineError::Analysis(
+            "PNG IHDR header is missing".to_string(),
+        ));
     }
     let width = u32::from_be_bytes([bytes[16], bytes[17], bytes[18], bytes[19]]);
     let height = u32::from_be_bytes([bytes[20], bytes[21], bytes[22], bytes[23]]);
@@ -444,9 +448,11 @@ fn probe_png_image_header(bytes: &[u8]) -> Result<GuiImageProbe, String> {
     })
 }
 
-fn probe_dds_image_header(bytes: &[u8]) -> Result<GuiImageProbe, String> {
+fn probe_dds_image_header(bytes: &[u8]) -> EngineResult<GuiImageProbe> {
     if bytes.len() < 128 {
-        return Err("DDS header is shorter than 128 bytes".to_string());
+        return Err(EngineError::Analysis(
+            "DDS header is shorter than 128 bytes".to_string(),
+        ));
     }
     let height = u32::from_le_bytes([bytes[12], bytes[13], bytes[14], bytes[15]]);
     let width = u32::from_le_bytes([bytes[16], bytes[17], bytes[18], bytes[19]]);
@@ -464,9 +470,11 @@ fn probe_dds_image_header(bytes: &[u8]) -> Result<GuiImageProbe, String> {
     })
 }
 
-fn probe_tga_image_header(bytes: &[u8]) -> Result<GuiImageProbe, String> {
+fn probe_tga_image_header(bytes: &[u8]) -> EngineResult<GuiImageProbe> {
     if bytes.len() < 18 {
-        return Err("TGA header is shorter than 18 bytes".to_string());
+        return Err(EngineError::Analysis(
+            "TGA header is shorter than 18 bytes".to_string(),
+        ));
     }
     let width = u16::from_le_bytes([bytes[12], bytes[13]]) as u32;
     let height = u16::from_le_bytes([bytes[14], bytes[15]]) as u32;
@@ -614,7 +622,7 @@ pub const GFX_SPRITE_TARGETS: &[GfxSpriteTarget<'static>] = &[
 
 pub fn parse_gfx_registration_categories(
     raw: Option<&str>,
-) -> Result<BTreeSet<GfxRegistrationCategory>, String> {
+) -> EngineResult<BTreeSet<GfxRegistrationCategory>> {
     let mut categories = BTreeSet::new();
     let raw = raw.unwrap_or("all");
     for item in raw.split([',', ';', '|']) {
@@ -648,14 +656,16 @@ pub fn parse_gfx_registration_categories(
                 categories.insert(GfxRegistrationCategory::Decision);
             }
             other => {
-                return Err(format!(
+                return Err(EngineError::Analysis(format!(
                     "unknown --category {other}; use all, dynamic, focus-idea, event, or decision"
-                ));
+                )));
             }
         }
     }
     if categories.is_empty() {
-        return Err("--category did not select any GFX registration target".to_string());
+        return Err(EngineError::Analysis(
+            "--category did not select any GFX registration target".to_string(),
+        ));
     }
     Ok(categories)
 }
@@ -664,7 +674,7 @@ pub fn register_gfx_icons(
     root: &Path,
     prefix: &str,
     categories: &BTreeSet<GfxRegistrationCategory>,
-) -> Result<GfxRegistrationReport, String> {
+) -> EngineResult<GfxRegistrationReport> {
     register_gfx_icons_with_renames(root, prefix, categories, &BTreeMap::new())
 }
 
@@ -673,11 +683,10 @@ pub fn register_gfx_icons_with_renames(
     prefix: &str,
     categories: &BTreeSet<GfxRegistrationCategory>,
     renames: &BTreeMap<String, String>,
-) -> Result<GfxRegistrationReport, String> {
+) -> EngineResult<GfxRegistrationReport> {
     let mut draft = Draft::disk(root);
-    let result = register_gfx_icons_with_renames_in(&mut draft, root, prefix, categories, renames)
-        .map_err(|e| e.to_string())?;
-    draft.commit().map_err(|e| e.to_string())?;
+    let result = register_gfx_icons_with_renames_in(&mut draft, root, prefix, categories, renames)?;
+    draft.commit()?;
     Ok(result)
 }
 
@@ -791,7 +800,7 @@ pub fn gfx_category_label(category: &GfxRegistrationCategory) -> String {
     }
 }
 
-pub fn scan_gfx_interface_images(root: &Path, prefix: &str) -> Result<GfxImageScan, String> {
+pub fn scan_gfx_interface_images(root: &Path, prefix: &str) -> EngineResult<GfxImageScan> {
     scan_gfx_interface_images_with_renames(root, prefix, &BTreeMap::new())
 }
 
@@ -799,11 +808,10 @@ pub fn scan_gfx_interface_images_with_renames(
     root: &Path,
     prefix: &str,
     renames: &BTreeMap<String, String>,
-) -> Result<GfxImageScan, String> {
+) -> EngineResult<GfxImageScan> {
     let mut draft = Draft::disk(root);
-    let result = scan_gfx_interface_images_with_renames_in(&mut draft, root, prefix, renames)
-        .map_err(|e| e.to_string())?;
-    draft.commit().map_err(|e| e.to_string())?;
+    let result = scan_gfx_interface_images_with_renames_in(&mut draft, root, prefix, renames)?;
+    draft.commit()?;
     Ok(result)
 }
 
@@ -914,7 +922,7 @@ pub fn prepare_gfx_image_asset(
     root: &Path,
     image_root: &Path,
     file: &Path,
-) -> Result<GfxAssetPreparation, String> {
+) -> EngineResult<GfxAssetPreparation> {
     prepare_gfx_image_asset_with_renames(root, image_root, file, &BTreeMap::new())
 }
 
@@ -923,12 +931,11 @@ pub fn prepare_gfx_image_asset_with_renames(
     image_root: &Path,
     file: &Path,
     renames: &BTreeMap<String, String>,
-) -> Result<GfxAssetPreparation, String> {
+) -> EngineResult<GfxAssetPreparation> {
     let mut draft = Draft::disk(root);
     let result =
-        prepare_gfx_image_asset_with_renames_in(&mut draft, root, image_root, file, renames)
-            .map_err(|e| e.to_string())?;
-    draft.commit().map_err(|e| e.to_string())?;
+        prepare_gfx_image_asset_with_renames_in(&mut draft, root, image_root, file, renames)?;
+    draft.commit()?;
     Ok(result)
 }
 
@@ -963,7 +970,7 @@ pub(crate) fn prepare_gfx_image_asset_with_renames_in(
             return Ok(GfxAssetPreparation::Skipped(GfxSkippedAsset {
                 texturefile: slash_path(file.strip_prefix(root).unwrap_or(file)),
                 local_file_name: file_name.to_string(),
-                reason,
+                reason: reason.to_string(),
                 required_action: "使用 `--rename <原文件名>=<英文名>` 或 `--rename-map` 显式提供英文名后重跑；本次跳过该图片，未注册 sprite。不要使用随机数字名。"
                     .to_string(),
             }));
@@ -1052,7 +1059,7 @@ pub fn translate_asset_stem_to_english_with_overrides(
     stem: &str,
     file_name: &str,
     overrides: &BTreeMap<String, String>,
-) -> Result<String, String> {
+) -> EngineResult<String> {
     if let Some(explicit) = overrides.get(file_name).or_else(|| overrides.get(stem)) {
         let slug = sanitize_identifier_part(explicit, "");
         if !slug.is_empty() {
@@ -1062,7 +1069,7 @@ pub fn translate_asset_stem_to_english_with_overrides(
     translate_asset_stem_to_english(stem)
 }
 
-pub fn translate_asset_stem_to_english(stem: &str) -> Result<String, String> {
+pub fn translate_asset_stem_to_english(stem: &str) -> EngineResult<String> {
     let mut words = Vec::new();
     let mut unknown = BTreeSet::new();
     let mut rest = stem;
@@ -1123,16 +1130,16 @@ pub fn translate_asset_stem_to_english(stem: &str) -> Result<String, String> {
     }
     if !unknown.is_empty() {
         let unknown = unknown.into_iter().collect::<String>();
-        return Err(format!(
+        return Err(EngineError::Analysis(format!(
             "cannot translate image filename `{stem}` into an English semantic name; add dictionary terms for: {unknown}"
-        ));
+        )));
     }
     let joined = words.join("_");
     let slug = sanitize_identifier_part(&joined, "");
     if slug.is_empty() || slug == "asset" || slug == "icon" {
-        return Err(format!(
+        return Err(EngineError::Analysis(format!(
             "cannot translate image filename `{stem}` into a meaningful English semantic name"
-        ));
+        )));
     }
     Ok(slug)
 }
@@ -1374,9 +1381,9 @@ pub fn sprite_base_from_gfx_asset(image_root: &Path, file: &Path, prefix: &str) 
     base
 }
 
-pub fn sprite_lookup(root: &Path) -> Result<SpriteLookup, String> {
+pub fn sprite_lookup(root: &Path) -> EngineResult<SpriteLookup> {
     let mut draft = Draft::disk(root);
-    sprite_lookup_in(&mut draft, root).map_err(|e| e.to_string())
+    sprite_lookup_in(&mut draft, root)
 }
 
 pub(crate) fn sprite_lookup_in(draft: &mut Draft<'_>, root: &Path) -> EngineResult<SpriteLookup> {
@@ -1645,9 +1652,9 @@ pub fn gfx_registration_report_json(report: &GfxRegistrationReport) -> String {
     out
 }
 
-pub fn scan_sprites(root: &Path) -> Result<Vec<Sprite>, String> {
+pub fn scan_sprites(root: &Path) -> EngineResult<Vec<Sprite>> {
     let mut draft = Draft::disk(root);
-    scan_sprites_in(&mut draft, root).map_err(|e| e.to_string())
+    scan_sprites_in(&mut draft, root)
 }
 
 pub(crate) fn scan_sprites_in(draft: &mut Draft<'_>, root: &Path) -> EngineResult<Vec<Sprite>> {
@@ -1675,9 +1682,9 @@ pub(crate) fn scan_sprites_in(draft: &mut Draft<'_>, root: &Path) -> EngineResul
     Ok(sprites)
 }
 
-pub fn scan_interface_sprites(root: &Path) -> Result<Vec<Sprite>, String> {
+pub fn scan_interface_sprites(root: &Path) -> EngineResult<Vec<Sprite>> {
     let mut draft = Draft::disk(root);
-    scan_interface_sprites_in(&mut draft, root).map_err(|e| e.to_string())
+    scan_interface_sprites_in(&mut draft, root)
 }
 
 pub(crate) fn scan_interface_sprites_in(

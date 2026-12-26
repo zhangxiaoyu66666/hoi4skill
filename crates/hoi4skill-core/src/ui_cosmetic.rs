@@ -35,7 +35,7 @@ pub fn ui_cosmetic_roots(
 pub fn ui_cosmetic_template_evidence(
     roots: &[(&'static str, PathBuf)],
     common_dir: &str,
-) -> Result<Vec<String>, String> {
+) -> EngineResult<Vec<String>> {
     let mut out = Vec::new();
     for (role, root) in roots {
         let dir = root.join("common").join(common_dir);
@@ -66,7 +66,7 @@ pub struct UiCosmeticAssetStatus {
 pub fn ui_cosmetic_asset_status(
     roots: &[(&'static str, PathBuf)],
     asset: &str,
-) -> Result<UiCosmeticAssetStatus, String> {
+) -> EngineResult<UiCosmeticAssetStatus> {
     let path = PathBuf::from(asset);
     let candidates = if path.is_absolute() {
         vec![path]

@@ -29,7 +29,7 @@ pub fn write_work_package_run_input_templates(
     package: &WorkPackage,
     blueprint: &LargeModBlueprint,
     output_dir: &Path,
-) -> Result<Vec<WorkPackageRunInputTemplate>, String> {
+) -> EngineResult<Vec<WorkPackageRunInputTemplate>> {
     let input_dir = output_dir.join("inputs");
     fs::create_dir_all(&input_dir).map_err(|e| format!("create {}: {e}", input_dir.display()))?;
     let templates = vec![
@@ -492,7 +492,7 @@ pub fn is_work_package_mutating_writer(name: &str) -> bool {
 pub fn snapshot_work_package_allowed_files(
     mod_root: &Path,
     package: &WorkPackage,
-) -> Result<WorkPackageRunFileSnapshot, String> {
+) -> EngineResult<WorkPackageRunFileSnapshot> {
     let mut files = BTreeMap::new();
     for prefix in work_package_boundary_allowed_prefixes(package) {
         let root = mod_root.join(&prefix);
@@ -508,13 +508,13 @@ pub(super) fn collect_work_package_snapshot_files(
     mod_root: &Path,
     root: &Path,
     files: &mut BTreeMap<String, Vec<u8>>,
-) -> Result<(), String> {
+) -> EngineResult<()> {
     if root.is_file() {
         let rel = slash_path(root.strip_prefix(mod_root).unwrap_or(root));
         if rel.starts_with(".hoi4skill/") {
             return Ok(());
         }
-        let bytes = fs::read(root).map_err(|e| format!("read {}: {e}", root.display()))?;
+        let bytes = crate::io_util::read_bytes(root)?;
         files.insert(rel, bytes);
         return Ok(());
     }
@@ -532,7 +532,7 @@ pub fn diff_work_package_allowed_files(
     mod_root: &Path,
     package: &WorkPackage,
     before: &WorkPackageRunFileSnapshot,
-) -> Result<Vec<String>, String> {
+) -> EngineResult<Vec<String>> {
     let after = snapshot_work_package_allowed_files(mod_root, package)?;
     let mut changed = Vec::new();
     for (path, bytes) in &after.files {
@@ -554,7 +554,7 @@ pub fn write_work_package_run_changed_file(
     mod_root: &Path,
     package: &WorkPackage,
     changed_paths: &[String],
-) -> Result<PathBuf, String> {
+) -> EngineResult<PathBuf> {
     let path = mod_root
         .join(".hoi4skill")
         .join(format!("changed_{}.txt", package.id));
@@ -565,12 +565,12 @@ pub fn write_work_package_run_changed_file(
     if !text.is_empty() {
         text.push('\n');
     }
-    fs::write(&path, text).map_err(|e| format!("write {}: {e}", path.display()))?;
+    crate::io_util::write_bytes(&path, text)?;
     Ok(path)
 }
 
-pub fn read_changed_paths_file(path: &Path) -> Result<Vec<String>, String> {
-    let text = read_utf8_lossy(path)?;
+pub fn read_changed_paths_file(path: &Path) -> EngineResult<Vec<String>> {
+    let text = try_read_utf8_lossy(path)?;
     Ok(text
         .lines()
         .map(str::trim)
@@ -680,7 +680,7 @@ pub fn work_package_input_repair_prompt_markdown(
     let evidence_answers_path = mod_root
         .join(".hoi4skill")
         .join(format!("context_evidence_answers_{}.md", package.id));
-    if let Ok(answers) = read_utf8_lossy(&evidence_answers_path) {
+    if let Ok(answers) = try_read_utf8_lossy(&evidence_answers_path) {
         out.push_str("\n## User Context Evidence Answers\n\n");
         out.push_str("- status: `recorded_not_verified`\n");
         out.push_str("- rule: Use these answers as hints only; verify symbols against local HOI4/dependency indexes before final output.\n\n");
@@ -694,7 +694,7 @@ pub fn work_package_input_repair_prompt_markdown(
     out.push_str(&format!("- path: `{}`\n", style_context_path.display()));
     out.push_str("- rule: Apply this style context to repaired focus, event, idea, intent, and localisation inputs for cadence and density only.\n");
     out.push_str("- rule: Do not copy source prose, titles, option text, named jokes, or worldbuilding from style mods.\n\n");
-    match read_utf8_lossy(&style_context_path) {
+    match try_read_utf8_lossy(&style_context_path) {
         Ok(text) => out.push_str(&markdown_fence(
             "markdown",
             &truncate_chars(&text, 16_000),
@@ -709,7 +709,7 @@ pub fn work_package_input_repair_prompt_markdown(
         let filename = work_package_repair_input_filename(kind);
         let path = input_dir.join(filename);
         out.push_str(&format!("### `{kind}` -> `{}`\n\n", path.display()));
-        match read_utf8_lossy(&path) {
+        match try_read_utf8_lossy(&path) {
             Ok(text) => out.push_str(&markdown_fence(
                 &format!("hoi4skill-input:{kind}"),
                 &truncate_chars(&text, 12_000),
@@ -1645,7 +1645,7 @@ pub(super) fn work_package_claim_summary(
     let mut claim_status = "unclaimed".to_string();
     let mut summary = Vec::new();
     if claim_path.exists() {
-        match read_utf8_lossy(&claim_path) {
+        match try_read_utf8_lossy(&claim_path) {
             Ok(text) => {
                 assignee = status_json_string_field(&text, "assignee");
                 claim_state = status_json_string_field(&text, "state");
@@ -1660,7 +1660,7 @@ pub(super) fn work_package_claim_summary(
             }
             Err(err) => {
                 claim_status = "needs_review".to_string();
-                summary.push(err);
+                summary.push(err.to_string());
             }
         }
     } else {
@@ -1986,7 +1986,7 @@ pub struct WorkPackageReportStatus {
     pub summary: Vec<String>,
 }
 
-pub fn collect_work_package_run_execution_reports(root: &Path) -> Result<Vec<PathBuf>, String> {
+pub fn collect_work_package_run_execution_reports(root: &Path) -> EngineResult<Vec<PathBuf>> {
     let runs_dir = root.join(".hoi4skill").join("work_package_runs");
     if !runs_dir.is_dir() {
         return Ok(Vec::new());
@@ -2032,7 +2032,7 @@ pub fn work_package_status_json(
     blueprint_path: &Path,
     mod_root: Option<&Path>,
     reports: &[PathBuf],
-) -> Result<String, String> {
+) -> EngineResult<String> {
     let report_statuses = reports
         .iter()
         .map(|path| read_work_package_report_status(path))
@@ -2358,7 +2358,7 @@ pub fn split_changed_work_packages_json(
     output_dir: &Path,
     changed: &[String],
     strict_names: bool,
-) -> Result<String, String> {
+) -> EngineResult<String> {
     fs::create_dir_all(output_dir).map_err(|e| format!("create {}: {e}", output_dir.display()))?;
     let root = mod_root
         .map(|path| path.display().to_string())
@@ -2401,16 +2401,13 @@ pub fn split_changed_work_packages_json(
             affected_package_count += 1;
         }
         let path = output_dir.join(format!("changed_{}.txt", package.id));
-        fs::write(&path, changed_list_text(&files))
-            .map_err(|e| format!("write {}: {e}", path.display()))?;
+        crate::io_util::write_bytes(&path, changed_list_text(&files))?;
         generated.push((package.id.clone(), path, files.len()));
     }
     let unassigned_path = output_dir.join("changed_unassigned.txt");
-    fs::write(&unassigned_path, changed_list_text(&unassigned))
-        .map_err(|e| format!("write {}: {e}", unassigned_path.display()))?;
+    crate::io_util::write_bytes(&unassigned_path, changed_list_text(&unassigned))?;
     let ambiguous_path = output_dir.join("changed_ambiguous.txt");
-    fs::write(&ambiguous_path, changed_list_text(&ambiguous))
-        .map_err(|e| format!("write {}: {e}", ambiguous_path.display()))?;
+    crate::io_util::write_bytes(&ambiguous_path, changed_list_text(&ambiguous))?;
 
     let generated_json = generated
         .iter()
@@ -2459,7 +2456,7 @@ pub fn work_package_readiness_json(
     packages: &[WorkPackage],
     blueprint_path: &Path,
     mod_root: Option<&Path>,
-) -> Result<String, String> {
+) -> EngineResult<String> {
     let root = mod_root
         .map(|path| path.display().to_string())
         .unwrap_or_else(|| "<mod-root>".to_string());
@@ -2492,7 +2489,7 @@ pub fn work_package_readiness_json(
                             }
                             Err(err) => {
                                 status = "needs_review".to_string();
-                                summary.push(err);
+                                summary.push(err.to_string());
                                 blocking.push(artifact.label.to_string());
                             }
                         }
@@ -2656,7 +2653,7 @@ pub fn large_mod_dashboard_markdown(
     blueprint_path: &Path,
     mod_root: Option<&Path>,
     extra_reports: &[PathBuf],
-) -> Result<String, String> {
+) -> EngineResult<String> {
     let root = mod_root
         .map(|path| path.display().to_string())
         .unwrap_or_else(|| "<mod-root>".to_string());
@@ -2692,7 +2689,12 @@ pub fn large_mod_dashboard_markdown(
             }
             Err(err) => {
                 blocking_report_count += 1;
-                report_rows.push((name.clone(), path, "needs_review".to_string(), err));
+                report_rows.push((
+                    name.clone(),
+                    path,
+                    "needs_review".to_string(),
+                    err.to_string(),
+                ));
             }
         }
     }
@@ -2722,7 +2724,7 @@ pub fn large_mod_dashboard_markdown(
                     name.to_string(),
                     path.to_path_buf(),
                     "needs_review".to_string(),
-                    err,
+                    err.to_string(),
                 ));
             }
         }
@@ -3347,7 +3349,7 @@ pub fn large_mod_next_actions_json(
     blueprint_path: &Path,
     mod_root: Option<&Path>,
     extra_reports: &[PathBuf],
-) -> Result<String, String> {
+) -> EngineResult<String> {
     let root = mod_root
         .map(|path| path.display().to_string())
         .unwrap_or_else(|| "<mod-root>".to_string());
@@ -3553,7 +3555,7 @@ pub fn large_mod_production_snapshot_state(
     mod_root: Option<&Path>,
     claims_dir: &Path,
     extra_reports: &[PathBuf],
-) -> Result<LargeModProductionSnapshot, String> {
+) -> EngineResult<LargeModProductionSnapshot> {
     let root = mod_root
         .map(|path| path.display().to_string())
         .unwrap_or_else(|| "<mod-root>".to_string());
@@ -3650,7 +3652,12 @@ pub fn large_mod_production_snapshot_state(
                 }
                 Err(err) => {
                     blocking_report_count += 1;
-                    ("needs_review".to_string(), None, vec![err], true)
+                    (
+                        "needs_review".to_string(),
+                        None,
+                        vec![err.to_string()],
+                        true,
+                    )
                 }
             }
         };
@@ -3980,7 +3987,7 @@ pub fn large_mod_fix_queue_json(
     blueprint_path: &Path,
     mod_root: Option<&Path>,
     reports: &[PathBuf],
-) -> Result<String, String> {
+) -> EngineResult<String> {
     let root = mod_root
         .map(|path| path.display().to_string())
         .unwrap_or_else(|| "<mod-root>".to_string());
@@ -4041,7 +4048,7 @@ pub fn large_mod_regression_plan_json(
     blueprint_path: &Path,
     mod_root: Option<&Path>,
     reports: &[PathBuf],
-) -> Result<String, String> {
+) -> EngineResult<String> {
     let root = mod_root
         .map(|path| path.display().to_string())
         .unwrap_or_else(|| "<mod-root>".to_string());
@@ -4112,7 +4119,7 @@ pub fn large_mod_regression_gate_json(
     mod_root: Option<&Path>,
     reports: &[PathBuf],
     plan_path: &Path,
-) -> Result<String, String> {
+) -> EngineResult<String> {
     let root = mod_root
         .map(|path| path.display().to_string())
         .unwrap_or_else(|| "<mod-root>".to_string());
@@ -4133,7 +4140,7 @@ pub fn large_mod_regression_gate_json(
     }
 
     let (plan_exists, affected_packages, plan_unassigned_count) = if plan_path.exists() {
-        let text = read_utf8_lossy(plan_path)?;
+        let text = try_read_utf8_lossy(plan_path)?;
         let packages = parse_json_string_array_field(&text, "affected_packages")
             .into_iter()
             .collect::<Vec<_>>();
@@ -4278,7 +4285,7 @@ pub(super) fn large_mod_regression_gate_check_status(
     }
     match read_work_package_report_status(path) {
         Ok(report) => (report.status, report.schema, report.summary),
-        Err(err) => ("needs_review".to_string(), None, vec![err]),
+        Err(err) => ("needs_review".to_string(), None, vec![err.to_string()]),
     }
 }
 
@@ -4330,7 +4337,7 @@ pub fn large_mod_regression_brief_markdown(
     mod_root: Option<&Path>,
     reports: &[PathBuf],
     plan_path: &Path,
-) -> Result<String, String> {
+) -> EngineResult<String> {
     let root = mod_root
         .map(|path| path.display().to_string())
         .unwrap_or_else(|| "<mod-root>".to_string());
@@ -4339,7 +4346,7 @@ pub fn large_mod_regression_brief_markdown(
         .unwrap_or_else(|| PathBuf::from(".hoi4skill"));
     let fix_items = large_mod_collect_fix_queue_items(packages, blueprint, mod_root, reports)?;
     let (plan_exists, affected_packages, plan_unassigned_count) = if plan_path.exists() {
-        let text = read_utf8_lossy(plan_path)?;
+        let text = try_read_utf8_lossy(plan_path)?;
         (
             true,
             parse_json_string_array_field(&text, "affected_packages")
@@ -4501,7 +4508,7 @@ pub(super) fn large_mod_collect_fix_queue_items(
     blueprint: &LargeModBlueprint,
     mod_root: Option<&Path>,
     reports: &[PathBuf],
-) -> Result<Vec<LargeModFixQueueItem>, String> {
+) -> EngineResult<Vec<LargeModFixQueueItem>> {
     let root = mod_root
         .map(|path| path.display().to_string())
         .unwrap_or_else(|| "<mod-root>".to_string());
@@ -4624,11 +4631,11 @@ pub(super) fn large_mod_fix_items_for_report(
     mod_root: Option<&Path>,
     path: &Path,
     root: &str,
-) -> Result<Vec<LargeModFixQueueItem>, String> {
+) -> EngineResult<Vec<LargeModFixQueueItem>> {
     if !path.exists() {
         return Ok(Vec::new());
     }
-    let text = read_utf8_lossy(path)?;
+    let text = try_read_utf8_lossy(path)?;
     let status = read_work_package_report_status(path)?;
     if status.status != "needs_review" {
         return Ok(Vec::new());
@@ -4951,7 +4958,7 @@ pub fn large_mod_risk_register_json(
     mod_root: Option<&Path>,
     extra_reports: &[PathBuf],
     claims_dir: &Path,
-) -> Result<String, String> {
+) -> EngineResult<String> {
     let root = mod_root
         .map(|path| path.display().to_string())
         .unwrap_or_else(|| "<mod-root>".to_string());
@@ -5447,7 +5454,7 @@ pub fn large_mod_evidence_pack_json(
     blueprint_path: &Path,
     mod_root: Option<&Path>,
     extra_reports: &[PathBuf],
-) -> Result<String, String> {
+) -> EngineResult<String> {
     let root = mod_root
         .map(|path| path.display().to_string())
         .unwrap_or_else(|| "<mod-root>".to_string());
@@ -5528,7 +5535,7 @@ pub fn large_mod_evidence_pack_json(
                     }
                     Err(err) => {
                         needs_review_count += 1;
-                        ("needs_review".to_string(), None, vec![err])
+                        ("needs_review".to_string(), None, vec![err.to_string()])
                     }
                 }
             } else if exists {
@@ -5629,7 +5636,7 @@ pub fn large_mod_review_brief_markdown(
     blueprint_path: &Path,
     mod_root: Option<&Path>,
     extra_reports: &[PathBuf],
-) -> Result<String, String> {
+) -> EngineResult<String> {
     let root = mod_root
         .map(|path| path.display().to_string())
         .unwrap_or_else(|| "<mod-root>".to_string());
@@ -5826,7 +5833,7 @@ pub fn large_mod_release_bundle_json(
     blueprint_path: &Path,
     mod_root: Option<&Path>,
     extra_reports: &[PathBuf],
-) -> Result<String, String> {
+) -> EngineResult<String> {
     let root = mod_root
         .map(|path| path.display().to_string())
         .unwrap_or_else(|| "<mod-root>".to_string());
@@ -5902,7 +5909,7 @@ pub fn large_mod_release_brief_markdown(
     blueprint_path: &Path,
     mod_root: Option<&Path>,
     extra_reports: &[PathBuf],
-) -> Result<String, String> {
+) -> EngineResult<String> {
     let root = mod_root
         .map(|path| path.display().to_string())
         .unwrap_or_else(|| "<mod-root>".to_string());
@@ -6146,7 +6153,12 @@ pub(super) fn large_mod_release_entry_status(
     if exists && entry.report_like {
         match read_work_package_report_status(&entry.path) {
             Ok(report) => (exists, report.status, report.schema, report.summary),
-            Err(err) => (exists, "needs_review".to_string(), None, vec![err]),
+            Err(err) => (
+                exists,
+                "needs_review".to_string(),
+                None,
+                vec![err.to_string()],
+            ),
         }
     } else if exists {
         (exists, "present".to_string(), None, Vec::new())
@@ -6304,7 +6316,7 @@ pub fn large_mod_playtest_gate_json(
     blueprint_path: &Path,
     mod_root: Option<&Path>,
     reports: &[PathBuf],
-) -> Result<String, String> {
+) -> EngineResult<String> {
     let root = mod_root
         .map(|path| path.display().to_string())
         .unwrap_or_else(|| "<mod-root>".to_string());
@@ -6353,7 +6365,7 @@ pub fn large_mod_playtest_gate_json(
                             Ok(_) => {}
                             Err(err) => {
                                 needs_review_count += 1;
-                                report_summary.push(err);
+                                report_summary.push(err.to_string());
                                 blockers.push("playtest_needs_review".to_string());
                             }
                         }
@@ -6365,7 +6377,7 @@ pub fn large_mod_playtest_gate_json(
                     }
                     Err(err) => {
                         needs_review_count += 1;
-                        report_summary.push(err);
+                        report_summary.push(err.to_string());
                         blockers.push("playtest_needs_review".to_string());
                         "needs_review".to_string()
                     }
@@ -6435,8 +6447,8 @@ pub(super) fn large_mod_default_playtest_report_path(
         .join(format!("playtest_{}.json", package.id))
 }
 
-pub(super) fn playtest_report_missing_release_evidence(path: &Path) -> Result<Vec<String>, String> {
-    let text = read_utf8_lossy(path)?;
+pub(super) fn playtest_report_missing_release_evidence(path: &Path) -> EngineResult<Vec<String>> {
+    let text = try_read_utf8_lossy(path)?;
     if status_json_string_field(&text, "schema").as_deref() != Some("hoi4skill.playtest_report.v1")
     {
         return Ok(Vec::new());
@@ -6491,7 +6503,7 @@ pub fn large_mod_playtest_brief_markdown(
     blueprint_path: &Path,
     mod_root: Option<&Path>,
     reports: &[PathBuf],
-) -> Result<String, String> {
+) -> EngineResult<String> {
     let root = mod_root
         .map(|path| path.display().to_string())
         .unwrap_or_else(|| "<mod-root>".to_string());
@@ -6541,7 +6553,7 @@ pub fn large_mod_playtest_brief_markdown(
                         Ok(_) => {}
                         Err(err) => {
                             needs_review_count += 1;
-                            report_summary.push(err);
+                            report_summary.push(err.to_string());
                             blockers.push("playtest_needs_review".to_string());
                         }
                     }
@@ -6553,7 +6565,7 @@ pub fn large_mod_playtest_brief_markdown(
                 }
                 Err(err) => {
                     needs_review_count += 1;
-                    report_summary.push(err);
+                    report_summary.push(err.to_string());
                     blockers.push("playtest_needs_review".to_string());
                     "needs_review".to_string()
                 }
@@ -6669,7 +6681,7 @@ pub fn large_mod_release_notes_markdown(
     blueprint_path: &Path,
     mod_root: Option<&Path>,
     playtest_reports: &[PathBuf],
-) -> Result<String, String> {
+) -> EngineResult<String> {
     let root = mod_root
         .map(|path| path.display().to_string())
         .unwrap_or_else(|| "<mod-root>".to_string());
@@ -6709,7 +6721,7 @@ pub fn large_mod_release_notes_markdown(
                 }
                 Err(err) => {
                     needs_review_count += 1;
-                    ("needs_review".to_string(), vec![err])
+                    ("needs_review".to_string(), vec![err.to_string()])
                 }
             }
         } else {
@@ -6821,13 +6833,13 @@ pub(super) fn large_mod_release_notes_next_commands(mod_root: &str) -> Vec<Strin
     ]
 }
 
-pub fn normalize_playtest_result(raw: &str) -> Result<String, String> {
+pub fn normalize_playtest_result(raw: &str) -> EngineResult<String> {
     match raw.trim().to_ascii_lowercase().replace('-', "_").as_str() {
         "passed" | "pass" | "ok" => Ok("passed".to_string()),
         "needs_review" | "review" | "failed" | "fail" | "blocked" => Ok("needs_review".to_string()),
-        other => Err(format!(
+        other => Err(EngineError::Analysis(format!(
             "--result expects passed or needs_review, got {other}"
-        )),
+        ))),
     }
 }
 
@@ -6960,7 +6972,7 @@ pub fn work_package_review_checklist_markdown(
     blueprint_path: &Path,
     mod_root: Option<&Path>,
     claims_dir: &Path,
-) -> Result<String, String> {
+) -> EngineResult<String> {
     let root = mod_root
         .map(|path| path.display().to_string())
         .unwrap_or_else(|| "<mod-root>".to_string());
@@ -6982,7 +6994,7 @@ pub fn work_package_review_checklist_markdown(
         .find(|artifact| artifact.label == "changed")
         .and_then(|artifact| {
             if artifact.path.exists() {
-                read_utf8_lossy(&artifact.path).ok()
+                try_read_utf8_lossy(&artifact.path).ok()
             } else {
                 None
             }
@@ -7029,7 +7041,7 @@ pub fn work_package_review_checklist_markdown(
         } else if artifact.report_like {
             match read_work_package_report_status(&artifact.path) {
                 Ok(report) => (report.status, report.summary.join("; ")),
-                Err(err) => ("needs_review".to_string(), err),
+                Err(err) => ("needs_review".to_string(), err.to_string()),
             }
         } else {
             ("present".to_string(), String::new())
@@ -7146,7 +7158,7 @@ pub fn work_package_merge_gate_json(
     blueprint_path: &Path,
     mod_root: Option<&Path>,
     claims_dir: &Path,
-) -> Result<String, String> {
+) -> EngineResult<String> {
     let root = mod_root
         .map(|path| path.display().to_string())
         .unwrap_or_else(|| "<mod-root>".to_string());
@@ -7165,7 +7177,7 @@ pub fn work_package_merge_gate_json(
                     report.status,
                     report.summary.join("; "),
                 ),
-                Err(err) => (false, "needs_review".to_string(), err),
+                Err(err) => (false, "needs_review".to_string(), err.to_string()),
             }
         } else {
             (true, "present".to_string(), String::new())
@@ -7300,7 +7312,7 @@ pub fn write_work_package_merge_gates(
     mod_root: Option<&Path>,
     claims_dir: &Path,
     output_dir: &Path,
-) -> Result<String, String> {
+) -> EngineResult<String> {
     fs::create_dir_all(output_dir).map_err(|e| format!("create {}: {e}", output_dir.display()))?;
     let root = mod_root
         .map(|path| path.display().to_string())
@@ -7318,7 +7330,7 @@ pub fn write_work_package_merge_gates(
             mod_root,
             claims_dir,
         )?;
-        fs::write(&path, json).map_err(|e| format!("write {}: {e}", path.display()))?;
+        crate::io_util::write_bytes(&path, json)?;
         let summary = work_package_merge_summary(package, packages, mod_root, claims_dir);
         if summary.mergeable {
             mergeable_count += 1;
@@ -7356,8 +7368,7 @@ pub fn write_work_package_merge_gates(
         json_array(&work_package_merge_gates_stop_conditions()),
     );
     let manifest_path = output_dir.join("manifest.json");
-    fs::write(&manifest_path, &manifest)
-        .map_err(|e| format!("write {}: {e}", manifest_path.display()))?;
+    crate::io_util::write_bytes(&manifest_path, &manifest)?;
     Ok(manifest)
 }
 
@@ -7708,7 +7719,7 @@ pub fn work_package_handoff_markdown(
     package: &WorkPackage,
     blueprint_path: &Path,
     mod_root: Option<&Path>,
-) -> Result<String, String> {
+) -> EngineResult<String> {
     let root = mod_root
         .map(|path| path.display().to_string())
         .unwrap_or_else(|| "<mod-root>".to_string());
@@ -7721,7 +7732,7 @@ pub fn work_package_handoff_markdown(
         .find(|artifact| artifact.label == "changed")
         .and_then(|artifact| {
             if artifact.path.exists() {
-                read_utf8_lossy(&artifact.path).ok()
+                try_read_utf8_lossy(&artifact.path).ok()
             } else {
                 None
             }
@@ -7783,7 +7794,7 @@ pub fn work_package_handoff_markdown(
         } else if artifact.report_like {
             match read_work_package_report_status(&artifact.path) {
                 Ok(report) => (report.status, report.summary.join("; ")),
-                Err(err) => ("needs_review".to_string(), err),
+                Err(err) => ("needs_review".to_string(), err.to_string()),
             }
         } else {
             ("present".to_string(), String::new())
@@ -8221,7 +8232,7 @@ pub fn large_mod_release_gate_json(
     blueprint_path: &Path,
     mod_root: Option<&Path>,
     reports: &[PathBuf],
-) -> Result<String, String> {
+) -> EngineResult<String> {
     let report_statuses = reports
         .iter()
         .map(|path| read_work_package_report_status(path))
@@ -8360,7 +8371,7 @@ pub(super) fn mod_declares_dependencies(root: &Path) -> bool {
     let descriptor = root.join("descriptor.mod");
     descriptor
         .exists()
-        .then(|| read_utf8_lossy(&descriptor).ok())
+        .then(|| try_read_utf8_lossy(&descriptor).ok())
         .flatten()
         .is_some_and(|text| !descriptor_list_values(&text, "dependencies").is_empty())
 }
@@ -8386,8 +8397,8 @@ pub(super) fn large_mod_release_stop_conditions() -> Vec<String> {
 
 pub(super) fn read_work_package_report_status(
     path: &Path,
-) -> Result<WorkPackageReportStatus, String> {
-    let text = read_utf8_lossy(path)?;
+) -> EngineResult<WorkPackageReportStatus> {
+    let text = try_read_utf8_lossy(path)?;
     let schema = status_json_string_field(&text, "schema");
     let mut summary = Vec::new();
     if let Some(schema) = &schema {

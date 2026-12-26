@@ -3,8 +3,8 @@ use super::*;
 pub fn gui_style_reuse_gate_report_for_workflow(
     workflow_report: &Path,
     workflow_dir: &Path,
-) -> Result<(String, bool), String> {
-    let workflow_text = read_utf8_lossy(workflow_report)?;
+) -> EngineResult<(String, bool)> {
+    let workflow_text = try_read_utf8_lossy(workflow_report)?;
     let workflow_json_valid = status_json_shape_error(&workflow_text).is_none();
     let workflow_schema_ok = status_json_string_field(&workflow_text, "schema").as_deref()
         == Some("hoi4skill.gui_request_workflow.v1");
@@ -32,38 +32,38 @@ pub fn gui_style_reuse_gate_report_for_package(
     manifest: &Path,
     workflow_report: Option<&Path>,
     workflow: Option<(&str, bool, bool)>,
-) -> Result<(String, bool), String> {
+) -> EngineResult<(String, bool)> {
     let (workflow_status, workflow_ok, workflow_shape_ok) =
         workflow.unwrap_or(("package_only", false, true));
     let package = read_gui_style_template_package(manifest);
     let (package, package_error) = match package {
         Ok(package) => (Some(package), None),
-        Err(error) => (None, Some(error)),
+        Err(error) => (None, Some(error.to_string())),
     };
     let parent_mods_present = package
         .as_ref()
-        .and_then(|package| read_utf8_lossy(&package.manifest).ok())
+        .and_then(|package| try_read_utf8_lossy(&package.manifest).ok())
         .is_some_and(|text| status_json_array_has_items(&text, "parent_mods"));
     let style_tokens_text = package
         .as_ref()
-        .and_then(|package| read_utf8_lossy(&package.style_tokens).ok())
+        .and_then(|package| try_read_utf8_lossy(&package.style_tokens).ok())
         .unwrap_or_default();
     let control_examples_text = package
         .as_ref()
-        .and_then(|package| read_utf8_lossy(&package.control_examples).ok())
+        .and_then(|package| try_read_utf8_lossy(&package.control_examples).ok())
         .unwrap_or_default();
     let mount_examples_text = package
         .as_ref()
-        .and_then(|package| read_utf8_lossy(&package.mount_examples).ok())
+        .and_then(|package| try_read_utf8_lossy(&package.mount_examples).ok())
         .unwrap_or_default();
     let resource_index_text = package
         .as_ref()
-        .and_then(|package| read_utf8_lossy(&package.resource_index).ok())
+        .and_then(|package| try_read_utf8_lossy(&package.resource_index).ok())
         .unwrap_or_default();
     let visual_template_text = package
         .as_ref()
         .and_then(|package| package.visual_template_examples.as_ref())
-        .and_then(|path| read_utf8_lossy(path).ok())
+        .and_then(|path| try_read_utf8_lossy(path).ok())
         .unwrap_or_default();
     let style_token_evidence_count =
         status_json_string_array_values(&style_tokens_text, "style_token_evidence").len();
@@ -126,7 +126,7 @@ pub fn gui_style_reuse_gate_report_for_package(
         && visual_template_count > 0
         && visual_template_evidence_count > 0;
     let workflow_text = workflow_report
-        .and_then(|path| read_utf8_lossy(path).ok())
+        .and_then(|path| try_read_utf8_lossy(path).ok())
         .unwrap_or_default();
     let requested_control_body =
         status_json_top_level_array_body(&workflow_text, "requested_control_support")
@@ -300,7 +300,7 @@ pub fn gui_kind_template_gate_report_json(
 ) -> String {
     let normalized_kind = normalize_gui_kind_token(gui_kind);
     let style_template_text = style_template
-        .and_then(|path| read_utf8_lossy(path).ok())
+        .and_then(|path| try_read_utf8_lossy(path).ok())
         .unwrap_or_default();
     let style_template_schema_ok =
         style_template_text.contains("\"schema\": \"hoi4skill.gui_style_template.v1\"");
@@ -326,17 +326,17 @@ pub fn gui_kind_template_gate_report_json(
     let package = style_template_package.map(read_gui_style_template_package);
     let (package, package_error) = match package {
         Some(Ok(package)) => (Some(package), None),
-        Some(Err(error)) => (None, Some(error)),
+        Some(Err(error)) => (None, Some(error.to_string())),
         None => (None, None),
     };
     let mount_examples_text = package
         .as_ref()
-        .and_then(|package| read_utf8_lossy(&package.mount_examples).ok())
+        .and_then(|package| try_read_utf8_lossy(&package.mount_examples).ok())
         .unwrap_or_default();
     let visual_template_text = package
         .as_ref()
         .and_then(|package| package.visual_template_examples.as_ref())
-        .and_then(|path| read_utf8_lossy(path).ok())
+        .and_then(|path| try_read_utf8_lossy(path).ok())
         .unwrap_or_default();
     let package_mount_contract_ready = mount_examples_text.contains("\"mount_contracts\"")
         && mount_examples_text.contains(&format!("\"{}\"", normalized_kind));
@@ -349,7 +349,7 @@ pub fn gui_kind_template_gate_report_json(
             .into_iter()
             .any(|value| !value.trim().is_empty());
     let workflow_kind_ready = workflow_report
-        .and_then(|path| read_utf8_lossy(path).ok())
+        .and_then(|path| try_read_utf8_lossy(path).ok())
         .is_none_or(|text| {
             status_json_string_field(&text, "gui_kind")
                 .map(|value| normalize_gui_kind_token(&value) == normalized_kind)
@@ -916,7 +916,7 @@ pub fn gui_objective_audit_report_for_paths(
     goal_gate: Option<&Path>,
     require_generated: bool,
     require_playable: bool,
-) -> Result<String, String> {
+) -> EngineResult<String> {
     let one_shot_text = one_shot
         .map(read_utf8_lossy)
         .transpose()?
@@ -974,7 +974,7 @@ pub(super) fn gui_objective_audit_report_json(
         one_shot_text,
         workflow_text,
         goal_text,
-        &read_utf8_lossy(&workflow_dir.join("apply_gui_intent.json")).unwrap_or_default(),
+        &try_read_utf8_lossy(&workflow_dir.join("apply_gui_intent.json")).unwrap_or_default(),
     );
     let changed_files = gui_objective_audit_changed_files(one_shot_text, goal_text);
     let gui_file_ready = changed_files.iter().any(|path| path.ends_with(".gui"));
@@ -1016,7 +1016,7 @@ pub(super) fn gui_objective_audit_report_json(
         || one_shot_text.contains("\"questions\": [")
         || one_shot_text.contains("\"asset_questions\": [");
     let output_audit_path = workflow_dir.join("gui_output_audit.json");
-    let output_audit_text = read_utf8_lossy(&output_audit_path).unwrap_or_default();
+    let output_audit_text = try_read_utf8_lossy(&output_audit_path).unwrap_or_default();
     let output_audit_recommended_syntax =
         status_json_string_array_values(&output_audit_text, "recommended_syntax");
     let output_audit_blockers = status_json_string_array_values(&output_audit_text, "blockers");
@@ -1028,7 +1028,7 @@ pub(super) fn gui_objective_audit_report_json(
         || !output_audit_recommended_syntax.is_empty()
         || !output_audit_blockers.is_empty();
     let apply_report_path = workflow_dir.join("apply_gui_intent.json");
-    let apply_report_text = read_utf8_lossy(&apply_report_path).unwrap_or_default();
+    let apply_report_text = try_read_utf8_lossy(&apply_report_path).unwrap_or_default();
     let output_audit_ok_from_apply_report =
         status_json_bool_field_has_value(&apply_report_text, "output_audit_ok", true)
             || status_json_bool_field_has_value(&apply_report_text, "gui_output_ok", true);
@@ -1766,13 +1766,13 @@ pub(super) fn gui_objective_audit_workflow_artifact(
         } else {
             workflow_dir.join(path)
         };
-        if let Ok(text) = read_utf8_lossy(&path) {
+        if let Ok(text) = try_read_utf8_lossy(&path) {
             return (Some(path.display().to_string()), text);
         }
         return (Some(path.display().to_string()), String::new());
     }
     let direct = workflow_dir.join(file_name);
-    if let Ok(text) = read_utf8_lossy(&direct) {
+    if let Ok(text) = try_read_utf8_lossy(&direct) {
         return (Some(direct.display().to_string()), text);
     }
     (None, String::new())
@@ -1791,7 +1791,7 @@ pub(super) fn gui_objective_audit_final_check_artifact(
     file_name: &str,
 ) -> (Option<String>, String) {
     let direct = workflow_dir.join(file_name);
-    if let Ok(text) = read_utf8_lossy(&direct) {
+    if let Ok(text) = try_read_utf8_lossy(&direct) {
         return (Some(direct.display().to_string()), text);
     }
     for candidate in status_json_string_array_values(apply_report_text, "artifacts") {
@@ -1806,7 +1806,7 @@ pub(super) fn gui_objective_audit_final_check_artifact(
         } else {
             workflow_dir.join(path)
         };
-        if let Ok(text) = read_utf8_lossy(&path) {
+        if let Ok(text) = try_read_utf8_lossy(&path) {
             return (Some(path.display().to_string()), text);
         }
         return (Some(path.display().to_string()), String::new());
@@ -2085,9 +2085,9 @@ pub struct GuiOneShotProbeCleanupItem {
 pub fn gui_one_shot_apply_probe_cleanup(
     output_dir: &Path,
     snapshot: &GuiOneShotProbeCleanupSnapshot,
-) -> Result<String, String> {
+) -> EngineResult<String> {
     let apply_report = output_dir.join("apply_gui_intent.json");
-    let apply_text = read_utf8_lossy(&apply_report).unwrap_or_default();
+    let apply_text = try_read_utf8_lossy(&apply_report).unwrap_or_default();
     let mut changed_files = Vec::new();
     for changed in status_json_string_array_values(&apply_text, "changed_files") {
         if !changed_files.contains(&changed) {
@@ -2211,7 +2211,7 @@ pub fn gui_one_shot_write_delivery_report(
     repair_context: &Path,
     require_generated: bool,
     requirements: &GuiOneShotDeliveryRequirements,
-) -> Result<(), String> {
+) -> EngineResult<()> {
     if !one_shot_report.is_file() {
         return Ok(());
     }
@@ -2229,10 +2229,8 @@ pub fn gui_one_shot_write_delivery_report(
     )?;
     let report_path = output_dir.join("gui_delivery_report.json");
     let markdown_path = output_dir.join("gui_delivery_report.md");
-    fs::write(&report_path, &report)
-        .map_err(|e| format!("write {}: {e}", report_path.display()))?;
-    fs::write(&markdown_path, gui_delivery_report_markdown(&report))
-        .map_err(|e| format!("write {}: {e}", markdown_path.display()))?;
+    crate::io_util::write_bytes(&report_path, &report)?;
+    crate::io_util::write_bytes(&markdown_path, gui_delivery_report_markdown(&report))?;
     Ok(())
 }
 
@@ -2250,17 +2248,17 @@ pub fn gui_one_shot_write_runtime_evidence_runbook(
     mod_root: &Path,
     game_root: &Path,
     requirements: &GuiOneShotDeliveryRequirements,
-) -> Result<(), String> {
+) -> EngineResult<()> {
     let report = gui_runtime_evidence_runbook_json(output_dir, mod_root, game_root, requirements);
     let output = output_dir.join("gui_runtime_evidence_runbook.json");
-    fs::write(&output, report).map_err(|e| format!("write {}: {e}", output.display()))
+    crate::io_util::write_bytes(&output, report)
 }
 
 pub fn gui_one_shot_write_runtime_automation_pack(
     output_dir: &Path,
     mod_root: &Path,
     game_root: &Path,
-) -> Result<(), String> {
+) -> EngineResult<()> {
     let runtime_output_dir = output_dir.join("gui_runtime_evidence");
     let output = output_dir.join("gui_runtime_automation_pack.json");
     let script_output = output_dir.join("gui_runtime_automation_pack.ps1");
@@ -2277,11 +2275,9 @@ pub fn gui_one_shot_write_runtime_automation_pack(
         None,
         None,
     );
-    fs::write(&output, report).map_err(|e| format!("write {}: {e}", output.display()))?;
-    fs::write(&script_output, script)
-        .map_err(|e| format!("write {}: {e}", script_output.display()))?;
-    fs::write(&evidence_input_template, evidence_template)
-        .map_err(|e| format!("write {}: {e}", evidence_input_template.display()))
+    crate::io_util::write_bytes(&output, report)?;
+    crate::io_util::write_bytes(&script_output, script)?;
+    crate::io_util::write_bytes(&evidence_input_template, evidence_template)
 }
 
 pub fn gui_runtime_automation_pack_artifacts(
@@ -2313,9 +2309,9 @@ pub fn gui_runtime_automation_pack_artifacts(
     let screenshot = screenshot_override
         .map(Path::to_path_buf)
         .unwrap_or_else(|| runtime_output_dir.join("gui_runtime_screenshot.png"));
-    let open_plan_text = read_utf8_lossy(&runtime_open_plan).unwrap_or_default();
-    let launch_plan_text = read_utf8_lossy(&runtime_launch_plan).unwrap_or_default();
-    let runner_text = read_utf8_lossy(&runtime_runner).unwrap_or_default();
+    let open_plan_text = try_read_utf8_lossy(&runtime_open_plan).unwrap_or_default();
+    let launch_plan_text = try_read_utf8_lossy(&runtime_launch_plan).unwrap_or_default();
+    let runner_text = try_read_utf8_lossy(&runtime_runner).unwrap_or_default();
     let window_name = top_level_json_string_field(&open_plan_text, "window_name")
         .or_else(|| top_level_json_string_field(&launch_plan_text, "window_name"))
         .unwrap_or_default();
@@ -2681,7 +2677,7 @@ pub fn gui_runtime_evidence_runbook_json(
         .runtime_one_shot
         .clone()
         .unwrap_or_else(|| runtime_output_dir.join("gui_runtime_one_shot_gate.json"));
-    let open_plan_text = read_utf8_lossy(&runtime_open_plan).unwrap_or_default();
+    let open_plan_text = try_read_utf8_lossy(&runtime_open_plan).unwrap_or_default();
     let open_plan_exists = runtime_open_plan.is_file();
     let open_plan_ready =
         status_json_top_level_bool_field_has_value(&open_plan_text, "open_plan_ready", true)
@@ -2908,7 +2904,7 @@ pub fn gui_one_shot_gate_report_json(
     require_generated: bool,
     delivery_requirements: &GuiOneShotDeliveryRequirements,
 ) -> String {
-    let workflow_text = read_utf8_lossy(workflow_report).unwrap_or_default();
+    let workflow_text = try_read_utf8_lossy(workflow_report).unwrap_or_default();
     let workflow_exists = !workflow_text.is_empty();
     let workflow_status = top_level_json_string_field(&workflow_text, "status")
         .unwrap_or_else(|| "missing".to_string());
@@ -2922,7 +2918,7 @@ pub fn gui_one_shot_gate_report_json(
         status_json_top_level_bool_field_has_value(goal_report, "safe_blocked", true);
     let delivery_report = output_dir.join("gui_delivery_report.json");
     let delivery_report_markdown = output_dir.join("gui_delivery_report.md");
-    let delivery_report_text = read_utf8_lossy(&delivery_report).unwrap_or_default();
+    let delivery_report_text = try_read_utf8_lossy(&delivery_report).unwrap_or_default();
     let delivery_ready = if delivery_requirements.require_playable
         || delivery_requirements.require_open_plan
         || delivery_requirements.require_text_fit_matrix
@@ -3496,7 +3492,7 @@ pub fn gui_one_shot_unknown_symbol_safety_summary_json(
             }
         })
         .unwrap_or_else(|| output_dir.join("gui_related_code_context.json"));
-    let related_text = read_utf8_lossy(&related_code_context).unwrap_or_default();
+    let related_text = try_read_utf8_lossy(&related_code_context).unwrap_or_default();
     let related_query_count = status_json_i64_field(&related_text, "query_count").unwrap_or(0);
     let related_candidate_count =
         status_json_string_array_values(&related_text, "candidates").len();
@@ -3701,7 +3697,7 @@ pub(super) fn gui_one_shot_style_sources_for_audit(
         let manifest = output_dir
             .join("gui_style_template_package")
             .join("gui_style_template_package.json");
-        if let Ok(text) = read_utf8_lossy(&manifest) {
+        if let Ok(text) = try_read_utf8_lossy(&manifest) {
             style_sources = status_json_string_array_values(&text, "parent_mods");
         }
     }
@@ -3716,7 +3712,7 @@ pub(super) fn gui_one_shot_request_text_for_audit(
 ) -> String {
     top_level_json_string_field(workflow_text, "request")
         .filter(|text| !text.trim().is_empty())
-        .or_else(|| read_utf8_lossy(&output_dir.join("user_request.txt")).ok())
+        .or_else(|| try_read_utf8_lossy(&output_dir.join("user_request.txt")).ok())
         .unwrap_or_default()
 }
 
@@ -3760,7 +3756,7 @@ pub(super) fn gui_one_shot_parent_style_source_audit_json(
             }
         })
         .unwrap_or_else(|| output_dir.join("gui_kind_template_gate.json"));
-    let package_manifest_text = read_utf8_lossy(&style_package_path).unwrap_or_default();
+    let package_manifest_text = try_read_utf8_lossy(&style_package_path).unwrap_or_default();
     let package = read_gui_style_template_package(&style_package_path);
     let package_valid = package.is_ok()
         && status_json_string_field(&package_manifest_text, "schema").as_deref()
@@ -3768,7 +3764,7 @@ pub(super) fn gui_one_shot_parent_style_source_audit_json(
     let source_manifest_path = gui_one_shot_style_source_manifest_path(output_dir, workflow_text);
     let source_manifest_text = source_manifest_path
         .as_ref()
-        .and_then(|path| read_utf8_lossy(path).ok())
+        .and_then(|path| try_read_utf8_lossy(path).ok())
         .unwrap_or_default();
     let manifest_parent_mods =
         status_json_string_array_values(&package_manifest_text, "parent_mods");
@@ -3780,8 +3776,8 @@ pub(super) fn gui_one_shot_parent_style_source_audit_json(
     };
     let style_source_match_ready =
         gui_one_shot_path_sets_match(&style_sources, &authoritative_parent_mods);
-    let style_reuse_text = read_utf8_lossy(&style_reuse_gate).unwrap_or_default();
-    let kind_template_text = read_utf8_lossy(&kind_template_gate).unwrap_or_default();
+    let style_reuse_text = try_read_utf8_lossy(&style_reuse_gate).unwrap_or_default();
+    let kind_template_text = try_read_utf8_lossy(&kind_template_gate).unwrap_or_default();
     let style_reuse_ready =
         status_json_top_level_bool_field_has_value(&style_reuse_text, "ok", true);
     let kind_template_ready =
@@ -3789,7 +3785,7 @@ pub(super) fn gui_one_shot_parent_style_source_audit_json(
     let style_tokens_text = package
         .as_ref()
         .ok()
-        .and_then(|package| read_utf8_lossy(&package.style_tokens).ok())
+        .and_then(|package| try_read_utf8_lossy(&package.style_tokens).ok())
         .unwrap_or_default();
     let token_evidence_count =
         status_json_string_array_values(&style_tokens_text, "style_token_evidence").len();
@@ -3805,7 +3801,7 @@ pub(super) fn gui_one_shot_parent_style_source_audit_json(
         .as_ref()
         .ok()
         .and_then(|package| package.visual_template_examples.as_ref())
-        .and_then(|path| read_utf8_lossy(path).ok())
+        .and_then(|path| try_read_utf8_lossy(path).ok())
         .is_some_and(|text| {
             status_json_string_field(&text, "schema").as_deref()
                 == Some("hoi4skill.gui_visual_template_examples.v1")
@@ -3942,7 +3938,7 @@ pub fn gui_one_shot_runtime_mount_entry_audit_json(
             }
         })
         .unwrap_or_else(|| output_dir.join("gui_runtime_open_plan.json"));
-    let text = read_utf8_lossy(&path).unwrap_or_default();
+    let text = try_read_utf8_lossy(&path).unwrap_or_default();
     let exists = !text.is_empty();
     let schema_ok = status_json_string_field(&text, "schema").as_deref()
         == Some("hoi4skill.gui_runtime_open_plan.v1");
@@ -4101,7 +4097,7 @@ pub(super) fn gui_one_shot_delivery_artifact_bundle_json(
     let delivery_report = output_dir.join("gui_delivery_report.json");
     let delivery_markdown = output_dir.join("gui_delivery_report.md");
     let changed_files = {
-        let apply_text = read_utf8_lossy(&apply_report).unwrap_or_default();
+        let apply_text = try_read_utf8_lossy(&apply_report).unwrap_or_default();
         let mut files = top_level_json_string_array_values(&apply_text, "changed_files");
         if files.is_empty() {
             files = top_level_json_string_array_values(goal_report, "changed_files");
@@ -4334,7 +4330,7 @@ pub(super) fn gui_one_shot_write_policy_json(
             }
         })
         .unwrap_or_else(|| output_dir.join("apply_gui_intent.json"));
-    let apply_text = read_utf8_lossy(&apply_report).unwrap_or_default();
+    let apply_text = try_read_utf8_lossy(&apply_report).unwrap_or_default();
     let changed_files = top_level_json_string_array_values(&apply_text, "changed_files");
     let written_after_final_check =
         status_json_bool_field_has_value(goal_report, "apply_written_after_final_check", true);
@@ -4495,7 +4491,7 @@ pub(super) fn gui_one_shot_runtime_open_plan_summary_json(
             }
         })
         .unwrap_or_else(|| output_dir.join("gui_runtime_open_plan.json"));
-    let text = read_utf8_lossy(&path).unwrap_or_default();
+    let text = try_read_utf8_lossy(&path).unwrap_or_default();
     let exists = !text.is_empty();
     let status = top_level_json_string_field(&text, "status").unwrap_or_else(|| "missing".into());
     let open_plan_ready =
@@ -4522,7 +4518,7 @@ pub(super) fn gui_one_shot_runtime_open_plan_summary_json(
 
 pub(super) fn gui_one_shot_runtime_evidence_runbook_summary_json(output_dir: &Path) -> String {
     let path = output_dir.join("gui_runtime_evidence_runbook.json");
-    let text = read_utf8_lossy(&path).unwrap_or_default();
+    let text = try_read_utf8_lossy(&path).unwrap_or_default();
     let exists = !text.is_empty();
     let status = top_level_json_string_field(&text, "status").unwrap_or_else(|| "missing".into());
     let runtime_command_chain_ready =
@@ -4552,7 +4548,7 @@ pub(super) fn gui_one_shot_runtime_evidence_runbook_summary_json(output_dir: &Pa
 
 pub(super) fn gui_one_shot_runtime_automation_pack_summary_json(output_dir: &Path) -> String {
     let path = output_dir.join("gui_runtime_automation_pack.json");
-    let text = read_utf8_lossy(&path).unwrap_or_default();
+    let text = try_read_utf8_lossy(&path).unwrap_or_default();
     if text.is_empty() {
         return format!(
             "{{\"path\": {}, \"exists\": false, \"automation_ready\": false, \"script_ready\": false, \"blocker_count\": 1, \"blockers\": [\"runtime_automation_pack_missing\"], \"rule\": {}}}",
@@ -4581,7 +4577,7 @@ pub(super) fn gui_one_shot_runtime_automation_pack_summary_json(output_dir: &Pat
 
 pub(super) fn gui_one_shot_probe_cleanup_summary_json(output_dir: &Path) -> String {
     let path = output_dir.join("gui_probe_cleanup.json");
-    let text = read_utf8_lossy(&path).unwrap_or_default();
+    let text = try_read_utf8_lossy(&path).unwrap_or_default();
     if text.is_empty() {
         return format!(
             "{{\"path\": {}, \"exists\": false, \"requested\": false, \"ok\": true, \"status\": \"not_requested\", \"deleted_count\": 0, \"restored_count\": 0, \"blocker_count\": 0, \"rule\": {}}}",
@@ -5087,7 +5083,7 @@ pub(super) fn gui_one_shot_apply_summary_json(output_dir: &Path, workflow_text: 
             }
         })
         .unwrap_or_else(|| output_dir.join("apply_gui_intent.json"));
-    let text = read_utf8_lossy(&apply_report).unwrap_or_default();
+    let text = try_read_utf8_lossy(&apply_report).unwrap_or_default();
     let exists = !text.is_empty();
     let status = top_level_json_string_field(&text, "status").unwrap_or_else(|| "missing".into());
     let final_code_safety_status = top_level_json_string_field(&text, "final_code_safety_status")
@@ -5129,7 +5125,7 @@ pub(super) fn gui_one_shot_generated_file_manifest_json(
     safe_blocked: bool,
 ) -> String {
     let apply_report = gui_one_shot_apply_report_path(output_dir, workflow_text);
-    let apply_text = read_utf8_lossy(&apply_report).unwrap_or_default();
+    let apply_text = try_read_utf8_lossy(&apply_report).unwrap_or_default();
     let mut changed_files = top_level_json_string_array_values(&apply_text, "changed_files");
     if changed_files.is_empty() {
         changed_files = top_level_json_string_array_values(goal_report, "changed_files");
@@ -5252,7 +5248,7 @@ pub(super) fn gui_one_shot_static_validation_trace_json(
     safe_blocked: bool,
 ) -> String {
     let apply_report = gui_one_shot_apply_report_path(output_dir, workflow_text);
-    let apply_text = read_utf8_lossy(&apply_report).unwrap_or_default();
+    let apply_text = try_read_utf8_lossy(&apply_report).unwrap_or_default();
     let style_reuse_gate = output_dir.join("gui_style_reuse_gate.json");
     let resource_gate = output_dir.join("gui_resource_resolution_gate.json");
     let text_gate = output_dir.join("gui_text_alignment_gate.json");
@@ -5431,7 +5427,7 @@ pub(super) fn gui_one_shot_sidecars_json(output_dir: &Path) -> String {
         .iter()
         .map(|(name, file)| {
             let path = output_dir.join(file);
-            let text = read_utf8_lossy(&path).unwrap_or_default();
+            let text = try_read_utf8_lossy(&path).unwrap_or_default();
             let is_markdown_sidecar = *name == "delivery_report_markdown";
             let schema = if is_markdown_sidecar && path.is_file() {
                 "markdown".to_string()
@@ -5571,7 +5567,7 @@ pub(super) fn gui_one_shot_required_sidecar_status(
     spec: &GuiOneShotRequiredSidecarSpec,
 ) -> (PathBuf, bool, String, String, bool, bool) {
     let path = output_dir.join(spec.file);
-    let text = read_utf8_lossy(&path).unwrap_or_default();
+    let text = try_read_utf8_lossy(&path).unwrap_or_default();
     let exists = path.is_file();
     let is_markdown_sidecar = spec.schema == "markdown";
     let schema = if is_markdown_sidecar && exists {
@@ -5744,19 +5740,19 @@ pub struct GuiRequestStyleTemplatePackage {
 
 pub fn read_gui_style_template_package(
     manifest: &Path,
-) -> Result<GuiRequestStyleTemplatePackage, String> {
+) -> EngineResult<GuiRequestStyleTemplatePackage> {
     if !manifest.is_file() {
-        return Err(format!(
+        return Err(EngineError::Analysis(format!(
             "style-template-package does not exist: {}",
             manifest.display()
-        ));
+        )));
     }
-    let text = read_utf8_lossy(manifest)?;
+    let text = try_read_utf8_lossy(manifest)?;
     if !text.contains("\"schema\": \"hoi4skill.gui_style_template_package.v1\"") {
-        return Err(format!(
+        return Err(EngineError::Analysis(format!(
             "style-template-package has unsupported schema: {}",
             manifest.display()
-        ));
+        )));
     }
     let parent = manifest.parent().unwrap_or_else(|| Path::new("."));
     let style_tokens = gui_style_package_field_path(parent, &text, "style_tokens")?;
@@ -5789,7 +5785,7 @@ pub(super) fn gui_style_package_field_path(
     parent: &Path,
     text: &str,
     key: &str,
-) -> Result<PathBuf, String> {
+) -> EngineResult<PathBuf> {
     let value = root_json_string_field(text, key)
         .ok_or_else(|| format!("style-template-package missing `{key}` path"))?;
     let raw = Path::new(&value);
@@ -5799,23 +5795,23 @@ pub(super) fn gui_style_package_field_path(
         parent.join(raw)
     };
     if !path.is_file() {
-        return Err(format!(
+        return Err(EngineError::Analysis(format!(
             "style-template-package `{key}` file does not exist: {}",
             path.display()
-        ));
+        )));
     }
     Ok(path)
 }
 
-pub(super) fn validate_gui_style_package_file(path: &Path, schema: &str) -> Result<(), String> {
-    let text = read_utf8_lossy(path)?;
+pub(super) fn validate_gui_style_package_file(path: &Path, schema: &str) -> EngineResult<()> {
+    let text = try_read_utf8_lossy(path)?;
     let expected = format!("\"schema\": \"{schema}\"");
     if !text.contains(&expected) {
-        return Err(format!(
+        return Err(EngineError::Analysis(format!(
             "style-template-package file {} missing schema {}",
             path.display(),
             schema
-        ));
+        )));
     }
     Ok(())
 }
@@ -5826,7 +5822,7 @@ pub fn write_gui_request_style_template_package(
     style_roots: &[PathBuf],
     reports: &[LargeModGuiPatternProfile],
     tokens: &GuiStyleTemplateTokens,
-) -> Result<(), String> {
+) -> EngineResult<()> {
     fs::create_dir_all(output_dir).map_err(|e| format!("create {}: {e}", output_dir.display()))?;
     let style_tokens_path = output_dir.join("style_tokens.json");
     let control_examples_path = output_dir.join("control_examples.json");

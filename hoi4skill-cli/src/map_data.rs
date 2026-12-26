@@ -202,7 +202,7 @@ pub(crate) fn cmd_state_transaction_apply(args: &[String]) -> Result<(), String>
                 written_files = written;
                 backup_files = backups;
             }
-            Err(err) => blockers.push(err),
+            Err(err) => blockers.push(err.to_string()),
         }
     }
     let ok = blockers.is_empty();
@@ -312,7 +312,7 @@ pub(crate) fn cmd_supply_network_apply(args: &[String]) -> Result<(), String> {
                 written_files = written;
                 backup_files = backups;
             }
-            Err(err) => blockers.push(err),
+            Err(err) => blockers.push(err.to_string()),
         }
     }
     let ok = blockers.is_empty();

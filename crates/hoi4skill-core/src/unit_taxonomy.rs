@@ -103,7 +103,7 @@ pub fn parent_compat_evidence_roots(
 pub fn parent_unit_snippets(
     roots: &[PathBuf],
     matches: &[UnitTaxonomyEntry],
-) -> Result<Vec<String>, String> {
+) -> EngineResult<Vec<String>> {
     let mut snippets = Vec::new();
     for entry in matches.iter().take(8) {
         for root in roots {
@@ -111,7 +111,7 @@ pub fn parent_unit_snippets(
             if !path.exists() {
                 continue;
             }
-            let text = read_utf8_lossy(&path)?;
+            let text = try_read_utf8_lossy(&path)?;
             if let Some(snippet) = snippet_around(&text, &entry.id, 10) {
                 snippets.push(format!(
                     "{} :: {}",
@@ -125,7 +125,7 @@ pub fn parent_unit_snippets(
     Ok(snippets)
 }
 
-pub fn parent_history_snippets(roots: &[PathBuf], text: &str) -> Result<Vec<String>, String> {
+pub fn parent_history_snippets(roots: &[PathBuf], text: &str) -> EngineResult<Vec<String>> {
     let terms = parent_history_terms(text);
     let mut snippets = Vec::new();
     for root in roots {
@@ -136,7 +136,7 @@ pub fn parent_history_snippets(roots: &[PathBuf], text: &str) -> Result<Vec<Stri
             "history/diplomacy",
         ] {
             for file in txt_files(root, dir)? {
-                let content = read_utf8_lossy(&file)?;
+                let content = try_read_utf8_lossy(&file)?;
                 let hit = terms.iter().find(|term| content.contains(term.as_str()));
                 if let Some(term) = hit {
                     if let Some(snippet) = snippet_around(&content, term, 8) {
@@ -184,7 +184,7 @@ fn dedup_parent_terms(values: Vec<String>) -> Vec<String> {
     out
 }
 
-pub fn parent_history_file_count(roots: &[PathBuf], dir: &str) -> Result<usize, String> {
+pub fn parent_history_file_count(roots: &[PathBuf], dir: &str) -> EngineResult<usize> {
     let mut count = 0usize;
     for root in roots {
         count += txt_files(root, dir)?.len();
@@ -267,14 +267,14 @@ pub fn parent_history_compat_smoke_json(report: ParentHistoryCompatReport<'_>) -
 pub fn build_unit_taxonomy_entries(
     roots: &[PathBuf],
     index: &GameIndex,
-) -> Result<Vec<UnitTaxonomyEntry>, String> {
+) -> EngineResult<Vec<UnitTaxonomyEntry>> {
     let mut by_id = BTreeMap::<String, UnitTaxonomyEntry>::new();
     for root in roots {
         for file in txt_files(root, "common/units")? {
             if slash_path(&file).contains("/common/units/equipment/") {
                 continue;
             }
-            let text = strip_comments(&read_utf8_lossy(&file)?);
+            let text = strip_comments(&try_read_utf8_lossy(&file)?);
             for wrapper in blocks_named(&text, "sub_units") {
                 for unit_id in direct_block_keys(&wrapper) {
                     if !index.sub_units.contains(&unit_id) {

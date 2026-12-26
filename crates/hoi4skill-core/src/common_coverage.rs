@@ -28,25 +28,28 @@ pub struct CommonReleaseRow {
     pub repair_entry: String,
 }
 
-pub fn common_subdirs(root: &Path) -> Result<BTreeSet<String>, String> {
+pub fn common_subdirs(root: &Path) -> EngineResult<BTreeSet<String>> {
     let common = root.join("common");
     if !common.is_dir() {
-        return Err(format!("{}: common directory is missing", common.display()));
+        return Err(EngineError::Analysis(format!(
+            "{}: common directory is missing",
+            common.display()
+        )));
     }
     optional_common_subdirs(root)
 }
 
-pub fn optional_common_subdirs(root: &Path) -> Result<BTreeSet<String>, String> {
+pub fn optional_common_subdirs(root: &Path) -> EngineResult<BTreeSet<String>> {
     let common = root.join("common");
     let mut dirs = BTreeSet::new();
     if !common.exists() {
         return Ok(dirs);
     }
     if !common.is_dir() {
-        return Err(format!(
+        return Err(EngineError::Analysis(format!(
             "{}: common path is not a directory",
             common.display()
-        ));
+        )));
     }
     for entry in fs::read_dir(&common).map_err(|e| format!("read dir {}: {e}", common.display()))? {
         let entry = entry.map_err(|e| e.to_string())?;
@@ -60,7 +63,7 @@ pub fn optional_common_subdirs(root: &Path) -> Result<BTreeSet<String>, String> 
     Ok(dirs)
 }
 
-pub fn parent_common_subdirs(parent_roots: &[PathBuf]) -> Result<BTreeSet<String>, String> {
+pub fn parent_common_subdirs(parent_roots: &[PathBuf]) -> EngineResult<BTreeSet<String>> {
     let mut out = BTreeSet::new();
     for root in parent_roots {
         out.extend(optional_common_subdirs(root)?);

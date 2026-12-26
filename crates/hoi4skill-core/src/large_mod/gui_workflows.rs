@@ -1,7 +1,7 @@
 use super::*;
 
 pub(super) fn gui_request_apply_report_blockers(apply_report: &Path) -> Vec<String> {
-    read_utf8_lossy(apply_report)
+    try_read_utf8_lossy(apply_report)
         .ok()
         .map(|text| {
             parse_json_string_array_field(&text, "blockers")
@@ -204,7 +204,7 @@ pub(super) fn gui_related_code_find_candidate_source(
             if !gui_related_code_file_relevant_for_kind(kind, root, &path) {
                 continue;
             }
-            let Ok(text) = read_utf8_lossy(&path) else {
+            let Ok(text) = try_read_utf8_lossy(&path) else {
                 continue;
             };
             for (idx, line) in text.lines().enumerate() {
@@ -344,7 +344,7 @@ pub fn write_gui_workflow_stage_trace(
     completed_stages: &[String],
     started_at: Instant,
     note: Option<&str>,
-) -> Result<(), String> {
+) -> EngineResult<()> {
     let text = format!(
         "{{\n  \"schema\": \"hoi4skill.gui_workflow_stage_trace.v1\",\n  \"current_stage\": {},\n  \"completed_stage_count\": {},\n  \"completed_stages\": {},\n  \"elapsed_ms\": {},\n  \"note\": {}\n}}\n",
         json_str(current_stage),
@@ -353,7 +353,7 @@ pub fn write_gui_workflow_stage_trace(
         started_at.elapsed().as_millis(),
         json_optional_str(note),
     );
-    fs::write(path, text).map_err(|e| format!("write {}: {e}", path.display()))
+    crate::io_util::write_bytes(path, text)
 }
 
 pub fn gui_request_workflow_report_json(
@@ -391,7 +391,7 @@ pub fn gui_request_workflow_report_json(
     ok: bool,
 ) -> String {
     let smoke_summary = gui_request_smoke_summary(apply_report);
-    let mount_audit_text = read_utf8_lossy(mount_audit).unwrap_or_default();
+    let mount_audit_text = try_read_utf8_lossy(mount_audit).unwrap_or_default();
     let mount_audit_ok = mount_audit.is_file()
         && status_json_string_field(&mount_audit_text, "schema").as_deref()
             == Some("hoi4skill.gui_mount_audit.v1")
@@ -780,7 +780,7 @@ pub fn gui_runtime_open_plan_json(
     require_decision_id: bool,
     strict_code_index: bool,
     code_index: Option<&GameIndex>,
-) -> Result<String, String> {
+) -> EngineResult<String> {
     let apply_text = read_optional_existing_report(apply_report)?;
     let launch_text = read_optional_existing_report(runtime_launch_plan)?;
     let code_passed = apply_text.is_empty()
@@ -1948,7 +1948,7 @@ pub(super) fn gui_runtime_open_plan_infer_values(
     mod_root: &Path,
     apply_text: &str,
     launch_text: &str,
-) -> Result<GuiRuntimeOpenPlanInference, String> {
+) -> EngineResult<GuiRuntimeOpenPlanInference> {
     let mut out = GuiRuntimeOpenPlanInference::default();
     let interface_files = gui_runtime_open_plan_interface_files(mod_root, apply_text)?;
     let scripted_gui_files = gui_runtime_open_plan_changed_or_profile_files(
@@ -1978,7 +1978,7 @@ pub(super) fn gui_runtime_open_plan_infer_values(
         push_capped_unique(&mut window_candidates, window, 16);
     }
     for file in &interface_files {
-        let text = read_utf8_lossy(file)?;
+        let text = try_read_utf8_lossy(file)?;
         let relative = gui_runtime_open_plan_relative_path(mod_root, file);
         for widget in parse_gui_layout_widgets(&text, &relative) {
             if widget.control_type == "containerWindowType" {
@@ -2057,7 +2057,7 @@ pub(super) fn gui_runtime_open_plan_infer_values(
 
     let mut country_candidates = Vec::new();
     for file in &scripted_gui_files {
-        let text = read_utf8_lossy(file)?;
+        let text = try_read_utf8_lossy(file)?;
         let relative = gui_runtime_open_plan_relative_path(mod_root, file);
         for tag in gui_runtime_extract_country_tags(&text) {
             push_capped_unique(&mut country_candidates, format!("{tag}@{relative}"), 16);
@@ -2078,7 +2078,7 @@ pub(super) fn gui_runtime_open_plan_infer_values(
         .chain(scripted_gui_files.iter())
         .chain(decision_files.iter())
     {
-        let text = read_utf8_lossy(file)?;
+        let text = try_read_utf8_lossy(file)?;
         let relative = gui_runtime_open_plan_relative_path(mod_root, file);
         for flag in gui_runtime_extract_set_country_flags(&text) {
             push_capped_unique(&mut open_flag_candidates, format!("{flag}@{relative}"), 24);
@@ -2096,7 +2096,7 @@ pub(super) fn gui_runtime_open_plan_infer_values(
 
     let mut effect_candidates = Vec::new();
     for file in &scripted_effect_files {
-        let text = read_utf8_lossy(file)?;
+        let text = try_read_utf8_lossy(file)?;
         let relative = gui_runtime_open_plan_relative_path(mod_root, file);
         for (effect, line) in gui_runtime_extract_named_blocks(&text) {
             let lower = effect.to_ascii_lowercase();
@@ -2125,7 +2125,7 @@ pub(super) fn gui_runtime_open_plan_infer_values(
 
     let mut click_candidates = Vec::new();
     for file in &interface_files {
-        let text = read_utf8_lossy(file)?;
+        let text = try_read_utf8_lossy(file)?;
         let relative = gui_runtime_open_plan_relative_path(mod_root, file);
         for widget in parse_gui_layout_widgets(&text, &relative) {
             if widget.control_type == "containerWindowType" {
@@ -2165,7 +2165,7 @@ pub(super) fn gui_runtime_open_plan_changed_or_profile_files(
     apply_text: &str,
     relative_dir: &str,
     extensions: &[&str],
-) -> Result<Vec<PathBuf>, String> {
+) -> EngineResult<Vec<PathBuf>> {
     let mut files = Vec::new();
     for changed in parse_json_string_array_field(apply_text, "changed_files") {
         let normalized = changed.replace('\\', "/");
@@ -2205,10 +2205,10 @@ pub(super) fn gui_runtime_open_plan_changed_or_profile_files(
 pub(super) fn gui_runtime_parse_decision_routes(
     mod_root: &Path,
     decision_files: &[PathBuf],
-) -> Result<Vec<GuiRuntimeDecisionRoute>, String> {
+) -> EngineResult<Vec<GuiRuntimeDecisionRoute>> {
     let mut routes = Vec::new();
     for file in decision_files {
-        let text = read_utf8_lossy(file)?;
+        let text = try_read_utf8_lossy(file)?;
         let relative = gui_runtime_open_plan_relative_path(mod_root, file);
         let mut current: Option<GuiRuntimeDecisionRoute> = None;
         let mut depth = 0i32;
@@ -2476,10 +2476,10 @@ pub(super) fn gui_runtime_open_plan_click_target_evidence(
     mod_root: &Path,
     apply_text: &str,
     target: &str,
-) -> Result<Vec<String>, String> {
+) -> EngineResult<Vec<String>> {
     let mut evidence = Vec::new();
     for file in gui_runtime_open_plan_interface_files(mod_root, apply_text)? {
-        let text = read_utf8_lossy(&file)?;
+        let text = try_read_utf8_lossy(&file)?;
         let relative = gui_runtime_open_plan_relative_path(mod_root, &file);
         for widget in parse_gui_layout_widgets(&text, &relative) {
             if widget.name.as_deref() == Some(target) {
@@ -2497,10 +2497,10 @@ pub(super) fn gui_runtime_open_plan_click_target_evidence(
 pub(super) fn gui_runtime_interface_window_evidence(
     mod_root: &Path,
     interface_files: &[PathBuf],
-) -> Result<Vec<(String, String, usize)>, String> {
+) -> EngineResult<Vec<(String, String, usize)>> {
     let mut windows = Vec::new();
     for file in interface_files {
-        let text = read_utf8_lossy(file)?;
+        let text = try_read_utf8_lossy(file)?;
         let relative = gui_runtime_open_plan_relative_path(mod_root, file);
         for widget in parse_gui_layout_widgets(&text, &relative) {
             if widget.control_type != "containerWindowType" {
@@ -2627,10 +2627,10 @@ pub(super) fn gui_runtime_open_plan_widget_candidates(
     mod_root: &Path,
     apply_text: &str,
     limit: usize,
-) -> Result<Vec<String>, String> {
+) -> EngineResult<Vec<String>> {
     let mut candidates = Vec::new();
     for file in gui_runtime_open_plan_interface_files(mod_root, apply_text)? {
-        let text = read_utf8_lossy(&file)?;
+        let text = try_read_utf8_lossy(&file)?;
         let relative = gui_runtime_open_plan_relative_path(mod_root, &file);
         for widget in parse_gui_layout_widgets(&text, &relative) {
             if let Some(name) = widget.name {
@@ -2648,7 +2648,7 @@ pub(super) fn gui_runtime_open_plan_widget_candidates(
 pub(super) fn gui_runtime_open_plan_interface_files(
     mod_root: &Path,
     apply_text: &str,
-) -> Result<Vec<PathBuf>, String> {
+) -> EngineResult<Vec<PathBuf>> {
     let mut files = Vec::new();
     for changed in parse_json_string_array_field(apply_text, "changed_files") {
         let normalized = changed.replace('\\', "/");
@@ -3370,7 +3370,7 @@ pub fn gui_runtime_window_capture_plan_json(
     require_runner: bool,
     require_window_probe: bool,
     require_window_log: bool,
-) -> Result<String, String> {
+) -> EngineResult<String> {
     let runner_text = read_optional_existing_report(runner_report)?;
     let window_probe_text = read_optional_existing_report(window_probe)?;
     let log_text = read_optional_existing_report(log_probe)?;
@@ -3522,7 +3522,7 @@ pub fn gui_runtime_log_probe_report_json(
     require_window: bool,
 ) -> String {
     let error_log_exists = error_log.is_file();
-    let error_text = read_utf8_lossy(error_log).unwrap_or_default();
+    let error_text = try_read_utf8_lossy(error_log).unwrap_or_default();
     let game_log_exists = game_log.is_some_and(|path| path.is_file());
     let game_text = game_log
         .map(read_utf8_lossy)
@@ -3925,13 +3925,13 @@ pub fn gui_runtime_style_match_report_json(
     require_fonts: bool,
     require_structure: bool,
     require_visual_template: bool,
-) -> Result<String, String> {
+) -> EngineResult<String> {
     let package = read_gui_style_template_package(style_template_package)?;
-    let style_tokens_text = read_utf8_lossy(&package.style_tokens)?;
+    let style_tokens_text = try_read_utf8_lossy(&package.style_tokens)?;
     let visual_template_text = package
         .visual_template_examples
         .as_ref()
-        .map(|path| read_utf8_lossy(path))
+        .map(|path| try_read_utf8_lossy(path))
         .transpose()?
         .unwrap_or_default();
     let style_visual_tokens = gui_runtime_style_token_union(
@@ -4469,7 +4469,7 @@ pub struct GuiRuntimeGeneratedStyleEvidence {
 
 pub(super) fn gui_runtime_generated_style_evidence(
     mod_root: &Path,
-) -> Result<GuiRuntimeGeneratedStyleEvidence, String> {
+) -> EngineResult<GuiRuntimeGeneratedStyleEvidence> {
     let mut component_templates = BTreeSet::new();
     let mut sprites = BTreeSet::new();
     let mut fonts = BTreeSet::new();
@@ -4478,7 +4478,7 @@ pub(super) fn gui_runtime_generated_style_evidence(
         collect_profile_files_relative(mod_root, &mod_root.join("interface"), &["gui"], 5000)?
     {
         let path = mod_root.join(slash_path_to_native(&relative));
-        let text = read_utf8_lossy(&path)?;
+        let text = try_read_utf8_lossy(&path)?;
         for component in gui_style_component_templates_from_text(&text) {
             component_templates.insert(component);
         }
@@ -4645,10 +4645,10 @@ pub fn gui_runtime_layout_probe_report_json(
     interface_files: &[PathBuf],
     window_name: Option<&str>,
     expected_widgets: &[String],
-) -> Result<String, String> {
+) -> EngineResult<String> {
     let mut widgets = Vec::new();
     for path in interface_files {
-        let text = read_utf8_lossy(path)?;
+        let text = try_read_utf8_lossy(path)?;
         let relative = if path.starts_with(mod_root) {
             relative_slash_path(mod_root, path)
         } else {
@@ -5773,7 +5773,7 @@ pub fn gui_runtime_evidence_manifest_json(
     text_fit_matrix: &Path,
     visual_smoke: &Path,
     game_smoke: &Path,
-) -> Result<String, String> {
+) -> EngineResult<String> {
     let collect_text = read_optional_existing_report(Some(collect_report))?;
     let contract_text = read_optional_existing_report(Some(contract_report))?;
     let bundle_text = read_optional_existing_report(Some(bundle_report))?;
@@ -6028,7 +6028,7 @@ pub fn gui_runtime_session_plan_json(
     expected_tokens: &[String],
     require_open_plan: bool,
     require_country: bool,
-) -> Result<String, String> {
+) -> EngineResult<String> {
     let apply_text = read_optional_existing_report(apply_report)?;
     let launch_text = read_optional_existing_report(launch_plan)?;
     let open_text = read_optional_existing_report(open_plan)?;
@@ -6456,7 +6456,7 @@ pub fn gui_runtime_evidence_contract_json(
     require_runtime_smoke_executor: bool,
     require_smoke_consistency: bool,
     require_screenshot_delta: bool,
-) -> Result<String, String> {
+) -> EngineResult<String> {
     let apply_text = read_optional_existing_report(apply_report)?;
     let launch_text = read_optional_existing_report(runtime_launch_plan)?;
     let open_plan_text = read_optional_existing_report(runtime_open_plan)?;
@@ -7164,7 +7164,7 @@ pub fn gui_runtime_evidence_timeline_json(
     require_style_match: bool,
     require_visual_matrix: bool,
     require_runtime_smoke_executor: bool,
-) -> Result<String, String> {
+) -> EngineResult<String> {
     let launch_text = read_optional_existing_report(Some(launch_plan))?;
     let open_text = read_optional_existing_report(Some(open_plan))?;
     let session_text = read_optional_existing_report(Some(session_plan))?;
@@ -7913,12 +7913,12 @@ pub fn gui_runtime_one_shot_gate_report_json(
     require_open_plan: bool,
     require_timeline: bool,
     require_text_fit_matrix: bool,
-) -> Result<String, String> {
-    let collect_text = read_utf8_lossy(collect_report).unwrap_or_default();
-    let contract_text = read_utf8_lossy(contract_report).unwrap_or_default();
-    let gate_text = read_utf8_lossy(playability_report).unwrap_or_default();
-    let timeline_text = read_utf8_lossy(timeline_report).unwrap_or_default();
-    let manifest_text = read_utf8_lossy(manifest_report).unwrap_or_default();
+) -> EngineResult<String> {
+    let collect_text = try_read_utf8_lossy(collect_report).unwrap_or_default();
+    let contract_text = try_read_utf8_lossy(contract_report).unwrap_or_default();
+    let gate_text = try_read_utf8_lossy(playability_report).unwrap_or_default();
+    let timeline_text = try_read_utf8_lossy(timeline_report).unwrap_or_default();
+    let manifest_text = try_read_utf8_lossy(manifest_report).unwrap_or_default();
     let collect_exists = !collect_text.is_empty();
     let contract_exists = !contract_text.is_empty();
     let gate_exists = !gate_text.is_empty();
@@ -8349,14 +8349,14 @@ pub fn gui_delivery_report_json(
     require_playable: bool,
     require_open_plan: bool,
     require_text_fit_matrix: bool,
-) -> Result<String, String> {
-    let one_text = read_utf8_lossy(one_shot)?;
-    let goal_text = read_utf8_lossy(goal_gate).unwrap_or_default();
-    let repair_text = read_utf8_lossy(repair_context).unwrap_or_default();
+) -> EngineResult<String> {
+    let one_text = try_read_utf8_lossy(one_shot)?;
+    let goal_text = try_read_utf8_lossy(goal_gate).unwrap_or_default();
+    let repair_text = try_read_utf8_lossy(repair_context).unwrap_or_default();
     let runtime_text = runtime_one_shot
-        .map(|path| read_utf8_lossy(path).unwrap_or_default())
+        .map(|path| try_read_utf8_lossy(path).unwrap_or_default())
         .unwrap_or_default();
-    let runtime_repair_text = read_utf8_lossy(runtime_repair_context).unwrap_or_default();
+    let runtime_repair_text = try_read_utf8_lossy(runtime_repair_context).unwrap_or_default();
     let one_schema_ok = status_json_string_field(&one_text, "schema").as_deref()
         == Some("hoi4skill.gui_one_shot_gate.v1");
     let goal_schema_ok = status_json_string_field(&goal_text, "schema").as_deref()

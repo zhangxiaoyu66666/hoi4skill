@@ -97,7 +97,7 @@ pub fn semantic_repair_candidates(
     kind: &str,
     symbol: &str,
     limit: usize,
-) -> Result<Vec<String>, String> {
+) -> EngineResult<Vec<String>> {
     let catalog = symbol_catalog(index, kind)?;
     let mut symbols = Vec::new();
     if catalog.contains(symbol) {
@@ -260,10 +260,7 @@ pub struct SymbolAuditRow {
     pub suggestions: Vec<String>,
 }
 
-pub fn symbol_catalog<'a>(
-    index: &'a GameIndex,
-    kind: &str,
-) -> Result<&'a BTreeSet<String>, String> {
+pub fn symbol_catalog<'a>(index: &'a GameIndex, kind: &str) -> EngineResult<&'a BTreeSet<String>> {
     match kind {
         "effect" | "effects" => Ok(&index.effects),
         "trigger" | "triggers" | "condition" | "conditions" => Ok(&index.triggers),
@@ -273,9 +270,9 @@ pub fn symbol_catalog<'a>(
         "technology" | "technologies" => Ok(&index.technologies),
         "idea" | "ideas" | "national_spirit" => Ok(&index.ideas),
         "dynamic_modifier" | "dynamic_modifiers" => Ok(&index.dynamic_modifiers),
-        _ => Err(format!(
+        _ => Err(EngineError::Analysis(format!(
             "unknown --kind {kind}; expected effect, trigger, modifier, sprite, tag, technology, idea, or dynamic_modifier"
-        )),
+        ))),
     }
 }
 

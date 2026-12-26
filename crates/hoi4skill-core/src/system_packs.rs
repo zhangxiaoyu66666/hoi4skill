@@ -18,12 +18,12 @@ pub struct SystemPackSpec {
     pub runtime_check: &'static str,
 }
 
-pub fn require_pack_spec(raw: Option<&str>) -> Result<SystemPackSpec, String> {
+pub fn require_pack_spec(raw: Option<&str>) -> EngineResult<SystemPackSpec> {
     let raw = raw.ok_or_else(|| "missing --pack".to_string())?;
     system_pack_spec(raw)
 }
 
-pub fn system_pack_spec(raw: &str) -> Result<SystemPackSpec, String> {
+pub fn system_pack_spec(raw: &str) -> EngineResult<SystemPackSpec> {
     match raw.replace('-', "_").as_str() {
         "intelligence" | "intelligence_operations" | "operations" => Ok(SystemPackSpec {
             id: "intelligence_operations",
@@ -77,9 +77,9 @@ pub fn system_pack_spec(raw: &str) -> Result<SystemPackSpec, String> {
             summary: "Bundles occupation laws, resistance activity, and compliance modifiers so balance values and scopes are reviewed together.",
             runtime_check: "Load an occupied state, switch occupation laws, inspect resistance/compliance changes, then diff error.log.",
         }),
-        _ => Err(format!(
+        _ => Err(EngineError::Analysis(format!(
             "unknown --pack {raw}; expected intelligence_operations, ai_behavior, technology_depth, or occupation_resistance"
-        )),
+        ))),
     }
 }
 
@@ -98,7 +98,7 @@ pub fn system_pack_source_roots(
     roots
 }
 
-pub fn symbol_text_exists(roots: &[(&'static str, PathBuf)], symbol: &str) -> Result<bool, String> {
+pub fn symbol_text_exists(roots: &[(&'static str, PathBuf)], symbol: &str) -> EngineResult<bool> {
     for (_, root) in roots {
         for base in ["common", "events", "interface"] {
             let dir = root.join(base);
@@ -112,7 +112,7 @@ pub fn symbol_text_exists(roots: &[(&'static str, PathBuf)], symbol: &str) -> Re
                 {
                     continue;
                 }
-                if read_utf8_lossy(&file)?.contains(symbol) {
+                if try_read_utf8_lossy(&file)?.contains(symbol) {
                     return Ok(true);
                 }
             }
@@ -124,7 +124,7 @@ pub fn symbol_text_exists(roots: &[(&'static str, PathBuf)], symbol: &str) -> Re
 pub fn system_pack_template_evidence(
     common_dir: &str,
     roots: &[(&'static str, PathBuf)],
-) -> Result<String, String> {
+) -> EngineResult<String> {
     let mut parts = Vec::new();
     for (role, root) in roots {
         let dir = root.join("common").join(common_dir);
@@ -280,12 +280,12 @@ fn reference_pairs_json(references: &[(String, String)]) -> String {
     )
 }
 
-pub fn system_pack_target_path(target_root: &Path, relative: &str) -> Result<PathBuf, String> {
+pub fn system_pack_target_path(target_root: &Path, relative: &str) -> EngineResult<PathBuf> {
     let normalized = relative.replace('\\', "/");
     if !normalized.starts_with("common/") || normalized.contains("..") {
-        return Err(format!(
+        return Err(EngineError::Analysis(format!(
             "unsafe system pack target path `{relative}`; expected common/<dir>/<file>.txt"
-        ));
+        )));
     }
     Ok(target_root.join(Path::new(&normalized)))
 }

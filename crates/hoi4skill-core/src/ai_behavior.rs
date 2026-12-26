@@ -43,7 +43,7 @@ pub struct AiChanceScan {
     pub invalid_items: Vec<String>,
 }
 
-pub fn scan_ai_chance(root: &Path) -> Result<AiChanceScan, String> {
+pub fn scan_ai_chance(root: &Path) -> EngineResult<AiChanceScan> {
     let mut scan = AiChanceScan::default();
     for relative in ["events", "common/decisions"] {
         let dir = root.join(relative);
@@ -55,7 +55,7 @@ pub fn scan_ai_chance(root: &Path) -> Result<AiChanceScan, String> {
                 continue;
             }
             scan.file_count += 1;
-            let text = read_utf8_lossy(&file)?;
+            let text = try_read_utf8_lossy(&file)?;
             for value in assignment_values_in_text(&text, "ai_chance") {
                 scan.ai_chance_count += 1;
                 let value = value.trim();

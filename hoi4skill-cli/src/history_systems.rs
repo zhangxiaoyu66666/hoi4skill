@@ -270,7 +270,7 @@ pub(crate) fn cmd_oob_relocation_apply(args: &[String]) -> Result<(), String> {
                     backup_file = report.backup_file;
                     changed_files = report.changed_files;
                 }
-                Err(err) => blockers.push(err),
+                Err(err) => blockers.push(err.to_string()),
             }
         }
     }
@@ -406,6 +406,7 @@ fn optional_history_index(map: &ArgMap) -> Result<Option<GameIndex>, String> {
             build_game_index_with_mod_paths(&root, &mod_paths)
         })
         .transpose()
+        .map_err(String::from)
 }
 
 fn oob_regiment_plan(map: &ArgMap, text: &str, index: &GameIndex) -> Vec<OobRegimentSpec> {

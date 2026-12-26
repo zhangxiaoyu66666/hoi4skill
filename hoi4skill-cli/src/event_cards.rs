@@ -161,6 +161,7 @@ pub(crate) fn enforce_strict_event_card_gate_with_chain(
         chain_index,
         planned_ids,
     )
+    .map_err(String::from)
 }
 
 #[cfg(test)]
@@ -170,5 +171,5 @@ pub(crate) fn apply_event_cards_to_mod(
     tag: &str,
     prefix: &str,
 ) -> Result<Vec<PathBuf>, String> {
-    apply_event_cards_to_mod_with_index(mod_root, cards, tag, prefix, None)
+    apply_event_cards_to_mod_with_index(mod_root, cards, tag, prefix, None).map_err(String::from)
 }

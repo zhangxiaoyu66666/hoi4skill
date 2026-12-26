@@ -701,5 +701,5 @@ fn cmd_typed_oob_plan(args: &[String], kind: &str) -> Result<(), String> {
 fn history_index_from_game_and_mods(map: &ArgMap, game_root: &Path) -> Result<GameIndex, String> {
     let mod_root = value(map, "mod-root").map(normalize_path).transpose()?;
     let mod_paths = dependency_mod_roots_for_optional_edited_mod(map, mod_root.as_deref(), true)?;
-    build_game_index_with_mod_paths(game_root, &mod_paths)
+    build_game_index_with_mod_paths(game_root, &mod_paths).map_err(String::from)
 }

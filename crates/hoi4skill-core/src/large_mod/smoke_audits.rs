@@ -1,8 +1,8 @@
 use super::*;
 
-pub fn read_optional_existing_report(path: Option<&Path>) -> Result<String, String> {
+pub fn read_optional_existing_report(path: Option<&Path>) -> EngineResult<String> {
     match path {
-        Some(path) if path.is_file() => read_utf8_lossy(path),
+        Some(path) if path.is_file() => try_read_utf8_lossy(path),
         _ => Ok(String::new()),
     }
 }
@@ -447,7 +447,7 @@ pub fn gui_runtime_visual_matrix_report_json(
     let mut screenshot_hashes = BTreeSet::new();
     let mut blockers = Vec::new();
     for path in visual_reports {
-        let text = read_utf8_lossy(path).unwrap_or_default();
+        let text = try_read_utf8_lossy(path).unwrap_or_default();
         let schema_ok = status_json_string_field(&text, "schema").as_deref()
             == Some("hoi4skill.gui_visual_smoke.v1");
         let visual_passed =
@@ -485,7 +485,7 @@ pub fn gui_runtime_visual_matrix_report_json(
 
     let mut ready_visual_probes = 0usize;
     for path in visual_probes {
-        let text = read_utf8_lossy(path).unwrap_or_default();
+        let text = try_read_utf8_lossy(path).unwrap_or_default();
         let ready = status_json_string_field(&text, "schema").as_deref()
             == Some("hoi4skill.gui_runtime_visual_probe.v1")
             && status_json_top_level_bool_field_has_value(&text, "visual_probe_ready", true);
@@ -507,7 +507,7 @@ pub fn gui_runtime_visual_matrix_report_json(
 
     let mut ready_screenshot_reports = 0usize;
     for path in screenshot_reports {
-        let text = read_utf8_lossy(path).unwrap_or_default();
+        let text = try_read_utf8_lossy(path).unwrap_or_default();
         let hash = status_json_string_field(&text, "screenshot_hash");
         let hash_ready = !require_screenshot_hash || hash.as_deref().is_some_and(|v| !v.is_empty());
         let ready = status_json_string_field(&text, "schema").as_deref()
@@ -717,7 +717,7 @@ pub fn gui_runtime_text_fit_matrix_report_json(
     let mut blockers = Vec::new();
 
     for path in visual_reports {
-        let text = read_utf8_lossy(path).unwrap_or_default();
+        let text = try_read_utf8_lossy(path).unwrap_or_default();
         let schema_ok = status_json_string_field(&text, "schema").as_deref()
             == Some("hoi4skill.gui_visual_smoke.v1");
         let visual_passed =
@@ -755,7 +755,7 @@ pub fn gui_runtime_text_fit_matrix_report_json(
     }
 
     for path in text_fit_reports {
-        let text = read_utf8_lossy(path).unwrap_or_default();
+        let text = try_read_utf8_lossy(path).unwrap_or_default();
         let lower = text.to_ascii_lowercase();
         let explicit_failed = lower.contains("\"ok\": false")
             || lower.contains("\"text_fit_ok\": false")
@@ -1268,11 +1268,11 @@ pub(super) fn gui_request_workflow_objective_acceptance_json(
     mount_audit_error: Option<&str>,
     ok: bool,
 ) -> String {
-    let apply_text = read_utf8_lossy(apply_report).unwrap_or_default();
+    let apply_text = try_read_utf8_lossy(apply_report).unwrap_or_default();
     let contract_exists = ai_context_contract.exists();
     let related_exists = related_code_context.exists();
     let mount_catalog_exists = mount_catalog.is_file()
-        && read_utf8_lossy(mount_catalog).ok().is_some_and(|text| {
+        && try_read_utf8_lossy(mount_catalog).ok().is_some_and(|text| {
             status_json_string_field(&text, "schema").as_deref()
                 == Some("hoi4skill.gui_mount_catalog.v1")
         });
@@ -1282,7 +1282,7 @@ pub(super) fn gui_request_workflow_objective_acceptance_json(
     let runtime_runner_exists = runtime_runner.is_file();
     let runtime_collect_plan_exists = runtime_collect_plan.is_file();
     let runtime_evidence_contract_exists = runtime_evidence_contract.is_file();
-    let mount_audit_text = read_utf8_lossy(mount_audit).unwrap_or_default();
+    let mount_audit_text = try_read_utf8_lossy(mount_audit).unwrap_or_default();
     let mount_audit_ok = mount_audit.is_file()
         && status_json_string_field(&mount_audit_text, "schema").as_deref()
             == Some("hoi4skill.gui_mount_audit.v1")
@@ -1524,7 +1524,7 @@ pub(super) fn gui_request_mount_blocked_recommended_game_code_json(
     mount_audit: &Path,
     mount_audit_error: Option<&str>,
 ) -> String {
-    let audit_text = read_utf8_lossy(mount_audit).unwrap_or_default();
+    let audit_text = try_read_utf8_lossy(mount_audit).unwrap_or_default();
     let blockers = status_json_string_array_values(&audit_text, "blockers");
     let blockers_text = if blockers.is_empty() {
         mount_audit_error
@@ -1931,12 +1931,12 @@ pub(super) fn filter_indexed_gui_style_sprites(
 
 pub fn load_gui_style_runtime_template(
     path: Option<&str>,
-) -> Result<Option<GuiStyleRuntimeTemplate>, String> {
+) -> EngineResult<Option<GuiStyleRuntimeTemplate>> {
     let Some(path) = path else {
         return Ok(None);
     };
     let template_path = normalize_path(path)?;
-    let text = read_utf8_lossy(&template_path)?;
+    let text = try_read_utf8_lossy(&template_path)?;
     let mut style_evidence = parse_json_string_array_field(&text, "style_evidence")
         .into_iter()
         .collect::<Vec<_>>();
@@ -1991,7 +1991,7 @@ pub fn load_gui_style_runtime_template(
 pub fn load_or_learn_gui_style_runtime_template(
     path: Option<&str>,
     reports: &[LargeModGuiPatternProfile],
-) -> Result<Option<GuiStyleRuntimeTemplate>, String> {
+) -> EngineResult<Option<GuiStyleRuntimeTemplate>> {
     if let Some(template) = load_gui_style_runtime_template(path)? {
         return Ok(Some(template));
     }
@@ -3042,7 +3042,7 @@ pub fn build_gui_intent_write_plan(
     mod_root: &Path,
     intent: &GuiIntentFields,
     style_template: Option<&GuiStyleRuntimeTemplate>,
-) -> Result<GuiIntentWritePlan, String> {
+) -> EngineResult<GuiIntentWritePlan> {
     let prefix = required_gui_intent_value(intent.id_prefix.as_deref(), "id_prefix")?;
     let scripted_gui_id =
         required_gui_intent_value(intent.scripted_gui_id.as_deref(), "scripted_gui_id")?;
@@ -3095,12 +3095,11 @@ pub fn slash_path_to_native(path: &str) -> PathBuf {
     path.split('/').collect()
 }
 
-pub(super) fn required_gui_intent_value(
-    value: Option<&str>,
-    field: &str,
-) -> Result<String, String> {
+pub(super) fn required_gui_intent_value(value: Option<&str>, field: &str) -> EngineResult<String> {
     if gui_intent_value_missing(value) {
-        Err(format!("missing required GUI intent field: {field}"))
+        Err(EngineError::Analysis(format!(
+            "missing required GUI intent field: {field}"
+        )))
     } else {
         Ok(value.unwrap_or("").trim().to_string())
     }
@@ -3109,7 +3108,7 @@ pub(super) fn required_gui_intent_value(
 pub(super) fn render_gui_intent_scripted_gui(
     intent: &GuiIntentFields,
     style_template: Option<&GuiStyleRuntimeTemplate>,
-) -> Result<String, String> {
+) -> EngineResult<String> {
     let id = required_gui_intent_value(intent.scripted_gui_id.as_deref(), "scripted_gui_id")?;
     let window_name = required_gui_intent_value(intent.window_name.as_deref(), "window_name")?;
     let gui_kind = required_gui_intent_value(intent.gui_kind.as_deref(), "gui_kind")?;
@@ -3178,9 +3177,7 @@ pub(super) fn render_gui_intent_scripted_gui(
     Ok(out)
 }
 
-pub(super) fn render_gui_intent_scripted_effects(
-    intent: &GuiIntentFields,
-) -> Result<String, String> {
+pub(super) fn render_gui_intent_scripted_effects(intent: &GuiIntentFields) -> EngineResult<String> {
     let open_flag = intent.open_flag.as_deref().unwrap_or("");
     let prefix = intent.id_prefix.as_deref().unwrap_or("");
     let mut out = String::new();
@@ -3245,7 +3242,7 @@ pub(super) fn gui_click_effect_is_auto_shell(prefix: &str, click_effect: &str) -
 pub(super) fn render_gui_intent_interface(
     intent: &GuiIntentFields,
     style_template: Option<&GuiStyleRuntimeTemplate>,
-) -> Result<String, String> {
+) -> EngineResult<String> {
     let prefix = required_gui_intent_value(intent.id_prefix.as_deref(), "id_prefix")?;
     let window_name = required_gui_intent_value(intent.window_name.as_deref(), "window_name")?;
     let title_font = style_template
@@ -3480,7 +3477,7 @@ pub(super) fn gui_intent_widget_default_width(widget: &GuiIntentWidget) -> i32 {
     }
 }
 
-pub(super) fn render_gui_intent_localisation(intent: &GuiIntentFields) -> Result<String, String> {
+pub(super) fn render_gui_intent_localisation(intent: &GuiIntentFields) -> EngineResult<String> {
     let prefix = required_gui_intent_value(intent.id_prefix.as_deref(), "id_prefix")?;
     let title = required_gui_intent_value(intent.title.as_deref(), "title")?;
     let description = required_gui_intent_value(intent.description.as_deref(), "description")?;
@@ -3528,13 +3525,13 @@ pub(super) fn render_gui_intent_decision_mount(
     )
 }
 
-pub fn apply_gui_intent_write_plan(plan: &GuiIntentWritePlan, force: bool) -> Result<(), String> {
+pub fn apply_gui_intent_write_plan(plan: &GuiIntentWritePlan, force: bool) -> EngineResult<()> {
     for file in &plan.files {
         if file.path.exists() && !force {
-            return Err(format!(
+            return Err(EngineError::Analysis(format!(
                 "refusing to overwrite existing file without --force: {}",
                 file.path.display()
-            ));
+            )));
         }
     }
     for file in &plan.files {
@@ -3557,7 +3554,7 @@ pub fn apply_gui_intent_write_plan(plan: &GuiIntentWritePlan, force: bool) -> Re
 pub fn prepare_gui_intent_staging_root(
     mod_root: &Path,
     intent: &GuiIntentFields,
-) -> Result<PathBuf, String> {
+) -> EngineResult<PathBuf> {
     let scripted_gui_id =
         required_gui_intent_value(intent.scripted_gui_id.as_deref(), "scripted_gui_id")?;
     let staging_parent = mod_root.join(".hoi4skill").join("gui_staging");
@@ -3583,10 +3580,10 @@ pub fn prepare_gui_intent_staging_root(
             )
         })?;
         if !canonical_staging.starts_with(&canonical_parent) {
-            return Err(format!(
+            return Err(EngineError::Analysis(format!(
                 "refusing to clean GUI staging root outside staging parent: {}",
                 canonical_staging.display()
-            ));
+            )));
         }
         fs::remove_dir_all(&canonical_staging).map_err(|e| {
             format!(
@@ -3618,7 +3615,7 @@ pub fn retarget_gui_intent_write_plan(
     }
 }
 
-pub fn capture_gui_write_rollback(plan: &GuiIntentWritePlan) -> Result<GuiWriteRollback, String> {
+pub fn capture_gui_write_rollback(plan: &GuiIntentWritePlan) -> EngineResult<GuiWriteRollback> {
     let mut items = Vec::new();
     for file in &plan.files {
         let previous_bytes = if file.path.exists() {
@@ -4391,7 +4388,7 @@ pub fn gui_output_audit_for_paths_with_style(
     changed_paths: &[String],
     style_template: Option<&GuiStyleRuntimeTemplate>,
     expected: Option<&GuiOutputAuditExpected>,
-) -> Result<GuiOutputAudit, String> {
+) -> EngineResult<GuiOutputAudit> {
     gui_output_audit_for_paths_with_index(mod_root, changed_paths, None, style_template, expected)
 }
 
@@ -4401,7 +4398,7 @@ pub fn gui_output_audit_for_paths_with_index(
     strict_index: Option<&GameIndex>,
     style_template: Option<&GuiStyleRuntimeTemplate>,
     expected: Option<&GuiOutputAuditExpected>,
-) -> Result<GuiOutputAudit, String> {
+) -> EngineResult<GuiOutputAudit> {
     let changed = changed_paths
         .iter()
         .map(|path| path.replace('\\', "/"))
@@ -4453,7 +4450,7 @@ pub fn gui_output_audit_for_paths_with_index(
     let mut interface_layout_widgets = Vec::new();
     for relative in &interface_files {
         let path = mod_root.join(slash_path_to_native(relative));
-        let text = read_utf8_lossy(&path)?;
+        let text = try_read_utf8_lossy(&path)?;
         interface_layout_widgets.extend(parse_gui_layout_widgets(&text, relative));
         for name in parse_gui_window_names(&path)? {
             push_capped_unique(&mut interface_window_names, name.clone(), 10000);
@@ -4482,7 +4479,7 @@ pub fn gui_output_audit_for_paths_with_index(
     }
     let mut localisation_keys = BTreeSet::new();
     for relative in &loc_files {
-        let text = read_utf8_lossy(&mod_root.join(slash_path_to_native(relative)))?;
+        let text = try_read_utf8_lossy(&mod_root.join(slash_path_to_native(relative)))?;
         localisation_keys.extend(parse_localisation_keys(&text));
     }
     let scripted_effect_ids =
@@ -5423,10 +5420,10 @@ pub(super) fn gui_output_plan_audit(
 pub(super) fn gui_output_collect_scripted_effect_ids(
     mod_root: &Path,
     files: &[String],
-) -> Result<BTreeSet<String>, String> {
+) -> EngineResult<BTreeSet<String>> {
     let mut ids = BTreeSet::new();
     for relative in files {
-        let text = read_utf8_lossy(&mod_root.join(slash_path_to_native(relative)))?;
+        let text = try_read_utf8_lossy(&mod_root.join(slash_path_to_native(relative)))?;
         let mut depth = 0i32;
         for raw in text.lines() {
             let line = raw.split('#').next().unwrap_or("").trim();
@@ -5444,10 +5441,10 @@ pub(super) fn gui_output_collect_scripted_effect_ids(
     Ok(ids)
 }
 
-pub(super) fn gui_output_collect_text(mod_root: &Path, files: &[String]) -> Result<String, String> {
+pub(super) fn gui_output_collect_text(mod_root: &Path, files: &[String]) -> EngineResult<String> {
     let mut text = String::new();
     for relative in files {
-        text.push_str(&read_utf8_lossy(
+        text.push_str(&try_read_utf8_lossy(
             &mod_root.join(slash_path_to_native(relative)),
         )?);
         text.push('\n');
@@ -5956,7 +5953,7 @@ pub struct GuiStyleTemplateTokens {
 
 pub fn collect_gui_style_template_tokens(
     reports: &[LargeModGuiPatternProfile],
-) -> Result<GuiStyleTemplateTokens, String> {
+) -> EngineResult<GuiStyleTemplateTokens> {
     let mut tokens = GuiStyleTemplateTokens::default();
     for report in reports {
         for entry in &report.scripted_guis {
@@ -6009,7 +6006,7 @@ pub fn collect_gui_style_template_tokens(
             push_capped_unique(&mut tokens.scripted_effect_bridges, bridge, 80);
         }
         for relative in &report.interface_gui_files {
-            let text = read_utf8_lossy(&report.mod_root.join(slash_path_to_native(relative)))?;
+            let text = try_read_utf8_lossy(&report.mod_root.join(slash_path_to_native(relative)))?;
             collect_gui_style_structure_signatures(&text, report, relative, &mut tokens);
             collect_gui_style_component_templates(&text, report, relative, &mut tokens);
             collect_gui_style_control_type_evidence(&text, report, relative, &mut tokens);
@@ -7122,7 +7119,7 @@ pub fn gui_mount_audit_report(
     map_window: Option<&str>,
     strict_index: Option<&GameIndex>,
     scope: &GuiMountAuditScope,
-) -> Result<GuiMountAudit, String> {
+) -> EngineResult<GuiMountAudit> {
     let target_profile = large_mod_gui_pattern_profile(mod_root)?;
     let style_profiles = style_roots
         .iter()
@@ -7511,9 +7508,12 @@ impl LargeModGuiPatternAggregate {
     }
 }
 
-pub fn large_mod_gui_pattern_profile(mod_root: &Path) -> Result<LargeModGuiPatternProfile, String> {
+pub fn large_mod_gui_pattern_profile(mod_root: &Path) -> EngineResult<LargeModGuiPatternProfile> {
     if !mod_root.is_dir() {
-        return Err(format!("mod root does not exist: {}", mod_root.display()));
+        return Err(EngineError::Analysis(format!(
+            "mod root does not exist: {}",
+            mod_root.display()
+        )));
     }
     let scripted_gui_files = collect_profile_files_relative(
         mod_root,
@@ -7593,7 +7593,7 @@ pub fn collect_profile_files_relative(
     dir: &Path,
     extensions: &[&str],
     cap: usize,
-) -> Result<Vec<String>, String> {
+) -> EngineResult<Vec<String>> {
     if !dir.is_dir() {
         return Ok(Vec::new());
     }
@@ -7618,8 +7618,8 @@ pub fn collect_profile_files_relative(
 pub(super) fn parse_scripted_gui_entries(
     root: &Path,
     path: &Path,
-) -> Result<Vec<ScriptedGuiEntry>, String> {
-    let text = read_utf8_lossy(path)?;
+) -> EngineResult<Vec<ScriptedGuiEntry>> {
+    let text = try_read_utf8_lossy(path)?;
     let rel = relative_slash_path(root, path);
     let mut entries = Vec::new();
     let mut in_root = false;
@@ -7735,8 +7735,8 @@ pub(super) fn gui_scripted_gui_action_helper_call_token(token: &str) -> bool {
 pub(super) fn parse_decision_scripted_gui_mounts(
     root: &Path,
     path: &Path,
-) -> Result<Vec<GuiDecisionMount>, String> {
-    let text = read_utf8_lossy(path)?;
+) -> EngineResult<Vec<GuiDecisionMount>> {
+    let text = try_read_utf8_lossy(path)?;
     let rel = relative_slash_path(root, path);
     let mut mounts = Vec::new();
     for (idx, line) in text.lines().enumerate() {
@@ -7751,8 +7751,8 @@ pub(super) fn parse_decision_scripted_gui_mounts(
     Ok(mounts)
 }
 
-pub(super) fn parse_gui_window_names(path: &Path) -> Result<Vec<String>, String> {
-    let text = read_utf8_lossy(path)?;
+pub(super) fn parse_gui_window_names(path: &Path) -> EngineResult<Vec<String>> {
+    let text = try_read_utf8_lossy(path)?;
     let mut names = Vec::new();
     for line in text.lines() {
         for value in assignment_values(line.split('#').next().unwrap_or(""), "name") {
@@ -7765,10 +7765,10 @@ pub(super) fn parse_gui_window_names(path: &Path) -> Result<Vec<String>, String>
 pub(super) fn collect_scripted_effect_gui_entries(
     mod_root: &Path,
     files: &[String],
-) -> Result<Vec<String>, String> {
+) -> EngineResult<Vec<String>> {
     let mut entries = Vec::new();
     for relative in files {
-        let text = read_utf8_lossy(&mod_root.join(relative))?;
+        let text = try_read_utf8_lossy(&mod_root.join(relative))?;
         let mut current_effect: Option<String> = None;
         let mut depth = 0i32;
         for line in text.lines() {
@@ -7986,13 +7986,13 @@ pub(super) fn gui_decision_mount_json(mount: &GuiDecisionMount) -> String {
     )
 }
 
-pub fn init_large_mod_user_request_smoke_mod(mod_root: &Path) -> Result<(), String> {
+pub fn init_large_mod_user_request_smoke_mod(mod_root: &Path) -> EngineResult<()> {
     fs::create_dir_all(mod_root).map_err(|e| format!("create {}: {e}", mod_root.display()))?;
     fs::write(
         mod_root.join("descriptor.mod"),
         "name=\"HOI4Skill User Request Smoke\"\nsupported_version=\"1.16.*\"\n",
     )
-    .map_err(|e| format!("write descriptor.mod: {e}"))
+    .map_err(|e| EngineError::Analysis(format!("write descriptor.mod: {e}")))
 }
 
 pub fn write_large_mod_user_request_smoke_inputs(
@@ -8004,11 +8004,9 @@ pub fn write_large_mod_user_request_smoke_inputs(
     request_text: &str,
     tag: &str,
     prefix: &str,
-) -> Result<(), String> {
-    fs::write(request_input, request_text)
-        .map_err(|e| format!("write {}: {e}", request_input.display()))?;
-    fs::write(focus_input, "没收资本家\n革命工业委员会\n人民经济动员\n")
-        .map_err(|e| format!("write {}: {e}", focus_input.display()))?;
+) -> EngineResult<()> {
+    crate::io_util::write_bytes(request_input, request_text)?;
+    crate::io_util::write_bytes(focus_input, "没收资本家\n革命工业委员会\n人民经济动员\n")?;
     fs::write(
         event_input,
         format!("事件：建国宣言\n类型：国家事件\n目标：{tag}\n命名空间：{prefix}\n标题：建国宣言\n描述：【红色：人民站起来了】。新的政府宣布旧秩序已经结束。\n选项A：继续\n效果A：政治点+25"),
@@ -8019,11 +8017,10 @@ pub fn write_large_mod_user_request_smoke_inputs(
         format!("决议：镇压资本家\n目标：{tag}\n分类：革命经济\n花费：25政治点\n效果：稳定度+5%\n描述：清查投机商与破坏生产的资本势力。\n\n民族精神：资本家的反抗\n目标：{tag}\n效果：稳定度-10%，政治点获取-5%\n描述：旧有资本势力正在组织抵抗。"),
     )
     .map_err(|e| format!("write {}: {e}", feature_input.display()))?;
-    fs::write(
+    crate::io_util::write_bytes(
         dynamic_input,
         "动态修正：中国制造\n效果：建造速度+10%，生产效率上限+0.05",
     )
-    .map_err(|e| format!("write {}: {e}", dynamic_input.display()))
 }
 
 pub fn large_mod_user_request_smoke_report_json(
@@ -8278,7 +8275,7 @@ pub fn write_large_mod_capability_smoke_gate_reports(
     production_report: &Path,
     validation_report: &Path,
     text_alignment_report: &Path,
-) -> Result<(), String> {
+) -> EngineResult<()> {
     if let Some(parent) = repair_report.parent() {
         fs::create_dir_all(parent).map_err(|e| format!("create {}: {e}", parent.display()))?;
     }
@@ -8300,20 +8297,19 @@ pub fn write_large_mod_capability_smoke_gate_reports(
         ),
     )
     .map_err(|e| format!("write {}: {e}", validation_report.display()))?;
-    fs::write(
+    crate::io_util::write_bytes(
         text_alignment_report,
         format!(
             "{{\n  \"schema\": \"hoi4skill.text_alignment.v1\",\n  \"mod_root\": {},\n  \"ok\": true,\n  \"missing_count\": 0,\n  \"mismatch_count\": 0,\n  \"missing_translation_count\": 0,\n  \"extra_translation_count\": 0\n}}\n",
             json_str(&mod_root.display().to_string())
         ),
     )
-    .map_err(|e| format!("write {}: {e}", text_alignment_report.display()))
 }
 
 pub fn large_mod_capability_smoke_step_json(
     id: &str,
     path: &Path,
-    result: Result<(), String>,
+    result: EngineResult<()>,
 ) -> String {
     match result {
         Ok(()) => format!(
@@ -8327,7 +8323,7 @@ pub fn large_mod_capability_smoke_step_json(
             json_str(id),
             json_str(&path.display().to_string()),
             json_bool(path.exists()),
-            json_str(&err)
+            json_str(&err.to_string())
         ),
     }
 }
@@ -8525,7 +8521,7 @@ pub(super) fn count_scripted_effect_protocol_files_capped_inner(
                 .extension()
                 .and_then(|value| value.to_str())
                 .is_some_and(|value| value.eq_ignore_ascii_case("txt"))
-            && read_utf8_lossy(&path)
+            && try_read_utf8_lossy(&path)
                 .is_ok_and(|text| scripted_effect_has_dynamic_modifier_protocol(&text))
         {
             *count += 1;
@@ -8918,11 +8914,11 @@ pub fn split_large_mod_work_packages(blueprint: &LargeModBlueprint) -> Vec<WorkP
     packages
 }
 
-pub fn read_large_mod_blueprint(path: &Path) -> Result<LargeModBlueprint, String> {
-    parse_large_mod_blueprint(&read_utf8_lossy(path)?)
+pub fn read_large_mod_blueprint(path: &Path) -> EngineResult<LargeModBlueprint> {
+    parse_large_mod_blueprint(&try_read_utf8_lossy(path)?)
 }
 
-pub fn parse_large_mod_blueprint(text: &str) -> Result<LargeModBlueprint, String> {
+pub fn parse_large_mod_blueprint(text: &str) -> EngineResult<LargeModBlueprint> {
     let name = parse_scalar(text, "name").unwrap_or_else(|| "Large HOI4 Mod".to_string());
     let acronym = parse_scalar(text, "acronym").unwrap_or_else(|| infer_acronym(&name));
     let default_language =

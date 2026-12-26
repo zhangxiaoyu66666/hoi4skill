@@ -10,7 +10,7 @@ pub fn check_sprite_textures(
     let resolver = match ValidationTextureResolver::new(root, game_index) {
         Ok(resolver) => resolver,
         Err(error) => {
-            reporter.error(error);
+            reporter.error(error.to_string());
             return;
         }
     };
@@ -52,7 +52,7 @@ pub(super) enum ValidationTextureResolver {
 }
 
 impl ValidationTextureResolver {
-    pub(super) fn new(root: &Path, game_index: Option<&GameIndex>) -> Result<Self, String> {
+    pub(super) fn new(root: &Path, game_index: Option<&GameIndex>) -> EngineResult<Self> {
         let mut roots = game_index
             .map(|index| index.indexed_roots.clone())
             .unwrap_or_default();

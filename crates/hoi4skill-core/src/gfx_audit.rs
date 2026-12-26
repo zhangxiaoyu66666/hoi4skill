@@ -23,30 +23,35 @@ pub struct GfxIssue {
     pub detail: Option<String>,
 }
 
-pub fn audit_gfx(root: &Path) -> Result<GfxAuditReport, String> {
+pub fn audit_gfx(root: &Path) -> EngineResult<GfxAuditReport> {
     if !root.exists() {
-        return Err(format!("{}: mod root does not exist", root.display()));
+        return Err(EngineError::Analysis(format!(
+            "{}: mod root does not exist",
+            root.display()
+        )));
     }
     if !root.is_dir() {
-        return Err(format!("{}: mod root is not a directory", root.display()));
+        return Err(EngineError::Analysis(format!(
+            "{}: mod root is not a directory",
+            root.display()
+        )));
     }
     gfx_audit_overlay(&FsSourceOverlay::new(root), false, &[], &NeverCancel)
-        .map_err(|e| e.to_string())
 }
 
-pub fn audit_gfx_changed(root: &Path, changed_files: &[String]) -> Result<GfxAuditReport, String> {
+pub fn audit_gfx_changed(root: &Path, changed_files: &[String]) -> EngineResult<GfxAuditReport> {
     // The CLI may reuse parsed fragments. Texture lookup always uses the current
     // snapshot, including on the first run and after asset additions or deletions.
     let source = FsSourceOverlay::new(root);
-    let filter = AuditFilter::new(true, changed_files).map_err(|e| e.to_string())?;
-    let view = SourceView::new(root, &source, &NeverCancel).map_err(|e| e.to_string())?;
+    let filter = AuditFilter::new(true, changed_files)?;
+    let view = SourceView::new(root, &source, &NeverCancel)?;
     let paths = view
         .files
         .iter()
         .map(|file| root.join(&file.path))
         .collect::<Vec<_>>();
     let fragments = load_gfx_fragments_for_audit(root, &paths, Some(&filter))?;
-    gfx_audit_from(&view, &filter, Some(fragments.files)).map_err(|e| e.to_string())
+    gfx_audit_from(&view, &filter, Some(fragments.files))
 }
 
 /// Audit references across all layers. A changed texture also selects its registrations.
@@ -145,7 +150,7 @@ fn gfx_audit_from(
                         Some("zero-sized texture".into())
                     }
                     Ok(_) => None,
-                    Err(message) => Some(message),
+                    Err(message) => Some(message.to_string()),
                 };
                 if let Some(message) = problem {
                     invalid_textures.push(GfxIssue {

@@ -8,7 +8,7 @@ pub(crate) fn cmd_common_coverage_audit(args: &[String]) -> Result<(), String> {
     let parent_roots = repeated_values(&map, "mod-path")
         .into_iter()
         .map(|path| resolve_mod_root(&normalize_path(path)?).map(|resolved| resolved.root))
-        .collect::<Result<Vec<_>, String>>()?;
+        .collect::<hoi4skill_core::EngineResult<Vec<_>>>()?;
 
     let game_dirs = common_subdirs(&game_root)?;
     let target_dirs = optional_common_subdirs(&target_root)?;
@@ -79,7 +79,7 @@ pub(crate) fn cmd_common_release_gate(args: &[String]) -> Result<(), String> {
     let parent_roots = repeated_values(&map, "mod-path")
         .into_iter()
         .map(|path| resolve_mod_root(&normalize_path(path)?).map(|resolved| resolved.root))
-        .collect::<Result<Vec<_>, String>>()?;
+        .collect::<hoi4skill_core::EngineResult<Vec<_>>>()?;
 
     let _game_dirs = common_subdirs(&game_root)?;
     let target_dirs = optional_common_subdirs(&target_root)?;

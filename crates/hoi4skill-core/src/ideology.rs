@@ -75,9 +75,11 @@ pub fn infer_source_ideology_after(text: &str, marker: &str) -> Option<String> {
     }
 }
 
-pub fn parse_popularity_pair(raw: &str) -> Result<(String, i64), String> {
+pub fn parse_popularity_pair(raw: &str) -> EngineResult<(String, i64)> {
     let Some((ideology, value)) = raw.split_once('=') else {
-        return Err(format!("--popularity expects ideology=value, got `{raw}`"));
+        return Err(EngineError::Analysis(format!(
+            "--popularity expects ideology=value, got `{raw}`"
+        )));
     };
     let value = value
         .trim()

@@ -31,7 +31,7 @@ pub fn cached_game_index_layer_snapshot(
     layer_index: usize,
     profile: GameIndexProfile,
     scan_options: LayeredScanOptions,
-) -> Result<GameIndex, String> {
+) -> EngineResult<GameIndex> {
     let root = &plan.layers()[layer_index].root;
     if !scan_options.use_index_cache
         || profile == GameIndexProfile::Full
@@ -74,7 +74,7 @@ fn collect_game_index_files_parallel(
     root: &Path,
     files: &[PathBuf],
     profile: GameIndexProfile,
-) -> Result<GameIndex, String> {
+) -> EngineResult<GameIndex> {
     let files_per_chunk = files_per_cpu_chunk(files.len());
     let partials = files
         .par_chunks(files_per_chunk)
@@ -85,7 +85,7 @@ fn collect_game_index_files_parallel(
             }
             Ok(partial)
         })
-        .collect::<Vec<Result<GameIndex, String>>>();
+        .collect::<Vec<EngineResult<GameIndex>>>();
     let mut snapshot = GameIndex::default();
     for partial in partials {
         merge_game_index(&mut snapshot, &partial?);
@@ -96,7 +96,7 @@ fn collect_game_index_files_parallel(
 fn game_index_file_stamps(
     root: &Path,
     files: &[PathBuf],
-) -> Result<BTreeMap<String, GameIndexFileStamp>, String> {
+) -> EngineResult<BTreeMap<String, GameIndexFileStamp>> {
     files
         .par_iter()
         .map(|file| {
@@ -116,10 +116,10 @@ fn game_index_file_stamps(
                 },
             ))
         })
-        .collect::<Result<BTreeMap<_, _>, String>>()
+        .collect::<EngineResult<BTreeMap<_, _>>>()
 }
 
-pub fn game_index_cache_path(root: &Path, profile: GameIndexProfile) -> Result<PathBuf, String> {
+pub fn game_index_cache_path(root: &Path, profile: GameIndexProfile) -> EngineResult<PathBuf> {
     let base = std::env::var_os("LOCALAPPDATA")
         .map(PathBuf::from)
         .unwrap_or_else(std::env::temp_dir)
@@ -150,7 +150,7 @@ fn read_cache(path: &Path) -> Option<GameIndexRootCache> {
     bincode::serde::decode_from_std_read(&mut file, bincode::config::standard()).ok()
 }
 
-fn write_cache_atomic(path: &Path, cache: &GameIndexRootCache) -> Result<(), String> {
+fn write_cache_atomic(path: &Path, cache: &GameIndexRootCache) -> EngineResult<()> {
     let parent = path
         .parent()
         .ok_or_else(|| format!("cache path has no parent: {}", path.display()))?;
@@ -166,11 +166,11 @@ fn write_cache_atomic(path: &Path, cache: &GameIndexRootCache) -> Result<(), Str
         fs::remove_file(path).map_err(|error| format!("replace {}: {error}", path.display()))?;
     }
     fs::rename(&temporary, path).map_err(|error| {
-        format!(
+        EngineError::Analysis(format!(
             "rename {} to {}: {error}",
             temporary.display(),
             path.display()
-        )
+        ))
     })
 }
 

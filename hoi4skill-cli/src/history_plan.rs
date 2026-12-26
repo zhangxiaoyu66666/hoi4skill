@@ -44,7 +44,7 @@ pub(crate) fn render_history_edit_plan(
         prefix: value(map, "prefix"),
         direct_history_edit: map.flags.contains("direct-history-edit"),
     };
-    plan_history_edit(root, dependency_roots, game_index, &options, text)
+    plan_history_edit(root, dependency_roots, game_index, &options, text).map_err(String::from)
 }
 
 pub(crate) fn option_i64(map: &ArgMap, key: &str) -> Option<i64> {

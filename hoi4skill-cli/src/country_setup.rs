@@ -12,7 +12,7 @@ pub(crate) fn cmd_country_setup_plan(args: &[String]) -> Result<(), String> {
     let parent_roots = repeated_values(&map, "mod-path")
         .into_iter()
         .map(|path| resolve_mod_root(&normalize_path(path)?).map(|resolved| resolved.root))
-        .collect::<Result<Vec<_>, String>>()?;
+        .collect::<hoi4skill_core::EngineResult<Vec<_>>>()?;
     let game_root = value(&map, "game-root").map(normalize_path).transpose()?;
     let roots = country_setup_roots(&target_root, &parent_roots, game_root.as_deref());
 

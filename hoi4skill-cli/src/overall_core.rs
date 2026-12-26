@@ -8,7 +8,7 @@ pub(crate) fn cmd_overall_core_audit(args: &[String]) -> Result<(), String> {
     let parent_roots = repeated_values(&map, "mod-path")
         .into_iter()
         .map(|path| resolve_mod_root(&normalize_path(path)?).map(|resolved| resolved.root))
-        .collect::<Result<Vec<_>, String>>()?;
+        .collect::<hoi4skill_core::EngineResult<Vec<_>>>()?;
 
     if !game_root.is_dir() {
         return Err(format!(

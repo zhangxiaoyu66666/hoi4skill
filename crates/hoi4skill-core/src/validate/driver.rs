@@ -43,7 +43,7 @@ pub fn check_request_scope_for_new_mod(root: &Path, request: &str, reporter: &mu
     }
 }
 
-pub fn validate_mod(root: &Path, game_index: Option<&GameIndex>) -> Result<Reporter, String> {
+pub fn validate_mod(root: &Path, game_index: Option<&GameIndex>) -> EngineResult<Reporter> {
     validate_mod_with_options(root, game_index, ValidationOptions::default())
 }
 
@@ -75,7 +75,7 @@ pub fn validate_mod_with_options(
     root: &Path,
     game_index: Option<&GameIndex>,
     options: ValidationOptions,
-) -> Result<Reporter, String> {
+) -> EngineResult<Reporter> {
     validate_mod_with_options_and_purpose(root, game_index, options, ValidationPurpose::Authoring)
 }
 
@@ -84,7 +84,7 @@ pub fn validate_mod_with_options_and_purpose(
     game_index: Option<&GameIndex>,
     options: ValidationOptions,
     purpose: ValidationPurpose,
-) -> Result<Reporter, String> {
+) -> EngineResult<Reporter> {
     validate_mod_profiled(root, game_index, options, purpose, |_, _| {})
 }
 
@@ -94,7 +94,7 @@ pub fn validate_mod_profiled(
     options: ValidationOptions,
     purpose: ValidationPurpose,
     profile: fn(&str, std::time::Duration),
-) -> Result<Reporter, String> {
+) -> EngineResult<Reporter> {
     let mut reporter = Reporter::default();
     let base_game_index = game_index;
     let mut effective_game_index = None;
@@ -163,8 +163,7 @@ pub fn validate_mod_profiled(
         if !validates_game_root {
             check_descriptor(root, &mut reporter);
         }
-        scan = scan_validation_files(profile, root, game_index, options, purpose)
-            .map_err(|err| err.to_string())?;
+        scan = scan_validation_files(profile, root, game_index, options, purpose)?;
         reporter.append(std::mem::take(&mut scan.reporter));
     }
     profile("file_scan", scan_started.elapsed());
@@ -180,7 +179,6 @@ pub fn validate_mod_profiled(
         &NeverCancel,
         profile,
     )
-    .map_err(|err| err.to_string())
 }
 
 /// Validate project files against the effective index built for this generation.
@@ -357,9 +355,9 @@ pub fn check_descriptor(root: &Path, reporter: &mut Reporter) {
         reporter.error(format!("{}: missing descriptor.mod", path.display()));
         return;
     }
-    match read_utf8_lossy(&path) {
+    match try_read_utf8_lossy(&path) {
         Ok(text) => check_descriptor_text(&path, &text, reporter),
-        Err(err) => reporter.error(err),
+        Err(err) => reporter.error(err.to_string()),
     }
 }
 

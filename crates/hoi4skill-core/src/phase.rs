@@ -26,13 +26,13 @@ pub struct CapabilityRow {
     pub note: &'static str,
 }
 
-pub fn selected_phase_rows(filter: Option<&str>) -> Result<Vec<PhaseRow>, String> {
+pub fn selected_phase_rows(filter: Option<&str>) -> EngineResult<Vec<PhaseRow>> {
     let phases = core_phase_rows();
     if let Some(filter) = filter {
         if filter != "ALL" && !phases.iter().any(|phase| phase.id == filter) {
-            return Err(format!(
+            return Err(EngineError::Analysis(format!(
                 "unknown --phase {filter}; expected P0, P1, P2, P3, P4, P5, P6, P7, P8, P9, P10, P11, P12, P13, P14, P15, P16, P17, P18, P19, P20, P21, P22, P23, P24, P25, P26, P27, P28, P29, P30, P31, P32, P33, P34, P35, P36, P37, P38, P39, P40, P41, P42, P43, P44, P45, P46, P47, P48, P49, P50, P51, P52, P53, P61, P62, P63, P64, P65, P66, P71, P72, P73, P74, P75, P76, P77, P78, P79, P80, P81, P82, P91, P92, P93, P94, P98, P101, P102, P103, P104, P105, P106, P107, P108, P109, P110, P111, P112, P113, P114, P115, P116, or all"
-            ));
+            )));
         }
     }
     Ok(phases

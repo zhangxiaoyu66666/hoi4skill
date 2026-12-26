@@ -7,7 +7,7 @@ pub fn apply_authoring_ir_to_mod(
     options: ValidationOptions,
     dry_run: bool,
     allow_new_tag: bool,
-) -> Result<AuthoringIrApplyReport, String> {
+) -> EngineResult<AuthoringIrApplyReport> {
     let mut draft = Draft::disk(mod_root);
     let mut report = plan_ir_in(
         &mut draft,
@@ -17,16 +17,15 @@ pub fn apply_authoring_ir_to_mod(
         options,
         dry_run,
         allow_new_tag,
-    )
-    .map_err(|e| e.to_string())?;
+    )?;
     if !report.ok {
         report.changed_files.clear();
         return Ok(report);
     }
-    let patch = draft.finish().map_err(|e| e.to_string())?;
+    let patch = draft.finish()?;
     if dry_run {
         report.changed_files.clear();
-        report.preview_diff = Some(patch.unified_diff().map_err(|e| e.to_string())?);
+        report.preview_diff = Some(patch.unified_diff()?);
         return Ok(report);
     }
     let committed = patch.commit_checked(mod_root, &NeverCancel, || {
@@ -36,11 +35,7 @@ pub fn apply_authoring_ir_to_mod(
         report.ok = report.errors.is_empty();
         Ok(report.ok)
     });
-    report.changed_files = committed
-        .map_err(|e| e.to_string())?
-        .iter()
-        .map(|p| slash_path(p))
-        .collect();
+    report.changed_files = committed?.iter().map(|p| slash_path(p)).collect();
     Ok(report)
 }
 

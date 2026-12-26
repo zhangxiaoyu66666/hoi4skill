@@ -189,6 +189,7 @@ pub(crate) fn enforce_tag_request_contract(
         map.flags.contains("allow-new-tag"),
     )
     .map(|_| ())
+    .map_err(String::from)
 }
 
 pub(crate) fn one_sentence_input_text(map: &ArgMap) -> Result<String, String> {

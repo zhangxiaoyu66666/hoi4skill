@@ -184,7 +184,7 @@ pub fn generated_dynamic_modifier_spec_from_intent(
     intent: &str,
     dynamic_modifier: &str,
     index: &GameIndex,
-) -> Result<GeneratedDynamicModifierSpec, String> {
+) -> EngineResult<GeneratedDynamicModifierSpec> {
     let display_name = dynamic_modifier_display_name_from_intent(intent)
         .unwrap_or_else(|| dynamic_modifier.to_string());
     let mut entries = Vec::new();
@@ -214,9 +214,9 @@ pub fn generated_dynamic_modifier_spec_from_intent(
             continue;
         };
         let Some(modifier) = dynamic_modifier_modifier_key_for_segment(cleaned) else {
-            return Err(format!(
+            return Err(EngineError::Analysis(format!(
                 "dynamic modifier `{dynamic_modifier}` effect segment `{cleaned}` is not mapped to an indexed modifier; ask the user or model to normalize it before writing"
-            ));
+            )));
         };
         let slot = dynamic_modifier_slot_for_modifier(modifier);
         let variable = format!("{dynamic_modifier}_{slot}");
@@ -236,9 +236,9 @@ pub fn generated_dynamic_modifier_spec_from_intent(
         });
     }
     if entries.is_empty() {
-        return Err(format!(
+        return Err(EngineError::Analysis(format!(
             "dynamic modifier `{dynamic_modifier}` has no parseable numeric modifier effects"
-        ));
+        )));
     }
     Ok(GeneratedDynamicModifierSpec {
         id: dynamic_modifier.to_string(),
@@ -383,7 +383,7 @@ pub fn apply_generated_dynamic_modifier_change(
     tag: &str,
     prefix: &str,
     spec: &GeneratedDynamicModifierSpec,
-) -> Result<AppliedDynamicModifierChange, String> {
+) -> EngineResult<AppliedDynamicModifierChange> {
     let prefix = sanitize_identifier_part(prefix, "mod");
     let dynamic_path = mod_root
         .join("common")
@@ -539,7 +539,7 @@ pub fn normalize_llm_intent_text(text: &str) -> String {
     trimmed.to_string()
 }
 
-pub fn normalize_intent_context(value: Option<&str>) -> Result<&'static str, String> {
+pub fn normalize_intent_context(value: Option<&str>) -> EngineResult<&'static str> {
     match value.unwrap_or("idea") {
         "idea" | "national-spirit" | "national_spirit" | "modifier" | "idea-modifier"
         | "idea_modifier" => Ok("idea"),
@@ -547,9 +547,9 @@ pub fn normalize_intent_context(value: Option<&str>) -> Result<&'static str, Str
         "trigger" | "condition" | "条件" => Ok("trigger"),
         "state-effect" | "state_effect" | "state" => Ok("state_effect"),
         "auto" => Ok("auto"),
-        other => Err(format!(
+        other => Err(EngineError::Analysis(format!(
             "unknown intent context `{other}`; use idea|effect|trigger|state-effect|auto"
-        )),
+        ))),
     }
 }
 
@@ -619,7 +619,7 @@ pub fn compile_intent_suggestions(
     context: &str,
     index: Option<&GameIndex>,
     generation_prefix: &str,
-) -> Result<Vec<Suggestion>, String> {
+) -> EngineResult<Vec<Suggestion>> {
     let mut suggestions = Vec::new();
     if let Some(index) = index {
         suggestions.extend(model_normalized_intent_suggestions(
@@ -687,7 +687,11 @@ pub fn compile_intent_suggestions(
             }
             dedupe_suggestions(&mut suggestions);
         }
-        _ => return Err(format!("unknown intent context `{context}`")),
+        _ => {
+            return Err(EngineError::Analysis(format!(
+                "unknown intent context `{context}`"
+            )))
+        }
     }
     Ok(suggestions)
 }
@@ -1998,7 +2002,7 @@ pub fn apply_intent_suggestions_to_mod(
     suggestions: &[Suggestion],
     generation_prefix: &str,
     generation_tag: &str,
-) -> Result<AppliedIntentPatch, String> {
+) -> EngineResult<AppliedIntentPatch> {
     let prefix = sanitize_identifier_part(generation_prefix, "mod");
     let idea_path = mod_root
         .join("common")
@@ -2017,10 +2021,10 @@ pub fn apply_intent_suggestions_to_mod(
             "idea_definition" => {
                 let ids = idea_ids_from_idea_definition_code(&suggestion.code);
                 if ids.is_empty() {
-                    return Err(format!(
+                    return Err(EngineError::Analysis(format!(
                         "idea_definition from `{}` did not contain a direct ideas/country block",
                         suggestion.source
-                    ));
+                    )));
                 }
                 for id in ids {
                     generated_symbols.insert(id.clone());
@@ -2030,10 +2034,10 @@ pub fn apply_intent_suggestions_to_mod(
             "localisation_entry" => {
                 let entries = localisation_entries_from_code(&suggestion.code);
                 if entries.is_empty() {
-                    return Err(format!(
+                    return Err(EngineError::Analysis(format!(
                         "localisation_entry from `{}` did not contain parseable localisation lines",
                         suggestion.source
-                    ));
+                    )));
                 }
                 loc_entries.extend(entries);
             }
@@ -2105,7 +2109,7 @@ pub fn inject_intent_effects_into_focus_layout(
     suggestions: &[Suggestion],
     focus_id: Option<&str>,
     focus_title: Option<&str>,
-) -> Result<String, String> {
+) -> EngineResult<String> {
     let effect_lines = suggestions
         .iter()
         .filter(|suggestion| suggestion.kind == "country_effect")
@@ -2113,7 +2117,9 @@ pub fn inject_intent_effects_into_focus_layout(
         .filter(|code| !code.is_empty())
         .collect::<Vec<_>>();
     if effect_lines.is_empty() {
-        return Err("focus intent produced no country_effect snippet to attach".to_string());
+        return Err(EngineError::Analysis(
+            "focus intent produced no country_effect snippet to attach".to_string(),
+        ));
     }
     let idx = if let Some(focus_id) = focus_id {
         layout
@@ -2132,13 +2138,13 @@ pub fn inject_intent_effects_into_focus_layout(
         if matches.len() == 1 {
             matches[0]
         } else if matches.is_empty() {
-            return Err(format!(
+            return Err(EngineError::Analysis(format!(
                 "focus title `{focus_title}` was not found in the supplied layout"
-            ));
+            )));
         } else {
-            return Err(format!(
+            return Err(EngineError::Analysis(format!(
                 "focus title `{focus_title}` matched multiple focuses; use --focus-id"
-            ));
+            )));
         }
     } else {
         0
@@ -2197,7 +2203,7 @@ pub fn inject_intent_effects_into_decision_cards(
     cards: &mut [Card],
     suggestions: &[Suggestion],
     decision_title: Option<&str>,
-) -> Result<String, String> {
+) -> EngineResult<String> {
     let effect_lines = suggestions
         .iter()
         .filter(|suggestion| suggestion.kind == "country_effect")
@@ -2205,7 +2211,9 @@ pub fn inject_intent_effects_into_decision_cards(
         .filter(|code| !code.is_empty())
         .collect::<Vec<_>>();
     if effect_lines.is_empty() {
-        return Err("decision intent produced no country_effect snippet to attach".to_string());
+        return Err(EngineError::Analysis(
+            "decision intent produced no country_effect snippet to attach".to_string(),
+        ));
     }
     let decision_indexes = cards
         .iter()
@@ -2221,12 +2229,14 @@ pub fn inject_intent_effects_into_decision_cards(
     let idx = if decision_indexes.len() == 1 {
         decision_indexes[0]
     } else if decision_indexes.is_empty() {
-        return Err(decision_title.map_or_else(
+        return Err(EngineError::Analysis(decision_title.map_or_else(
             || "no decision card was found in the supplied input".to_string(),
             |title| format!("decision title `{title}` was not found in the supplied input"),
-        ));
+        )));
     } else {
-        return Err("multiple decision cards were found; use --decision-title".to_string());
+        return Err(EngineError::Analysis(
+            "multiple decision cards were found; use --decision-title".to_string(),
+        ));
     };
     let card = cards
         .get_mut(idx)
@@ -2294,7 +2304,7 @@ pub fn inject_intent_effects_into_event_cards(
     event_title: Option<&str>,
     option: &str,
     hidden_effect: bool,
-) -> Result<EventIntentTarget, String> {
+) -> EngineResult<EventIntentTarget> {
     let effect_lines = suggestions
         .iter()
         .filter(|suggestion| suggestion.kind == "country_effect")
@@ -2302,7 +2312,9 @@ pub fn inject_intent_effects_into_event_cards(
         .filter(|code| !code.is_empty())
         .collect::<Vec<_>>();
     if effect_lines.is_empty() {
-        return Err("event intent produced no country_effect snippet to attach".to_string());
+        return Err(EngineError::Analysis(
+            "event intent produced no country_effect snippet to attach".to_string(),
+        ));
     }
     let event_indexes = cards
         .iter()
@@ -2314,12 +2326,14 @@ pub fn inject_intent_effects_into_event_cards(
     let idx = if event_indexes.len() == 1 {
         event_indexes[0]
     } else if event_indexes.is_empty() {
-        return Err(event_title.map_or_else(
+        return Err(EngineError::Analysis(event_title.map_or_else(
             || "no event card was found in the supplied input".to_string(),
             |title| format!("event title `{title}` was not found in the supplied input"),
-        ));
+        )));
     } else {
-        return Err("multiple event cards were found; use --event-title".to_string());
+        return Err(EngineError::Analysis(
+            "multiple event cards were found; use --event-title".to_string(),
+        ));
     };
     let suffix = normalize_event_option_suffix(option)?;
     let field = if hidden_effect {
@@ -2352,7 +2366,7 @@ pub fn inject_intent_effects_into_event_cards(
     })
 }
 
-pub fn normalize_event_option_suffix(option: &str) -> Result<String, String> {
+pub fn normalize_event_option_suffix(option: &str) -> EngineResult<String> {
     let trimmed = option.trim();
     if trimmed.is_empty() {
         return Ok("A".to_string());
@@ -2364,9 +2378,9 @@ pub fn normalize_event_option_suffix(option: &str) -> Result<String, String> {
         .unwrap_or(trimmed)
         .trim();
     if without_prefix.is_empty() || !without_prefix.chars().all(|ch| ch.is_ascii_alphanumeric()) {
-        return Err(format!(
+        return Err(EngineError::Analysis(format!(
             "event option `{option}` must be an ASCII option suffix like A, B, C, A2"
-        ));
+        )));
     }
     let mut chars = without_prefix.chars();
     let Some(first) = chars.next() else {

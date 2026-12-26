@@ -75,7 +75,7 @@ pub(crate) fn cmd_system_pack_apply(args: &[String]) -> Result<(), String> {
                         system_pack_skeleton(pack, &prefix, relative),
                     ));
                 }
-                Err(err) => blockers.push(err),
+                Err(err) => blockers.push(err.to_string()),
             }
         }
     }
@@ -113,7 +113,7 @@ fn system_pack_plan(args: &[String], pack: SystemPackSpec) -> Result<(), String>
     let parent_roots = repeated_values(&map, "mod-path")
         .into_iter()
         .map(|path| resolve_mod_root(&normalize_path(path)?).map(|resolved| resolved.root))
-        .collect::<Result<Vec<_>, String>>()?;
+        .collect::<hoi4skill_core::EngineResult<Vec<_>>>()?;
     let game_root = value(&map, "game-root").map(normalize_path).transpose()?;
     let prefix = value(&map, "prefix")
         .or_else(|| value(&map, "id"))
@@ -141,7 +141,7 @@ fn system_pack_plan(args: &[String], pack: SystemPackSpec) -> Result<(), String>
         .common_dirs
         .iter()
         .map(|dir| system_pack_template_evidence(dir, &source_roots))
-        .collect::<Result<Vec<_>, String>>()?;
+        .collect::<hoi4skill_core::EngineResult<Vec<_>>>()?;
     let has_parent_or_target_template = template_evidence
         .iter()
         .any(|row| row.contains("\"role\": \"target\"") || row.contains("\"role\": \"parent\""));

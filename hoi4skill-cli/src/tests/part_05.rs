@@ -4372,7 +4372,8 @@ fn strict_workflow_blocks_unresolved_cards_before_write() {
             strict_code_index: true,
         },
     )
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     let common_exists = root.join("common").exists();
     fs::remove_dir_all(&root).unwrap();
 
@@ -4591,7 +4592,8 @@ fn tag_resolution_rejects_invented_revolutionary_committee_tag() {
 
     let error = resolve_country_tag(request, Some("KRC"), Some(inferred), Some(&index), false)
         .err()
-        .unwrap();
+        .unwrap()
+        .to_string();
 
     assert!(error.contains("request resolves to existing KOR"));
     assert!(error.contains("--tag KRC"));
@@ -4626,7 +4628,8 @@ fn new_tag_requires_literal_request_and_allow_flag() {
 
     let blocked = resolve_country_tag(request, Some("KRC"), None, Some(&index), false)
         .err()
-        .unwrap();
+        .unwrap()
+        .to_string();
     assert!(blocked.contains("not present in the indexed"));
 
     let allowed = resolve_country_tag(request, Some("KRC"), None, Some(&index), true).unwrap();
@@ -4639,7 +4642,8 @@ fn new_tag_requires_literal_request_and_allow_flag() {
 fn bare_tag_without_local_evidence_is_rejected() {
     let error = resolve_country_tag("制作这个国家的国策", Some("XYZ"), None, None, false)
         .err()
-        .unwrap();
+        .unwrap()
+        .to_string();
 
     assert!(error.contains("without local game/dependency/source-mod evidence"));
     assert!(error.contains("bare --tag is not proof"));
@@ -7205,7 +7209,8 @@ fn strict_event_card_gate_blocks_unknown_structured_next_event() {
         &cards,
         Some(&index),
     )
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
 
     assert!(err.contains("next option a"));
     assert!(err.contains("不存在的后续事件"));
@@ -7228,7 +7233,8 @@ fn strict_event_card_gate_blocks_unsafe_immediate_event_chain_cycle() {
         &cards,
         Some(&index),
     )
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
 
     assert!(err.contains("unsafe immediate unconditional cycle"));
     assert!(err.contains("cpc_chain.1 -> cpc_chain.2 -> cpc_chain.1"));
@@ -7310,7 +7316,8 @@ fn strict_event_card_gate_rejects_unindexed_scoped_event_chain_inner_effect() {
         &cards,
         Some(&index),
     )
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
 
     assert!(err.contains("unindexed effect `country_event`"));
     assert!(!err.contains("unindexed effect `FROM`"));
@@ -7333,7 +7340,8 @@ fn strict_event_card_gate_rejects_invalid_event_chain_scope() {
         &cards,
         Some(&index),
     )
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
 
     assert!(err.contains("invalid event-chain scope"));
     assert!(err.contains("FROM = { add_political_power = 999 }"));
@@ -7357,7 +7365,8 @@ fn strict_event_card_gate_rejects_unindexed_country_tag_event_scope() {
         &cards,
         Some(&index),
     )
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
 
     assert!(err.contains("unindexed event-chain country tag scope `ZZZ`"));
     assert!(err.contains("resolve-country-tag"));
@@ -7380,7 +7389,8 @@ fn strict_event_card_gate_blocks_unknown_numbered_next_event() {
         &cards,
         Some(&index),
     )
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
 
     assert!(err.contains("next option a"));
     assert!(err.contains("不存在的公报"));
@@ -7404,7 +7414,8 @@ fn strict_event_card_gate_rejects_invalid_random_next_event_weight() {
         &cards,
         Some(&index),
     )
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
 
     assert!(err.contains("invalid random next-event weight"));
     assert!(err.contains("positive integer"));
@@ -7427,7 +7438,8 @@ fn strict_event_card_gate_rejects_unindexed_random_next_event_inner_effect() {
         &cards,
         Some(&index),
     )
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
 
     assert!(err.contains("unindexed effect `news_event`"));
     assert!(!err.contains("unindexed effect `random_list`"));
@@ -7451,7 +7463,8 @@ fn strict_event_card_gate_rejects_unmapped_next_event_condition() {
         &cards,
         Some(&index),
     )
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
 
     assert!(err.contains("next_event condition"));
     assert!(err.contains("完全不存在的条件"));
@@ -7475,7 +7488,8 @@ fn strict_event_card_gate_rejects_missing_trigger_index_for_next_event_condition
         &cards,
         Some(&index),
     )
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
 
     assert!(err.contains("next_event condition"));
     assert!(err.contains("strict code index has no indexed triggers"));
@@ -7516,7 +7530,8 @@ fn strict_event_card_gate_blocks_unknown_explicit_event_id() {
         &cards,
         Some(&index),
     )
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
 
     assert!(err.contains("cpc_chain.99"));
     assert!(err.contains("<event id for cpc_chain.99>"));
@@ -7538,7 +7553,8 @@ fn strict_event_card_gate_blocks_unknown_event_chain_target() {
         &cards,
         Some(&index),
     )
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
 
     assert!(err.contains("不存在的后续事件"));
     assert!(err.contains("<event id for 不存在的后续事件>"));
@@ -7561,7 +7577,8 @@ fn strict_event_card_gate_blocks_ambiguous_event_chain_target() {
         &cards,
         Some(&index),
     )
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
 
     assert!(err.contains("重复标题"));
     assert!(err.contains("<event id for 重复标题>"));
@@ -7733,7 +7750,8 @@ fn apply_event_cards_blocks_unknown_author_icon_placeholders() {
     );
 
     let err = apply_event_cards_to_mod_with_index(&root, &cards, "CPC", "cpc_claim", Some(&index))
-        .unwrap_err();
+        .unwrap_err()
+        .to_string();
     fs::remove_dir_all(&root).unwrap();
 
     assert!(err.contains("asks for icon `国民党`"));
@@ -7757,7 +7775,8 @@ fn apply_event_cards_blocks_ambiguous_country_author_placeholders() {
     );
 
     let err = apply_event_cards_to_mod_with_index(&root, &cards, "CPC", "cpc_claim", Some(&index))
-        .unwrap_err();
+        .unwrap_err()
+        .to_string();
     fs::remove_dir_all(&root).unwrap();
 
     assert!(err.contains("matches multiple country tags"));
@@ -9506,7 +9525,9 @@ fn clausewitz_library_refuses_to_replace_unrelated_directory() {
     fs::create_dir_all(&output).unwrap();
     fs::write(output.join("user-file.txt"), "keep me").unwrap();
 
-    let error = build_clausewitz_library(std::slice::from_ref(&root), &output).unwrap_err();
+    let error = build_clausewitz_library(std::slice::from_ref(&root), &output)
+        .unwrap_err()
+        .to_string();
     assert!(output.join("user-file.txt").is_file());
     fs::remove_dir_all(&root).unwrap();
     fs::remove_dir_all(&output).unwrap();
@@ -9517,7 +9538,9 @@ fn clausewitz_library_refuses_to_replace_unrelated_directory() {
 #[test]
 fn mod_code_layer_requires_literal_user_authorization() {
     let roots = vec![PathBuf::from("M:\\mods\\example")];
-    let denied = enforce_mod_code_request("给德国制作国策", &roots).unwrap_err();
+    let denied = enforce_mod_code_request("给德国制作国策", &roots)
+        .unwrap_err()
+        .to_string();
 
     assert!(denied.contains("mod code loading is forbidden"));
     assert!(enforce_mod_code_request("加载 example 模组代码作为参考", &roots).is_ok());

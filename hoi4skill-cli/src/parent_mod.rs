@@ -176,5 +176,5 @@ pub(crate) fn cmd_stale_template_audit(args: &[String]) -> Result<(), String> {
 }
 
 fn required_root_value(map: &ArgMap, key: &str) -> Result<PathBuf, String> {
-    normalize_path(&require_value(map, key)?)
+    normalize_path(&require_value(map, key)?).map_err(String::from)
 }

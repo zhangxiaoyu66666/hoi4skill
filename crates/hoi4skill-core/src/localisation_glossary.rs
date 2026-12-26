@@ -49,22 +49,22 @@ pub struct LocalisationGlossaryViolation {
     pub actual_target: String,
 }
 
-pub fn load_localisation_glossary(path: Option<&Path>) -> Result<LocalisationGlossary, String> {
+pub fn load_localisation_glossary(path: Option<&Path>) -> EngineResult<LocalisationGlossary> {
     let Some(path) = path else {
         return Ok(LocalisationGlossary::default());
     };
     if !path.exists() {
         return Ok(LocalisationGlossary::default());
     }
-    let text = read_utf8_lossy(path)?;
+    let text = try_read_utf8_lossy(path)?;
     let mut glossary: LocalisationGlossary = serde_json::from_str(&text)
         .map_err(|error| format!("parse localisation glossary {}: {error}", path.display()))?;
     if glossary.schema != LOCALISATION_GLOSSARY_SCHEMA {
-        return Err(format!(
+        return Err(EngineError::Analysis(format!(
             "unsupported localisation glossary schema `{}` in {}; expected `{LOCALISATION_GLOSSARY_SCHEMA}`",
             glossary.schema,
             path.display()
-        ));
+        )));
     }
     canonicalise_localisation_glossary(&mut glossary)?;
     Ok(glossary)
@@ -73,7 +73,7 @@ pub fn load_localisation_glossary(path: Option<&Path>) -> Result<LocalisationGlo
 pub fn write_localisation_glossary(
     path: &Path,
     glossary: &LocalisationGlossary,
-) -> Result<(), String> {
+) -> EngineResult<()> {
     let mut glossary = glossary.clone();
     canonicalise_localisation_glossary(&mut glossary)?;
     if let Some(parent) = path.parent() {
@@ -83,12 +83,10 @@ pub fn write_localisation_glossary(
     let mut text = serde_json::to_string_pretty(&glossary)
         .map_err(|error| format!("serialize localisation glossary: {error}"))?;
     text.push('\n');
-    fs::write(path, text).map_err(|error| format!("write {}: {error}", path.display()))
+    crate::io_util::write_bytes(path, text)
 }
 
-pub fn canonicalise_localisation_glossary(
-    glossary: &mut LocalisationGlossary,
-) -> Result<(), String> {
+pub fn canonicalise_localisation_glossary(glossary: &mut LocalisationGlossary) -> EngineResult<()> {
     let mut canonical = BTreeMap::<(String, String, String), LocalisationGlossaryEntry>::new();
     for mut entry in std::mem::take(&mut glossary.entries) {
         entry.from = normalise_localisation_language(&entry.from)?;
@@ -97,17 +95,17 @@ pub fn canonicalise_localisation_glossary(
         entry.target = entry.target.trim().to_string();
         entry.note = entry.note.trim().to_string();
         if entry.source.is_empty() || entry.target.is_empty() {
-            return Err(
+            return Err(EngineError::Analysis(
                 "localisation glossary source and target terms cannot be empty".to_string(),
-            );
+            ));
         }
         let key = (entry.from.clone(), entry.to.clone(), entry.source.clone());
         if let Some(previous) = canonical.get(&key) {
             if previous.target != entry.target {
-                return Err(format!(
+                return Err(EngineError::Analysis(format!(
                     "conflicting glossary translations for `{}` ({} -> {}): `{}` and `{}`",
                     entry.source, entry.from, entry.to, previous.target, entry.target
-                ));
+                )));
             }
         } else {
             canonical.insert(key, entry);
@@ -211,10 +209,10 @@ pub fn localisation_glossary_entry_json(entry: &LocalisationGlossaryEntry) -> St
     )
 }
 
-pub fn collect_localisation_values(root: &Path) -> Result<BTreeMap<String, String>, String> {
+pub fn collect_localisation_values(root: &Path) -> EngineResult<BTreeMap<String, String>> {
     let mut values = BTreeMap::new();
     for file in collect_localisation_files(root)? {
-        let text = read_utf8_lossy(&file)?;
+        let text = try_read_utf8_lossy(&file)?;
         for line in text.lines() {
             if let Some((key, value)) = parse_localisation_line(line) {
                 values.insert(key, value);

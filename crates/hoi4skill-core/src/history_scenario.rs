@@ -661,7 +661,7 @@ pub fn resolve_history_scenario_state(
     index: &GameIndex,
     requested_id: Option<i64>,
     query: Option<&str>,
-) -> Result<Option<ScenarioStateMatch>, String> {
+) -> EngineResult<Option<ScenarioStateMatch>> {
     let mut local_states = if let Some(root) = mod_root {
         scan_history_state_styles(root)?
     } else {
@@ -767,7 +767,7 @@ pub fn collect_history_scenario_technologies(
     roots: &[PathBuf],
     year: i64,
     index: &GameIndex,
-) -> Result<Vec<String>, String> {
+) -> EngineResult<Vec<String>> {
     let mut out = BTreeSet::new();
     for root in roots {
         let tech_root = root.join("common").join("technologies");
@@ -778,7 +778,7 @@ pub fn collect_history_scenario_technologies(
             if file.extension().and_then(OsStr::to_str).unwrap_or("") != "txt" {
                 continue;
             }
-            let text = strip_comments(&read_utf8_lossy(&file)?);
+            let text = strip_comments(&try_read_utf8_lossy(&file)?);
             let wrappers = direct_blocks_named(&text, "technologies");
             let roots = if wrappers.is_empty() {
                 vec![text]
@@ -808,7 +808,7 @@ pub fn resolve_history_scenario_leader(
     index: &GameIndex,
     leader_name: Option<&str>,
     leader_character: Option<&str>,
-) -> Result<Vec<ScenarioLeaderMatch>, String> {
+) -> EngineResult<Vec<ScenarioLeaderMatch>> {
     let mut matches = Vec::new();
     let Some(query) = leader_character.or(leader_name) else {
         return Ok(matches);
@@ -882,7 +882,7 @@ pub fn resolve_history_scenario_oob(
     roots: &[PathBuf],
     tag: &str,
     requested: Option<&str>,
-) -> Result<Option<ScenarioOobMatch>, String> {
+) -> EngineResult<Option<ScenarioOobMatch>> {
     if let Some(id) = requested {
         return Ok(Some(ScenarioOobMatch {
             id: id.to_string(),
@@ -898,7 +898,7 @@ pub fn resolve_history_scenario_oob(
             if history_country_tag_from_path(&file) != tag {
                 continue;
             }
-            let text = strip_comments(&read_utf8_lossy(&file)?);
+            let text = strip_comments(&try_read_utf8_lossy(&file)?);
             let oob_id = block_assignment(&text, "oob")
                 .or_else(|| block_assignment(&text, "load_oob"))
                 .or_else(|| assignment_values_in_text(&text, "oob").into_iter().next())
@@ -919,7 +919,7 @@ pub fn resolve_history_scenario_oob(
     Ok(None)
 }
 
-fn find_oob_file(roots: &[PathBuf], id: &str) -> Result<Option<String>, String> {
+fn find_oob_file(roots: &[PathBuf], id: &str) -> EngineResult<Option<String>> {
     let expected = format!("{id}.txt");
     for root in roots {
         let units = root.join("history").join("units");
@@ -939,7 +939,7 @@ fn find_oob_file(roots: &[PathBuf], id: &str) -> Result<Option<String>, String> 
     Ok(None)
 }
 
-pub fn find_history_scenario_war_template(roots: &[PathBuf]) -> Result<Option<String>, String> {
+pub fn find_history_scenario_war_template(roots: &[PathBuf]) -> EngineResult<Option<String>> {
     for root in roots {
         let diplomacy = root.join("history").join("diplomacy");
         if !diplomacy.exists() {
@@ -949,7 +949,7 @@ pub fn find_history_scenario_war_template(roots: &[PathBuf]) -> Result<Option<St
             if file.extension().and_then(OsStr::to_str).unwrap_or("") != "txt" {
                 continue;
             }
-            let text = strip_comments(&read_utf8_lossy(&file)?);
+            let text = strip_comments(&try_read_utf8_lossy(&file)?);
             if !blocks_named(&text, "war").is_empty()
                 || text.contains("attacker =")
                 || text.contains("defender =")

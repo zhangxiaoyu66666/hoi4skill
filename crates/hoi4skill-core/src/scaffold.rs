@@ -9,7 +9,7 @@ pub fn scaffold_mod(
     supported_version: &str,
     tags: &str,
     launcher_file: bool,
-) -> Result<Vec<PathBuf>, String> {
+) -> EngineResult<Vec<PathBuf>> {
     fs::create_dir_all(mod_root).map_err(|e| format!("create {}: {e}", mod_root.display()))?;
 
     let mut created = Vec::new();

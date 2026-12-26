@@ -2,7 +2,7 @@
 
 use crate::*;
 
-pub fn indexed_text_files(root: &Path) -> Result<Vec<String>, String> {
+pub fn indexed_text_files(root: &Path) -> EngineResult<Vec<String>> {
     if !root.exists() {
         return Ok(Vec::new());
     }
@@ -20,7 +20,7 @@ pub fn indexed_text_files(root: &Path) -> Result<Vec<String>, String> {
     Ok(files)
 }
 
-pub fn root_fingerprint(root: &Path) -> Result<String, String> {
+pub fn root_fingerprint(root: &Path) -> EngineResult<String> {
     let mut hash: u64 = 0xcbf29ce484222325;
     for rel in indexed_text_files(root)?.into_iter().take(5000) {
         for byte in rel.as_bytes() {
@@ -36,8 +36,8 @@ pub fn root_fingerprint(root: &Path) -> Result<String, String> {
     Ok(format!("{hash:016x}"))
 }
 
-pub fn file_hash_hex(path: &Path) -> Result<String, String> {
-    let bytes = fs::read(path).map_err(|e| format!("read {}: {e}", path.display()))?;
+pub fn file_hash_hex(path: &Path) -> EngineResult<String> {
+    let bytes = crate::io_util::read_bytes(path)?;
     let mut hash: u64 = 0xcbf29ce484222325;
     for byte in bytes {
         hash ^= u64::from(byte);

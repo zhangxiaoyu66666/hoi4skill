@@ -3,8 +3,8 @@ use super::*;
 pub fn gui_text_alignment_gate_report_for_workflow(
     workflow_report: &Path,
     workflow_dir: &Path,
-) -> Result<(String, bool), String> {
-    let workflow_text = read_utf8_lossy(workflow_report)?;
+) -> EngineResult<(String, bool)> {
+    let workflow_text = try_read_utf8_lossy(workflow_report)?;
     let workflow_json_valid = status_json_shape_error(&workflow_text).is_none();
     let workflow_schema_ok = status_json_string_field(&workflow_text, "schema").as_deref()
         == Some("hoi4skill.gui_request_workflow.v1");
@@ -49,8 +49,8 @@ pub fn gui_text_alignment_gate_report_for_apply(
     workflow_report: Option<&Path>,
     workflow_status: &str,
     workflow_blocked_safe: bool,
-) -> Result<(String, bool), String> {
-    let apply_text = read_utf8_lossy(apply_report).unwrap_or_default();
+) -> EngineResult<(String, bool)> {
+    let apply_text = try_read_utf8_lossy(apply_report).unwrap_or_default();
     let apply_report_exists = !apply_text.is_empty();
     let apply_schema_ok = status_json_string_field(&apply_text, "schema").as_deref()
         == Some("hoi4skill.apply_gui_intent.v1");
@@ -223,8 +223,8 @@ pub(super) fn gui_text_alignment_gate_blockers(
 pub fn gui_syntax_safety_gate_report_for_workflow(
     workflow_report: &Path,
     workflow_dir: Option<&Path>,
-) -> Result<(String, bool), String> {
-    let workflow_text = read_utf8_lossy(workflow_report)?;
+) -> EngineResult<(String, bool)> {
+    let workflow_text = try_read_utf8_lossy(workflow_report)?;
     let workflow_json_valid = status_json_shape_error(&workflow_text).is_none();
     let workflow_schema_ok = status_json_string_field(&workflow_text, "schema").as_deref()
         == Some("hoi4skill.gui_request_workflow.v1");
@@ -241,7 +241,7 @@ pub fn gui_syntax_safety_gate_report_for_workflow(
         workflow_dir.unwrap_or_else(|| workflow_report.parent().unwrap_or_else(|| Path::new("."))),
         "apply_gui_intent.json",
     );
-    let apply_text = read_utf8_lossy(&apply_report).unwrap_or_default();
+    let apply_text = try_read_utf8_lossy(&apply_report).unwrap_or_default();
     let changed_files = if apply_text.is_empty() {
         Vec::new()
     } else {
@@ -398,8 +398,8 @@ pub(super) fn gui_syntax_safety_gate_json(
 pub fn gui_resource_resolution_gate_report_for_workflow(
     workflow_report: &Path,
     workflow_dir: &Path,
-) -> Result<(String, bool), String> {
-    let workflow_text = read_utf8_lossy(workflow_report)?;
+) -> EngineResult<(String, bool)> {
+    let workflow_text = try_read_utf8_lossy(workflow_report)?;
     let workflow_json_valid = status_json_shape_error(&workflow_text).is_none();
     let workflow_schema_ok = status_json_string_field(&workflow_text, "schema").as_deref()
         == Some("hoi4skill.gui_request_workflow.v1");
@@ -415,7 +415,7 @@ pub fn gui_resource_resolution_gate_report_for_workflow(
         workflow_dir,
         "apply_gui_intent.json",
     );
-    let apply_text = read_utf8_lossy(&apply_report).unwrap_or_default();
+    let apply_text = try_read_utf8_lossy(&apply_report).unwrap_or_default();
     let changed_files = if apply_text.is_empty() {
         Vec::new()
     } else {
@@ -607,8 +607,8 @@ pub(super) fn gui_resource_resolution_gate_blockers(
 pub fn gui_blocked_context_gate_report_for_workflow(
     workflow_report: &Path,
     workflow_dir: &Path,
-) -> Result<(String, bool), String> {
-    let workflow_text = read_utf8_lossy(workflow_report)?;
+) -> EngineResult<(String, bool)> {
+    let workflow_text = try_read_utf8_lossy(workflow_report)?;
     let workflow_json_valid = status_json_shape_error(&workflow_text).is_none();
     let workflow_schema_ok = status_json_string_field(&workflow_text, "schema").as_deref()
         == Some("hoi4skill.gui_request_workflow.v1");
@@ -636,9 +636,9 @@ pub fn gui_blocked_context_gate_report_for_workflow(
         workflow_dir,
         "gui_related_code_context.json",
     );
-    let apply_text = read_utf8_lossy(&apply_report).unwrap_or_default();
-    let ai_text = read_utf8_lossy(&ai_context_contract).unwrap_or_default();
-    let related_text = read_utf8_lossy(&related_code_context).unwrap_or_default();
+    let apply_text = try_read_utf8_lossy(&apply_report).unwrap_or_default();
+    let ai_text = try_read_utf8_lossy(&ai_context_contract).unwrap_or_default();
+    let related_text = try_read_utf8_lossy(&related_code_context).unwrap_or_default();
     let changed_files = if apply_text.is_empty() {
         Vec::new()
     } else {
@@ -801,16 +801,16 @@ pub fn gui_unknown_blockers_gate_report_json(
     output_audit: Option<&Path>,
 ) -> String {
     let workflow_text = workflow_report
-        .and_then(|path| read_utf8_lossy(path).ok())
+        .and_then(|path| try_read_utf8_lossy(path).ok())
         .unwrap_or_default();
     let apply_text = apply_report
-        .and_then(|path| read_utf8_lossy(path).ok())
+        .and_then(|path| try_read_utf8_lossy(path).ok())
         .unwrap_or_default();
     let mount_text = mount_audit
-        .and_then(|path| read_utf8_lossy(path).ok())
+        .and_then(|path| try_read_utf8_lossy(path).ok())
         .unwrap_or_default();
     let output_text = output_audit
-        .and_then(|path| read_utf8_lossy(path).ok())
+        .and_then(|path| try_read_utf8_lossy(path).ok())
         .unwrap_or_default();
     let sources = [
         ("workflow", workflow_text.as_str()),
@@ -1039,8 +1039,8 @@ pub fn gui_goal_gate_report_for_workflow(
     workflow_report: &Path,
     workflow_dir: &Path,
     require_generated: bool,
-) -> Result<(String, bool), String> {
-    let workflow_text = read_utf8_lossy(workflow_report)?;
+) -> EngineResult<(String, bool)> {
+    let workflow_text = try_read_utf8_lossy(workflow_report)?;
     let workflow_json_valid = status_json_shape_error(&workflow_text).is_none();
     let workflow_schema_ok = status_json_string_field(&workflow_text, "schema").as_deref()
         == Some("hoi4skill.gui_request_workflow.v1");
@@ -1150,20 +1150,21 @@ pub fn gui_goal_gate_report_for_workflow(
         "gui_runtime_open_plan.json",
     );
 
-    let apply_text = read_utf8_lossy(&apply_report).unwrap_or_default();
-    let style_reuse_text = read_utf8_lossy(&style_reuse_gate).unwrap_or_default();
-    let kind_template_text = read_utf8_lossy(&kind_template_gate).unwrap_or_default();
-    let ai_context_text = read_utf8_lossy(&ai_context_contract).unwrap_or_default();
-    let related_context_text = read_utf8_lossy(&related_code_context).unwrap_or_default();
-    let mount_text = read_utf8_lossy(&mount_audit).unwrap_or_default();
-    let mount_catalog_text = read_utf8_lossy(&mount_catalog).unwrap_or_default();
-    let syntax_safety_text = read_utf8_lossy(&syntax_safety_gate).unwrap_or_default();
-    let resource_resolution_text = read_utf8_lossy(&resource_resolution_gate).unwrap_or_default();
-    let text_alignment_text = read_utf8_lossy(&text_alignment_gate).unwrap_or_default();
-    let blocked_context_text = read_utf8_lossy(&blocked_context_gate).unwrap_or_default();
-    let unknown_blockers_text = read_utf8_lossy(&unknown_blockers_gate).unwrap_or_default();
-    let runtime_contract_text = read_utf8_lossy(&runtime_evidence_contract).unwrap_or_default();
-    let runtime_open_plan_text = read_utf8_lossy(&runtime_open_plan).unwrap_or_default();
+    let apply_text = try_read_utf8_lossy(&apply_report).unwrap_or_default();
+    let style_reuse_text = try_read_utf8_lossy(&style_reuse_gate).unwrap_or_default();
+    let kind_template_text = try_read_utf8_lossy(&kind_template_gate).unwrap_or_default();
+    let ai_context_text = try_read_utf8_lossy(&ai_context_contract).unwrap_or_default();
+    let related_context_text = try_read_utf8_lossy(&related_code_context).unwrap_or_default();
+    let mount_text = try_read_utf8_lossy(&mount_audit).unwrap_or_default();
+    let mount_catalog_text = try_read_utf8_lossy(&mount_catalog).unwrap_or_default();
+    let syntax_safety_text = try_read_utf8_lossy(&syntax_safety_gate).unwrap_or_default();
+    let resource_resolution_text =
+        try_read_utf8_lossy(&resource_resolution_gate).unwrap_or_default();
+    let text_alignment_text = try_read_utf8_lossy(&text_alignment_gate).unwrap_or_default();
+    let blocked_context_text = try_read_utf8_lossy(&blocked_context_gate).unwrap_or_default();
+    let unknown_blockers_text = try_read_utf8_lossy(&unknown_blockers_gate).unwrap_or_default();
+    let runtime_contract_text = try_read_utf8_lossy(&runtime_evidence_contract).unwrap_or_default();
+    let runtime_open_plan_text = try_read_utf8_lossy(&runtime_open_plan).unwrap_or_default();
     let apply_changed_files = if apply_text.is_empty() {
         Vec::new()
     } else {
@@ -1672,8 +1673,8 @@ pub fn gui_repair_loop_report_json(
     goal_gate: Option<&Path>,
     runtime_one_shot: Option<&Path>,
     playability_gate: Option<&Path>,
-) -> Result<String, String> {
-    let workflow_text = read_utf8_lossy(workflow_report)?;
+) -> EngineResult<String> {
+    let workflow_text = try_read_utf8_lossy(workflow_report)?;
     let ai_contract = workflow_dir.join("gui_ai_context_contract.json");
     let related_code_context = workflow_dir.join("gui_related_code_context.json");
     let blocked_context_gate = workflow_dir.join("gui_blocked_context_gate.json");
@@ -1741,11 +1742,11 @@ pub fn gui_repair_loop_report_json(
     repair_items.sort();
     repair_items.dedup();
 
-    let ai_contract_text = read_utf8_lossy(&ai_contract).unwrap_or_default();
-    let related_context_text = read_utf8_lossy(&related_code_context).unwrap_or_default();
-    let unknown_blockers_text = read_utf8_lossy(&unknown_blockers_gate).unwrap_or_default();
+    let ai_contract_text = try_read_utf8_lossy(&ai_contract).unwrap_or_default();
+    let related_context_text = try_read_utf8_lossy(&related_code_context).unwrap_or_default();
+    let unknown_blockers_text = try_read_utf8_lossy(&unknown_blockers_gate).unwrap_or_default();
     let resource_gate_text =
-        read_utf8_lossy(&workflow_dir.join("gui_resource_resolution_gate.json"))
+        try_read_utf8_lossy(&workflow_dir.join("gui_resource_resolution_gate.json"))
             .unwrap_or_default();
     let ai_contract_ready = ai_contract.is_file()
         && status_json_string_field(&ai_contract_text, "schema").as_deref()
@@ -1866,7 +1867,7 @@ pub(super) fn gui_repair_loop_source_report_json(
     required: bool,
 ) -> (String, bool) {
     let exists = path.is_file();
-    let text = read_utf8_lossy(path).unwrap_or_default();
+    let text = try_read_utf8_lossy(path).unwrap_or_default();
     let schema = if exists {
         status_json_string_field(&text, "schema").unwrap_or_else(|| "unknown".to_string())
     } else {
@@ -1997,7 +1998,7 @@ pub(super) fn gui_repair_loop_report_needs_repair(
 }
 
 pub(super) fn gui_repair_loop_collect_repair_items(id: &str, path: &Path, out: &mut Vec<String>) {
-    let Ok(text) = read_utf8_lossy(path) else {
+    let Ok(text) = try_read_utf8_lossy(path) else {
         out.push(gui_repair_loop_item_json(
             id,
             "missing_report",
@@ -4466,7 +4467,7 @@ pub struct GuiRequestSmokeSummary {
 }
 
 pub(super) fn gui_request_smoke_summary(apply_report: &Path) -> GuiRequestSmokeSummary {
-    let Ok(text) = read_utf8_lossy(apply_report) else {
+    let Ok(text) = try_read_utf8_lossy(apply_report) else {
         return GuiRequestSmokeSummary::default();
     };
     let changed_files = parse_json_string_array_field(&text, "changed_files")
@@ -4527,7 +4528,7 @@ pub fn write_gui_request_mount_catalog(
     reports: &[LargeModGuiPatternProfile],
     style_tokens: &GuiStyleTemplateTokens,
     code_index: &GameIndex,
-) -> Result<(), String> {
+) -> EngineResult<()> {
     let text = gui_request_mount_catalog_json(
         mod_root,
         game_root,
@@ -4536,7 +4537,7 @@ pub fn write_gui_request_mount_catalog(
         style_tokens,
         code_index,
     );
-    fs::write(output, text).map_err(|e| format!("write {}: {e}", output.display()))
+    crate::io_util::write_bytes(output, text)
 }
 
 pub(super) fn gui_request_mount_catalog_json(
@@ -4701,7 +4702,7 @@ pub fn write_gui_request_ai_context_contract(
     compiled: &GuiRequestCompiledIntent,
     apply_error: Option<&str>,
     ok: bool,
-) -> Result<(), String> {
+) -> EngineResult<()> {
     let text = gui_request_ai_context_contract_json(
         mod_root,
         game_root,
@@ -4715,7 +4716,7 @@ pub fn write_gui_request_ai_context_contract(
         apply_error,
         ok,
     );
-    fs::write(output, text).map_err(|e| format!("write {}: {e}", output.display()))
+    crate::io_util::write_bytes(output, text)
 }
 
 pub(super) fn gui_request_ai_context_contract_json(
@@ -4846,7 +4847,7 @@ pub fn write_gui_request_related_code_context(
     style_tokens: &GuiStyleTemplateTokens,
     apply_report: &Path,
     apply_error: Option<&str>,
-) -> Result<(), String> {
+) -> EngineResult<()> {
     let text = gui_request_related_code_context_json(
         request,
         compiled,
@@ -4855,7 +4856,7 @@ pub fn write_gui_request_related_code_context(
         apply_report,
         apply_error,
     );
-    fs::write(output, text).map_err(|e| format!("write {}: {e}", output.display()))
+    crate::io_util::write_bytes(output, text)
 }
 
 pub(super) fn gui_request_related_code_context_json(

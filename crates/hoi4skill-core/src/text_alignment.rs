@@ -45,9 +45,9 @@ impl TextAlignmentReport {
 pub fn text_alignment_report(
     mod_root: &Path,
     expected: Vec<ExpectedText>,
-) -> Result<TextAlignmentReport, String> {
+) -> EngineResult<TextAlignmentReport> {
     let actual = collect_mod_alignment_texts(mod_root)?;
-    match_texts(mod_root, expected, actual, &NeverCancel).map_err(|e| e.to_string())
+    match_texts(mod_root, expected, actual, &NeverCancel)
 }
 
 /// Match against project output only. A parent's text cannot satisfy a missing
@@ -312,13 +312,16 @@ pub fn dedupe_expected_texts(values: Vec<ExpectedText>) -> Vec<ExpectedText> {
 
 pub fn collect_mod_alignment_texts(
     mod_root: &Path,
-) -> Result<BTreeMap<String, Vec<TextHit>>, String> {
+) -> EngineResult<BTreeMap<String, Vec<TextHit>>> {
     if !mod_root.exists() {
-        return Err(format!("{}: path does not exist", mod_root.display()));
+        return Err(EngineError::Analysis(format!(
+            "{}: path does not exist",
+            mod_root.display()
+        )));
     }
     let fs = FsSourceOverlay::new(mod_root);
-    let view = SourceView::new(mod_root, &fs, &NeverCancel).map_err(|e| e.to_string())?;
-    alignment_texts(&view).map_err(|e| e.to_string())
+    let view = SourceView::new(mod_root, &fs, &NeverCancel)?;
+    alignment_texts(&view)
 }
 
 fn alignment_texts(view: &SourceView<'_>) -> EngineResult<BTreeMap<String, Vec<TextHit>>> {

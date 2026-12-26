@@ -22,10 +22,7 @@ pub fn country_setup_roots(
     roots
 }
 
-pub fn find_tag_matches(
-    roots: &[(&'static str, PathBuf)],
-    tag: &str,
-) -> Result<Vec<String>, String> {
+pub fn find_tag_matches(roots: &[(&'static str, PathBuf)], tag: &str) -> EngineResult<Vec<String>> {
     let needle = format!("{tag} =");
     find_text_matches(roots, &["common/country_tags"], &needle)
 }
@@ -33,7 +30,7 @@ pub fn find_tag_matches(
 pub fn find_country_file_matches(
     roots: &[(&'static str, PathBuf)],
     tag: &str,
-) -> Result<Vec<String>, String> {
+) -> EngineResult<Vec<String>> {
     let mut out = Vec::new();
     for (role, root) in roots {
         let dir = root.join("common").join("countries");
@@ -56,7 +53,7 @@ pub fn find_country_file_matches(
 pub fn find_history_country_matches(
     roots: &[(&'static str, PathBuf)],
     tag: &str,
-) -> Result<Vec<String>, String> {
+) -> EngineResult<Vec<String>> {
     let mut out = Vec::new();
     for (role, root) in roots {
         let dir = root.join("history").join("countries");
@@ -80,7 +77,7 @@ fn find_text_matches(
     roots: &[(&'static str, PathBuf)],
     dirs: &[&str],
     needle: &str,
-) -> Result<Vec<String>, String> {
+) -> EngineResult<Vec<String>> {
     let mut out = Vec::new();
     for (role, root) in roots {
         for dir in dirs {
@@ -92,7 +89,7 @@ fn find_text_matches(
                 if file.extension().and_then(OsStr::to_str) != Some("txt") {
                     continue;
                 }
-                if read_utf8_lossy(&file)?.contains(needle) {
+                if try_read_utf8_lossy(&file)?.contains(needle) {
                     out.push(format!("{role}:{}", relative_slash_path(root, &file)));
                 }
             }

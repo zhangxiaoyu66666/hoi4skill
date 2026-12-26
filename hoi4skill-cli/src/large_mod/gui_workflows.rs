@@ -778,7 +778,7 @@ pub(super) fn gui_runtime_one_shot_report_path(
 ) -> Result<PathBuf, String> {
     for key in keys {
         if let Some(value) = value(map, key) {
-            return normalize_path(value);
+            return normalize_path(value).map_err(String::from);
         }
     }
     Ok(output_dir.join(default_relative))

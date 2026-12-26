@@ -47,7 +47,7 @@ pub fn collect_common_definition_matches(
     common_dir: &str,
     id: &str,
     value_keys: &[&str],
-) -> Result<Vec<SymbolMatch>, String> {
+) -> EngineResult<Vec<SymbolMatch>> {
     let mut matches = Vec::new();
     for source in roots {
         let dir = source.root.join("common").join(common_dir);
@@ -58,7 +58,7 @@ pub fn collect_common_definition_matches(
             if file.extension().and_then(OsStr::to_str) != Some("txt") {
                 continue;
             }
-            let text = read_utf8_lossy(&file)?;
+            let text = try_read_utf8_lossy(&file)?;
             for (idx, line) in text.lines().enumerate() {
                 let code = line.split('#').next().unwrap_or("").trim();
                 let direct_key_match = assignment_key(code) == Some(id);
@@ -186,7 +186,7 @@ pub fn common_writer_rollback_markdown(input: &Path, changed_files: &[String]) -
 pub fn collect_on_action_matches(
     roots: &[SourceRoot],
     on_action: &str,
-) -> Result<Vec<SymbolMatch>, String> {
+) -> EngineResult<Vec<SymbolMatch>> {
     let mut matches = Vec::new();
     for source in roots {
         let dir = source.root.join("common").join("on_actions");
@@ -197,7 +197,7 @@ pub fn collect_on_action_matches(
             if file.extension().and_then(OsStr::to_str) != Some("txt") {
                 continue;
             }
-            let text = read_utf8_lossy(&file)?;
+            let text = try_read_utf8_lossy(&file)?;
             for (idx, line) in text.lines().enumerate() {
                 let code = line.split('#').next().unwrap_or("").trim();
                 if assignment_key(code) == Some(on_action) {
@@ -217,7 +217,7 @@ pub fn collect_on_action_matches(
 pub fn collect_event_id_matches(
     roots: &[SourceRoot],
     event: &str,
-) -> Result<Vec<SymbolMatch>, String> {
+) -> EngineResult<Vec<SymbolMatch>> {
     let mut matches = Vec::new();
     for source in roots {
         let dir = source.root.join("events");
@@ -228,7 +228,7 @@ pub fn collect_event_id_matches(
             if file.extension().and_then(OsStr::to_str) != Some("txt") {
                 continue;
             }
-            let text = read_utf8_lossy(&file)?;
+            let text = try_read_utf8_lossy(&file)?;
             for (idx, line) in text.lines().enumerate() {
                 let code = line.split('#').next().unwrap_or("").trim();
                 if assignment_value(code, "id")
@@ -607,7 +607,7 @@ pub fn common_writer_registry_specs() -> Vec<CommonWriterRegistrySpec> {
 pub fn common_writer_registry_row(
     spec: &CommonWriterRegistrySpec,
     roots: &[SourceRoot],
-) -> Result<CommonWriterRegistryRow, String> {
+) -> EngineResult<CommonWriterRegistryRow> {
     let mut observations = Vec::new();
     for root in roots {
         let dir = root.root.join("common").join(spec.common_dir);

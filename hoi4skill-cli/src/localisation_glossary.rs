@@ -5,7 +5,7 @@ pub(crate) fn localisation_glossary_path(
     mod_root: Option<&Path>,
 ) -> Result<Option<PathBuf>, String> {
     if let Some(raw) = value(map, "glossary") {
-        return normalize_path(raw).map(Some);
+        return normalize_path(raw).map(Some).map_err(String::from);
     }
     Ok(mod_root.map(|root| root.join(DEFAULT_LOCALISATION_GLOSSARY)))
 }

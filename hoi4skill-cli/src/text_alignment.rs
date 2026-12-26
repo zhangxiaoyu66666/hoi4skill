@@ -68,7 +68,7 @@ pub(crate) fn text_alignment_report_from_args(
             format!("explicit --expect-text `{text}`"),
         );
     }
-    text_alignment_report(mod_root, expected)
+    text_alignment_report(mod_root, expected).map_err(String::from)
 }
 
 pub(crate) fn expected_texts_from_path(

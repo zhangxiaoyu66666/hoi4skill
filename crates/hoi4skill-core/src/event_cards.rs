@@ -8,7 +8,7 @@ pub fn enforce_strict_event_card_gate_with_options(
     options: ValidationOptions,
     cards: &[Card],
     game_index: Option<&GameIndex>,
-) -> Result<(), String> {
+) -> EngineResult<()> {
     enforce_strict_event_card_gate_with_options_and_chain(options, cards, game_index, None, None)
 }
 
@@ -18,14 +18,14 @@ pub fn enforce_strict_event_card_gate_with_options_and_chain(
     game_index: Option<&GameIndex>,
     chain_index: Option<&EventChainIndex>,
     planned_ids: Option<&[PlannedEventId]>,
-) -> Result<(), String> {
+) -> EngineResult<()> {
     if !options.strict_code_index {
         return Ok(());
     }
     if game_index.is_none() {
-        return Err(
+        return Err(EngineError::Analysis(
             "strict event-card generation requires --game-root before writing files".to_string(),
-        );
+        ));
     }
     let fallback_planned_ids;
     let fallback_chain_index;
@@ -314,10 +314,10 @@ pub fn enforce_strict_event_card_gate_with_options_and_chain(
     if errors.is_empty() {
         Ok(())
     } else {
-        Err(format!(
+        Err(EngineError::Analysis(format!(
             "strict event-card generation blocked unresolved AI mappings:\n{}",
             errors.join("\n")
-        ))
+        )))
     }
 }
 
@@ -327,11 +327,10 @@ pub fn apply_event_cards_to_mod_with_index(
     tag: &str,
     prefix: &str,
     game_index: Option<&GameIndex>,
-) -> Result<Vec<PathBuf>, String> {
+) -> EngineResult<Vec<PathBuf>> {
     let mut draft = Draft::disk(mod_root);
-    plan_event_cards_in(&mut draft, mod_root, cards, tag, prefix, game_index)
-        .map_err(|e| e.to_string())?;
-    draft.commit().map_err(|e| e.to_string())
+    plan_event_cards_in(&mut draft, mod_root, cards, tag, prefix, game_index)?;
+    draft.commit()
 }
 
 pub fn plan_event_cards(
@@ -534,9 +533,9 @@ pub struct EventBlockWrite {
 
 pub fn scan_event_namespace_targets(
     mod_root: &Path,
-) -> Result<BTreeMap<String, EventNamespaceTarget>, String> {
+) -> EngineResult<BTreeMap<String, EventNamespaceTarget>> {
     let mut draft = Draft::disk(mod_root);
-    scan_event_namespace_targets_in(&mut draft, mod_root).map_err(|e| e.to_string())
+    scan_event_namespace_targets_in(&mut draft, mod_root)
 }
 
 pub(crate) fn scan_event_namespace_targets_in(
@@ -589,9 +588,9 @@ pub(crate) fn scan_event_namespace_targets_in(
     Ok(targets)
 }
 
-pub fn scan_existing_event_card_ids(mod_root: &Path) -> Result<BTreeMap<String, String>, String> {
+pub fn scan_existing_event_card_ids(mod_root: &Path) -> EngineResult<BTreeMap<String, String>> {
     let mut draft = Draft::disk(mod_root);
-    scan_existing_event_card_ids_in(&mut draft, mod_root).map_err(|e| e.to_string())
+    scan_existing_event_card_ids_in(&mut draft, mod_root)
 }
 
 pub(crate) fn scan_existing_event_card_ids_in(
@@ -630,9 +629,9 @@ pub(crate) fn scan_existing_event_card_ids_in(
 
 pub fn scan_existing_event_card_source_ids(
     mod_root: &Path,
-) -> Result<BTreeMap<String, String>, String> {
+) -> EngineResult<BTreeMap<String, String>> {
     let mut draft = Draft::disk(mod_root);
-    scan_existing_event_card_source_ids_in(&mut draft, mod_root).map_err(|e| e.to_string())
+    scan_existing_event_card_source_ids_in(&mut draft, mod_root)
 }
 
 pub(crate) fn scan_existing_event_card_source_ids_in(
@@ -669,9 +668,9 @@ pub(crate) fn scan_existing_event_card_source_ids_in(
     Ok(ids)
 }
 
-pub fn scan_existing_event_id_types(mod_root: &Path) -> Result<BTreeMap<String, String>, String> {
+pub fn scan_existing_event_id_types(mod_root: &Path) -> EngineResult<BTreeMap<String, String>> {
     let mut draft = Draft::disk(mod_root);
-    scan_existing_event_id_types_in(&mut draft, mod_root).map_err(|e| e.to_string())
+    scan_existing_event_id_types_in(&mut draft, mod_root)
 }
 
 /// Only root declarations reserve IDs. A nested event call is a reference.
@@ -822,7 +821,7 @@ pub fn plan_event_card_ids(
     namespace_targets: &BTreeMap<String, EventNamespaceTarget>,
     existing_fingerprint_ids: &BTreeMap<String, String>,
     existing_source_ids: &BTreeMap<String, String>,
-) -> Result<Vec<PlannedEventId>, String> {
+) -> EngineResult<Vec<PlannedEventId>> {
     let mut counters = namespace_targets
         .iter()
         .map(|(namespace, target)| (namespace.clone(), target.max_id))
@@ -849,9 +848,9 @@ pub fn plan_event_card_ids(
             let counter = counters.entry(namespace.clone()).or_insert(0);
             *counter += 1;
             if *counter > event_id_max {
-                return Err(format!(
+                return Err(EngineError::Analysis(format!(
                     "namespace {namespace} has reached event id limit {event_id_max}"
-                ));
+                )));
             }
             Ok(PlannedEventId {
                 event_id: format!("{}.{}", namespace, counter),
@@ -865,7 +864,7 @@ pub fn build_event_chain_index_for_mod(
     mod_root: &Path,
     cards: &[Card],
     prefix: &str,
-) -> Result<EventChainIndex, String> {
+) -> EngineResult<EventChainIndex> {
     Ok(build_event_chain_index_for_mod_with_ids(mod_root, cards, prefix)?.0)
 }
 
@@ -873,7 +872,7 @@ pub fn build_event_chain_index_for_mod_with_ids(
     mod_root: &Path,
     cards: &[Card],
     prefix: &str,
-) -> Result<(EventChainIndex, Vec<PlannedEventId>), String> {
+) -> EngineResult<(EventChainIndex, Vec<PlannedEventId>)> {
     let namespace_targets = scan_event_namespace_targets(mod_root)?;
     let existing_fingerprint_ids = scan_existing_event_card_ids(mod_root)?;
     let existing_event_id_types = scan_existing_event_id_types(mod_root)?;
@@ -2831,7 +2830,7 @@ pub fn insert_event_localisation_with_index(
     event_id: &str,
     loc_entries: &mut BTreeMap<String, String>,
     game_index: Option<&GameIndex>,
-) -> Result<(), String> {
+) -> EngineResult<()> {
     loc_entries.insert(
         format!("{event_id}.t"),
         compile_event_localisation_text(
@@ -2867,7 +2866,7 @@ pub fn insert_event_localisation_with_index(
 pub fn compile_event_localisation_text(
     value: String,
     game_index: Option<&GameIndex>,
-) -> Result<String, String> {
+) -> EngineResult<String> {
     if let Some(game_index) = game_index {
         compile_author_localisation_placeholders_with_index(&value, game_index)
     } else {

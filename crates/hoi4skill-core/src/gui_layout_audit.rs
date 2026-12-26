@@ -31,7 +31,7 @@ pub struct GuiLayoutFinding {
 pub fn audit_gui_layout(
     root: &Path,
     runtime_log: Option<&Path>,
-) -> Result<Vec<GuiLayoutFinding>, String> {
+) -> EngineResult<Vec<GuiLayoutFinding>> {
     let mut findings = Vec::new();
     let interface_root = root.join("interface");
     if interface_root.is_dir() {
@@ -44,7 +44,7 @@ pub fn audit_gui_layout(
                 continue;
             }
             let relative = relative_slash_path(root, &file);
-            let text = strip_comments(&read_utf8_lossy(&file)?);
+            let text = strip_comments(&try_read_utf8_lossy(&file)?);
             let roots = parse_layout_nodes(&text);
             for node in &roots {
                 collect_static_bounds_findings(node, None, &relative, &mut findings);
@@ -54,7 +54,7 @@ pub fn audit_gui_layout(
     }
     collect_building_order_hazards(root, &mut findings)?;
     if let Some(runtime_log) = runtime_log {
-        let text = read_utf8_lossy(runtime_log)?;
+        let text = try_read_utf8_lossy(runtime_log)?;
         collect_runtime_clipping_findings(&text, runtime_log, &mut findings);
     }
     findings.sort_by(|left, right| {
@@ -260,7 +260,7 @@ fn explicit_bounds_violation(child: &LayoutNode, parent: &LayoutNode) -> Option<
 fn collect_building_order_hazards(
     root: &Path,
     findings: &mut Vec<GuiLayoutFinding>,
-) -> Result<(), String> {
+) -> EngineResult<()> {
     let buildings_root = root.join("common").join("buildings");
     if !buildings_root.is_dir() {
         return Ok(());
@@ -271,7 +271,7 @@ fn collect_building_order_hazards(
             continue;
         }
         let relative = relative_slash_path(root, &file);
-        let text = strip_comments(&read_utf8_lossy(&file)?);
+        let text = strip_comments(&try_read_utf8_lossy(&file)?);
         collect_shares_slots_entries(&text, &relative, &mut shares_slots_entries);
     }
     if shares_slots_entries.is_empty() {
@@ -281,7 +281,7 @@ fn collect_building_order_hazards(
     if !gui.is_file() {
         return Ok(());
     }
-    let text = read_utf8_lossy(&gui)?;
+    let text = try_read_utf8_lossy(&gui)?;
     let has_fixed_overlay = blocks_named(&text, "containerWindowType")
         .into_iter()
         .any(|block| {

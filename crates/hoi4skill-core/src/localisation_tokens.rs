@@ -78,7 +78,7 @@ pub fn compile_author_localisation_placeholders_without_index(value: &str) -> St
 pub fn compile_author_localisation_placeholders_with_index(
     value: &str,
     index: &GameIndex,
-) -> Result<String, String> {
+) -> EngineResult<String> {
     let chars = value.char_indices().collect::<Vec<_>>();
     let mut out = String::with_capacity(value.len());
     let mut cursor = 0usize;
@@ -91,9 +91,9 @@ pub fn compile_author_localisation_placeholders_with_index(
         }
         out.push_str(&value[cursor..start]);
         let Some(end_i) = find_author_placeholder_end(&chars, i) else {
-            return Err(
+            return Err(EngineError::Analysis(
                 "authoring placeholder starts with `【` but has no closing `】`".to_string(),
-            );
+            ));
         };
         let body_start = start + '【'.len_utf8();
         let body_end = chars[end_i].0;
@@ -116,9 +116,9 @@ pub fn compile_author_localisation_placeholders_with_index(
         {
             out.push_str(&replacement);
         } else {
-            return Err(format!(
+            return Err(EngineError::Analysis(format!(
                 "authoring placeholder `{placeholder}` has no built-in HOI4 mapping and no unique country localisation match; use a known scope placeholder like `【对方领导人】`, a scripted localisation token like `[ROOT.GetLeader]`, or add an indexed country localisation entry"
-            ));
+            )));
         }
         cursor = body_end + '】'.len_utf8();
         i = end_i + 1;
@@ -189,7 +189,7 @@ pub fn country_author_placeholder_replacement(
     name: &str,
     placeholder: &str,
     index: &GameIndex,
-) -> Result<Option<String>, String> {
+) -> EngineResult<Option<String>> {
     let (country_name, accessor) =
         author_placeholder_country_accessor(name).unwrap_or((name.trim(), "GetName"));
     if country_name.is_empty() {
@@ -199,10 +199,10 @@ pub fn country_author_placeholder_replacement(
         return Ok(None);
     };
     if tags.len() != 1 {
-        return Err(format!(
+        return Err(EngineError::Analysis(format!(
             "authoring placeholder `{placeholder}` matches multiple country tags for `{country_name}`: {}; provide an explicit scripted localisation token",
             tags.iter().cloned().collect::<Vec<_>>().join(", ")
-        ));
+        )));
     }
     let tag = tags.iter().next().expect("checked one tag");
     Ok(Some(format!("[{tag}.{accessor}]")))
@@ -212,7 +212,7 @@ pub fn icon_author_placeholder_replacement(
     name: &str,
     placeholder: &str,
     index: &GameIndex,
-) -> Result<Option<String>, String> {
+) -> EngineResult<Option<String>> {
     let Some(icon_name) = author_placeholder_icon_name(name) else {
         return Ok(None);
     };
@@ -224,20 +224,20 @@ pub fn icon_author_placeholder_replacement(
         if indexed_localisation_icon_exists(explicit, index) {
             return Ok(Some(format!("£{explicit}")));
         }
-        return Err(format!(
+        return Err(EngineError::Analysis(format!(
             "authoring placeholder `{placeholder}` references icon `{explicit}`, but that sprite was not found in the indexed interface/*.gfx files"
-        ));
+        )));
     }
     let Some(icons) = index.localisation_icon_names.get(icon_name) else {
-        return Err(format!(
+        return Err(EngineError::Analysis(format!(
             "authoring placeholder `{placeholder}` asks for icon `{icon_name}`, but no matching localisation icon was found in indexed localisation. Ask the user whether this concept has an existing icon; if yes, provide it as an explicit placeholder like `【GFX_xxx图标】`. If not, register or add the icon first, then rerun with --game-root/--mod-path so it can be indexed"
-        ));
+        )));
     };
     if icons.len() != 1 {
-        return Err(format!(
+        return Err(EngineError::Analysis(format!(
             "authoring placeholder `{placeholder}` matches multiple localisation icons for `{icon_name}`: {}; provide an explicit icon token like `【GFX_xxx图标】`",
             icons.iter().cloned().collect::<Vec<_>>().join(", ")
-        ));
+        )));
     }
     let icon = icons.iter().next().expect("checked one icon");
     Ok(Some(format!("£{icon}")))
@@ -490,6 +490,7 @@ pub fn author_placeholder_resolution_json(
                     question = Some(q);
                 }
                 Err(err) => {
+                    let err = err.to_string();
                     status = "question_required".to_string();
                     question = Some(author_placeholder_error_question(
                         name,
@@ -500,6 +501,7 @@ pub fn author_placeholder_resolution_json(
                 }
             },
             Err(err) => {
+                let err = err.to_string();
                 status = "question_required".to_string();
                 question = Some(author_placeholder_error_question(
                     name,
@@ -667,15 +669,15 @@ pub fn author_placeholder_error_question(name: &str, placeholder: &str, err: &st
     format!("{err}。请补充明确映射后重新运行。")
 }
 
-pub fn collect_localisation_token_files(input: &Path) -> Result<Vec<PathBuf>, String> {
+pub fn collect_localisation_token_files(input: &Path) -> EngineResult<Vec<PathBuf>> {
     if input.is_file() {
         return Ok(vec![input.to_path_buf()]);
     }
     if !input.exists() {
-        return Err(format!(
+        return Err(EngineError::Analysis(format!(
             "localisation input does not exist: {}",
             input.display()
-        ));
+        )));
     }
     let mut files = collect_files(input)?
         .into_iter()
@@ -687,10 +689,10 @@ pub fn collect_localisation_token_files(input: &Path) -> Result<Vec<PathBuf>, St
 
 pub fn collect_localisation_token_entries(
     input: &Path,
-) -> Result<BTreeMap<String, LocalisationTokenEntry>, String> {
+) -> EngineResult<BTreeMap<String, LocalisationTokenEntry>> {
     let mut entries = BTreeMap::new();
     for file in collect_localisation_token_files(input)? {
-        let text = read_utf8_lossy(&file)?;
+        let text = try_read_utf8_lossy(&file)?;
         for (line_no, line) in text.lines().enumerate() {
             let Some((key, value)) = parse_localisation_line(line) else {
                 continue;
@@ -712,7 +714,7 @@ pub fn localisation_token_check_json(
     source: &Path,
     translated: &Path,
     max_items: usize,
-) -> Result<LocalisationTokenCheckReport, String> {
+) -> EngineResult<LocalisationTokenCheckReport> {
     let source_entries = collect_localisation_token_entries(source)?;
     let translated_entries = collect_localisation_token_entries(translated)?;
     let mut mismatches = Vec::new();
@@ -787,12 +789,12 @@ pub fn localisation_token_report_json(
     input: &Path,
     files: &[PathBuf],
     max_items: usize,
-) -> Result<String, String> {
+) -> EngineResult<String> {
     let mut entries = Vec::new();
     let mut token_count = 0usize;
     let mut issue_count = 0usize;
     for file in files {
-        let text = read_utf8_lossy(file)?;
+        let text = try_read_utf8_lossy(file)?;
         for (line_no, line) in text.lines().enumerate() {
             let Some((key, value)) = parse_localisation_line(line) else {
                 continue;

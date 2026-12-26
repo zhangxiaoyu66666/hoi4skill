@@ -23,7 +23,7 @@ pub struct ParsedBlock {
     pub depth: usize,
 }
 
-pub fn default_clausewitz_library_path() -> Result<PathBuf, String> {
+pub fn default_clausewitz_library_path() -> EngineResult<PathBuf> {
     if let Some(local) = env::var_os("LOCALAPPDATA") {
         return Ok(PathBuf::from(local)
             .join("hoi4skill")
@@ -45,7 +45,7 @@ pub fn ensure_clausewitz_libraries(
     game_root: &Path,
     code_mod_roots: &[PathBuf],
     requested_path: Option<&Path>,
-) -> Result<Vec<PathBuf>, String> {
+) -> EngineResult<Vec<PathBuf>> {
     let path = requested_path
         .map(Path::to_path_buf)
         .unwrap_or(default_clausewitz_library_path()?);
@@ -55,7 +55,7 @@ pub fn ensure_clausewitz_libraries(
         && path.join("index.tsv").is_file()
         && path.join("snippets.dat").is_file()
         && {
-            let manifest = read_utf8_lossy(&path.join("manifest.json"))?;
+            let manifest = try_read_utf8_lossy(&path.join("manifest.json"))?;
             manifest.contains(&format!(
                 "\"source_fingerprint\": {}",
                 json_str(&fingerprint)
@@ -82,12 +82,12 @@ pub fn ensure_clausewitz_libraries(
     Ok(libraries)
 }
 
-fn ensure_library_at(roots: &[PathBuf], path: &Path) -> Result<(), String> {
+fn ensure_library_at(roots: &[PathBuf], path: &Path) -> EngineResult<()> {
     let fingerprint = clausewitz_library_fingerprint(roots);
     if path.join("manifest.json").is_file()
         && path.join("index.tsv").is_file()
         && path.join("snippets.dat").is_file()
-        && read_utf8_lossy(&path.join("manifest.json"))?.contains(&format!(
+        && try_read_utf8_lossy(&path.join("manifest.json"))?.contains(&format!(
             "\"source_fingerprint\": {}",
             json_str(&fingerprint)
         ))
@@ -116,11 +116,11 @@ pub fn request_explicitly_loads_mod_code(text: &str) -> bool {
     names_mod && requests_code_reference
 }
 
-pub fn enforce_mod_code_request(request: &str, roots: &[PathBuf]) -> Result<(), String> {
+pub fn enforce_mod_code_request(request: &str, roots: &[PathBuf]) -> EngineResult<()> {
     if roots.is_empty() || request_explicitly_loads_mod_code(request) {
         return Ok(());
     }
-    Err("mod code loading is forbidden unless the user's literal request explicitly asks to load, reference, or imitate a specific mod's code; --mod-path alone is dependency evidence, not code-library authorization".to_string())
+    Err(EngineError::Analysis("mod code loading is forbidden unless the user's literal request explicitly asks to load, reference, or imitate a specific mod's code; --mod-path alone is dependency evidence, not code-library authorization".to_string()))
 }
 
 pub fn mod_overlay_library_path(base: &Path, roots: &[PathBuf]) -> PathBuf {
@@ -136,7 +136,7 @@ pub fn mod_overlay_library_path(base: &Path, roots: &[PathBuf]) -> PathBuf {
         .join(format!("{hash:016x}"))
 }
 
-pub fn build_clausewitz_library(roots: &[PathBuf], output: &Path) -> Result<usize, String> {
+pub fn build_clausewitz_library(roots: &[PathBuf], output: &Path) -> EngineResult<usize> {
     build_clausewitz_library_with_options(roots, output, LayeredScanOptions::effective())
 }
 
@@ -144,7 +144,7 @@ pub fn build_clausewitz_library_with_options(
     roots: &[PathBuf],
     output: &Path,
     scan_options: LayeredScanOptions,
-) -> Result<usize, String> {
+) -> EngineResult<usize> {
     if output.exists() {
         let known_library = output.join("manifest.json").is_file()
             && output.join("index.tsv").is_file()
@@ -155,10 +155,10 @@ pub fn build_clausewitz_library_with_options(
             .next()
             .is_none();
         if !known_library && !empty_directory {
-            return Err(format!(
+            return Err(EngineError::Analysis(format!(
                 "refusing to replace non-library directory {}; choose an empty output directory",
                 output.display()
-            ));
+            )));
         }
         fs::remove_dir_all(output)
             .map_err(|e| format!("replace Clausewitz library {}: {e}", output.display()))?;
@@ -170,10 +170,10 @@ pub fn build_clausewitz_library_with_options(
     let mut examples = Vec::new();
     for (layer_index, root) in plan.roots().into_iter().enumerate() {
         if !root.is_dir() {
-            return Err(format!(
+            return Err(EngineError::Analysis(format!(
                 "{}: indexed root is not a directory",
                 root.display()
-            ));
+            )));
         }
         collect_clausewitz_examples_for_layer(&plan, layer_index, &mut examples)?;
     }
@@ -239,7 +239,7 @@ pub fn build_clausewitz_library_with_options(
     Ok(examples.len())
 }
 
-pub fn build_empty_clausewitz_library(roots: &[PathBuf], output: &Path) -> Result<usize, String> {
+pub fn build_empty_clausewitz_library(roots: &[PathBuf], output: &Path) -> EngineResult<usize> {
     if output.exists() {
         let known_library = output.join("manifest.json").is_file()
             && output.join("index.tsv").is_file()
@@ -250,10 +250,10 @@ pub fn build_empty_clausewitz_library(roots: &[PathBuf], output: &Path) -> Resul
             .next()
             .is_none();
         if !known_library && !empty_directory {
-            return Err(format!(
+            return Err(EngineError::Analysis(format!(
                 "refusing to replace non-library directory {}; choose an empty output directory",
                 output.display()
-            ));
+            )));
         }
         fs::remove_dir_all(output)
             .map_err(|e| format!("replace Clausewitz library {}: {e}", output.display()))?;
@@ -328,9 +328,9 @@ pub fn query_clausewitz_library(
     query: &str,
     system: Option<&str>,
     max_results: usize,
-) -> Result<Vec<ClausewitzExample>, String> {
+) -> EngineResult<Vec<ClausewitzExample>> {
     let index_path = library.join("index.tsv");
-    let index = read_utf8_lossy(&index_path)?;
+    let index = try_read_utf8_lossy(&index_path)?;
     let terms = expanded_query_terms(query);
     let requested_system = system.map(normalize_system_name);
     let mut ranked = Vec::new();
@@ -393,7 +393,7 @@ pub fn query_clausewitz_libraries(
     query: &str,
     system: Option<&str>,
     max_results: usize,
-) -> Result<Vec<ClausewitzExample>, String> {
+) -> EngineResult<Vec<ClausewitzExample>> {
     let mut examples = Vec::new();
     for library in libraries {
         for example in query_clausewitz_library(library, query, system, max_results)? {
@@ -412,7 +412,7 @@ pub fn query_clausewitz_libraries(
     Ok(examples)
 }
 
-fn read_clausewitz_snippet(library: &Path, offset: u64, length: usize) -> Result<String, String> {
+fn read_clausewitz_snippet(library: &Path, offset: u64, length: usize) -> EngineResult<String> {
     let path = library.join("snippets.dat");
     let mut file = fs::File::open(&path).map_err(|e| format!("open {}: {e}", path.display()))?;
     file.seek(SeekFrom::Start(offset))
@@ -453,7 +453,7 @@ pub fn render_retrieved_clausewitz_context(
     libraries: &[PathBuf],
     query: &str,
     authorized_systems: &[String],
-) -> Result<String, String> {
+) -> EngineResult<String> {
     let mut systems = authorized_systems
         .iter()
         .filter_map(|system| match system.as_str() {
@@ -509,7 +509,7 @@ fn collect_clausewitz_examples_for_layer(
     plan: &LayeredSourcePlan,
     layer_index: usize,
     out: &mut Vec<ClausewitzExample>,
-) -> Result<(), String> {
+) -> EngineResult<()> {
     let root = &plan.layers()[layer_index].root;
     for (relative, system) in [
         ("common/national_focus", "focus"),
@@ -533,7 +533,7 @@ fn collect_clausewitz_examples_for_layer(
             if !matches!(extension.as_str(), "txt" | "gfx") {
                 continue;
             }
-            let text = read_utf8_lossy(&file)?;
+            let text = try_read_utf8_lossy(&file)?;
             let root_label = root
                 .file_name()
                 .and_then(OsStr::to_str)

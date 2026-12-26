@@ -43,6 +43,7 @@ pub(super) fn large_mod_production_evidence_refresh_json(
     let capability_result = capability_json.and_then(|json| {
         fs::write(&capability_path, json)
             .map_err(|e| format!("write {}: {e}", capability_path.display()))
+            .map_err(hoi4skill_core::EngineError::from)
     });
     steps.push(large_mod_production_evidence_step_json(
         "capability_audit",
@@ -59,7 +60,9 @@ pub(super) fn large_mod_production_evidence_refresh_json(
         mod_root,
     );
     let content_result = content_json.and_then(|json| {
-        fs::write(&content_path, json).map_err(|e| format!("write {}: {e}", content_path.display()))
+        fs::write(&content_path, json)
+            .map_err(|e| format!("write {}: {e}", content_path.display()))
+            .map_err(hoi4skill_core::EngineError::from)
     });
     steps.push(large_mod_production_evidence_step_json(
         "content_audit",
@@ -77,7 +80,7 @@ pub(super) fn large_mod_production_evidence_refresh_json(
         "ownership_map",
         &ownership_path,
         "large-mod-ownership-map",
-        ownership_result,
+        ownership_result.map_err(hoi4skill_core::EngineError::from),
     ));
 
     let dependency_path = hoi4skill_dir.join("dependency_graph.json");
@@ -89,7 +92,7 @@ pub(super) fn large_mod_production_evidence_refresh_json(
         "dependency_graph",
         &dependency_path,
         "large-mod-dependency-graph",
-        dependency_result,
+        dependency_result.map_err(hoi4skill_core::EngineError::from),
     ));
 
     let readiness_path = hoi4skill_dir.join("readiness.json");
@@ -101,7 +104,7 @@ pub(super) fn large_mod_production_evidence_refresh_json(
         "readiness",
         &readiness_path,
         "work-package-readiness",
-        readiness_result,
+        readiness_result.map_err(hoi4skill_core::EngineError::from),
     ));
 
     let package_context_path = hoi4skill_dir.join("package_context_refresh.json");
@@ -115,7 +118,7 @@ pub(super) fn large_mod_production_evidence_refresh_json(
         "package_context_refresh",
         &package_context_path,
         "large-mod-package-context-refresh",
-        package_context_result,
+        package_context_result.map_err(hoi4skill_core::EngineError::from),
     ));
 
     let ai_context_contract_path = hoi4skill_dir.join("ai_context_contract.json");
@@ -129,7 +132,7 @@ pub(super) fn large_mod_production_evidence_refresh_json(
         "ai_context_contract",
         &ai_context_contract_path,
         "large-mod-ai-context-contract",
-        ai_context_contract_result,
+        ai_context_contract_result.map_err(hoi4skill_core::EngineError::from),
     ));
 
     let validation_changed_paths =
@@ -152,7 +155,7 @@ pub(super) fn large_mod_production_evidence_refresh_json(
             "changed_scope",
             &changed_scope_path,
             "identify-work-packages --changed-only-scope",
-            changed_scope_result,
+            changed_scope_result.map_err(hoi4skill_core::EngineError::from),
         ));
         for package_id in affected_country_packages {
             let sample_path = hoi4skill_dir.join(format!("sample_acceptance_{package_id}.json"));
@@ -176,7 +179,8 @@ pub(super) fn large_mod_production_evidence_refresh_json(
                 &format!("sample_acceptance_{package_id}"),
                 &sample_path,
                 "large-mod-sample-acceptance --check-written",
-                cmd_large_mod_sample_acceptance(&sample_args),
+                cmd_large_mod_sample_acceptance(&sample_args)
+                    .map_err(hoi4skill_core::EngineError::from),
             ));
         }
     }
@@ -197,7 +201,7 @@ pub(super) fn large_mod_production_evidence_refresh_json(
             } else {
                 "loc-audit --changed-only"
             },
-            cmd_loc_audit(&loc_args),
+            cmd_loc_audit(&loc_args).map_err(hoi4skill_core::EngineError::from),
         ));
 
         let gfx_path = hoi4skill_dir.join("gfx_audit.json");
@@ -215,7 +219,7 @@ pub(super) fn large_mod_production_evidence_refresh_json(
             } else {
                 "gfx-audit --changed-only"
             },
-            cmd_gfx_audit(&gfx_args),
+            cmd_gfx_audit(&gfx_args).map_err(hoi4skill_core::EngineError::from),
         ));
 
         let logic_path = hoi4skill_dir.join("logic_audit.json");
@@ -233,7 +237,7 @@ pub(super) fn large_mod_production_evidence_refresh_json(
             } else {
                 "logic-audit --changed-only"
             },
-            cmd_logic_audit(&logic_args),
+            cmd_logic_audit(&logic_args).map_err(hoi4skill_core::EngineError::from),
         ));
     }
 
@@ -264,7 +268,7 @@ pub(super) fn large_mod_production_evidence_refresh_json(
             ];
             cmd_check_text_alignment(&text_args)
         } else {
-            write_empty_text_alignment_report(mod_root, &text_alignment_path)
+            write_empty_text_alignment_report(mod_root, &text_alignment_path).map_err(String::from)
         };
         steps.push(large_mod_production_evidence_step_json(
             "text_alignment",
@@ -276,7 +280,7 @@ pub(super) fn large_mod_production_evidence_refresh_json(
             } else {
                 "check-text-alignment --no-user-text-for-changed-only"
             },
-            text_result,
+            text_result.map_err(hoi4skill_core::EngineError::from),
         ));
     }
     if let Some(game_root) = value(map, "game-root") {
@@ -300,14 +304,14 @@ pub(super) fn large_mod_production_evidence_refresh_json(
                 "validation_baseline",
                 &validation_baseline_path,
                 "validation-baseline --strict-code-index",
-                cmd_validation_baseline(&baseline_args),
+                cmd_validation_baseline(&baseline_args).map_err(hoi4skill_core::EngineError::from),
             ));
         } else if !validation_baseline_path.exists() {
             steps.push(large_mod_production_evidence_step_json(
                 "validation_baseline",
                 &validation_baseline_path,
                 "validation-baseline --strict-code-index",
-                Err("missing pre-change validation baseline; run large-mod-production-evidence-refresh before AI writes, or run validation-baseline before changed-only evidence".to_string()),
+                Err("missing pre-change validation baseline; run large-mod-production-evidence-refresh before AI writes, or run validation-baseline before changed-only evidence".to_string().into()),
             ));
         } else {
             steps.push(large_mod_production_evidence_step_json(
@@ -331,7 +335,7 @@ pub(super) fn large_mod_production_evidence_refresh_json(
             "strict_validation_full_snapshot",
             &validation_full_path,
             "validation-baseline --strict-code-index --output validation_full.json",
-            cmd_validation_baseline(&full_args),
+            cmd_validation_baseline(&full_args).map_err(hoi4skill_core::EngineError::from),
         ));
 
         let mut validate_args = vec![
@@ -368,7 +372,7 @@ pub(super) fn large_mod_production_evidence_refresh_json(
             } else {
                 "validate --strict-code-index --baseline validation_baseline.json --changed-only"
             },
-            validation_result,
+            validation_result.map_err(hoi4skill_core::EngineError::from),
         ));
     }
 
@@ -378,6 +382,7 @@ pub(super) fn large_mod_production_evidence_refresh_json(
     let production_result = production_json.and_then(|json| {
         fs::write(&production_path, json)
             .map_err(|e| format!("write {}: {e}", production_path.display()))
+            .map_err(hoi4skill_core::EngineError::from)
     });
     steps.push(large_mod_production_evidence_step_json(
         "production_gate",
@@ -480,6 +485,7 @@ pub(super) fn workflow_output_path(
         .map(normalize_path)
         .transpose()
         .map(|path| path.unwrap_or_else(|| mod_root.join(".hoi4skill").join(default_name)))
+        .map_err(String::from)
 }
 
 pub(super) fn workflow_request_text_source(
@@ -492,7 +498,8 @@ pub(super) fn workflow_request_text_source(
     {
         return value(map, "workflow-text-source")
             .map(normalize_path)
-            .transpose();
+            .transpose()
+            .map_err(String::from);
     }
     let path = mod_root
         .join(".hoi4skill")
@@ -517,7 +524,7 @@ pub(super) fn run_author_intent_workflow_authoring(
         Err(error) => {
             return AuthorIntentWorkflowRun {
                 changed_files: Vec::new(),
-                result: Err(error),
+                result: Err(error.into()),
             };
         }
     };
@@ -532,7 +539,7 @@ pub(super) fn run_author_intent_workflow_authoring(
         };
         return AuthorIntentWorkflowRun {
             changed_files,
-            result,
+            result: result.map_err(hoi4skill_core::EngineError::from),
         };
     }
 
@@ -577,7 +584,8 @@ pub(super) fn run_author_intent_workflow_authoring(
             Err(format!(
                 "author-intent workflow batch authoring failed: {}",
                 errors.join("; ")
-            ))
+            )
+            .into())
         },
     }
 }
@@ -1164,7 +1172,7 @@ pub(super) fn large_mod_package_context_refresh_json(
                 json_str(&package.id),
                 json_str(&context_path.display().to_string()),
                 json_str(&manifest_path.display().to_string()),
-                json_str(&error),
+                json_str(&error.to_string()),
             )),
         }
     }

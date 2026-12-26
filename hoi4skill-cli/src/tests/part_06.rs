@@ -6993,7 +6993,8 @@ fn strict_event_card_gate_blocks_unindexed_semantic_trigger_before_write() {
         &cards,
         Some(&index),
     )
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
 
     assert!(err.contains("strict event-card generation blocked unresolved AI mappings"));
     assert!(err.contains("unindexed trigger `has_war`"));
@@ -7017,7 +7018,8 @@ fn strict_event_card_gate_checks_trigger_condition_alias_before_write() {
         &cards,
         Some(&index),
     )
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
 
     assert!(err.contains("strict event-card generation blocked unresolved AI mappings"));
     assert!(err.contains("unindexed trigger `has_war`"));
@@ -7041,7 +7043,8 @@ fn strict_event_card_gate_checks_option_trigger_conditions_before_write() {
         &cards,
         Some(&index),
     )
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
 
     assert!(err.contains("strict event-card generation blocked unresolved AI mappings"));
     assert!(err.contains("option a trigger"));
@@ -7107,7 +7110,8 @@ fn strict_event_card_gate_rejects_unindexed_raw_option_trigger_assignment() {
         &cards,
         Some(&index),
     )
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
 
     assert!(err.contains("option a trigger"));
     assert!(err.contains("fake_trigger"));
@@ -7133,7 +7137,8 @@ fn strict_event_card_gate_rejects_unindexed_nested_raw_option_trigger_assignment
         &cards,
         Some(&index),
     )
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
 
     assert!(err.contains("option a trigger"));
     assert!(err.contains("haswar"));
@@ -7157,7 +7162,8 @@ fn strict_event_card_gate_checks_immediate_effects_before_write() {
         &cards,
         Some(&index),
     )
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
 
     assert!(err.contains("strict event-card generation blocked unresolved AI mappings"));
     assert!(err.contains("事件 `战时会议` immediate"));
@@ -7181,7 +7187,8 @@ fn strict_event_card_gate_checks_after_hidden_effects_before_write() {
         &cards,
         Some(&index),
     )
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
 
     assert!(err.contains("strict event-card generation blocked unresolved AI mappings"));
     assert!(err.contains("事件 `战后清理` after hidden_effect"));
@@ -7205,7 +7212,8 @@ fn strict_event_card_gate_checks_option_effect_tooltip_before_write() {
         &cards,
         Some(&index),
     )
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
 
     assert!(err.contains("strict event-card generation blocked unresolved AI mappings"));
     assert!(err.contains("option a effect_tooltip"));
@@ -7229,7 +7237,8 @@ fn strict_event_card_gate_blocks_missing_trigger_index_category_before_write() {
         &cards,
         Some(&index),
     )
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
 
     assert!(err.contains("strict event-card generation blocked unresolved AI mappings"));
     assert!(err.contains("strict code index has no indexed triggers"));
@@ -7255,7 +7264,8 @@ fn strict_event_card_gate_rejects_unindexed_explicit_event_picture() {
         &cards,
         Some(&index),
     )
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
 
     assert!(err.contains("strict event-card generation blocked unresolved AI mappings"));
     assert!(err.contains("unindexed event picture"));
@@ -9162,7 +9172,8 @@ fn strict_emit_hoi4yaml_focus_layout_reports_related_code_for_unindexed_reward()
         &yaml,
         &index,
     )
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
 
     assert!(err.contains("strict emit-hoi4yaml blocked unresolved focus mappings"));
     assert!(err.contains("unindexed effect `add_political_power`"));
@@ -9227,7 +9238,8 @@ fn strict_emit_hoi4yaml_blocks_unresolved_yaml_markers() {
         &yaml,
         &index,
     )
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
 
     assert!(err.contains("strict emit-hoi4yaml blocked unresolved generated YAML markers"));
     assert!(err.contains("TODO raw HOI4 block"));
@@ -9247,7 +9259,8 @@ fn strict_emit_hoi4yaml_blocks_unresolved_event_triggers_before_output() {
         &yaml,
         &index,
     )
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
 
     assert!(err.contains("strict event-card generation blocked unresolved AI mappings"));
     assert!(err.contains("铁路委员会批准"));

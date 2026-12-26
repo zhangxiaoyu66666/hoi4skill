@@ -110,15 +110,20 @@ impl LogicAuditReport {
     }
 }
 
-pub fn audit_logic(root: &Path) -> Result<LogicAuditReport, String> {
+pub fn audit_logic(root: &Path) -> EngineResult<LogicAuditReport> {
     if !root.exists() {
-        return Err(format!("{}: mod root does not exist", root.display()));
+        return Err(EngineError::Analysis(format!(
+            "{}: mod root does not exist",
+            root.display()
+        )));
     }
     if !root.is_dir() {
-        return Err(format!("{}: mod root is not a directory", root.display()));
+        return Err(EngineError::Analysis(format!(
+            "{}: mod root is not a directory",
+            root.display()
+        )));
     }
     audit_logic_facts(collect_logic_source_facts(root)?, &NeverCancel)
-        .map_err(|error| error.to_string())
 }
 
 /// Analyze the effective script graph, including inherited reference targets.
@@ -426,7 +431,7 @@ pub struct LogicSourceFacts {
     pub flag_refs: Vec<EventFlagRef>,
 }
 
-fn collect_logic_source_facts(root: &Path) -> Result<LogicSourceFacts, String> {
+fn collect_logic_source_facts(root: &Path) -> EngineResult<LogicSourceFacts> {
     // Keep the disk command scoped to script roots. Never enumerate gfx here.
     let fs = FsSourceOverlay::new(root);
     let mut files = Vec::new();
@@ -448,7 +453,7 @@ fn collect_logic_source_facts(root: &Path) -> Result<LogicSourceFacts, String> {
         files,
         cancel: &NeverCancel,
     };
-    scan_logic(&view).map_err(|e| e.to_string())
+    scan_logic(&view)
 }
 
 fn scan_logic(view: &SourceView<'_>) -> EngineResult<LogicSourceFacts> {

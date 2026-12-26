@@ -16,7 +16,7 @@ pub struct GenerateModRequest<'a> {
     pub validation_options: ValidationOptions,
 }
 
-pub fn generate_mod_json(request: &GenerateModRequest<'_>) -> Result<String, String> {
+pub fn generate_mod_json(request: &GenerateModRequest<'_>) -> EngineResult<String> {
     let synthesized = synthesize_one_sentence_workflow(request.text, request.tag, request.prefix);
     let created = if request.dry_run {
         Vec::new()
@@ -86,7 +86,7 @@ pub fn run_workflow_json(
     tree_id: Option<&str>,
     dry_run: bool,
     game_index: Option<&GameIndex>,
-) -> Result<String, String> {
+) -> EngineResult<String> {
     run_workflow_json_with_focus_layout_options(
         text,
         None,
@@ -110,7 +110,7 @@ pub fn run_workflow_json_with_focus_layout(
     tree_id: Option<&str>,
     dry_run: bool,
     game_index: Option<&GameIndex>,
-) -> Result<String, String> {
+) -> EngineResult<String> {
     run_workflow_json_with_focus_layout_options(
         text,
         supplied_focus_layout,
@@ -135,7 +135,7 @@ pub fn run_workflow_json_with_focus_layout_options(
     dry_run: bool,
     game_index: Option<&GameIndex>,
     validation_options: ValidationOptions,
-) -> Result<String, String> {
+) -> EngineResult<String> {
     let feature_text = extract_card_text(text, FEATURE_CARD_HEADERS);
     let event_text = extract_card_text(text, &["事件"]);
     let focus_text = extract_focus_layout_text(text);

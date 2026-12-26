@@ -44,7 +44,7 @@ pub struct GfxManifest {
     pub image_path_hashes: BTreeSet<u64>,
 }
 
-pub fn load_gfx_fragments(root: &Path, files: &[PathBuf]) -> Result<GfxFragmentSet, String> {
+pub fn load_gfx_fragments(root: &Path, files: &[PathBuf]) -> EngineResult<GfxFragmentSet> {
     load_gfx_fragments_for_audit(root, files, None)
 }
 
@@ -52,7 +52,7 @@ pub(crate) fn load_gfx_fragments_for_audit(
     root: &Path,
     files: &[PathBuf],
     filter: Option<&AuditFilter>,
-) -> Result<GfxFragmentSet, String> {
+) -> EngineResult<GfxFragmentSet> {
     let path = gfx_manifest_path(root);
     let root_key = slash_path(root);
     let mut previous_manifest = read_manifest(&path)
@@ -118,7 +118,7 @@ pub(crate) fn load_gfx_fragments_for_audit(
 pub fn load_changed_gfx_fragments(
     root: &Path,
     changed_files: &[String],
-) -> Result<GfxFragmentSet, String> {
+) -> EngineResult<GfxFragmentSet> {
     let path = gfx_manifest_path(root);
     let root_key = slash_path(root);
     let mut manifest = read_manifest(&path)
@@ -211,18 +211,15 @@ pub(crate) fn is_gfx_image_path(relative: &str) -> bool {
     relative.starts_with("gfx/") && matches!(ext.as_str(), "dds" | "png" | "tga")
 }
 
-fn parse_gfx_file_fragment(root: &Path, file: &Path) -> Result<GfxFileFragment, String> {
+fn parse_gfx_file_fragment(root: &Path, file: &Path) -> EngineResult<GfxFileFragment> {
     let relative = rel_slash(root, file);
-    let bytes = FsSourceOverlay::new(root)
-        .read(Path::new(&relative), &NeverCancel)
-        .map_err(|e| e.to_string())?;
+    let bytes = FsSourceOverlay::new(root).read(Path::new(&relative), &NeverCancel)?;
     parse_gfx_fragment(
         file,
         &relative.to_ascii_lowercase(),
         &decode_text(&bytes),
         &NeverCancel,
     )
-    .map_err(|e| e.to_string())
 }
 
 pub(crate) fn parse_gfx_fragment(
@@ -260,7 +257,7 @@ pub(crate) fn parse_gfx_fragment(
     Ok(fragment)
 }
 
-fn gfx_file_stamp(path: &Path) -> Result<GfxFileStamp, String> {
+fn gfx_file_stamp(path: &Path) -> EngineResult<GfxFileStamp> {
     let metadata =
         fs::metadata(path).map_err(|error| format!("metadata {}: {error}", path.display()))?;
     let modified_ns = metadata
@@ -302,7 +299,7 @@ fn read_manifest(path: &Path) -> Option<GfxManifest> {
     bincode::serde::decode_from_std_read(&mut file, bincode::config::standard()).ok()
 }
 
-fn write_manifest_atomic(path: &Path, manifest: &GfxManifest) -> Result<(), String> {
+fn write_manifest_atomic(path: &Path, manifest: &GfxManifest) -> EngineResult<()> {
     let parent = path
         .parent()
         .ok_or_else(|| "GFX manifest path has no parent".to_string())?;
@@ -316,10 +313,10 @@ fn write_manifest_atomic(path: &Path, manifest: &GfxManifest) -> Result<(), Stri
         fs::remove_file(path).map_err(|error| format!("replace {}: {error}", path.display()))?;
     }
     fs::rename(&temporary, path).map_err(|error| {
-        format!(
+        EngineError::Analysis(format!(
             "rename {} to {}: {error}",
             temporary.display(),
             path.display()
-        )
+        ))
     })
 }

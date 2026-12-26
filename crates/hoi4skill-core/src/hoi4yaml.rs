@@ -16,7 +16,7 @@ pub fn enforce_strict_emit_hoi4yaml_gate(
     prefix: &str,
     yaml: &str,
     index: &GameIndex,
-) -> Result<(), String> {
+) -> EngineResult<()> {
     let options = ValidationOptions {
         strict_code_index: true,
     };
@@ -53,10 +53,10 @@ pub fn enforce_strict_emit_hoi4yaml_gate(
                 }
             }
             if !errors.is_empty() {
-                return Err(format!(
+                return Err(EngineError::Analysis(format!(
                     "strict emit-hoi4yaml blocked unresolved focus mappings:\n{}",
                     errors.join("\n")
-                ));
+                )));
             }
         }
         EmitHoi4YamlKind::FeatureCards => {
@@ -84,14 +84,14 @@ pub fn enforce_strict_emit_hoi4yaml_gate(
     if markers.is_empty() {
         Ok(())
     } else {
-        Err(format!(
+        Err(EngineError::Analysis(format!(
             "strict emit-hoi4yaml blocked unresolved generated YAML markers:\n{}",
             markers.join("\n")
-        ))
+        )))
     }
 }
 
-pub fn emit_hoi4yaml_kind(explicit: Option<&str>, text: &str) -> Result<EmitHoi4YamlKind, String> {
+pub fn emit_hoi4yaml_kind(explicit: Option<&str>, text: &str) -> EngineResult<EmitHoi4YamlKind> {
     if let Some(kind) = explicit {
         return match kind {
             "focus" | "focus-layout" | "focus_tree" | "national-focus" => {
@@ -101,7 +101,9 @@ pub fn emit_hoi4yaml_kind(explicit: Option<&str>, text: &str) -> Result<EmitHoi4
                 Ok(EmitHoi4YamlKind::FeatureCards)
             }
             "event" | "events" | "event-cards" => Ok(EmitHoi4YamlKind::EventCards),
-            other => Err(format!("unsupported emit-hoi4yaml kind: {other}")),
+            other => Err(EngineError::Analysis(format!(
+                "unsupported emit-hoi4yaml kind: {other}"
+            ))),
         };
     }
     if !parse_cards(text, &["事件"]).is_empty() {

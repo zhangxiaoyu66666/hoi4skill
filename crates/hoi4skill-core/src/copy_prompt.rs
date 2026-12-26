@@ -47,12 +47,18 @@ pub struct EventCopyEntry {
     pub option_names: Vec<String>,
 }
 
-pub fn scan_focus_copy_entries(root: &Path) -> Result<Vec<FocusCopyEntry>, String> {
+pub fn scan_focus_copy_entries(root: &Path) -> EngineResult<Vec<FocusCopyEntry>> {
     if !root.exists() {
-        return Err(format!("{}: mod root does not exist", root.display()));
+        return Err(EngineError::Analysis(format!(
+            "{}: mod root does not exist",
+            root.display()
+        )));
     }
     if !root.is_dir() {
-        return Err(format!("{}: mod root is not a directory", root.display()));
+        return Err(EngineError::Analysis(format!(
+            "{}: mod root is not a directory",
+            root.display()
+        )));
     }
 
     let mod_name = root
@@ -76,7 +82,7 @@ pub fn scan_focus_copy_entries(root: &Path) -> Result<Vec<FocusCopyEntry>, Strin
         if ext != "txt" {
             continue;
         }
-        let text = read_utf8_lossy(&file)?;
+        let text = try_read_utf8_lossy(&file)?;
         let file_name = file
             .file_name()
             .and_then(OsStr::to_str)
@@ -104,12 +110,18 @@ pub fn scan_focus_copy_entries(root: &Path) -> Result<Vec<FocusCopyEntry>, Strin
 pub fn scan_idea_copy_entries(
     root: &Path,
     all_categories: bool,
-) -> Result<Vec<IdeaCopyEntry>, String> {
+) -> EngineResult<Vec<IdeaCopyEntry>> {
     if !root.exists() {
-        return Err(format!("{}: mod root does not exist", root.display()));
+        return Err(EngineError::Analysis(format!(
+            "{}: mod root does not exist",
+            root.display()
+        )));
     }
     if !root.is_dir() {
-        return Err(format!("{}: mod root is not a directory", root.display()));
+        return Err(EngineError::Analysis(format!(
+            "{}: mod root is not a directory",
+            root.display()
+        )));
     }
 
     let mod_name = root
@@ -135,19 +147,25 @@ pub fn scan_idea_copy_entries(
         .collect())
 }
 
-pub fn scan_event_copy_entries(root: &Path) -> Result<Vec<EventCopyEntry>, String> {
+pub fn scan_event_copy_entries(root: &Path) -> EngineResult<Vec<EventCopyEntry>> {
     scan_event_copy_entries_with_language(root, "simp_chinese")
 }
 
 pub fn scan_event_copy_entries_with_language(
     root: &Path,
     language: &str,
-) -> Result<Vec<EventCopyEntry>, String> {
+) -> EngineResult<Vec<EventCopyEntry>> {
     if !root.exists() {
-        return Err(format!("{}: mod root does not exist", root.display()));
+        return Err(EngineError::Analysis(format!(
+            "{}: mod root does not exist",
+            root.display()
+        )));
     }
     if !root.is_dir() {
-        return Err(format!("{}: mod root is not a directory", root.display()));
+        return Err(EngineError::Analysis(format!(
+            "{}: mod root is not a directory",
+            root.display()
+        )));
     }
 
     let mod_name = root
@@ -180,7 +198,7 @@ pub fn scan_event_copy_entries_with_language(
         .collect())
 }
 
-pub fn validate_copy_prompt_language(language: &str) -> Result<(), String> {
+pub fn validate_copy_prompt_language(language: &str) -> EngineResult<()> {
     if language == "all"
         || (!language.is_empty()
             && language
@@ -189,13 +207,13 @@ pub fn validate_copy_prompt_language(language: &str) -> Result<(), String> {
     {
         Ok(())
     } else {
-        Err(format!(
+        Err(EngineError::Analysis(format!(
             "unsupported localisation language filter `{language}`; use simp_chinese, english, or all"
-        ))
+        )))
     }
 }
 
-pub fn validate_event_copy_prompt_template(template: &str) -> Result<(), String> {
+pub fn validate_event_copy_prompt_template(template: &str) -> EngineResult<()> {
     if event_copy_template_specs()
         .iter()
         .any(|spec| spec.id == template)
@@ -207,9 +225,9 @@ pub fn validate_event_copy_prompt_template(template: &str) -> Result<(), String>
         .map(|spec| spec.id)
         .collect::<Vec<_>>()
         .join(", ");
-    Err(format!(
+    Err(EngineError::Analysis(format!(
         "unsupported event-copy-prompt template `{template}`; expected one of: {supported}"
-    ))
+    )))
 }
 
 pub struct EventCopyTemplateSpec {
@@ -289,7 +307,7 @@ pub fn push_event_builtin_templates(out: &mut String, selected_template: &str) {
 pub fn collect_copy_localisation_map(
     root: &Path,
     language: &str,
-) -> Result<BTreeMap<String, String>, String> {
+) -> EngineResult<BTreeMap<String, String>> {
     let mut map = BTreeMap::new();
     let loc_root = root.join("localisation");
     if !loc_root.exists() {
@@ -313,7 +331,7 @@ pub fn collect_copy_localisation_map(
         {
             continue;
         }
-        let text = read_utf8_lossy(&file)?;
+        let text = try_read_utf8_lossy(&file)?;
         collect_localisation_map(&text, &mut map);
     }
     Ok(map)
@@ -323,9 +341,9 @@ pub fn is_national_spirit_category(category: &str) -> bool {
     matches!(category, "country" | "hidden_ideas")
 }
 
-pub fn collect_focus_localisation_map(root: &Path) -> Result<BTreeMap<String, String>, String> {
+pub fn collect_focus_localisation_map(root: &Path) -> EngineResult<BTreeMap<String, String>> {
     let mut draft = Draft::disk(root);
-    collect_focus_localisation_map_in(&mut draft, root).map_err(|e| e.to_string())
+    collect_focus_localisation_map_in(&mut draft, root)
 }
 
 pub(crate) fn collect_focus_localisation_map_in(

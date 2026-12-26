@@ -30,11 +30,11 @@ pub enum LocalisationTranslationFormat {
 
 pub fn collect_translated_localisation_map(
     inputs: &[PathBuf],
-) -> Result<BTreeMap<String, String>, String> {
+) -> EngineResult<BTreeMap<String, String>> {
     let mut translations = BTreeMap::new();
     for input in inputs {
         for file in collect_localisation_files(input)? {
-            let text = read_utf8_lossy(&file)?;
+            let text = try_read_utf8_lossy(&file)?;
             for line in text.lines() {
                 if let Some((key, value)) = parse_localisation_line(line) {
                     translations.insert(key, value);
@@ -55,7 +55,7 @@ pub fn apply_localisation_translations_with_glossary(
     allow_token_mismatch: bool,
     glossary: &LocalisationGlossary,
     glossary_path: Option<&Path>,
-) -> Result<String, String> {
+) -> EngineResult<String> {
     let target_dir = mod_root.join("localisation").join(to);
     let source_entries = all_translation_entries(source_files);
     let source_keys = source_entries
@@ -85,14 +85,14 @@ pub fn apply_localisation_translations_with_glossary(
         }
     }
     if !glossary_violations.is_empty() {
-        return Err(format!(
+        return Err(EngineError::Analysis(format!(
             "localisation glossary mismatch blocked translation apply; use every required target term exactly or explicitly revise the glossary with `localisation-glossary --set`:\n[{}]",
             glossary_violations
                 .iter()
                 .map(localisation_glossary_violation_json)
                 .collect::<Vec<_>>()
                 .join(", ")
-        ));
+        )));
     }
 
     fs::create_dir_all(&target_dir).map_err(|e| format!("create {}: {e}", target_dir.display()))?;
@@ -137,10 +137,10 @@ pub fn apply_localisation_translations_with_glossary(
         written_keys.push(entry.key.clone());
     }
     if !allow_token_mismatch && !token_mismatches.is_empty() {
-        return Err(format!(
+        return Err(EngineError::Analysis(format!(
             "localisation token mismatch blocked translation apply; preserve every `$...$`, `[... ]`, `§...`, `£...`, `\\n`, `%`, and `^` token or rerun with --allow-token-mismatch after manual review:\n[{}]",
             token_mismatches.join(", ")
-        ));
+        )));
     }
 
     let mut written_files = Vec::new();
@@ -220,13 +220,13 @@ pub fn upsert_localisation_entries(
     language: &str,
     entries: &BTreeMap<String, String>,
     overwrite: bool,
-) -> Result<LocalisationUpsertResult, String> {
+) -> EngineResult<LocalisationUpsertResult> {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent).map_err(|e| format!("create {}: {e}", parent.display()))?;
     }
     let header = format!("l_{language}:");
     let mut text = if path.exists() {
-        read_utf8_lossy(path)?
+        try_read_utf8_lossy(path)?
     } else {
         format!("{header}\n")
     };
@@ -276,8 +276,7 @@ pub fn upsert_localisation_entries(
     }
     let changed = !updated_keys.is_empty() || !appended_keys.is_empty() || !path.exists();
     if changed {
-        fs::write(path, format!("\u{feff}{text}"))
-            .map_err(|e| format!("write {}: {e}", path.display()))?;
+        crate::io_util::write_bytes(path, format!("\u{feff}{text}"))?;
     }
 
     Ok(LocalisationUpsertResult {
@@ -287,18 +286,18 @@ pub fn upsert_localisation_entries(
     })
 }
 
-pub fn parse_translation_format(raw: &str) -> Result<LocalisationTranslationFormat, String> {
+pub fn parse_translation_format(raw: &str) -> EngineResult<LocalisationTranslationFormat> {
     match raw.trim().to_ascii_lowercase().as_str() {
         "prompt" | "md" | "markdown" => Ok(LocalisationTranslationFormat::Prompt),
         "yml" | "yaml" => Ok(LocalisationTranslationFormat::Yml),
         "json" | "report" => Ok(LocalisationTranslationFormat::Json),
-        other => Err(format!(
+        other => Err(EngineError::Analysis(format!(
             "unknown --format `{other}`; use prompt, yml, or json"
-        )),
+        ))),
     }
 }
 
-pub fn normalise_localisation_language(raw: &str) -> Result<String, String> {
+pub fn normalise_localisation_language(raw: &str) -> EngineResult<String> {
     let mut value = raw.trim().trim_start_matches("l_").replace('-', "_");
     value.make_ascii_lowercase();
     if value.is_empty()
@@ -306,14 +305,14 @@ pub fn normalise_localisation_language(raw: &str) -> Result<String, String> {
             .chars()
             .all(|ch| ch.is_ascii_alphanumeric() || ch == '_')
     {
-        return Err(format!(
+        return Err(EngineError::Analysis(format!(
             "invalid localisation language `{raw}`; use a HOI4 language folder name like english, french, german, russian, japanese, or simp_chinese"
-        ));
+        )));
     }
     Ok(value)
 }
 
-pub fn target_existing_keys(mod_root: Option<&Path>, to: &str) -> Result<BTreeSet<String>, String> {
+pub fn target_existing_keys(mod_root: Option<&Path>, to: &str) -> EngineResult<BTreeSet<String>> {
     let Some(root) = mod_root else {
         return Ok(BTreeSet::new());
     };
@@ -323,7 +322,7 @@ pub fn target_existing_keys(mod_root: Option<&Path>, to: &str) -> Result<BTreeSe
     }
     let mut keys = BTreeSet::new();
     for file in collect_localisation_files(&target)? {
-        let text = read_utf8_lossy(&file)?;
+        let text = try_read_utf8_lossy(&file)?;
         collect_localisation_keys(&text, &mut keys);
     }
     Ok(keys)
@@ -335,7 +334,7 @@ pub fn collect_localisation_source_files(
     key_prefixes: &[String],
     target_existing: &BTreeSet<String>,
     max_items: usize,
-) -> Result<Vec<LocalisationSourceFile>, String> {
+) -> EngineResult<Vec<LocalisationSourceFile>> {
     let mut out = Vec::new();
     let mut remaining = max_items;
     for root in source_roots {
@@ -347,7 +346,7 @@ pub fn collect_localisation_source_files(
             if remaining == 0 {
                 break;
             }
-            let text = read_utf8_lossy(&path)?;
+            let text = try_read_utf8_lossy(&path)?;
             let relative = mod_root
                 .map(|root| relative_slash_path(root, &path))
                 .unwrap_or_else(|| slash_path(&path));
@@ -386,7 +385,7 @@ pub fn collect_localisation_source_files(
     Ok(out)
 }
 
-pub fn collect_localisation_files(root: &Path) -> Result<Vec<PathBuf>, String> {
+pub fn collect_localisation_files(root: &Path) -> EngineResult<Vec<PathBuf>> {
     if !root.exists() {
         return Ok(Vec::new());
     }
@@ -515,7 +514,7 @@ pub fn write_translation_yml_files(
     to: &str,
     output_dir: &Path,
     overwrite: bool,
-) -> Result<String, String> {
+) -> EngineResult<String> {
     fs::create_dir_all(output_dir).map_err(|e| format!("create {}: {e}", output_dir.display()))?;
     let mut written = Vec::new();
     let mut skipped = Vec::new();

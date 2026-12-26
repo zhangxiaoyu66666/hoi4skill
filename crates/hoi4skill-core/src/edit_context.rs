@@ -13,7 +13,7 @@ pub fn write_ai_context_contract_sidecar(
     mod_input: &Path,
     explicit_output: Option<&str>,
     default_to_mod_root: bool,
-) -> Result<Option<PathBuf>, String> {
+) -> EngineResult<Option<PathBuf>> {
     if explicit_output.is_none() && !default_to_mod_root {
         return Ok(None);
     }
@@ -29,11 +29,11 @@ pub fn write_ai_context_contract_sidecar(
     if let Some(parent) = output.parent() {
         fs::create_dir_all(parent).map_err(|e| format!("create {}: {e}", parent.display()))?;
     }
-    fs::write(&output, contract).map_err(|e| format!("write {}: {e}", output.display()))?;
+    crate::io_util::write_bytes(&output, contract)?;
     Ok(Some(output))
 }
 
-fn extract_ai_context_contract_json(context: &str) -> Result<String, String> {
+fn extract_ai_context_contract_json(context: &str) -> EngineResult<String> {
     let schema_marker = "\"schema\": \"hoi4skill.ai_context_contract.v1\"";
     let schema_idx = context
         .find(schema_marker)
@@ -52,7 +52,9 @@ fn extract_ai_context_contract_json(context: &str) -> Result<String, String> {
         .ok_or_else(|| "edit context AI contract json fence is not closed".to_string())?;
     let contract = context[json_start..json_end].trim();
     if !contract.starts_with('{') || !contract.ends_with('}') {
-        return Err("edit context AI contract is not a JSON object".to_string());
+        return Err(EngineError::Analysis(
+            "edit context AI contract is not a JSON object".to_string(),
+        ));
     }
     Ok(format!("{contract}\n"))
 }
@@ -76,7 +78,7 @@ pub fn render_repair_failed_output_pack(
     kind: &str,
     context: &FailedOutputContext,
     max_items: usize,
-) -> Result<String, String> {
+) -> EngineResult<String> {
     let source_kind = classify_failed_output_source(text, kind)?;
     let context = failed_output_context_with_source(text, source_kind, context);
     let issues = failed_output_issues(text, source_kind, &context, max_items);
@@ -196,7 +198,7 @@ pub struct FailedOutputContext {
     pub changed_files: Vec<String>,
 }
 
-pub fn classify_failed_output_source(text: &str, kind: &str) -> Result<&'static str, String> {
+pub fn classify_failed_output_source(text: &str, kind: &str) -> EngineResult<&'static str> {
     match kind {
         "auto" => {
             if text.contains("\"schema\": \"hoi4skill.validation_report.v1\"")
@@ -238,9 +240,9 @@ pub fn classify_failed_output_source(text: &str, kind: &str) -> Result<&'static 
         | "asset-audit" => Ok("gfx_audit_report"),
         "error-log" | "error_log" | "log" => Ok("error_log"),
         "boundary-report" | "boundary_report" | "work-package-boundary" => Ok("boundary_report"),
-        other => Err(format!(
+        other => Err(EngineError::Analysis(format!(
             "unsupported failed-output kind `{other}`; expected auto, validation-report, error-log-report, logic-audit-report, loc-audit-report, gfx-audit-report, error-log, or boundary-report"
-        )),
+        ))),
     }
 }
 
@@ -717,7 +719,7 @@ pub fn prepare_edit_context_markdown_from_workflow_input(
     max_context_files: usize,
     code_libraries: Option<&[PathBuf]>,
     allow_existing_target_validation_suppression: bool,
-) -> Result<String, String> {
+) -> EngineResult<String> {
     let resolved = resolve_mod_root(mod_input)?;
     append_explicit_request(&mut workflow_input, explicit_request);
     let request_text = &workflow_input.text;
@@ -1103,7 +1105,7 @@ pub struct EditContextWriteGate {
 pub fn edit_context_file_excerpts(
     root: &Path,
     max_context_files: usize,
-) -> Result<Vec<EditContextExcerpt>, String> {
+) -> EngineResult<Vec<EditContextExcerpt>> {
     let files = collect_files(root)?;
     let sample = sample_content_files(root, &files, max_context_files);
     let mut out = Vec::new();
@@ -1112,7 +1114,7 @@ pub fn edit_context_file_excerpts(
         if !path.exists() || !path.is_file() {
             continue;
         }
-        let Ok(text) = read_utf8_lossy(&path) else {
+        let Ok(text) = try_read_utf8_lossy(&path) else {
             continue;
         };
         out.push(EditContextExcerpt { path: rel, text });

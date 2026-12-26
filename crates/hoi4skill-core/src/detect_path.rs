@@ -74,7 +74,7 @@ pub fn default_steam_roots() -> Vec<PathBuf> {
 pub fn steam_libraries_from_root(steam_root: &Path) -> Vec<PathBuf> {
     let mut libraries = vec![steam_root.to_path_buf()];
     let vdf = steam_root.join("steamapps").join("libraryfolders.vdf");
-    if let Ok(text) = read_utf8_lossy(&vdf) {
+    if let Ok(text) = try_read_utf8_lossy(&vdf) {
         for path in parse_steam_libraryfolders_vdf(&text) {
             libraries.push(path);
         }

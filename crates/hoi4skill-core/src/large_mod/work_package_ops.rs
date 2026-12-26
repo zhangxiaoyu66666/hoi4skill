@@ -96,7 +96,7 @@ pub fn large_mod_capability_audit_json(
     blueprint_path: &Path,
     mod_root: &Path,
     require_style_context: bool,
-) -> Result<String, String> {
+) -> EngineResult<String> {
     let mut ready_packages = 0usize;
     let mut production_ready_packages = 0usize;
     let mut blocking_count = 0usize;
@@ -171,13 +171,13 @@ pub(super) fn large_mod_package_capability_audit_json(
     package: &WorkPackage,
     mod_root: &Path,
     require_style_context: bool,
-) -> Result<LargeModPackageCapabilityAudit, String> {
+) -> EngineResult<LargeModPackageCapabilityAudit> {
     let run_dir = mod_root
         .join(".hoi4skill")
         .join("work_package_runs")
         .join(&package.id);
     let run_manifest_path = run_dir.join("run.json");
-    let run_manifest = read_utf8_lossy(&run_manifest_path).ok();
+    let run_manifest = try_read_utf8_lossy(&run_manifest_path).ok();
     let start_state = work_package_start_state(package, packages, Some(mod_root));
     let mut blockers = Vec::new();
     for dependency in &start_state.blocked_by {
@@ -235,7 +235,7 @@ pub(super) fn large_mod_package_capability_audit_json(
         ));
     }
     let style_context_path = inputs_dir.join("style_context.md");
-    let style_context_text = read_utf8_lossy(&style_context_path).ok();
+    let style_context_text = try_read_utf8_lossy(&style_context_path).ok();
     let style_context_generated = style_context_text
         .as_deref()
         .map(|text| text.contains("hoi4skill.work_package_style_context.v1"))
@@ -372,7 +372,7 @@ pub fn large_mod_production_gate_json(
     packages: &[WorkPackage],
     blueprint_path: &Path,
     mod_root: &Path,
-) -> Result<String, String> {
+) -> EngineResult<String> {
     let hoi4skill_dir = mod_root.join(".hoi4skill");
     let report_specs = [
         (
@@ -529,8 +529,8 @@ pub fn large_mod_production_gate_json(
         ));
     }
     let required_lanes = large_mod_content_family_ids();
-    let capability_text = read_utf8_lossy(&hoi4skill_dir.join("capability_audit.json")).ok();
-    let content_text = read_utf8_lossy(&hoi4skill_dir.join("content_audit.json")).ok();
+    let capability_text = try_read_utf8_lossy(&hoi4skill_dir.join("capability_audit.json")).ok();
+    let content_text = try_read_utf8_lossy(&hoi4skill_dir.join("content_audit.json")).ok();
     let lane_matrix_ok = if changed_scope.is_some() {
         true
     } else {
@@ -669,7 +669,7 @@ pub fn large_mod_semi_auto_gate_report(
     packages: &[WorkPackage],
     blueprint_path: &Path,
     mod_root: &Path,
-) -> Result<LargeModSemiAutoGateReport, String> {
+) -> EngineResult<LargeModSemiAutoGateReport> {
     let hoi4skill_dir = mod_root.join(".hoi4skill");
     let root = mod_root.display().to_string();
     let package_ids = packages
@@ -679,7 +679,7 @@ pub fn large_mod_semi_auto_gate_report(
     let required_lanes = large_mod_content_family_ids();
 
     let author_queue_path = hoi4skill_dir.join("author_queue.json");
-    let author_queue_text = read_utf8_lossy(&author_queue_path).ok();
+    let author_queue_text = try_read_utf8_lossy(&author_queue_path).ok();
     let author_queue_status = author_queue_text
         .as_deref()
         .and_then(|text| status_json_string_field(text, "status"))
@@ -727,7 +727,7 @@ pub fn large_mod_semi_auto_gate_report(
                 hoi4skill_dir.join("package_requests_from_text.md")
             }
         });
-    let request_text = read_utf8_lossy(&request_path).ok();
+    let request_text = try_read_utf8_lossy(&request_path).ok();
     let mut requested_lanes = BTreeSet::new();
     let mut request_entries_json = Vec::new();
     let mut unknown_packages = Vec::new();
@@ -764,7 +764,7 @@ pub fn large_mod_semi_auto_gate_report(
     }
 
     let execution_queue_path = hoi4skill_dir.join("execution_queue.json");
-    let execution_queue_text = read_utf8_lossy(&execution_queue_path).ok();
+    let execution_queue_text = try_read_utf8_lossy(&execution_queue_path).ok();
     let execution_queue_schema_ok = execution_queue_text
         .as_deref()
         .and_then(|text| status_json_string_field(text, "schema"))
@@ -990,7 +990,7 @@ pub struct LargeModSemiAutoInsuranceSummary {
 
 pub(super) fn large_mod_semiauto_insurance_summary(
     hoi4skill_dir: &Path,
-) -> Result<LargeModSemiAutoInsuranceSummary, String> {
+) -> EngineResult<LargeModSemiAutoInsuranceSummary> {
     let mut json_count = 0usize;
     let mut markdown_count = 0usize;
     let mut dynamic_modifier_markdown_count = 0usize;
@@ -1019,7 +1019,7 @@ pub(super) fn large_mod_semiauto_insurance_summary(
             json_count += 1;
         } else if lower.ends_with(".md") {
             markdown_count += 1;
-            let markdown_text = read_utf8_lossy(&path).unwrap_or_default();
+            let markdown_text = try_read_utf8_lossy(&path).unwrap_or_default();
             let markdown_lower = markdown_text.to_ascii_lowercase();
             if lower.contains("dynamic_modifier")
                 || lower.contains("dynamic-modifier")
@@ -1112,7 +1112,7 @@ pub fn large_mod_production_evidence_step_json(
     id: &str,
     path: &Path,
     command: &str,
-    result: Result<(), String>,
+    result: EngineResult<()>,
 ) -> String {
     match result {
         Ok(()) => format!(
@@ -1128,14 +1128,14 @@ pub fn large_mod_production_evidence_step_json(
             json_str(&path.display().to_string()),
             json_bool(path.exists()),
             json_str(command),
-            json_str(&error),
+            json_str(&error.to_string()),
         ),
     }
 }
 
 pub struct AuthorIntentWorkflowRun {
     pub changed_files: Vec<String>,
-    pub result: Result<(), String>,
+    pub result: EngineResult<()>,
 }
 
 pub struct AuthorIntentWorkflowBatch {
@@ -1149,7 +1149,7 @@ pub fn author_intent_workflow_localisation_entries(
     text: &str,
     prefix: &str,
     index: &GameIndex,
-) -> Result<BTreeMap<String, String>, String> {
+) -> EngineResult<BTreeMap<String, String>> {
     let mut entries = BTreeMap::new();
     let mut generated_idx = 1usize;
     for raw in text.lines() {
@@ -1569,8 +1569,8 @@ pub fn author_intent_workflow_author_manifest_json(
 pub fn author_intent_workflow_changed_files(
     author_output: &Path,
     mod_root: &Path,
-) -> Result<Vec<String>, String> {
-    let text = read_utf8_lossy(author_output)?;
+) -> EngineResult<Vec<String>> {
+    let text = try_read_utf8_lossy(author_output)?;
     let mut changed = BTreeSet::new();
     for raw in parse_json_string_array_field(&text, "changed_files") {
         changed.insert(normalize_author_intent_workflow_changed_path(
@@ -1583,7 +1583,7 @@ pub fn author_intent_workflow_changed_files(
 pub(super) fn normalize_author_intent_workflow_changed_path(
     mod_root: &Path,
     raw: &str,
-) -> Result<String, String> {
+) -> EngineResult<String> {
     let path = PathBuf::from(raw);
     if path.is_absolute() {
         Ok(relative_slash_path(mod_root, &path))
@@ -1595,12 +1595,11 @@ pub(super) fn normalize_author_intent_workflow_changed_path(
 pub fn write_author_intent_workflow_changed_file(
     changed_output: &Path,
     changed_files: &[String],
-) -> Result<(), String> {
+) -> EngineResult<()> {
     if let Some(parent) = changed_output.parent() {
         fs::create_dir_all(parent).map_err(|e| format!("create {}: {e}", parent.display()))?;
     }
-    fs::write(changed_output, changed_files.join("\n") + "\n")
-        .map_err(|e| format!("write {}: {e}", changed_output.display()))
+    crate::io_util::write_bytes(changed_output, changed_files.join("\n") + "\n")
 }
 
 pub fn push_author_intent_workflow_backtick_queries(out: &mut Vec<String>, text: &str) {
@@ -1648,7 +1647,7 @@ pub fn author_intent_workflow_report(
     repair_bundle_error: Option<&str>,
     retrieved_context_error: Option<&str>,
 ) -> String {
-    let evidence_text = read_utf8_lossy(evidence_output).ok();
+    let evidence_text = try_read_utf8_lossy(evidence_output).ok();
     let evidence_status = evidence_text
         .as_deref()
         .and_then(|text| status_json_string_field(text, "status"));
@@ -1669,18 +1668,18 @@ pub fn author_intent_workflow_report(
         .is_some_and(|text| status_json_bool_field_has_value(text, "release_ready", true));
     let repair_context_generated =
         repair_context_output.exists() || repair_context_markdown.exists();
-    let repair_context_status = read_utf8_lossy(repair_context_output)
+    let repair_context_status = try_read_utf8_lossy(repair_context_output)
         .ok()
         .as_deref()
         .and_then(|text| status_json_string_field(text, "status"));
     let repair_bundle_generated = repair_bundle_output.exists() || repair_bundle_dir.exists();
-    let repair_bundle_status = read_utf8_lossy(repair_bundle_output)
+    let repair_bundle_status = try_read_utf8_lossy(repair_bundle_output)
         .ok()
         .as_deref()
         .and_then(|text| status_json_string_field(text, "status"));
     let retrieved_context_generated =
         retrieved_context_output.exists() || retrieved_context_markdown.exists();
-    let retrieved_context_status = read_utf8_lossy(retrieved_context_output)
+    let retrieved_context_status = try_read_utf8_lossy(retrieved_context_output)
         .ok()
         .as_deref()
         .and_then(|text| status_json_string_field(text, "status"));
@@ -1853,16 +1852,15 @@ pub fn append_changed_only_args(changed_paths: &[String], args: &mut Vec<String>
     }
 }
 
-pub fn write_empty_text_alignment_report(mod_root: &Path, output: &Path) -> Result<(), String> {
+pub fn write_empty_text_alignment_report(mod_root: &Path, output: &Path) -> EngineResult<()> {
     let report = text_alignment_report(mod_root, Vec::new())?;
-    fs::write(output, text_alignment_report_json(&report))
-        .map_err(|e| format!("write {}: {e}", output.display()))
+    crate::io_util::write_bytes(output, text_alignment_report_json(&report))
 }
 
 pub fn production_changed_paths_from_author_report(
     mod_root: &Path,
     report_path: &Path,
-) -> Result<Vec<String>, String> {
+) -> EngineResult<Vec<String>> {
     let mut visited = BTreeSet::new();
     production_changed_paths_from_author_report_inner(mod_root, report_path, &mut visited)
 }
@@ -1871,12 +1869,12 @@ pub(super) fn production_changed_paths_from_author_report_inner(
     mod_root: &Path,
     report_path: &Path,
     visited: &mut BTreeSet<PathBuf>,
-) -> Result<Vec<String>, String> {
+) -> EngineResult<Vec<String>> {
     if !report_path.exists() {
-        return Err(format!(
+        return Err(EngineError::Analysis(format!(
             "author report does not exist: {}",
             report_path.display()
-        ));
+        )));
     }
     let canonical = report_path
         .canonicalize()
@@ -1884,7 +1882,7 @@ pub(super) fn production_changed_paths_from_author_report_inner(
     if !visited.insert(canonical) {
         return Ok(Vec::new());
     }
-    let text = read_utf8_lossy(report_path)?;
+    let text = try_read_utf8_lossy(report_path)?;
     let mut changed = BTreeSet::new();
     for raw in parse_json_string_array_field(&text, "changed_files") {
         changed.insert(normalize_production_validation_changed_path(
@@ -1910,7 +1908,7 @@ pub(super) fn production_changed_paths_from_author_report_inner(
     Ok(changed.into_iter().collect())
 }
 
-pub fn production_changed_list_path(mod_root: &Path, raw: &str) -> Result<PathBuf, String> {
+pub fn production_changed_list_path(mod_root: &Path, raw: &str) -> EngineResult<PathBuf> {
     let path = PathBuf::from(raw);
     if path.is_absolute() {
         normalize_path(raw)
@@ -1932,7 +1930,7 @@ pub fn production_changed_file_arg_is_list(raw: &str, path: &Path) -> bool {
 pub fn normalize_production_validation_changed_path(
     mod_root: &Path,
     raw: &str,
-) -> Result<String, String> {
+) -> EngineResult<String> {
     let path = PathBuf::from(raw);
     if path.is_absolute() {
         Ok(relative_slash_path(mod_root, &path))
@@ -1969,7 +1967,7 @@ pub(super) fn large_mod_production_gate_repair_apply_json(
     hoi4skill_dir: &Path,
     expected_mod_root: &str,
     expected_blueprint: &str,
-) -> Result<(bool, String, Vec<String>), String> {
+) -> EngineResult<(bool, String, Vec<String>)> {
     let report_path = hoi4skill_dir.join("repair_queue_apply.json");
     let pending_input_count =
         count_files_with_extension(&hoi4skill_dir.join("ai_repair_inputs"), "md")?;
@@ -1994,7 +1992,7 @@ pub(super) fn large_mod_production_gate_repair_apply_json(
         );
         return Ok((ok, item, blockers));
     }
-    let text = read_utf8_lossy(&report_path)?;
+    let text = try_read_utf8_lossy(&report_path)?;
     let schema_ok = status_json_string_field(&text, "schema").as_deref()
         == Some("hoi4skill.large_mod_repair_queue_apply.v1");
     let status = status_json_string_field(&text, "status").unwrap_or_else(|| "missing".to_string());
@@ -2051,7 +2049,7 @@ pub fn large_mod_production_gate_package_context_json(
     mod_root: &Path,
     blueprint_path: &Path,
     packages: &[WorkPackage],
-) -> Result<(bool, String, Vec<String>), String> {
+) -> EngineResult<(bool, String, Vec<String>)> {
     let mut items = Vec::new();
     let mut blockers = Vec::new();
     let runs_dir = mod_root.join(".hoi4skill").join("work_package_runs");
@@ -2068,7 +2066,7 @@ pub fn large_mod_production_gate_package_context_json(
         let mut contains_mod_root_scope = false;
         let mut contains_blueprint_scope = false;
         if exists {
-            let text = read_utf8_lossy(&context_path)?;
+            let text = try_read_utf8_lossy(&context_path)?;
             contains_package = text.contains(&package.id) || text.contains(&package.title);
             contains_boundary_rule = text.contains("Allowed Edit Surface")
                 || text.contains("allowed edit surface")
@@ -2118,7 +2116,7 @@ pub fn large_mod_production_gate_package_context_json(
     Ok((ok, item, blockers))
 }
 
-pub(super) fn count_files_with_extension(dir: &Path, extension: &str) -> Result<usize, String> {
+pub(super) fn count_files_with_extension(dir: &Path, extension: &str) -> EngineResult<usize> {
     if !dir.is_dir() {
         return Ok(0);
     }
@@ -2138,7 +2136,7 @@ pub(super) fn count_files_with_extension(dir: &Path, extension: &str) -> Result<
     Ok(count)
 }
 
-pub(super) fn count_repair_bundle_reports(hoi4skill_dir: &Path) -> Result<usize, String> {
+pub(super) fn count_repair_bundle_reports(hoi4skill_dir: &Path) -> EngineResult<usize> {
     if !hoi4skill_dir.is_dir() {
         return Ok(0);
     }
@@ -2163,7 +2161,7 @@ pub(super) fn count_repair_bundle_reports(hoi4skill_dir: &Path) -> Result<usize,
 
 pub(super) fn large_mod_production_gate_localisation_token_check_json(
     hoi4skill_dir: &Path,
-) -> Result<(bool, String, Vec<String>), String> {
+) -> EngineResult<(bool, String, Vec<String>)> {
     let path = ["localisation_token_check.json", "loc_token_check.json"]
         .iter()
         .map(|name| hoi4skill_dir.join(name))
@@ -2176,7 +2174,7 @@ pub(super) fn large_mod_production_gate_localisation_token_check_json(
             Vec::new(),
         ));
     };
-    let text = read_utf8_lossy(&path)?;
+    let text = try_read_utf8_lossy(&path)?;
     let schema_ok = status_json_string_field(&text, "schema").as_deref()
         == Some("hoi4skill.localisation_token_check.v1");
     let mismatch_count = status_json_i64_field(&text, "mismatch_count").unwrap_or(0);
@@ -2221,7 +2219,7 @@ pub(super) fn large_mod_production_gate_localisation_token_check_json(
 
 pub(super) fn large_mod_production_gate_placeholder_plans_json(
     hoi4skill_dir: &Path,
-) -> Result<(bool, String, Vec<String>), String> {
+) -> EngineResult<(bool, String, Vec<String>)> {
     let mut paths = if hoi4skill_dir.is_dir() {
         collect_files(hoi4skill_dir)?
             .into_iter()
@@ -2242,7 +2240,7 @@ pub(super) fn large_mod_production_gate_placeholder_plans_json(
     let mut blockers = Vec::new();
     let mut ok_count = 0usize;
     for path in &paths {
-        let text = read_utf8_lossy(path)?;
+        let text = try_read_utf8_lossy(path)?;
         let schema_ok = status_json_string_field(&text, "schema").as_deref()
             == Some("hoi4skill.author_placeholder_plan.v1");
         let status =
@@ -2338,7 +2336,7 @@ pub(super) fn large_mod_is_placeholder_plan_report(path: &Path) -> bool {
 pub(super) fn large_mod_production_gate_lane_isolation_json(
     hoi4skill_dir: &Path,
     changed_scope: Option<&LargeModChangedScope>,
-) -> Result<(bool, String, Vec<String>), String> {
+) -> EngineResult<(bool, String, Vec<String>)> {
     let mut paths = collect_large_mod_ingest_reports(hoi4skill_dir)?;
     if let Some(scope) = changed_scope {
         if scope.expected_package_count == 0 {
@@ -2373,7 +2371,7 @@ pub(super) fn large_mod_production_gate_lane_isolation_json(
     let mut blockers = Vec::new();
     let mut ok_count = 0usize;
     for path in &paths {
-        let text = read_utf8_lossy(path)?;
+        let text = try_read_utf8_lossy(path)?;
         let schema_ok = status_json_string_field(&text, "schema").as_deref()
             == Some("hoi4skill.work_package_request_ingest.v1");
         let has_false_ok = status_json_bool_field_has_value(&text, "ok", false);
@@ -2447,9 +2445,7 @@ pub(super) fn large_mod_ingest_report_package_id(path: &Path) -> Option<String> 
     Some(package.to_string())
 }
 
-pub(super) fn collect_large_mod_ingest_reports(
-    hoi4skill_dir: &Path,
-) -> Result<Vec<PathBuf>, String> {
+pub(super) fn collect_large_mod_ingest_reports(hoi4skill_dir: &Path) -> EngineResult<Vec<PathBuf>> {
     if !hoi4skill_dir.is_dir() {
         return Ok(Vec::new());
     }
@@ -2484,7 +2480,7 @@ pub(super) fn large_mod_production_gate_coverage_json(
     expected_package_count: i64,
     expected_country_package_count: i64,
     changed_scope: Option<&LargeModChangedScope>,
-) -> Result<(bool, Vec<String>, Vec<String>), String> {
+) -> EngineResult<(bool, Vec<String>, Vec<String>)> {
     let checks = [
         (
             "capability_package_coverage",
@@ -2548,7 +2544,7 @@ pub(super) fn large_mod_production_gate_coverage_json(
             continue;
         }
         let text = if path.exists() {
-            Some(read_utf8_lossy(&path)?)
+            Some(try_read_utf8_lossy(&path)?)
         } else {
             None
         };
@@ -2607,12 +2603,12 @@ pub(super) fn large_mod_production_gate_changed_scope(
     hoi4skill_dir: &Path,
     expected_mod_root: &str,
     expected_blueprint: &str,
-) -> Result<Option<LargeModChangedScope>, String> {
+) -> EngineResult<Option<LargeModChangedScope>> {
     let validation_path = hoi4skill_dir.join("validation.json");
     if !validation_path.exists() {
         return Ok(None);
     }
-    let validation = read_utf8_lossy(&validation_path)?;
+    let validation = try_read_utf8_lossy(&validation_path)?;
     if parse_json_string_array_field(&validation, "changed_files").is_empty() {
         return Ok(None);
     }
@@ -2620,7 +2616,7 @@ pub(super) fn large_mod_production_gate_changed_scope(
     if !path.exists() {
         return Ok(None);
     }
-    let text = read_utf8_lossy(&path)?;
+    let text = try_read_utf8_lossy(&path)?;
     if status_json_string_field(&text, "schema").as_deref()
         != Some("hoi4skill.large_mod_changed_scope.v1")
     {
@@ -2697,7 +2693,7 @@ pub(super) fn large_mod_production_gate_scope_json(
     expected_mod_root: &str,
     expected_blueprint: &str,
     changed_scope: Option<&LargeModChangedScope>,
-) -> Result<(bool, Vec<String>, Vec<String>), String> {
+) -> EngineResult<(bool, Vec<String>, Vec<String>)> {
     let checks = [
         (
             "capability_scope",
@@ -2788,7 +2784,7 @@ pub(super) fn large_mod_production_gate_scope_json(
             continue;
         }
         let text = if path.exists() {
-            Some(read_utf8_lossy(&path)?)
+            Some(try_read_utf8_lossy(&path)?)
         } else {
             None
         };
@@ -2850,7 +2846,7 @@ pub(super) fn large_mod_changed_scope_skips_scope_report(
 pub(super) fn large_mod_production_gate_sample_acceptance_json(
     hoi4skill_dir: &Path,
     changed_scope: Option<&LargeModChangedScope>,
-) -> Result<(bool, String, Vec<String>), String> {
+) -> EngineResult<(bool, String, Vec<String>)> {
     let Some(scope) = changed_scope else {
         return Ok((
             true,
@@ -2881,7 +2877,7 @@ pub(super) fn large_mod_production_gate_sample_acceptance_json(
             ));
             continue;
         }
-        let text = read_utf8_lossy(&path)?;
+        let text = try_read_utf8_lossy(&path)?;
         let schema_ok = status_json_string_field(&text, "schema").as_deref()
             == Some("hoi4skill.large_mod_sample_acceptance.v1");
         let accepted = status_json_bool_field_has_value(&text, "accepted", true);
@@ -2941,14 +2937,14 @@ pub(super) fn large_mod_production_gate_report_ok(
     path: &Path,
     expectation: &str,
     changed_scope: Option<&LargeModChangedScope>,
-) -> Result<(bool, String), String> {
+) -> EngineResult<(bool, String)> {
     if expectation == "not_required" {
         return Ok((true, "not_required_for_changed_scope".to_string()));
     }
     if !path.exists() {
         return Ok((false, "missing_report".to_string()));
     }
-    let text = read_utf8_lossy(path)?;
+    let text = try_read_utf8_lossy(path)?;
     let ok = match expectation {
         "toolchain_ready" => status_json_bool_field_has_value(&text, "toolchain_ready", true),
         "content_ready" => status_json_bool_field_has_value(&text, "content_ready", true),
@@ -3063,7 +3059,7 @@ pub(super) fn large_mod_changed_scope_logic_hard_errors_clear(text: &str) -> boo
 pub(super) fn large_mod_adjacent_strict_validation_ok(path: &Path) -> bool {
     path.parent()
         .map(|dir| dir.join("validation.json"))
-        .and_then(|path| read_utf8_lossy(&path).ok())
+        .and_then(|path| try_read_utf8_lossy(&path).ok())
         .is_some_and(|text| {
             status_json_bool_field_has_value(&text, "ok", true)
                 && status_json_bool_field_has_value(&text, "strict_code_index", true)
@@ -3101,7 +3097,7 @@ pub fn large_mod_content_audit_json(
     selected: &[&WorkPackage],
     blueprint_path: &Path,
     mod_root: &Path,
-) -> Result<String, String> {
+) -> EngineResult<String> {
     let localisation = collect_focus_localisation_map(mod_root)?;
     let focuses = import_focuses(mod_root, &localisation)?;
     let events = import_events(mod_root, &localisation)?;
@@ -3370,7 +3366,7 @@ pub struct LargeModScannedContentEntry {
 
 pub(super) fn scan_large_mod_dynamic_modifier_content(
     mod_root: &Path,
-) -> Result<Vec<LargeModScannedContentEntry>, String> {
+) -> EngineResult<Vec<LargeModScannedContentEntry>> {
     let mut entries = Vec::new();
     for (rel_dir, kind) in [
         ("common/dynamic_modifiers", "dynamic_modifier"),
@@ -3389,7 +3385,7 @@ pub(super) fn scan_large_mod_dynamic_modifier_content(
             if ext != "txt" {
                 continue;
             }
-            let text = read_utf8_lossy(&file)?;
+            let text = try_read_utf8_lossy(&file)?;
             let rel = relative_slash_path(mod_root, &file);
             if rel_dir == "common/dynamic_modifiers" {
                 let mut ids = BTreeSet::new();
@@ -3423,7 +3419,7 @@ pub(super) fn scan_large_mod_dynamic_modifier_content(
 
 pub(super) fn scan_large_mod_event_chain_edges(
     mod_root: &Path,
-) -> Result<Vec<LargeModScannedContentEntry>, String> {
+) -> EngineResult<Vec<LargeModScannedContentEntry>> {
     let events_dir = mod_root.join("events");
     if !events_dir.exists() {
         return Ok(Vec::new());
@@ -3438,7 +3434,7 @@ pub(super) fn scan_large_mod_event_chain_edges(
         if ext != "txt" {
             continue;
         }
-        let text = strip_comments(&read_utf8_lossy(&file)?);
+        let text = strip_comments(&try_read_utf8_lossy(&file)?);
         let rel = relative_slash_path(mod_root, &file);
         for event_type in ["country_event", "news_event", "state_event"] {
             for block in direct_blocks_named(&text, event_type) {
@@ -3473,7 +3469,7 @@ pub(super) fn scan_large_mod_event_chain_edges(
 pub(super) fn scan_large_mod_dynamic_modifier_tooltips(
     mod_root: &Path,
     localisation: &BTreeMap<String, String>,
-) -> Result<Vec<LargeModScannedContentEntry>, String> {
+) -> EngineResult<Vec<LargeModScannedContentEntry>> {
     let dir = mod_root.join("common").join("scripted_effects");
     if !dir.exists() {
         return Ok(Vec::new());
@@ -3488,7 +3484,7 @@ pub(super) fn scan_large_mod_dynamic_modifier_tooltips(
         if ext != "txt" {
             continue;
         }
-        let text = strip_comments(&read_utf8_lossy(&file)?);
+        let text = strip_comments(&try_read_utf8_lossy(&file)?);
         let rel = relative_slash_path(mod_root, &file);
         for tooltip in assignment_values_in_text(&text, "custom_effect_tooltip") {
             if tooltip == "{" || tooltip.is_empty() {
@@ -3518,7 +3514,7 @@ pub(super) fn large_mod_text_has_dynamic_modifier_protocol(text: &str) -> bool {
 
 pub(super) fn scan_large_mod_localisation_content(
     mod_root: &Path,
-) -> Result<Vec<LargeModScannedContentEntry>, String> {
+) -> EngineResult<Vec<LargeModScannedContentEntry>> {
     let loc_root = mod_root.join("localisation");
     if !loc_root.exists() {
         return Ok(Vec::new());
@@ -3533,7 +3529,7 @@ pub(super) fn scan_large_mod_localisation_content(
         if !matches!(ext.as_str(), "yml" | "yaml") {
             continue;
         }
-        let text = read_utf8_lossy(&file)?;
+        let text = try_read_utf8_lossy(&file)?;
         let rel = relative_slash_path(mod_root, &file);
         for line in text.lines() {
             if let Some((key, value)) = parse_localisation_line(line) {
@@ -3704,7 +3700,7 @@ pub fn write_large_mod_country_dry_run_inputs(
     package: &WorkPackage,
     blueprint: &LargeModBlueprint,
     output_dir: &Path,
-) -> Result<(), String> {
+) -> EngineResult<()> {
     let input_dir = output_dir.join("inputs");
     fs::create_dir_all(&input_dir).map_err(|e| format!("create {}: {e}", input_dir.display()))?;
     let tag = package_tag(package).unwrap_or_else(|| "TAG".to_string());
@@ -4152,7 +4148,7 @@ pub fn large_mod_run_summary_json(
     packages: &[WorkPackage],
     blueprint_path: &Path,
     mod_root: &Path,
-) -> Result<String, String> {
+) -> EngineResult<String> {
     let run_reports = collect_large_mod_run_summary_reports(mod_root)?;
     let mut ready_count = 0usize;
     let mut blocked_count = 0usize;
@@ -4176,7 +4172,7 @@ pub fn large_mod_run_summary_json(
                 .join(&package.id);
             let execution_path = run_dir.join("execution_report.json");
             let (execution_status, execution_error) = if execution_path.exists() {
-                let text = read_utf8_lossy(&execution_path)?;
+                let text = try_read_utf8_lossy(&execution_path)?;
                 let status = status_json_string_field(&text, "status")
                     .unwrap_or_else(|| "unknown".to_string());
                 if status == "ok" {
@@ -4260,7 +4256,7 @@ pub fn large_mod_run_summary_json(
                 json_array(&next_commands),
             ))
         })
-        .collect::<Result<Vec<_>, String>>()?
+        .collect::<EngineResult<Vec<_>>>()?
         .join(",\n");
     let report_json = run_reports
         .iter()
@@ -4339,9 +4335,7 @@ pub fn large_mod_run_summary_json(
     ))
 }
 
-pub(super) fn collect_large_mod_run_summary_reports(
-    mod_root: &Path,
-) -> Result<Vec<PathBuf>, String> {
+pub(super) fn collect_large_mod_run_summary_reports(mod_root: &Path) -> EngineResult<Vec<PathBuf>> {
     let mut paths = Vec::new();
     let hoi4skill_dir = mod_root.join(".hoi4skill");
     if !hoi4skill_dir.is_dir() {
@@ -4392,7 +4386,7 @@ pub fn large_mod_input_repair_queue_json(
     packages: &[WorkPackage],
     blueprint_path: &Path,
     mod_root: &Path,
-) -> Result<String, String> {
+) -> EngineResult<String> {
     let mut item_count = 0usize;
     let mut prompt_ready_count = 0usize;
     let mut missing_prompt_count = 0usize;
@@ -4404,7 +4398,7 @@ pub fn large_mod_input_repair_queue_json(
     let verification_report = mod_root
         .join(".hoi4skill")
         .join("context_evidence_verification.json");
-    let verification_text = read_utf8_lossy(&verification_report).ok();
+    let verification_text = try_read_utf8_lossy(&verification_report).ok();
     let mut entries = Vec::new();
     for package in packages {
         let run_dir = mod_root
@@ -4413,7 +4407,7 @@ pub fn large_mod_input_repair_queue_json(
             .join(&package.id);
         let execution_report = run_dir.join("execution_report.json");
         let execution_status = if execution_report.exists() {
-            let text = read_utf8_lossy(&execution_report)?;
+            let text = try_read_utf8_lossy(&execution_report)?;
             status_json_string_field(&text, "status").unwrap_or_else(|| "unknown".to_string())
         } else {
             "missing".to_string()
@@ -4444,7 +4438,7 @@ pub fn large_mod_input_repair_queue_json(
             "missing".to_string()
         };
         let retrieval_status = if repair_bundle.exists() {
-            read_utf8_lossy(&repair_bundle)
+            try_read_utf8_lossy(&repair_bundle)
                 .ok()
                 .and_then(|text| status_json_string_field(&text, "retrieval_status"))
                 .unwrap_or_else(|| "unknown".to_string())
@@ -4610,7 +4604,7 @@ pub fn large_mod_repair_cycle_json(
     repair_queue_path: &Path,
     run_summary: &str,
     repair_queue: &str,
-) -> Result<String, String> {
+) -> EngineResult<String> {
     let run_status =
         status_json_string_field(run_summary, "status").unwrap_or_else(|| "unknown".to_string());
     let repair_status =
@@ -4701,7 +4695,7 @@ pub(super) fn large_mod_repair_cycle_item_json(
     rerun_count: &mut usize,
     playtest_count: &mut usize,
     blocked_count: &mut usize,
-) -> Result<String, String> {
+) -> EngineResult<String> {
     let start_state = work_package_start_state(package, packages, Some(mod_root));
     let run_dir = mod_root
         .join(".hoi4skill")
@@ -4715,7 +4709,7 @@ pub(super) fn large_mod_repair_cycle_item_json(
     let repair_bundle = repair_dir.join("repair_bundle.json");
     let repair_status = status_from_optional_report(&repair_bundle)?;
     let retrieval_status = if repair_bundle.exists() {
-        read_utf8_lossy(&repair_bundle)
+        try_read_utf8_lossy(&repair_bundle)
             .ok()
             .and_then(|text| status_json_string_field(&text, "retrieval_status"))
             .unwrap_or_else(|| "unknown".to_string())
@@ -4861,7 +4855,7 @@ pub struct LargeModRepairCycleAiInsurance {
 pub(super) fn large_mod_repair_cycle_ai_insurance(
     mod_root: &Path,
     package_id: &str,
-) -> Result<LargeModRepairCycleAiInsurance, String> {
+) -> EngineResult<LargeModRepairCycleAiInsurance> {
     let json_path = mod_root
         .join(".hoi4skill")
         .join(format!("ai_output_insurance_{package_id}.json"));
@@ -4879,7 +4873,7 @@ pub(super) fn large_mod_repair_cycle_ai_insurance(
             repair_plan_ids: Vec::new(),
         });
     }
-    let text = read_utf8_lossy(&json_path)?;
+    let text = try_read_utf8_lossy(&json_path)?;
     let status = status_json_string_field(&text, "status").unwrap_or_else(|| "unknown".to_string());
     let retrieval_ok = status_json_bool_field_has_value(&text, "retrieval_ok", true);
     let blocking_count = status_json_usize_field(&text, "blocking_count").unwrap_or(0);
@@ -4912,18 +4906,18 @@ pub(super) fn large_mod_ai_output_insurance_repair_plan_ids(text: &str) -> Vec<S
     out
 }
 
-pub(super) fn status_from_optional_report(path: &Path) -> Result<String, String> {
+pub(super) fn status_from_optional_report(path: &Path) -> EngineResult<String> {
     if !path.exists() {
         return Ok("missing".to_string());
     }
     read_work_package_report_status(path).map(|report| report.status)
 }
 
-pub fn top_status_from_optional_report(path: &Path) -> Result<String, String> {
+pub fn top_status_from_optional_report(path: &Path) -> EngineResult<String> {
     if !path.exists() {
         return Ok("missing".to_string());
     }
-    let text = read_utf8_lossy(path)?;
+    let text = try_read_utf8_lossy(path)?;
     Ok(status_json_string_field(&text, "status").unwrap_or_else(|| "unknown".to_string()))
 }
 
@@ -4988,7 +4982,7 @@ pub fn large_mod_context_evidence_brief_markdown(
     packages: &[WorkPackage],
     blueprint_path: &Path,
     mod_root: &Path,
-) -> Result<String, String> {
+) -> EngineResult<String> {
     let mut blocked = Vec::new();
     for package in packages {
         let repair_dir = mod_root
@@ -5001,7 +4995,7 @@ pub fn large_mod_context_evidence_brief_markdown(
             .join(&package.id);
         let execution_report = run_dir.join("execution_report.json");
         let execution_status = if execution_report.exists() {
-            let text = read_utf8_lossy(&execution_report)?;
+            let text = try_read_utf8_lossy(&execution_report)?;
             status_json_string_field(&text, "status").unwrap_or_else(|| "unknown".to_string())
         } else {
             "missing".to_string()
@@ -5010,7 +5004,7 @@ pub fn large_mod_context_evidence_brief_markdown(
             continue;
         }
         let retrieval_status = if repair_bundle.exists() {
-            read_utf8_lossy(&repair_bundle)
+            try_read_utf8_lossy(&repair_bundle)
                 .ok()
                 .and_then(|text| status_json_string_field(&text, "retrieval_status"))
                 .unwrap_or_else(|| "unknown".to_string())
@@ -5111,10 +5105,12 @@ pub fn large_mod_context_evidence_answers_json(
     packages: &[WorkPackage],
     mod_root: &Path,
     answer_text: &str,
-) -> Result<String, String> {
+) -> EngineResult<String> {
     let parsed = parse_context_evidence_answer_sections(answer_text, packages)?;
     if parsed.is_empty() {
-        return Err("no package-scoped context evidence answers found".to_string());
+        return Err(EngineError::Analysis(
+            "no package-scoped context evidence answers found".to_string(),
+        ));
     }
     let hoi4skill_dir = mod_root.join(".hoi4skill");
     fs::create_dir_all(&hoi4skill_dir)
@@ -5123,7 +5119,7 @@ pub fn large_mod_context_evidence_answers_json(
     for (package, text) in parsed {
         let path = hoi4skill_dir.join(format!("context_evidence_answers_{package}.md"));
         let markdown = context_evidence_answer_markdown(&package, &text);
-        fs::write(&path, markdown).map_err(|e| format!("write {}: {e}", path.display()))?;
+        crate::io_util::write_bytes(&path, markdown)?;
         entries.push(format!(
             "    {{\"package\": {}, \"answer_file\": {}, \"answer_length\": {}, \"status\": {}}}",
             json_str(&package),
@@ -5161,7 +5157,7 @@ pub fn large_mod_context_evidence_answers_json(
 pub(super) fn parse_context_evidence_answer_sections(
     text: &str,
     packages: &[WorkPackage],
-) -> Result<Vec<(String, String)>, String> {
+) -> EngineResult<Vec<(String, String)>> {
     let package_ids = packages
         .iter()
         .map(|package| package.id.as_str())
@@ -5248,7 +5244,7 @@ pub fn large_mod_context_evidence_verification_json(
     game_root: &Path,
     mod_paths: &[PathBuf],
     index: &GameIndex,
-) -> Result<String, String> {
+) -> EngineResult<String> {
     let mut package_entries = Vec::new();
     let mut checked_count = 0usize;
     let mut verified_count = 0usize;
@@ -5262,7 +5258,7 @@ pub fn large_mod_context_evidence_verification_json(
             continue;
         }
         answer_count += 1;
-        let answer = read_utf8_lossy(&answer_file)?;
+        let answer = try_read_utf8_lossy(&answer_file)?;
         let answer_fingerprint = stable_text_fingerprint(&answer);
         let answer_body = context_evidence_answer_body(&answer);
         let tokens = extract_context_evidence_verification_tokens(&answer_body);
@@ -5447,7 +5443,7 @@ pub(super) fn context_evidence_package_fingerprint_matches(
     let Some(recorded) = status_json_string_field(slice, "answer_fingerprint") else {
         return false;
     };
-    let Ok(answer) = read_utf8_lossy(answer_file) else {
+    let Ok(answer) = try_read_utf8_lossy(answer_file) else {
         return false;
     };
     recorded == stable_text_fingerprint(&answer)
@@ -5498,7 +5494,7 @@ pub(super) fn large_mod_repair_context_evidence_questions(
 
     let input_dir = run_dir.join("inputs");
     let dynamic_text =
-        read_utf8_lossy(&input_dir.join("dynamic_modifier_intent.txt")).unwrap_or_default();
+        try_read_utf8_lossy(&input_dir.join("dynamic_modifier_intent.txt")).unwrap_or_default();
     if !dynamic_text.trim().is_empty() {
         questions.push("Dynamic modifier evidence needed: provide the existing scripted_effect/scripted_modifier helper or authorize plan-dynamic-modifier-change; do not route this as a national spirit.".to_string());
     }
@@ -5513,7 +5509,7 @@ pub(super) fn large_mod_repair_context_evidence_questions(
         "localisation_placeholders.txt",
         "translated_localisation.txt",
     ] {
-        if let Ok(text) = read_utf8_lossy(&input_dir.join(name)) {
+        if let Ok(text) = try_read_utf8_lossy(&input_dir.join(name)) {
             combined_inputs.push_str(&text);
             combined_inputs.push('\n');
         }
@@ -5540,7 +5536,7 @@ pub(super) fn large_mod_repair_context_evidence_questions(
         questions.push("Country/cosmetic tag evidence needed: verify the intended country or cosmetic tag alias from localisation before resolving flag, leader, or country-name placeholders.".to_string());
     }
 
-    if let Ok(context) = read_utf8_lossy(&repair_dir.join("retrieved_code_context.json")) {
+    if let Ok(context) = try_read_utf8_lossy(&repair_dir.join("retrieved_code_context.json")) {
         if let Some(reason) = status_json_string_field(&context, "retrieval_error") {
             questions.push(format!(
                 "Retrieval error evidence needed for `{}`: {}",
@@ -5848,7 +5844,7 @@ pub fn write_work_package_start_briefs(
     mod_root: Option<&Path>,
     output_dir: &Path,
     ready_only: bool,
-) -> Result<String, String> {
+) -> EngineResult<String> {
     fs::create_dir_all(output_dir).map_err(|e| format!("create {}: {e}", output_dir.display()))?;
     let mut ordered = packages.iter().collect::<Vec<_>>();
     ordered.sort_by(|left, right| {
@@ -5871,7 +5867,7 @@ pub fn write_work_package_start_briefs(
                 blueprint_path,
                 mod_root,
             );
-            fs::write(&path, markdown).map_err(|e| format!("write {}: {e}", path.display()))?;
+            crate::io_util::write_bytes(&path, markdown)?;
             generated_count += 1;
         } else {
             skipped_count += 1;
@@ -5901,8 +5897,7 @@ pub fn write_work_package_start_briefs(
         json_array(&work_package_start_briefs_stop_conditions()),
     );
     let manifest_path = output_dir.join("manifest.json");
-    fs::write(&manifest_path, &manifest)
-        .map_err(|e| format!("write {}: {e}", manifest_path.display()))?;
+    crate::io_util::write_bytes(&manifest_path, &manifest)?;
     Ok(manifest)
 }
 
@@ -5921,7 +5916,7 @@ pub fn write_work_package_authoring_pack(
     blueprint_path: &Path,
     mod_root: Option<&Path>,
     output_dir: &Path,
-) -> Result<String, String> {
+) -> EngineResult<String> {
     fs::create_dir_all(output_dir).map_err(|e| format!("create {}: {e}", output_dir.display()))?;
     let start_path = output_dir.join("start.md");
     let plan_path = output_dir.join("plan.json");
@@ -5999,8 +5994,7 @@ pub fn write_work_package_authoring_pack(
         json_array(&commands),
         json_array(&work_package_authoring_pack_stop_conditions()),
     );
-    fs::write(&manifest_path, &manifest)
-        .map_err(|e| format!("write {}: {e}", manifest_path.display()))?;
+    crate::io_util::write_bytes(&manifest_path, &manifest)?;
     Ok(manifest)
 }
 
@@ -6137,7 +6131,7 @@ pub fn ingest_work_package_request(
     request: &str,
     output_dir: &Path,
     replace: bool,
-) -> Result<String, String> {
+) -> EngineResult<String> {
     let inputs = output_dir.join("inputs");
     fs::create_dir_all(&inputs).map_err(|e| format!("create {}: {e}", inputs.display()))?;
     let tag = package_tag(package).unwrap_or_else(|| "TAG".to_string());
@@ -6257,11 +6251,11 @@ pub fn ingest_work_package_request(
 
 pub(super) fn work_package_ingest_lane_isolation_json(
     files: &[(&str, PathBuf)],
-) -> Result<String, String> {
+) -> EngineResult<String> {
     let mut entries = Vec::new();
     let mut warning_count = 0usize;
     for (lane, path) in files {
-        let text = read_utf8_lossy(path)?;
+        let text = try_read_utf8_lossy(path)?;
         let warnings = work_package_ingest_lane_warnings(lane, &text);
         warning_count += warnings.len();
         entries.push(format!(
@@ -7158,19 +7152,15 @@ pub fn work_package_localisation_placeholder_preflight_json(text: &str) -> (Stri
     (json, questions)
 }
 
-pub(super) fn write_ingested_input(
-    path: &Path,
-    snippet: &str,
-    replace: bool,
-) -> Result<(), String> {
+pub(super) fn write_ingested_input(path: &Path, snippet: &str, replace: bool) -> EngineResult<()> {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent).map_err(|e| format!("create {}: {e}", parent.display()))?;
     }
     if replace {
-        fs::write(path, snippet).map_err(|e| format!("write {}: {e}", path.display()))
+        crate::io_util::write_bytes(path, snippet)
     } else {
         let mut text = if path.exists() {
-            read_utf8_lossy(path)?
+            try_read_utf8_lossy(path)?
         } else {
             String::new()
         };
@@ -7178,7 +7168,7 @@ pub(super) fn write_ingested_input(
             text.push('\n');
         }
         text.push_str(snippet);
-        fs::write(path, text).map_err(|e| format!("write {}: {e}", path.display()))
+        crate::io_util::write_bytes(path, text)
     }
 }
 

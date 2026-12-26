@@ -236,7 +236,7 @@ pub(crate) fn cmd_gui_style_package_validate(args: &[String]) -> Result<(), Stri
                 .to_string()
         })?;
     let manifest = normalize_path(manifest)?;
-    let validation = read_gui_style_template_package(&manifest);
+    let validation = read_gui_style_template_package(&manifest).map_err(String::from);
     let ok = validation.is_ok();
     let report = gui_style_package_validate_report_json(
         &manifest,
@@ -482,7 +482,7 @@ pub(crate) fn cmd_apply_gui_intent(args: &[String]) -> Result<(), String> {
     let mut output_audit = if target_write_allowed {
         rollback = Some(capture_gui_write_rollback(&plan)?);
         if let Err(error) = apply_gui_intent_write_plan(&plan, force) {
-            write_error = Some(error);
+            write_error = Some(error.to_string());
         }
         Some(run_apply_gui_intent_output_audit(
             &map,
@@ -563,7 +563,7 @@ pub(crate) fn cmd_apply_gui_intent(args: &[String]) -> Result<(), String> {
     {
         rollback = Some(capture_gui_write_rollback(&plan)?);
         if let Err(error) = apply_gui_intent_write_plan(&plan, force) {
-            write_error = Some(error);
+            write_error = Some(error.to_string());
         }
     }
     let ok = validation.ok && (!execute || write_error.is_none()) && audit_ok && final_check_ok;
@@ -798,7 +798,8 @@ pub(super) fn run_apply_gui_intent_output_audit(
             changed_files,
             style_template,
             Some(&expected),
-        );
+        )
+        .map_err(String::from);
     };
     let game_root = normalize_path(game_root)?;
     if !game_root.is_dir() {
@@ -807,7 +808,8 @@ pub(super) fn run_apply_gui_intent_output_audit(
             changed_files,
             style_template,
             Some(&expected),
-        );
+        )
+        .map_err(String::from);
     }
     let code_index_roots = gui_request_workflow_code_index_roots(mod_root, style_roots);
     let code_index = build_gui_request_game_index_with_mod_paths(&game_root, &code_index_roots)?;
@@ -818,6 +820,7 @@ pub(super) fn run_apply_gui_intent_output_audit(
         style_template,
         Some(&expected),
     )
+    .map_err(String::from)
 }
 
 pub(crate) fn cmd_gui_request_workflow(args: &[String]) -> Result<(), String> {
@@ -2229,7 +2232,8 @@ pub(super) fn gui_output_audit_style_template_from_args(
         .or_else(|| value(map, "style-package"))
     {
         let package = read_gui_style_template_package(&normalize_path(package)?)?;
-        return load_gui_style_runtime_template(Some(&package.style_tokens.display().to_string()));
+        return load_gui_style_runtime_template(Some(&package.style_tokens.display().to_string()))
+            .map_err(String::from);
     }
     let style_template_path = value(map, "style-template");
     let has_style_roots = !repeated_values(map, "style-mod").is_empty()
@@ -2242,7 +2246,7 @@ pub(super) fn gui_output_audit_style_template_from_args(
         .iter()
         .map(|root| large_mod_gui_pattern_profile(root))
         .collect::<Result<Vec<_>, _>>()?;
-    load_or_learn_gui_style_runtime_template(style_template_path, &reports)
+    load_or_learn_gui_style_runtime_template(style_template_path, &reports).map_err(String::from)
 }
 
 pub(crate) fn cmd_gui_visual_smoke(args: &[String]) -> Result<(), String> {

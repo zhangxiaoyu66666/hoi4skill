@@ -22,7 +22,7 @@ pub struct DependencyProvinceDefinition {
 
 pub fn scan_dependency_history_states(
     roots: &[PathBuf],
-) -> Result<Vec<DependencyHistoryState>, String> {
+) -> EngineResult<Vec<DependencyHistoryState>> {
     let mut out = Vec::new();
     for root in roots {
         for state in scan_history_state_styles(root)? {
@@ -37,7 +37,7 @@ pub fn scan_dependency_history_states(
 
 pub fn scan_dependency_province_definitions(
     roots: &[PathBuf],
-) -> Result<Vec<DependencyProvinceDefinition>, String> {
+) -> EngineResult<Vec<DependencyProvinceDefinition>> {
     let mut out = Vec::new();
     for root in roots {
         for definition in scan_province_definitions(root)? {
@@ -195,12 +195,12 @@ pub fn province_id_known(
         || game_index.is_some_and(|index| index.province_ids.contains(&id))
 }
 
-pub fn looks_like_submod(root: &Path) -> Result<bool, String> {
+pub fn looks_like_submod(root: &Path) -> EngineResult<bool> {
     let descriptor = root.join("descriptor.mod");
     if !descriptor.exists() {
         return Ok(false);
     }
-    let text = read_utf8_lossy(&descriptor)?;
+    let text = try_read_utf8_lossy(&descriptor)?;
     Ok(!descriptor_list_values(&text, "dependencies").is_empty())
 }
 
@@ -250,7 +250,7 @@ pub fn plan_history_edit(
     game_index: Option<&GameIndex>,
     options: &HistoryEditOptions<'_>,
     text: &str,
-) -> Result<String, String> {
+) -> EngineResult<String> {
     let local_states = scan_history_state_styles(root)?;
     let local_provinces = scan_province_definitions(root)?;
     let dependency_states = scan_dependency_history_states(dependency_roots)?;

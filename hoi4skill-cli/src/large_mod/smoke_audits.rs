@@ -431,7 +431,7 @@ pub(super) fn apply_gui_intent_final_check_reports_dir(
     intent: &GuiIntentFields,
 ) -> Result<PathBuf, String> {
     if let Some(dir) = value(map, "final-check-dir").or_else(|| value(map, "check-dir")) {
-        return normalize_path(dir);
+        return normalize_path(dir).map_err(String::from);
     }
     let id = intent
         .scripted_gui_id
@@ -648,7 +648,7 @@ pub(super) fn large_mod_blueprint_path_from_args(
     mod_root: Option<&Path>,
 ) -> Result<PathBuf, String> {
     if let Some(blueprint) = value(map, "blueprint") {
-        return normalize_path(blueprint);
+        return normalize_path(blueprint).map_err(String::from);
     }
     if let Some(root) = mod_root {
         return Ok(root.join(".hoi4skill").join("large_mod_blueprint.yml"));

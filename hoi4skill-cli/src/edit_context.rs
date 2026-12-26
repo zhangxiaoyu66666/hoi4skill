@@ -604,7 +604,7 @@ pub(crate) fn cmd_ai_repair_bundle_options(map: crate::args::ArgMap) -> Result<(
 
 fn repair_bundle_game_root(map: &ArgMap) -> Result<PathBuf, String> {
     if let Some(path) = value(map, "game-root").or_else(|| value(map, "hoi4-path")) {
-        return normalize_path(path);
+        return normalize_path(path).map_err(String::from);
     }
     detect_selected_hoi4_path(&[]).ok_or_else(|| {
         "ai-repair-bundle requires --game-root <Hearts of Iron IV> because detect-hoi4-path found no valid selected path".to_string()
@@ -618,7 +618,7 @@ fn ensure_repair_bundle_edit_context(
     output_dir: &Path,
 ) -> Result<PathBuf, String> {
     if let Some(existing) = value(map, "edit-context").or_else(|| value(map, "context")) {
-        return normalize_path(existing);
+        return normalize_path(existing).map_err(String::from);
     }
     let input = value(map, "input")
         .or_else(|| value(map, "copy"))
@@ -831,4 +831,5 @@ pub(crate) fn prepare_edit_context_markdown(
         code_libraries,
         true,
     )
+    .map_err(String::from)
 }

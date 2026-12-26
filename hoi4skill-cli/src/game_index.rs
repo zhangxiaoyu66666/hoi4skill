@@ -91,7 +91,7 @@ pub(crate) fn cmd_resolve_mod_dependencies(args: &[String]) -> Result<(), String
 
 #[cfg(test)]
 pub(crate) fn build_game_index(game_root: &Path) -> Result<GameIndex, String> {
-    build_game_index_with_mod_paths(game_root, &[])
+    build_game_index_with_mod_paths(game_root, &[]).map_err(String::from)
 }
 
 pub(crate) fn dependency_mod_roots(map: &ArgMap) -> Result<Vec<PathBuf>, String> {

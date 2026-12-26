@@ -36,8 +36,8 @@ pub fn slugify_ascii(value: &str, fallback: &str) -> String {
     }
 }
 
-pub fn export_runtime_release_gate_ready(path: &Path) -> Result<bool, String> {
-    let text = read_utf8_lossy(path)?;
+pub fn export_runtime_release_gate_ready(path: &Path) -> EngineResult<bool> {
+    let text = try_read_utf8_lossy(path)?;
     Ok(
         json_report_contains_marker(&text, "\"schema\": \"hoi4skill.runtime_release_gate.v1\"")
             && json_report_contains_marker(&text, "\"ok\": true")
@@ -57,7 +57,7 @@ pub fn export_descriptor_scalar_value(text: &str, key: &str) -> Option<String> {
     })
 }
 
-pub fn export_mod_source_files(root: &Path) -> Result<Vec<String>, String> {
+pub fn export_mod_source_files(root: &Path) -> EngineResult<Vec<String>> {
     let mut files = collect_files(root)?
         .into_iter()
         .filter(|path| path.is_file())
@@ -81,7 +81,7 @@ fn path_has_component(path: &Path, component: &str) -> bool {
     })
 }
 
-pub fn copy_dir_recursive(src: &Path, dst: &Path, written: &mut Vec<String>) -> Result<(), String> {
+pub fn copy_dir_recursive(src: &Path, dst: &Path, written: &mut Vec<String>) -> EngineResult<()> {
     fs::create_dir_all(dst).map_err(|e| format!("create {}: {e}", dst.display()))?;
     for entry in fs::read_dir(src).map_err(|e| format!("read dir {}: {e}", src.display()))? {
         let entry = entry.map_err(|e| format!("read dir entry {}: {e}", src.display()))?;

@@ -210,7 +210,7 @@ pub(crate) fn cmd_validate_repair_context_options(map: crate::args::ArgMap) -> R
     } else {
         match ensure_clausewitz_libraries(&game_root, &dependency_mods, Some(&library_path)) {
             Ok(libraries) => (libraries, None),
-            Err(err) => (Vec::new(), Some(err)),
+            Err(err) => (Vec::new(), Some(err.to_string())),
         }
     };
     let json = validation_repair_context_json(
@@ -276,7 +276,7 @@ fn write_auto_validation_repair_context_artifacts(
     } else {
         match ensure_clausewitz_libraries(game_root, dependency_mods, Some(&library_path)) {
             Ok(libraries) => (libraries, None),
-            Err(err) => (Vec::new(), Some(err)),
+            Err(err) => (Vec::new(), Some(err.to_string())),
         }
     };
     let output_dir = root.join(".hoi4skill");

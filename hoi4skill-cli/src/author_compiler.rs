@@ -8,7 +8,7 @@ pub(crate) fn cmd_author_compiler_plan(args: &[String]) -> Result<(), String> {
     let parent_roots = repeated_values(&map, "mod-path")
         .into_iter()
         .map(|path| resolve_mod_root(&normalize_path(path)?).map(|resolved| resolved.root))
-        .collect::<Result<Vec<_>, String>>()?;
+        .collect::<hoi4skill_core::EngineResult<Vec<_>>>()?;
 
     let input = author_compiler_input(&map)?;
     let plan = plan_author_input(&input);

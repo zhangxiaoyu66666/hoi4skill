@@ -377,7 +377,7 @@ fn chinese_digit(ch: char) -> Option<i64> {
 pub fn find_oob_source_file(
     roots: &[PathBuf],
     oob_id: &str,
-) -> Result<Option<OobSourceFile>, String> {
+) -> EngineResult<Option<OobSourceFile>> {
     let expected = format!("{oob_id}.txt");
     for (idx, root) in roots.iter().enumerate() {
         for file in txt_files(root, "history/units")? {
@@ -410,8 +410,8 @@ pub fn apply_oob_relocation_file(
     division_name: &str,
     division_count: i64,
     regiments: &[OobRegimentSpec],
-) -> Result<OobApplyReport, String> {
-    let original = read_utf8_lossy(source_file)?;
+) -> EngineResult<OobApplyReport> {
+    let original = try_read_utf8_lossy(source_file)?;
     let mut rewritten = rewrite_oob_locations(&original, target_provinces, source_provinces)
         .ok_or_else(|| {
             "OOB file contains no location assignments eligible for rewrite".to_string()
@@ -447,8 +447,7 @@ pub fn apply_oob_relocation_file(
             .map_err(|e| format!("backup {}: {e}", target_file.display()))?;
         backup_file = Some(backup.display().to_string());
     }
-    fs::write(target_file, rewritten)
-        .map_err(|e| format!("write {}: {e}", target_file.display()))?;
+    crate::io_util::write_bytes(target_file, rewritten)?;
     Ok(OobApplyReport {
         changed_files: vec![target_file.display().to_string()],
         backup_file,

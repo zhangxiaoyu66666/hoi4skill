@@ -451,7 +451,7 @@ pub fn write_icon_preview(
     output: &Path,
     root: &Path,
     rows: &[(Sprite, String, String, String)],
-) -> Result<(), String> {
+) -> EngineResult<()> {
     let mut tsv = String::from("name\ttexturefile\tlocal_path\tstatus\n");
     let mut cards = String::new();
     for (sprite, local, preview, status) in rows {

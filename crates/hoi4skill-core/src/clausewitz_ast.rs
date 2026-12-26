@@ -4,6 +4,7 @@
 //! and Clausewitz operators (`=`, `<`, `<=`, `>`, `>=`, `!=`, `?=`) are
 //! handled consistently with Paradox's engine parser.
 
+use crate::EngineResult;
 use jomini::text::{Operator, TextToken};
 use jomini::TextTape;
 
@@ -174,7 +175,7 @@ pub struct ClausewitzAst {
 }
 
 impl ClausewitzAst {
-    pub fn parse(text: &str) -> Result<Self, String> {
+    pub fn parse(text: &str) -> EngineResult<Self> {
         let tape = TextTape::from_slice(text.as_bytes())
             .map_err(|err| format!("Clausewitz parse error: {err}"))?;
         let tokens = tape.tokens();
@@ -186,7 +187,9 @@ impl ClausewitzAst {
                 _ => (),
             }
             if depth > 128 {
-                return Err("Clausewitz nesting exceeds AST traversal limit".into());
+                return Err(crate::EngineError::Analysis(
+                    "Clausewitz nesting exceeds AST traversal limit".into(),
+                ));
             }
         }
         let (fields, items, _) = parse_object_range(&Locations::new(text), tokens, 0, tokens.len());

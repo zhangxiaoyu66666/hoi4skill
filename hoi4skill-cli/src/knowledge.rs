@@ -145,7 +145,8 @@ fn knowledge_manifest_paths_from_args(map: &ArgMap) -> Result<Vec<PathBuf>, Stri
         .chain(repeated_values(map, "game-manifest"))
         .chain(repeated_values(map, "mod-manifest"))
         .map(normalize_path)
-        .collect()
+        .collect::<hoi4skill_core::EngineResult<Vec<_>>>()
+        .map_err(String::from)
 }
 
 fn knowledge_steamdb_inputs(map: &ArgMap) -> Vec<(String, String)> {

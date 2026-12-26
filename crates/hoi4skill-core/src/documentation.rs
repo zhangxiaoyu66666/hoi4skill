@@ -39,7 +39,7 @@ pub fn build_documentation_catalog(
     game_root: &Path,
     query: Option<&str>,
     max_items: usize,
-) -> Result<DocumentationCatalog, String> {
+) -> EngineResult<DocumentationCatalog> {
     let documentation_root = game_root.join("documentation");
     let mut files = collect_files(&documentation_root)?
         .into_iter()
@@ -54,7 +54,7 @@ pub fn build_documentation_catalog(
     let mut matches = Vec::new();
     let query_lower = query.map(str::to_lowercase);
     for file in files {
-        let text = read_utf8_lossy(&file)?;
+        let text = try_read_utf8_lossy(&file)?;
         let relative = relative_slash_path(game_root, &file);
         let id = file
             .file_stem()

@@ -74,7 +74,7 @@ pub enum GameIndexProfile {
 pub fn build_country_tag_index_with_mod_paths(
     game_root: &Path,
     mod_paths: &[PathBuf],
-) -> Result<GameIndex, String> {
+) -> EngineResult<GameIndex> {
     let indexed_roots = std::iter::once(game_root.to_path_buf())
         .chain(mod_paths.iter().cloned())
         .collect::<Vec<_>>();
@@ -87,16 +87,16 @@ pub fn build_country_tag_index_with_mod_paths(
     };
     for (layer_index, root) in plan.roots().into_iter().enumerate() {
         if !root.is_dir() {
-            return Err(format!(
+            return Err(EngineError::Analysis(format!(
                 "{}: indexed root is not a directory",
                 root.display()
-            ));
+            )));
         }
         for file in plan.collect_files(layer_index, "common/country_tags")? {
             if file.extension().and_then(OsStr::to_str).unwrap_or("") != "txt" {
                 continue;
             }
-            collect_country_tags(&read_utf8_lossy(&file)?, &mut index.country_tags);
+            collect_country_tags(&try_read_utf8_lossy(&file)?, &mut index.country_tags);
         }
     }
     Ok(index)
@@ -105,15 +105,18 @@ pub fn build_country_tag_index_with_mod_paths(
 pub fn build_gui_request_game_index_with_mod_paths(
     game_root: &Path,
     mod_paths: &[PathBuf],
-) -> Result<GameIndex, String> {
+) -> EngineResult<GameIndex> {
     if !game_root.exists() {
-        return Err(format!("{}: game root does not exist", game_root.display()));
+        return Err(EngineError::Analysis(format!(
+            "{}: game root does not exist",
+            game_root.display()
+        )));
     }
     if !game_root.is_dir() {
-        return Err(format!(
+        return Err(EngineError::Analysis(format!(
             "{}: game root is not a directory",
             game_root.display()
-        ));
+        )));
     }
     let indexed_roots = std::iter::once(game_root.to_path_buf())
         .chain(mod_paths.iter().cloned())
@@ -127,13 +130,16 @@ pub fn build_gui_request_game_index_with_mod_paths(
     };
     for (idx, root) in plan.roots().into_iter().enumerate() {
         if !root.exists() {
-            return Err(format!("{}: indexed root does not exist", root.display()));
+            return Err(EngineError::Analysis(format!(
+                "{}: indexed root does not exist",
+                root.display()
+            )));
         }
         if !root.is_dir() {
-            return Err(format!(
+            return Err(EngineError::Analysis(format!(
                 "{}: indexed root is not a directory",
                 root.display()
-            ));
+            )));
         }
         let include_localisation =
             idx > 0 || gui_request_should_scan_game_root_localisation(&root)?;
@@ -149,7 +155,7 @@ fn collect_gui_request_index_root(
     plan: &LayeredSourcePlan,
     layer_index: usize,
     include_localisation: bool,
-) -> Result<(), String> {
+) -> EngineResult<()> {
     collect_gui_request_files(
         plan,
         layer_index,
@@ -235,7 +241,7 @@ fn collect_gui_request_index_root(
         ),
     ] {
         if let Some(path) = plan.visible_file(layer_index, rel) {
-            collect_markdown_heading_identifiers(&read_utf8_lossy(&path)?, target);
+            collect_markdown_heading_identifiers(&try_read_utf8_lossy(&path)?, target);
         }
     }
     Ok(())
@@ -247,7 +253,7 @@ fn collect_gui_request_files<F>(
     relative_directory: &str,
     extensions: &[&str],
     mut collect: F,
-) -> Result<(), String>
+) -> EngineResult<()>
 where
     F: FnMut(&Path, &str),
 {
@@ -269,18 +275,18 @@ where
         if !norm.starts_with(&root_norm) {
             continue;
         }
-        let text = read_utf8_lossy(&file)?;
+        let text = try_read_utf8_lossy(&file)?;
         collect(&file, &text);
     }
     Ok(())
 }
 
-fn gui_request_should_scan_game_root_localisation(root: &Path) -> Result<bool, String> {
+fn gui_request_should_scan_game_root_localisation(root: &Path) -> EngineResult<bool> {
     const MAX_FAST_LOCALISATION_BYTES: u64 = 20 * 1024 * 1024;
     directory_total_bytes_at_or_below(&root.join("localisation"), MAX_FAST_LOCALISATION_BYTES)
 }
 
-fn directory_total_bytes_at_or_below(dir: &Path, limit: u64) -> Result<bool, String> {
+fn directory_total_bytes_at_or_below(dir: &Path, limit: u64) -> EngineResult<bool> {
     if !dir.is_dir() {
         return Ok(true);
     }
@@ -312,7 +318,7 @@ fn directory_total_bytes_at_or_below(dir: &Path, limit: u64) -> Result<bool, Str
 pub fn build_game_index_with_mod_paths(
     game_root: &Path,
     mod_paths: &[PathBuf],
-) -> Result<GameIndex, String> {
+) -> EngineResult<GameIndex> {
     build_game_index_with_profile(game_root, mod_paths, GameIndexProfile::Full)
 }
 
@@ -320,7 +326,7 @@ pub fn build_game_index_with_profile(
     game_root: &Path,
     mod_paths: &[PathBuf],
     profile: GameIndexProfile,
-) -> Result<GameIndex, String> {
+) -> EngineResult<GameIndex> {
     build_game_index_with_profile_options(
         game_root,
         mod_paths,
@@ -334,15 +340,18 @@ pub fn build_game_index_with_profile_options(
     mod_paths: &[PathBuf],
     profile: GameIndexProfile,
     scan_options: LayeredScanOptions,
-) -> Result<GameIndex, String> {
+) -> EngineResult<GameIndex> {
     if !game_root.exists() {
-        return Err(format!("{}: game root does not exist", game_root.display()));
+        return Err(EngineError::Analysis(format!(
+            "{}: game root does not exist",
+            game_root.display()
+        )));
     }
     if !game_root.is_dir() {
-        return Err(format!(
+        return Err(EngineError::Analysis(format!(
             "{}: game root is not a directory",
             game_root.display()
-        ));
+        )));
     }
 
     let roots = std::iter::once(game_root.to_path_buf())
@@ -358,13 +367,16 @@ pub fn build_game_index_with_profile_options(
     let roots = plan.roots();
     for root in &roots {
         if !root.exists() {
-            return Err(format!("{}: indexed root does not exist", root.display()));
+            return Err(EngineError::Analysis(format!(
+                "{}: indexed root does not exist",
+                root.display()
+            )));
         }
         if !root.is_dir() {
-            return Err(format!(
+            return Err(EngineError::Analysis(format!(
                 "{}: indexed root is not a directory",
                 root.display()
-            ));
+            )));
         }
     }
     let snapshots = (0..roots.len())
@@ -393,7 +405,7 @@ pub fn build_game_index_with_profile_for_target(
     target_root: &Path,
     profile: GameIndexProfile,
     scan_options: LayeredScanOptions,
-) -> Result<GameIndex, String> {
+) -> EngineResult<GameIndex> {
     let mut roots = dependency_mods.to_vec();
     if !roots
         .iter()
@@ -408,7 +420,7 @@ pub fn collect_game_index_root_with_profile(
     index: &mut GameIndex,
     root: &Path,
     profile: GameIndexProfile,
-) -> Result<(), String> {
+) -> EngineResult<()> {
     let plan = LayeredSourcePlan::from_roots(&[root.to_path_buf()])?;
     for file in collect_game_index_files_for_layer(&plan, 0, profile)? {
         collect_game_index_file(index, root, &file, profile)?;
@@ -421,16 +433,15 @@ pub fn collect_game_index_file(
     root: &Path,
     file: &Path,
     profile: GameIndexProfile,
-) -> Result<(), String> {
+) -> EngineResult<()> {
     collect_index_content(
         index,
         root,
         file,
         profile,
-        || read_utf8_lossy(file).map_err(Into::into),
+        || try_read_utf8_lossy(file),
         &NeverCancel,
     )
-    .map_err(|e| e.to_string())
 }
 
 pub(crate) fn collect_index_content(
@@ -741,7 +752,7 @@ pub fn collect_game_index_files_for_layer(
     plan: &LayeredSourcePlan,
     layer_index: usize,
     profile: GameIndexProfile,
-) -> Result<Vec<PathBuf>, String> {
+) -> EngineResult<Vec<PathBuf>> {
     let indexed_directories = index_directories(profile);
     let root = &plan.layers()[layer_index].root;
     let mut files = Vec::new();
@@ -829,10 +840,10 @@ pub struct LauncherDependencyCandidate {
 pub fn resolve_mod_dependency_report(
     resolved: &ModRootResolution,
     launcher_dir: Option<&Path>,
-) -> Result<ModDependencyReport, String> {
+) -> EngineResult<ModDependencyReport> {
     let descriptor = resolved.root.join("descriptor.mod");
     let descriptor_text = if descriptor.exists() {
-        read_utf8_lossy(&descriptor)?
+        try_read_utf8_lossy(&descriptor)?
     } else {
         String::new()
     };
@@ -896,7 +907,7 @@ fn dependency_launcher_search_dirs(root: &Path, launcher_dir: Option<&Path>) -> 
 
 fn collect_launcher_dependency_candidates(
     search_dirs: &[PathBuf],
-) -> Result<Vec<LauncherDependencyCandidate>, String> {
+) -> EngineResult<Vec<LauncherDependencyCandidate>> {
     let mut candidates = Vec::new();
     for dir in search_dirs {
         if !dir.is_dir() {
@@ -908,7 +919,7 @@ fn collect_launcher_dependency_candidates(
             if !path.is_file() || path.extension().and_then(OsStr::to_str).unwrap_or("") != "mod" {
                 continue;
             }
-            let text = read_utf8_lossy(&path)?;
+            let text = try_read_utf8_lossy(&path)?;
             let metadata = scan_descriptor_metadata(&text);
             let root = descriptor_scalar_value(&text, "path").map(|raw| {
                 let candidate = PathBuf::from(raw.replace('/', "\\"));

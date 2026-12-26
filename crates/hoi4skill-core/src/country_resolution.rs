@@ -23,7 +23,7 @@ pub fn resolve_country_tag(
     inferred: Option<CountryGuess>,
     game_index: Option<&GameIndex>,
     allow_new_tag: bool,
-) -> Result<CountryTagResolution, String> {
+) -> EngineResult<CountryTagResolution> {
     let explicit_tag = explicit_tag
         .map(|tag| sanitize_identifier_part(tag, "TAG").to_ascii_uppercase())
         .filter(|tag| tag != "TAG");
@@ -31,10 +31,10 @@ pub fn resolve_country_tag(
 
     if let (Some(explicit), Some(guess)) = (explicit_tag.as_ref(), inferred.as_ref()) {
         if explicit != &guess.tag && !new_tag_authorized {
-            return Err(format!(
+            return Err(EngineError::Analysis(format!(
                 "country TAG conflict: request resolves to existing {} ({}) from {}, but --tag {} was supplied. Reuse {}. A prefix, faction, committee, government, or revolutionary organisation name is not authorization to create a country TAG",
                 guess.tag, guess.name, guess.source, explicit, guess.tag
-            ));
+            )));
         }
     }
 
@@ -58,21 +58,21 @@ pub fn resolve_country_tag(
         (tag.clone(), tag, "explicit --tag".to_string())
     } else {
         return Err(
-            "country TAG is unknown. Build/read the local game or mod knowledge base and resolve an existing TAG; do not invent one from the mod name or prefix"
-                .to_string(),
+            EngineError::Analysis("country TAG is unknown. Build/read the local game or mod knowledge base and resolve an existing TAG; do not invent one from the mod name or prefix"
+                .to_string()),
         );
     };
 
     let exists_in_index = game_index.map(|index| index.country_tags.contains(&tag));
     if exists_in_index.is_none() && source == "explicit --tag" && !new_tag_authorized {
-        return Err(format!(
+        return Err(EngineError::Analysis(format!(
             "country TAG {tag} was supplied without local game/dependency/source-mod evidence. Run resolve-country-tag with --game-root first; a bare --tag is not proof that the country exists"
-        ));
+        )));
     }
     if exists_in_index == Some(false) && !new_tag_authorized {
-        return Err(format!(
+        return Err(EngineError::Analysis(format!(
             "country TAG {tag} is not present in the indexed game/dependency knowledge base. Creating common/country_tags, common/countries, or history/countries is forbidden unless the user literally requests a new country/TAG and --allow-new-tag is supplied"
-        ));
+        )));
     }
 
     Ok(CountryTagResolution {
@@ -306,7 +306,7 @@ pub struct CountryLocCandidate {
 pub fn infer_country_from_sources(
     text: &str,
     roots: &[PathBuf],
-) -> Result<Option<CountryGuess>, String> {
+) -> EngineResult<Option<CountryGuess>> {
     for root in roots {
         let tag_records = collect_country_tag_records(root)?;
         if tag_records.is_empty() {
@@ -409,7 +409,7 @@ pub fn infer_country_alias_from_text(
 
 pub fn collect_country_tag_records(
     root: &Path,
-) -> Result<BTreeMap<String, CountryTagRecord>, String> {
+) -> EngineResult<BTreeMap<String, CountryTagRecord>> {
     let mut records = BTreeMap::new();
     let tag_root = root.join("common").join("country_tags");
     if !tag_root.exists() {
@@ -419,7 +419,7 @@ pub fn collect_country_tag_records(
         if file.extension().and_then(OsStr::to_str).unwrap_or("") != "txt" {
             continue;
         }
-        let text = read_utf8_lossy(&file)?;
+        let text = try_read_utf8_lossy(&file)?;
         for line in strip_comments(&text).lines() {
             let trimmed = line.trim();
             let Some(tag) = assignment_key(trimmed) else {
@@ -442,7 +442,7 @@ pub fn collect_country_tag_records(
 
 pub fn collect_country_localisation_candidates(
     root: &Path,
-) -> Result<Vec<CountryLocCandidate>, String> {
+) -> EngineResult<Vec<CountryLocCandidate>> {
     let mut candidates = Vec::new();
     let loc_root = root.join("localisation");
     if !loc_root.exists() {
@@ -460,7 +460,7 @@ pub fn collect_country_localisation_candidates(
         if root.join("hoi4.exe").is_file() && !is_game_country_localisation_file(&file) {
             continue;
         }
-        let text = read_utf8_lossy(&file)?;
+        let text = try_read_utf8_lossy(&file)?;
         for line in text.lines() {
             let Some((key, value)) = parse_localisation_line(line) else {
                 continue;

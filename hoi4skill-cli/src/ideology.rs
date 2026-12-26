@@ -647,5 +647,5 @@ fn ideology_game_index(map: &ArgMap) -> Result<GameIndex, String> {
     let game_root = normalize_path(&require_value(map, "game-root")?)?;
     let mod_root = value(map, "mod-root").map(normalize_path).transpose()?;
     let mod_paths = dependency_mod_roots_for_optional_edited_mod(map, mod_root.as_deref(), true)?;
-    build_game_index_with_mod_paths(&game_root, &mod_paths)
+    build_game_index_with_mod_paths(&game_root, &mod_paths).map_err(String::from)
 }

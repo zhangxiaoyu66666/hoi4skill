@@ -506,7 +506,7 @@ pub(super) fn ensure_large_mod_game_root_value(
     command: &str,
 ) -> Result<Option<PathBuf>, String> {
     if let Some(path) = value(map, "game-root") {
-        return normalize_path(path).map(Some);
+        return normalize_path(path).map(Some).map_err(String::from);
     }
     if let Some(path) = value(map, "hoi4-path") {
         let root = normalize_path(path)?;
@@ -1087,7 +1087,7 @@ pub(crate) fn cmd_author_work_packages(args: &[String]) -> Result<(), String> {
 
 pub(super) fn author_work_packages_game_root(map: &ArgMap) -> Result<Option<PathBuf>, String> {
     if let Some(path) = value(map, "game-root").or_else(|| value(map, "hoi4-path")) {
-        return normalize_path(path).map(Some);
+        return normalize_path(path).map(Some).map_err(String::from);
     }
     if map.flags.contains("execute") || map.flags.contains("auto-game-root") {
         return detect_selected_hoi4_path(&[]).map(Some).ok_or_else(|| {
@@ -3829,11 +3829,12 @@ pub(crate) fn cmd_author_intent_workflow(args: &[String]) -> Result<(), String> 
             changed_files: Vec::new(),
             result: Err(
                 "author-intent workflow skipped write because validation baseline failed"
-                    .to_string(),
+                    .to_string()
+                    .into(),
             ),
         }
     };
-    let author_result = author_run.result;
+    let author_result = author_run.result.map_err(String::from);
 
     let mut changed_files = author_run.changed_files;
     if author_result.is_ok() {
@@ -3946,7 +3947,7 @@ pub(crate) fn cmd_author_intent_workflow(args: &[String]) -> Result<(), String> 
 
 pub(super) fn author_intent_workflow_game_root(map: &ArgMap) -> Result<PathBuf, String> {
     if let Some(path) = value(map, "game-root").or_else(|| value(map, "hoi4-path")) {
-        return normalize_path(path);
+        return normalize_path(path).map_err(String::from);
     }
     detect_selected_hoi4_path(&[]).ok_or_else(|| {
         "author-intent-workflow requires --game-root <Hearts of Iron IV> because detect-hoi4-path found no valid selected path".to_string()
@@ -5000,7 +5001,7 @@ pub(crate) fn cmd_large_mod_capability_smoke(args: &[String]) -> Result<(), Stri
             "CSM".to_string(),
             "--output".to_string(),
             blueprint.display().to_string(),
-        ]),
+        ]).map_err(hoi4skill_core::EngineError::from),
     ));
     steps.push(large_mod_capability_smoke_step_json(
         "init_large_mod",
@@ -5010,7 +5011,8 @@ pub(crate) fn cmd_large_mod_capability_smoke(args: &[String]) -> Result<(), Stri
             blueprint.display().to_string(),
             "--output".to_string(),
             mod_root.display().to_string(),
-        ]),
+        ])
+        .map_err(hoi4skill_core::EngineError::from),
     ));
 
     let docx = input_dir.join("01_focus_spirits.docx");
@@ -5019,7 +5021,8 @@ pub(crate) fn cmd_large_mod_capability_smoke(args: &[String]) -> Result<(), Stri
     steps.push(large_mod_capability_smoke_step_json(
         "write_word_excel_text_inputs",
         &input_dir,
-        write_large_mod_capability_smoke_inputs(&docx, &xlsx, &text),
+        write_large_mod_capability_smoke_inputs(&docx, &xlsx, &text)
+            .map_err(hoi4skill_core::EngineError::from),
     ));
 
     let mut author_args = vec![
@@ -5043,7 +5046,7 @@ pub(crate) fn cmd_large_mod_capability_smoke(args: &[String]) -> Result<(), Stri
     steps.push(large_mod_capability_smoke_step_json(
         "author_workflow",
         &author_report,
-        cmd_large_mod_author_workflow(&author_args),
+        cmd_large_mod_author_workflow(&author_args).map_err(hoi4skill_core::EngineError::from),
     ));
 
     let hoi4skill_dir = mod_root.join(".hoi4skill");
@@ -5089,7 +5092,7 @@ pub(crate) fn cmd_large_mod_capability_smoke(args: &[String]) -> Result<(), Stri
     steps.push(large_mod_capability_smoke_step_json(
         "build_acceptance",
         &acceptance_report,
-        cmd_large_mod_build_acceptance(&acceptance_args),
+        cmd_large_mod_build_acceptance(&acceptance_args).map_err(hoi4skill_core::EngineError::from),
     ));
 
     let acceptance_text = read_utf8_lossy(&acceptance_report).ok();
@@ -5177,7 +5180,7 @@ pub(crate) fn cmd_large_mod_real_readiness_smoke(args: &[String]) -> Result<(), 
         .or_else(|| value(&map, "real-mod-root"))
         .or_else(|| value(&map, "target"))
         .ok_or_else(|| "missing --target-mod-root for real readiness smoke".to_string())
-        .and_then(normalize_path)?;
+        .and_then(|path| normalize_path(path).map_err(String::from))?;
     let explicit_game_root = value(&map, "game-root")
         .or_else(|| value(&map, "hoi4-path"))
         .map(normalize_path)
@@ -5304,7 +5307,7 @@ pub(crate) fn cmd_large_mod_user_request_smoke(args: &[String]) -> Result<(), St
         .or_else(|| value(&map, "real-mod-root"))
         .or_else(|| value(&map, "target"))
         .ok_or_else(|| "missing --target-mod-root for user request smoke".to_string())
-        .and_then(normalize_path)?;
+        .and_then(|path| normalize_path(path).map_err(String::from))?;
     let explicit_game_root = value(&map, "game-root")
         .or_else(|| value(&map, "hoi4-path"))
         .map(normalize_path)
@@ -5371,7 +5374,8 @@ pub(crate) fn cmd_large_mod_user_request_smoke(args: &[String]) -> Result<(), St
             "--final-check".to_string(),
             "--output".to_string(),
             focus_report.display().to_string(),
-        ]),
+        ])
+        .map_err(hoi4skill_core::EngineError::from),
     ));
     let event_report = reports_dir.join("apply_events.json");
     steps.push(large_mod_capability_smoke_step_json(
@@ -5391,7 +5395,8 @@ pub(crate) fn cmd_large_mod_user_request_smoke(args: &[String]) -> Result<(), St
             "--final-check".to_string(),
             "--output".to_string(),
             event_report.display().to_string(),
-        ]),
+        ])
+        .map_err(hoi4skill_core::EngineError::from),
     ));
     let feature_report = reports_dir.join("apply_features.json");
     steps.push(large_mod_capability_smoke_step_json(
@@ -5411,7 +5416,8 @@ pub(crate) fn cmd_large_mod_user_request_smoke(args: &[String]) -> Result<(), St
             "--final-check".to_string(),
             "--output".to_string(),
             feature_report.display().to_string(),
-        ]),
+        ])
+        .map_err(hoi4skill_core::EngineError::from),
     ));
     let dynamic_report = reports_dir.join("dynamic_modifier_change.json");
     steps.push(large_mod_capability_smoke_step_json(
@@ -5432,7 +5438,8 @@ pub(crate) fn cmd_large_mod_user_request_smoke(args: &[String]) -> Result<(), St
             "--final-check".to_string(),
             "--output".to_string(),
             dynamic_report.display().to_string(),
-        ]),
+        ])
+        .map_err(hoi4skill_core::EngineError::from),
     ));
     let text_alignment_report = reports_dir.join("text_alignment.json");
     steps.push(large_mod_capability_smoke_step_json(
@@ -5457,7 +5464,8 @@ pub(crate) fn cmd_large_mod_user_request_smoke(args: &[String]) -> Result<(), St
             "中国制造".to_string(),
             "--output".to_string(),
             text_alignment_report.display().to_string(),
-        ]),
+        ])
+        .map_err(hoi4skill_core::EngineError::from),
     ));
     let validation_report = reports_dir.join("validation_strict_code_index.json");
     steps.push(large_mod_capability_smoke_step_json(
@@ -5472,7 +5480,8 @@ pub(crate) fn cmd_large_mod_user_request_smoke(args: &[String]) -> Result<(), St
             request_text.clone(),
             "--output".to_string(),
             validation_report.display().to_string(),
-        ]),
+        ])
+        .map_err(hoi4skill_core::EngineError::from),
     ));
 
     let generated_profile = large_mod_capability_smoke_target_profile(Some(&mod_root));
@@ -5545,7 +5554,7 @@ pub(crate) fn cmd_large_mod_completion_audit(args: &[String]) -> Result<(), Stri
         .or_else(|| value(&map, "real-mod-root"))
         .or_else(|| value(&map, "target"))
         .ok_or_else(|| "missing --target-mod-root for completion audit".to_string())
-        .and_then(normalize_path)?;
+        .and_then(|path| normalize_path(path).map_err(String::from))?;
     let explicit_game_root = value(&map, "game-root")
         .or_else(|| value(&map, "hoi4-path"))
         .map(normalize_path)

@@ -78,7 +78,7 @@ pub struct ReplacedFileDiagnostic {
 }
 
 impl LayeredSourcePlan {
-    pub fn from_roots(roots: &[PathBuf]) -> Result<Self, String> {
+    pub fn from_roots(roots: &[PathBuf]) -> EngineResult<Self> {
         let mut layers = Vec::new();
         for root in dedupe_layer_roots(roots) {
             layers.push(LayeredSourceLayer {
@@ -137,7 +137,7 @@ impl LayeredSourcePlan {
         &self,
         layer_index: usize,
         relative_directory: &str,
-    ) -> Result<Vec<PathBuf>, String> {
+    ) -> EngineResult<Vec<PathBuf>> {
         self.collect_files_from(layer_index, relative_directory, relative_directory)
     }
 
@@ -150,7 +150,7 @@ impl LayeredSourcePlan {
         layer_index: usize,
         physical_relative_directory: &str,
         virtual_relative_directory: &str,
-    ) -> Result<Vec<PathBuf>, String> {
+    ) -> EngineResult<Vec<PathBuf>> {
         let layer = self
             .layers
             .get(layer_index)
@@ -202,7 +202,7 @@ impl LayeredSourcePlan {
         format!("{:016x}", stable_text_hash(value.as_bytes()))
     }
 
-    pub fn report(&self, options: LayeredScanOptions) -> Result<LayeredScanReport, String> {
+    pub fn report(&self, options: LayeredScanOptions) -> EngineResult<LayeredScanReport> {
         let mut report = LayeredScanReport {
             mode: if options.replace_path_diagnostics {
                 "replace_path_diagnostics".to_string()
@@ -280,7 +280,7 @@ fn collect_visible_files_inner(
     virtual_base: &str,
     directory: &Path,
     out: &mut Vec<PathBuf>,
-) -> Result<(), String> {
+) -> EngineResult<()> {
     for entry in fs::read_dir(directory)
         .map_err(|error| format!("read dir {}: {error}", directory.display()))?
     {
@@ -314,11 +314,11 @@ fn collect_visible_files_inner(
     Ok(())
 }
 
-fn replace_paths_for_root(root: &Path) -> Result<BTreeSet<String>, String> {
+fn replace_paths_for_root(root: &Path) -> EngineResult<BTreeSet<String>> {
     let mut paths = BTreeSet::new();
     let descriptor = root.join("descriptor.mod");
     if descriptor.is_file() {
-        collect_replace_paths(&read_utf8_lossy(&descriptor)?, &mut paths);
+        collect_replace_paths(&try_read_utf8_lossy(&descriptor)?, &mut paths);
     }
     let Some(parent) = root.parent() else {
         return Ok(paths);
@@ -340,7 +340,7 @@ fn replace_paths_for_root(root: &Path) -> Result<BTreeSet<String>, String> {
         // Launcher directories can contain stale or temporarily locked .mod
         // files unrelated to this root. They must not make every index build
         // fail; only a readable descriptor whose `path` matches is relevant.
-        let Ok(text) = read_utf8_lossy(&launcher) else {
+        let Ok(text) = try_read_utf8_lossy(&launcher) else {
             continue;
         };
         let Some(raw_path) = descriptor_scalar_value(&text, "path") else {

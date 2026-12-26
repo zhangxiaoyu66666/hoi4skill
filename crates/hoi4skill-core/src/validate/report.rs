@@ -127,10 +127,8 @@ pub fn looks_like_windows_path_prefix(message: &str) -> bool {
     bytes.len() > 2 && bytes[1] == b':' && bytes[0].is_ascii_alphabetic()
 }
 
-pub fn read_validation_baseline(
-    path: &Path,
-) -> Result<(BTreeSet<String>, BTreeSet<String>), String> {
-    let text = read_utf8_lossy(path)?;
+pub fn read_validation_baseline(path: &Path) -> EngineResult<(BTreeSet<String>, BTreeSet<String>)> {
+    let text = try_read_utf8_lossy(path)?;
     Ok((
         parse_json_string_array_field(&text, "errors"),
         parse_json_string_array_field(&text, "warnings"),
@@ -150,7 +148,7 @@ pub fn validation_normalize_changed_path(root: &Path, raw: &str) -> String {
     }
 }
 
-pub fn validation_changed_list_path(root: &Path, raw: &str) -> Result<PathBuf, String> {
+pub fn validation_changed_list_path(root: &Path, raw: &str) -> EngineResult<PathBuf> {
     let path = PathBuf::from(raw);
     if path.is_absolute() {
         normalize_path(raw)

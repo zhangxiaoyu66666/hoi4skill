@@ -67,7 +67,7 @@ pub fn quoted_values(text: &str) -> Vec<String> {
     values
 }
 
-pub fn find_launcher_mod_files(root: &Path) -> Result<Vec<String>, String> {
+pub fn find_launcher_mod_files(root: &Path) -> EngineResult<Vec<String>> {
     let Some(parent) = root.parent() else {
         return Ok(Vec::new());
     };
@@ -79,7 +79,7 @@ pub fn find_launcher_mod_files(root: &Path) -> Result<Vec<String>, String> {
         if !path.is_file() || path.extension().and_then(OsStr::to_str).unwrap_or("") != "mod" {
             continue;
         }
-        let Ok(text) = read_utf8_lossy(&path) else {
+        let Ok(text) = try_read_utf8_lossy(&path) else {
             continue;
         };
         let Some(mod_path) = descriptor_scalar_value(&text, "path") else {
@@ -94,7 +94,7 @@ pub fn find_launcher_mod_files(root: &Path) -> Result<Vec<String>, String> {
     Ok(out)
 }
 
-pub fn scan_top_level_entries(root: &Path) -> Result<BTreeMap<String, String>, String> {
+pub fn scan_top_level_entries(root: &Path) -> EngineResult<BTreeMap<String, String>> {
     let mut entries = BTreeMap::new();
     for entry in fs::read_dir(root).map_err(|e| format!("read dir {}: {e}", root.display()))? {
         let entry = entry.map_err(|e| e.to_string())?;
@@ -113,7 +113,7 @@ pub fn scan_top_level_entries(root: &Path) -> Result<BTreeMap<String, String>, S
     Ok(entries)
 }
 
-pub fn scan_common_modules(root: &Path) -> Result<BTreeMap<String, i64>, String> {
+pub fn scan_common_modules(root: &Path) -> EngineResult<BTreeMap<String, i64>> {
     let mut modules = BTreeMap::new();
     let common = root.join("common");
     if !common.exists() {
@@ -159,7 +159,7 @@ pub fn scan_extension_counts(root: &Path, files: &[PathBuf]) -> BTreeMap<String,
     counts
 }
 
-pub fn scan_focus_tree_styles(root: &Path) -> Result<Vec<FocusTreeStyle>, String> {
+pub fn scan_focus_tree_styles(root: &Path) -> EngineResult<Vec<FocusTreeStyle>> {
     let focus_root = root.join("common").join("national_focus");
     let mut out = Vec::new();
     if !focus_root.exists() {
@@ -169,7 +169,7 @@ pub fn scan_focus_tree_styles(root: &Path) -> Result<Vec<FocusTreeStyle>, String
         if file.extension().and_then(OsStr::to_str).unwrap_or("") != "txt" {
             continue;
         }
-        let text = read_utf8_lossy(&file)?;
+        let text = try_read_utf8_lossy(&file)?;
         let rel = rel_slash(root, &file);
         let trees = blocks_named(&text, "focus_tree");
         if trees.is_empty() {
@@ -202,7 +202,7 @@ pub fn scan_focus_tree_styles(root: &Path) -> Result<Vec<FocusTreeStyle>, String
     Ok(out)
 }
 
-pub fn scan_focus_id_prefixes(root: &Path) -> Result<BTreeMap<String, i64>, String> {
+pub fn scan_focus_id_prefixes(root: &Path) -> EngineResult<BTreeMap<String, i64>> {
     let mut counts = BTreeMap::new();
     let focus_root = root.join("common").join("national_focus");
     if !focus_root.exists() {
@@ -212,7 +212,7 @@ pub fn scan_focus_id_prefixes(root: &Path) -> Result<BTreeMap<String, i64>, Stri
         if file.extension().and_then(OsStr::to_str).unwrap_or("") != "txt" {
             continue;
         }
-        let text = read_utf8_lossy(&file)?;
+        let text = try_read_utf8_lossy(&file)?;
         for block in blocks_named(&text, "focus") {
             if let Some(id) = block_assignment(&block, "id") {
                 *counts.entry(id_prefix(&id)).or_default() += 1;
@@ -233,7 +233,7 @@ pub fn id_prefix(id: &str) -> String {
         .collect::<String>()
 }
 
-pub fn scan_focus_icon_counts(root: &Path) -> Result<BTreeMap<String, i64>, String> {
+pub fn scan_focus_icon_counts(root: &Path) -> EngineResult<BTreeMap<String, i64>> {
     let mut counts = BTreeMap::new();
     let focus_root = root.join("common").join("national_focus");
     if !focus_root.exists() {
@@ -243,7 +243,7 @@ pub fn scan_focus_icon_counts(root: &Path) -> Result<BTreeMap<String, i64>, Stri
         if file.extension().and_then(OsStr::to_str).unwrap_or("") != "txt" {
             continue;
         }
-        let text = read_utf8_lossy(&file)?;
+        let text = try_read_utf8_lossy(&file)?;
         for block in blocks_named(&text, "focus") {
             if let Some(icon) = block_assignment(&block, "icon") {
                 *counts.entry(icon).or_default() += 1;
@@ -255,7 +255,7 @@ pub fn scan_focus_icon_counts(root: &Path) -> Result<BTreeMap<String, i64>, Stri
 
 pub fn scan_event_namespace_styles(
     root: &Path,
-) -> Result<BTreeMap<String, EventNamespaceStats>, String> {
+) -> EngineResult<BTreeMap<String, EventNamespaceStats>> {
     let mut namespaces: BTreeMap<String, EventNamespaceStats> = BTreeMap::new();
     let events = root.join("events");
     if !events.exists() {
@@ -265,7 +265,7 @@ pub fn scan_event_namespace_styles(
         if file.extension().and_then(OsStr::to_str).unwrap_or("") != "txt" {
             continue;
         }
-        let text = read_utf8_lossy(&file)?;
+        let text = try_read_utf8_lossy(&file)?;
         let rel = rel_slash(root, &file);
         for line in text.lines() {
             if let Some(namespace) = assignment_value(line.trim(), "add_namespace") {
@@ -314,7 +314,7 @@ pub fn event_id_namespace_number(id: &str) -> Option<(String, i64)> {
     Some((namespace.to_string(), number))
 }
 
-pub fn scan_localisation_file_styles(root: &Path) -> Result<Vec<LocalisationFileStyle>, String> {
+pub fn scan_localisation_file_styles(root: &Path) -> EngineResult<Vec<LocalisationFileStyle>> {
     let loc = root.join("localisation");
     let mut out = Vec::new();
     if !loc.exists() {
@@ -386,7 +386,7 @@ pub fn localisation_language_counts(files: &[LocalisationFileStyle]) -> BTreeMap
 pub fn scan_sprite_index(
     root: &Path,
     max_sprites: usize,
-) -> Result<BTreeMap<String, String>, String> {
+) -> EngineResult<BTreeMap<String, String>> {
     let mut sprites = BTreeMap::new();
     for sprite in scan_sprites(root)?.into_iter().take(max_sprites) {
         if !sprite.name.is_empty() {
@@ -400,7 +400,7 @@ pub fn scan_assignment_counts_in_dir(
     root: &Path,
     rel_dir: &str,
     key: &str,
-) -> Result<BTreeMap<String, i64>, String> {
+) -> EngineResult<BTreeMap<String, i64>> {
     let mut counts = BTreeMap::new();
     let dir = root.join(rel_dir.replace('/', "\\"));
     if !dir.exists() {
@@ -410,7 +410,7 @@ pub fn scan_assignment_counts_in_dir(
         if file.extension().and_then(OsStr::to_str).unwrap_or("") != "txt" {
             continue;
         }
-        let text = read_utf8_lossy(&file)?;
+        let text = try_read_utf8_lossy(&file)?;
         for value in assignment_values_in_text(&strip_comments(&text), key) {
             *counts.entry(value).or_default() += 1;
         }
@@ -418,7 +418,7 @@ pub fn scan_assignment_counts_in_dir(
     Ok(counts)
 }
 
-pub fn scan_decision_categories(root: &Path) -> Result<Vec<String>, String> {
+pub fn scan_decision_categories(root: &Path) -> EngineResult<Vec<String>> {
     let mut categories = BTreeSet::new();
     let dir = root.join("common").join("decisions").join("categories");
     if !dir.exists() {
@@ -428,7 +428,7 @@ pub fn scan_decision_categories(root: &Path) -> Result<Vec<String>, String> {
         if file.extension().and_then(OsStr::to_str).unwrap_or("") != "txt" {
             continue;
         }
-        let text = read_utf8_lossy(&file)?;
+        let text = try_read_utf8_lossy(&file)?;
         for key in direct_block_keys(&strip_comments(&text)) {
             if is_identifier_like(&key) && !is_common_definition_field(&key) {
                 categories.insert(key);
@@ -438,7 +438,7 @@ pub fn scan_decision_categories(root: &Path) -> Result<Vec<String>, String> {
     Ok(categories.into_iter().collect())
 }
 
-pub fn scan_country_tag_styles(root: &Path) -> Result<Vec<String>, String> {
+pub fn scan_country_tag_styles(root: &Path) -> EngineResult<Vec<String>> {
     let mut tags = BTreeSet::new();
     let dir = root.join("common").join("country_tags");
     if !dir.exists() {
@@ -448,7 +448,7 @@ pub fn scan_country_tag_styles(root: &Path) -> Result<Vec<String>, String> {
         if file.extension().and_then(OsStr::to_str).unwrap_or("") != "txt" {
             continue;
         }
-        let text = read_utf8_lossy(&file)?;
+        let text = try_read_utf8_lossy(&file)?;
         for line in strip_comments(&text).lines() {
             if let Some(key) = assignment_key(line) {
                 if looks_like_tag(key) {
@@ -460,7 +460,7 @@ pub fn scan_country_tag_styles(root: &Path) -> Result<Vec<String>, String> {
     Ok(tags.into_iter().collect())
 }
 
-pub fn scan_history_country_styles(root: &Path) -> Result<Vec<String>, String> {
+pub fn scan_history_country_styles(root: &Path) -> EngineResult<Vec<String>> {
     let mut countries = BTreeSet::new();
     let dir = root.join("history").join("countries");
     if !dir.exists() {
@@ -479,11 +479,11 @@ pub fn scan_history_country_styles(root: &Path) -> Result<Vec<String>, String> {
     Ok(countries.into_iter().collect())
 }
 
-pub fn scan_country_tag_mappings(root: &Path) -> Result<Vec<CountryTagMapping>, String> {
+pub fn scan_country_tag_mappings(root: &Path) -> EngineResult<Vec<CountryTagMapping>> {
     let mut mappings = Vec::new();
     for file in txt_files(root, "common/country_tags")? {
         let rel = rel_slash(root, &file);
-        let text = strip_comments(&read_utf8_lossy(&file)?);
+        let text = strip_comments(&try_read_utf8_lossy(&file)?);
         for line in text.lines() {
             let Some(tag) = assignment_key(line) else {
                 continue;
@@ -504,7 +504,7 @@ pub fn scan_country_tag_mappings(root: &Path) -> Result<Vec<CountryTagMapping>, 
     Ok(mappings)
 }
 
-pub fn scan_country_definition_files(root: &Path) -> Result<Vec<String>, String> {
+pub fn scan_country_definition_files(root: &Path) -> EngineResult<Vec<String>> {
     let mut files = txt_files(root, "common/countries")?
         .iter()
         .map(|file| rel_slash(root, file))
@@ -513,10 +513,10 @@ pub fn scan_country_definition_files(root: &Path) -> Result<Vec<String>, String>
     Ok(files)
 }
 
-pub fn scan_country_leader_traits(root: &Path) -> Result<Vec<String>, String> {
+pub fn scan_country_leader_traits(root: &Path) -> EngineResult<Vec<String>> {
     let mut traits = BTreeSet::new();
     for file in txt_files(root, "common/country_leader")? {
-        let text = read_utf8_lossy(&file)?;
+        let text = try_read_utf8_lossy(&file)?;
         collect_direct_entries_in_wrappers(
             &text,
             &mut traits,
@@ -526,11 +526,11 @@ pub fn scan_country_leader_traits(root: &Path) -> Result<Vec<String>, String> {
     Ok(traits.into_iter().collect())
 }
 
-pub fn scan_character_styles(root: &Path, limit: usize) -> Result<Vec<CharacterStyle>, String> {
+pub fn scan_character_styles(root: &Path, limit: usize) -> EngineResult<Vec<CharacterStyle>> {
     let mut out = Vec::new();
     for file in txt_files(root, "common/characters")? {
         let rel = rel_slash(root, &file);
-        let text = strip_comments(&read_utf8_lossy(&file)?);
+        let text = strip_comments(&try_read_utf8_lossy(&file)?);
         let wrappers = direct_blocks_named(&text, "characters");
         let roots = if wrappers.is_empty() {
             vec![text]
@@ -593,11 +593,11 @@ pub fn traits_in_block(block: &str) -> Vec<String> {
 pub fn scan_history_character_uses(
     root: &Path,
     limit: usize,
-) -> Result<Vec<HistoryCharacterUse>, String> {
+) -> EngineResult<Vec<HistoryCharacterUse>> {
     let mut out = Vec::new();
     for file in txt_files(root, "history/countries")? {
         let rel = rel_slash(root, &file);
-        let text = strip_comments(&read_utf8_lossy(&file)?);
+        let text = strip_comments(&try_read_utf8_lossy(&file)?);
         let mut recruited_characters = assignment_values_in_text(&text, "recruit_character");
         recruited_characters.sort();
         recruited_characters.dedup();
@@ -620,11 +620,11 @@ pub fn scan_history_character_uses(
 pub fn scan_legacy_country_leaders(
     root: &Path,
     limit: usize,
-) -> Result<Vec<LegacyCountryLeaderStyle>, String> {
+) -> EngineResult<Vec<LegacyCountryLeaderStyle>> {
     let mut out = Vec::new();
     for file in txt_files(root, "history/countries")? {
         let rel = rel_slash(root, &file);
-        let text = strip_comments(&read_utf8_lossy(&file)?);
+        let text = strip_comments(&try_read_utf8_lossy(&file)?);
         for block in blocks_named(&text, "create_country_leader") {
             out.push(LegacyCountryLeaderStyle {
                 file: rel.clone(),
@@ -680,7 +680,7 @@ pub fn make_country_creation_syntax_summary(
 
 pub fn scan_country_creation_syntax_summary(
     root: &Path,
-) -> Result<CountryCreationSyntaxSummary, String> {
+) -> EngineResult<CountryCreationSyntaxSummary> {
     let country_tag_mappings = scan_country_tag_mappings(root)?;
     let country_definition_files = scan_country_definition_files(root)?;
     let country_leader_traits = scan_country_leader_traits(root)?;
@@ -700,7 +700,7 @@ pub fn scan_country_creation_syntax_summary(
 
 pub fn scan_dependency_country_creation_styles(
     dependency_roots: &[PathBuf],
-) -> Result<Vec<CountryCreationSyntaxSummary>, String> {
+) -> EngineResult<Vec<CountryCreationSyntaxSummary>> {
     let mut out = Vec::new();
     for root in dependency_roots {
         if root.exists() && root.is_dir() {
@@ -719,7 +719,7 @@ pub fn infer_leader_style(characters: usize, legacy_country_leaders: usize) -> S
     }
 }
 
-pub fn scan_history_state_files(root: &Path) -> Result<Vec<String>, String> {
+pub fn scan_history_state_files(root: &Path) -> EngineResult<Vec<String>> {
     let mut files = txt_files(root, "history/states")?
         .iter()
         .map(|file| rel_slash(root, file))
@@ -728,18 +728,18 @@ pub fn scan_history_state_files(root: &Path) -> Result<Vec<String>, String> {
     Ok(files)
 }
 
-pub fn scan_history_state_styles(root: &Path) -> Result<Vec<HistoryStateStyle>, String> {
+pub fn scan_history_state_styles(root: &Path) -> EngineResult<Vec<HistoryStateStyle>> {
     scan_history_state_styles_from_files(root, txt_files(root, "history/states")?)
 }
 
 pub fn scan_history_state_styles_from_files(
     root: &Path,
     files: Vec<PathBuf>,
-) -> Result<Vec<HistoryStateStyle>, String> {
+) -> EngineResult<Vec<HistoryStateStyle>> {
     let mut out = Vec::new();
     for file in files {
         let rel = rel_slash(root, &file);
-        let text = strip_comments(&read_utf8_lossy(&file)?);
+        let text = strip_comments(&try_read_utf8_lossy(&file)?);
         for block in direct_blocks_named(&text, "state") {
             let province_ids = state_province_ids(&block);
             let history_blocks = direct_blocks_named(&block, "history");
@@ -792,7 +792,7 @@ pub fn scan_history_state_styles_from_files(
     Ok(out)
 }
 
-pub fn scan_province_definitions(root: &Path) -> Result<Vec<ProvinceDefinitionSummary>, String> {
+pub fn scan_province_definitions(root: &Path) -> EngineResult<Vec<ProvinceDefinitionSummary>> {
     let path = root.join("map").join("definition.csv");
     if !path.exists() {
         return Ok(Vec::new());
@@ -808,7 +808,7 @@ pub fn scan_province_definitions(root: &Path) -> Result<Vec<ProvinceDefinitionSu
         sample_ids: Vec::new(),
     };
 
-    for line in read_utf8_lossy(&path)?.lines() {
+    for line in try_read_utf8_lossy(&path)?.lines() {
         let trimmed = line.trim_start_matches('\u{feff}').trim();
         if trimmed.is_empty() || trimmed.starts_with('#') {
             continue;

@@ -9,14 +9,14 @@ use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-pub fn write_if_missing(path: &Path, bytes: &[u8]) -> Result<bool, String> {
+pub fn write_if_missing(path: &Path, bytes: &[u8]) -> EngineResult<bool> {
     if path.exists() {
         return Ok(false);
     }
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent).map_err(|e| format!("create {}: {e}", parent.display()))?;
     }
-    fs::write(path, bytes).map_err(|e| format!("write {}: {e}", path.display()))?;
+    write_bytes(path, bytes)?;
     Ok(true)
 }
 
@@ -24,7 +24,7 @@ pub fn relative_slash_path(root: &Path, path: &Path) -> String {
     slash_path(path.strip_prefix(root).unwrap_or(path))
 }
 
-pub fn normalize_path(path: &str) -> Result<PathBuf, String> {
+pub fn normalize_path(path: &str) -> EngineResult<PathBuf> {
     let p = PathBuf::from(path);
     let p = if p.is_absolute() {
         p
@@ -34,13 +34,13 @@ pub fn normalize_path(path: &str) -> Result<PathBuf, String> {
     Ok(p)
 }
 
-pub fn collect_files(root: &Path) -> Result<Vec<PathBuf>, String> {
+pub fn collect_files(root: &Path) -> EngineResult<Vec<PathBuf>> {
     let mut out = Vec::new();
     collect_files_inner(root, &mut out)?;
     Ok(out)
 }
 
-fn collect_files_inner(root: &Path, out: &mut Vec<PathBuf>) -> Result<(), String> {
+fn collect_files_inner(root: &Path, out: &mut Vec<PathBuf>) -> EngineResult<()> {
     for entry in fs::read_dir(root).map_err(|e| format!("read dir {}: {e}", root.display()))? {
         let entry = entry.map_err(|e| e.to_string())?;
         let path = entry.path();
@@ -58,6 +58,11 @@ fn collect_files_inner(root: &Path, out: &mut Vec<PathBuf>) -> Result<(), String
 
 pub fn read_utf8_lossy(path: &Path) -> Result<String, String> {
     try_read_utf8_lossy(path).map_err(String::from)
+}
+
+pub(crate) fn write_bytes(path: &Path, bytes: impl AsRef<[u8]>) -> EngineResult<()> {
+    fs::write(path, bytes)
+        .map_err(|error| EngineError::Analysis(format!("write {}: {error}", path.display())))
 }
 
 pub(crate) fn read_bytes(path: &Path) -> EngineResult<Vec<u8>> {

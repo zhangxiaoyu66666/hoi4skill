@@ -38,7 +38,7 @@ pub struct LocalisationFileStyle {
     pub loose_count: usize,
 }
 
-pub fn resolve_mod_root(input: &Path) -> Result<ModRootResolution, String> {
+pub fn resolve_mod_root(input: &Path) -> EngineResult<ModRootResolution> {
     if input.is_file() {
         let file_name = input
             .file_name()
@@ -56,7 +56,7 @@ pub fn resolve_mod_root(input: &Path) -> Result<ModRootResolution, String> {
             });
         }
         if input.extension().and_then(OsStr::to_str).unwrap_or("") == "mod" {
-            let text = read_utf8_lossy(input)?;
+            let text = try_read_utf8_lossy(input)?;
             if let Some(path) = descriptor_scalar_value(&text, "path") {
                 let normalized = path.replace('/', "\\");
                 let path = PathBuf::from(normalized);
@@ -80,28 +80,34 @@ pub fn resolve_mod_root(input: &Path) -> Result<ModRootResolution, String> {
             input_kind: "directory".to_string(),
         });
     }
-    Err(format!(
+    Err(EngineError::Analysis(format!(
         "{}: expected a mod directory, descriptor.mod, or launcher .mod file",
         input.display()
-    ))
+    )))
 }
 
 pub fn scan_mod_style_json(
     resolved: &ModRootResolution,
     options: &ModStyleScanOptions,
-) -> Result<String, String> {
+) -> EngineResult<String> {
     let root = &resolved.root;
     if !root.exists() {
-        return Err(format!("{}: mod root does not exist", root.display()));
+        return Err(EngineError::Analysis(format!(
+            "{}: mod root does not exist",
+            root.display()
+        )));
     }
     if !root.is_dir() {
-        return Err(format!("{}: mod root is not a directory", root.display()));
+        return Err(EngineError::Analysis(format!(
+            "{}: mod root is not a directory",
+            root.display()
+        )));
     }
 
     let files = collect_files(root)?;
     let descriptor_path = root.join("descriptor.mod");
     let descriptor_text = if descriptor_path.exists() {
-        Some(read_utf8_lossy(&descriptor_path)?)
+        Some(try_read_utf8_lossy(&descriptor_path)?)
     } else {
         None
     };
@@ -317,19 +323,25 @@ pub fn mod_knowledge_json(
     max_items: usize,
     max_sprites: usize,
     dependency_roots: &[PathBuf],
-) -> Result<String, String> {
+) -> EngineResult<String> {
     let root = &resolved.root;
     if !root.exists() {
-        return Err(format!("{}: mod root does not exist", root.display()));
+        return Err(EngineError::Analysis(format!(
+            "{}: mod root does not exist",
+            root.display()
+        )));
     }
     if !root.is_dir() {
-        return Err(format!("{}: mod root is not a directory", root.display()));
+        return Err(EngineError::Analysis(format!(
+            "{}: mod root is not a directory",
+            root.display()
+        )));
     }
 
     let files = collect_files(root)?;
     let descriptor_path = root.join("descriptor.mod");
     let descriptor_text = if descriptor_path.exists() {
-        Some(read_utf8_lossy(&descriptor_path)?)
+        Some(try_read_utf8_lossy(&descriptor_path)?)
     } else {
         None
     };
@@ -653,12 +665,12 @@ pub fn mod_knowledge_json(
     Ok(out)
 }
 
-pub fn launcher_mod_summaries(root: &Path) -> Result<Vec<LauncherModSummary>, String> {
+pub fn launcher_mod_summaries(root: &Path) -> EngineResult<Vec<LauncherModSummary>> {
     let launcher_files = find_launcher_mod_files(root)?;
     let mut out = Vec::new();
     for file in launcher_files {
         let path = PathBuf::from(&file);
-        let Ok(text) = read_utf8_lossy(&path) else {
+        let Ok(text) = try_read_utf8_lossy(&path) else {
             continue;
         };
         out.push(LauncherModSummary {

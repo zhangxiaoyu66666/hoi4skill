@@ -4,6 +4,7 @@
 //! These helpers keep the worker count owned by Rayon while creating enough
 //! byte-balanced work for modern CPUs without spawning a task per file.
 
+use crate::EngineResult;
 use rayon::prelude::*;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -25,10 +26,7 @@ pub struct WorkChunk {
     pub end: usize,
 }
 
-pub fn collect_file_work_parallel(
-    root: &Path,
-    extensions: &[&str],
-) -> Result<Vec<FileWork>, String> {
+pub fn collect_file_work_parallel(root: &Path, extensions: &[&str]) -> EngineResult<Vec<FileWork>> {
     let mut entries = fs::read_dir(root)
         .map_err(|error| format!("read dir {}: {error}", root.display()))?
         .collect::<Result<Vec<_>, _>>()
@@ -42,7 +40,7 @@ pub fn collect_file_work_parallel(
             collect_entry_work(entry, extensions, &mut files)?;
             Ok(files)
         })
-        .collect::<Vec<Result<Vec<FileWork>, String>>>();
+        .collect::<Vec<EngineResult<Vec<FileWork>>>>();
 
     let mut files = Vec::new();
     for partial in partials {
@@ -56,7 +54,7 @@ fn collect_entry_work(
     entry: fs::DirEntry,
     extensions: &[&str],
     files: &mut Vec<FileWork>,
-) -> Result<(), String> {
+) -> EngineResult<()> {
     let path = entry.path();
     let Ok(file_type) = entry.file_type() else {
         return Ok(());

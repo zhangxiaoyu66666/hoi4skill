@@ -67,16 +67,21 @@ impl LocAuditReport {
     }
 }
 
-pub fn audit_localisation(root: &Path) -> Result<LocAuditReport, String> {
+pub fn audit_localisation(root: &Path) -> EngineResult<LocAuditReport> {
     if !root.exists() {
-        return Err(format!("{}: mod root does not exist", root.display()));
+        return Err(EngineError::Analysis(format!(
+            "{}: mod root does not exist",
+            root.display()
+        )));
     }
     if !root.is_dir() {
-        return Err(format!("{}: mod root is not a directory", root.display()));
+        return Err(EngineError::Analysis(format!(
+            "{}: mod root is not a directory",
+            root.display()
+        )));
     }
 
     loc_audit_overlay(&FsSourceOverlay::new(root), false, &[], &NeverCancel)
-        .map_err(|e| e.to_string())
 }
 
 /// Cross-reference the entire effective tree, then restrict findings to changed paths.
@@ -181,12 +186,18 @@ pub fn loc_audit_overlay(
     })
 }
 
-pub fn build_loc_sync_report(root: &Path, from: &str, to: &str) -> Result<LocSyncReport, String> {
+pub fn build_loc_sync_report(root: &Path, from: &str, to: &str) -> EngineResult<LocSyncReport> {
     if !root.exists() {
-        return Err(format!("{}: mod root does not exist", root.display()));
+        return Err(EngineError::Analysis(format!(
+            "{}: mod root does not exist",
+            root.display()
+        )));
     }
     if !root.is_dir() {
-        return Err(format!("{}: mod root is not a directory", root.display()));
+        return Err(EngineError::Analysis(format!(
+            "{}: mod root is not a directory",
+            root.display()
+        )));
     }
 
     let from_defs = collect_language_localisation_definitions(root, from)?;
@@ -284,7 +295,7 @@ pub struct LanguageLocalisationDefinitions {
 fn collect_language_localisation_definitions(
     root: &Path,
     language: &str,
-) -> Result<LanguageLocalisationDefinitions, String> {
+) -> EngineResult<LanguageLocalisationDefinitions> {
     let language_root = root.join("localisation").join(language);
     let mut files_total = 0;
     let mut keys = BTreeMap::<String, Vec<String>>::new();
@@ -309,7 +320,7 @@ fn collect_language_localisation_definitions(
         }
         files_total += 1;
         let rel = rel_slash(root, &file);
-        let text = read_utf8_lossy(&file)?;
+        let text = try_read_utf8_lossy(&file)?;
         for (line_idx, line) in text.lines().enumerate() {
             let line_no = line_idx + 1;
             let Some((key, value)) = parse_localisation_line(line) else {

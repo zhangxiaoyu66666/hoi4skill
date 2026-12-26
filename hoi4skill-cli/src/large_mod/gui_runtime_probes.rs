@@ -1868,7 +1868,7 @@ pub(crate) fn cmd_gui_runtime_evidence_manifest(args: &[String]) -> Result<(), S
     let path_for = |keys: &[&str], default_name: &str| -> Result<PathBuf, String> {
         for key in keys {
             if let Some(raw) = value(&map, key) {
-                return normalize_path(raw);
+                return normalize_path(raw).map_err(String::from);
             }
         }
         Ok(output_dir.join(default_name))
@@ -2117,7 +2117,7 @@ pub(crate) fn cmd_gui_runtime_evidence_timeline(args: &[String]) -> Result<(), S
     let path_for = |keys: &[&str], default_name: &str| -> Result<PathBuf, String> {
         for key in keys {
             if let Some(raw) = value(&map, key) {
-                return normalize_path(raw);
+                return normalize_path(raw).map_err(String::from);
             }
         }
         Ok(output_dir.join(default_name))
