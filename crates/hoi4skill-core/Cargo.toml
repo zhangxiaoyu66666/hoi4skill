@@ -7,6 +7,7 @@ description = "In-process HOI4 parsing, indexing, validation and authoring engin
 
 [features]
 default = []
+cli-workflows = []
 excel = ["dep:calamine", "dep:zip"]
 
 [dependencies]

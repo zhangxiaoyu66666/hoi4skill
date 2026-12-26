@@ -1807,45 +1807,6 @@ pub fn json_string_field(json: &str, field: &str) -> Option<String> {
     parse_json_string_at(json, offset).map(|(value, _)| value)
 }
 
-pub fn json_string_array_field(json: &str, field: &str) -> Vec<String> {
-    let key = format!("\"{field}\"");
-    let Some((_, after_colon)) = find_json_field(json, &key, 0) else {
-        return Vec::new();
-    };
-    let mut offset = after_colon;
-    let Some(next_offset) = skip_json_whitespace(json, offset) else {
-        return Vec::new();
-    };
-    offset = next_offset;
-    if !json[offset..].starts_with('[') {
-        return Vec::new();
-    }
-    offset += 1;
-    let mut out = Vec::new();
-    loop {
-        let Some(next_offset) = skip_json_whitespace(json, offset) else {
-            break;
-        };
-        offset = next_offset;
-        if json[offset..].starts_with(']') {
-            break;
-        }
-        let Some((value, next)) = parse_json_string_at(json, offset) else {
-            break;
-        };
-        out.push(value);
-        offset = next;
-        while json[offset..]
-            .chars()
-            .next()
-            .is_some_and(|ch| ch.is_whitespace() || ch == ',')
-        {
-            offset += json[offset..].chars().next().unwrap().len_utf8();
-        }
-    }
-    out
-}
-
 pub fn json_string_values_for_field(json: &str, field: &str) -> Vec<String> {
     let key = format!("\"{field}\"");
     let mut search_from = 0;
@@ -2033,20 +1994,4 @@ fn skip_json_whitespace(json: &str, mut offset: usize) -> Option<usize> {
         offset += ch.len_utf8();
     }
     Some(offset)
-}
-
-pub fn markdown_fence(info: &str, text: &str) -> String {
-    format!("````{info}\n{text}\n````\n")
-}
-
-pub fn truncate_chars(text: &str, max_chars: usize) -> String {
-    let mut out = String::new();
-    for (idx, ch) in text.chars().enumerate() {
-        if idx >= max_chars {
-            out.push_str("\n... <truncated> ...");
-            return out;
-        }
-        out.push(ch);
-    }
-    out
 }

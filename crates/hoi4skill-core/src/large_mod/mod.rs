@@ -11,6 +11,8 @@ pub mod gates_json_status;
 pub mod gui_runtime_probes;
 pub mod gui_style_intent;
 pub mod gui_workflows;
+mod repair_queries;
+pub use repair_queries::*;
 pub mod smoke_audits;
 pub mod work_package_ops;
 

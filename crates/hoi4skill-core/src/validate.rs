@@ -2512,54 +2512,7 @@ pub fn read_validation_baseline(
 }
 
 pub fn parse_json_string_array_field(text: &str, key: &str) -> BTreeSet<String> {
-    let Some(key_pos) = text.find(&format!("\"{key}\":")) else {
-        return BTreeSet::new();
-    };
-    let Some(array_start_rel) = text[key_pos..].find('[') else {
-        return BTreeSet::new();
-    };
-    let array_start = key_pos + array_start_rel;
-    let Some(array_end_rel) = text[array_start..].find(']') else {
-        return BTreeSet::new();
-    };
-    parse_json_string_array(&text[array_start + 1..array_start + array_end_rel])
-        .into_iter()
-        .collect()
-}
-
-fn parse_json_string_array(text: &str) -> Vec<String> {
-    let mut values = Vec::new();
-    let mut current = String::new();
-    let mut in_string = false;
-    let mut escape = false;
-    for ch in text.chars() {
-        if !in_string {
-            if ch == '"' {
-                in_string = true;
-                current.clear();
-            }
-            continue;
-        }
-        if escape {
-            match ch {
-                '"' => current.push('"'),
-                '\\' => current.push('\\'),
-                'n' => current.push('\n'),
-                'r' => current.push('\r'),
-                't' => current.push('\t'),
-                other => current.push(other),
-            }
-            escape = false;
-        } else if ch == '\\' {
-            escape = true;
-        } else if ch == '"' {
-            values.push(current.clone());
-            in_string = false;
-        } else {
-            current.push(ch);
-        }
-    }
-    values
+    json_string_array_field(text, key).into_iter().collect()
 }
 
 pub fn validation_normalize_changed_path(root: &Path, raw: &str) -> String {

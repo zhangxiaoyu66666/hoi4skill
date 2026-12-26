@@ -150,3 +150,19 @@ pub fn comma(out: &mut String, idx: usize, indent: &str) {
     }
     out.push_str(indent);
 }
+
+pub fn markdown_fence(info: &str, text: &str) -> String {
+    format!("````{info}\n{text}\n````\n")
+}
+
+pub fn truncate_chars(text: &str, max_chars: usize) -> String {
+    let mut out = String::new();
+    for (idx, ch) in text.chars().enumerate() {
+        if idx >= max_chars {
+            out.push_str("\n... <truncated> ...");
+            return out;
+        }
+        out.push(ch);
+    }
+    out
+}

@@ -38,26 +38,11 @@ pub fn slugify_ascii(value: &str, fallback: &str) -> String {
 
 pub fn export_runtime_release_gate_ready(path: &Path) -> Result<bool, String> {
     let text = read_utf8_lossy(path)?;
-    Ok(export_json_report_contains_marker(
-        &text,
-        "\"schema\": \"hoi4skill.runtime_release_gate.v1\"",
-    ) && export_json_report_contains_marker(&text, "\"ok\": true")
-        && text.contains("runtime_release_ready"))
-}
-
-fn export_json_report_contains_marker(text: &str, marker: &str) -> bool {
-    if text.contains(marker) {
-        return true;
-    }
-    let compact_text = text
-        .chars()
-        .filter(|ch| !ch.is_whitespace())
-        .collect::<String>();
-    let compact_marker = marker
-        .chars()
-        .filter(|ch| !ch.is_whitespace())
-        .collect::<String>();
-    compact_text.contains(&compact_marker)
+    Ok(
+        json_report_contains_marker(&text, "\"schema\": \"hoi4skill.runtime_release_gate.v1\"")
+            && json_report_contains_marker(&text, "\"ok\": true")
+            && text.contains("runtime_release_ready"),
+    )
 }
 
 pub fn export_descriptor_scalar_value(text: &str, key: &str) -> Option<String> {

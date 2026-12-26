@@ -1189,7 +1189,19 @@ pub(super) fn write_work_package_run_retrieved_repair_context(
 ) -> Result<WorkPackageRunRetrievedRepairContext, String> {
     let markdown_path = repair_dir.join("retrieved_code_context.md");
     let json_path = repair_dir.join("retrieved_code_context.json");
-    let queries = work_package_run_repair_queries(package, output_dir, steps, error, map);
+    let inputs = output_dir.join("inputs");
+    let texts = [
+        "intent.txt",
+        "focus_layout.txt",
+        "event_cards.txt",
+        "feature_cards.txt",
+        "dynamic_modifier_intent.txt",
+        "localisation_placeholders.txt",
+    ]
+    .into_iter()
+    .filter_map(|name| read_utf8_lossy(&inputs.join(name)).ok());
+    let queries =
+        work_package_run_repair_queries(package, steps, error, value(map, "request"), texts);
     let context = build_work_package_run_retrieved_repair_context(
         package, mod_root, game_root, &queries, map,
     );
@@ -1341,80 +1353,12 @@ pub(super) fn build_work_package_run_retrieved_repair_context(
     }
 }
 
-pub(super) fn work_package_run_repair_queries(
-    package: &WorkPackage,
-    output_dir: &Path,
-    steps: &[WorkPackageRunStep],
-    error: &str,
-    map: &ArgMap,
-) -> Vec<String> {
-    let mut queries = Vec::new();
-    push_work_package_repair_query(&mut queries, &package.title);
-    push_work_package_repair_query(&mut queries, error);
-    if let Some(request) = value(map, "request") {
-        push_work_package_repair_query(&mut queries, request);
-    }
-    for step in steps {
-        push_work_package_repair_query(&mut queries, &step.name);
-        push_work_package_repair_query(&mut queries, &step.command);
-        if let Some(error) = &step.error {
-            push_work_package_repair_query(&mut queries, error);
-        }
-    }
-    let inputs = output_dir.join("inputs");
-    for name in [
-        "intent.txt",
-        "focus_layout.txt",
-        "event_cards.txt",
-        "feature_cards.txt",
-        "dynamic_modifier_intent.txt",
-        "localisation_placeholders.txt",
-    ] {
-        if let Ok(text) = read_utf8_lossy(&inputs.join(name)) {
-            for line in text.lines() {
-                push_work_package_repair_query(&mut queries, line);
-            }
-        }
-    }
-    queries.truncate(40);
-    queries
-}
-
 pub(crate) fn ai_output_insurance_queries(
     package: &WorkPackage,
     source: &str,
     map: &ArgMap,
 ) -> Vec<String> {
-    let mut queries = Vec::new();
-    push_work_package_repair_query(&mut queries, &package.title);
-    if let Some(request) = value(map, "request") {
-        push_work_package_repair_query(&mut queries, request);
-    }
-    let analysis = analyze_large_mod_ai_output_insurance_source(source);
-    if analysis.direct_clausewitz_code {
-        push_work_package_repair_query(&mut queries, "compile-intent strict-code-index");
-        push_work_package_repair_query(&mut queries, "structured work package inputs");
-    }
-    if analysis.dynamic_modifier_as_national_spirit {
-        push_work_package_repair_query(&mut queries, "dynamic modifier scripted_effect protocol");
-        push_work_package_repair_query(&mut queries, "custom_effect_tooltip set_temp_variable");
-        push_work_package_repair_query(&mut queries, "add_dynamic_modifier dynamic_modifier");
-    }
-    if ai_output_mentions_localisation_placeholder_or_icon(source) {
-        push_work_package_repair_query(&mut queries, "localisation placeholders icon spriteType");
-        push_work_package_repair_query(&mut queries, "author-placeholder-plan localisation");
-    }
-    for line in source.lines() {
-        for query in ai_output_insurance_error_queries(line) {
-            push_work_package_repair_query(&mut queries, &query);
-        }
-        push_work_package_repair_query(&mut queries, line);
-        for token in ai_output_insurance_code_tokens(line) {
-            push_work_package_repair_query(&mut queries, &token);
-        }
-    }
-    queries.truncate(60);
-    queries
+    plan_ai_output_insurance_queries(package, source, value(map, "request"))
 }
 
 pub(super) fn collect_work_package_status_reports(

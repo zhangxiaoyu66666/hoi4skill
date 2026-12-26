@@ -13,7 +13,7 @@ name = "hoi4skill"
 path = "src/main.rs"
 
 [dependencies]
-hoi4skill-core = { path = "../crates/hoi4skill-core", features = ["excel"] }
+hoi4skill-core = { path = "../crates/hoi4skill-core", features = ["excel", "cli-workflows"] }
 clap = { version = "4", features = ["derive"] }
 image = { version = "0.25", default-features = false, features = ["jpeg", "webp", "png", "dds", "tga"] }
 png = "0.18"
