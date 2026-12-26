@@ -7,7 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::mem::size_of;
 use std::path::PathBuf;
 
-trait Heap {
+pub(crate) trait Heap {
     fn heap(&self) -> usize;
 }
 
@@ -19,6 +19,21 @@ impl Heap for String {
 impl Heap for PathBuf {
     fn heap(&self) -> usize {
         self.capacity()
+    }
+}
+impl<T: Heap> Heap for std::sync::Arc<T> {
+    fn heap(&self) -> usize {
+        2 * size_of::<usize>() + size_of::<T>() + (**self).heap()
+    }
+}
+impl<A: Heap, B: Heap> Heap for (A, B) {
+    fn heap(&self) -> usize {
+        self.0.heap() + self.1.heap()
+    }
+}
+impl Heap for GameIndex {
+    fn heap(&self) -> usize {
+        self.estimated_heap_bytes()
     }
 }
 impl Heap for i64 {

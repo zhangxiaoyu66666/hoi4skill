@@ -134,9 +134,9 @@ pub mod validation {
     pub use crate::mod_scan::ModRootResolution;
     pub use crate::runtime_gate::{runtime_error_baseline, runtime_error_regression};
     pub use crate::validate::{
-        validate_mod, validate_overlay, validation_message_mentions_changed,
-        validation_report_json, Messages, Reporter, ValidationOptions, ValidationPurpose,
-        ValidationReport,
+        validate_mod, validate_overlay, validate_overlay_targets, validate_snapshot,
+        validation_message_mentions_changed, validation_report_json, Messages, Reporter,
+        ValidationOptions, ValidationPurpose, ValidationReport,
     };
     pub use crate::validate::{Diagnostic, SourceSpan};
 }

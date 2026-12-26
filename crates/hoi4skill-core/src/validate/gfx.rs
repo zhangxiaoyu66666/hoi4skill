@@ -41,12 +41,12 @@ pub fn resolve_texture_in_indexed_roots(
         .resolve(texturefile)
 }
 
-pub(super) enum ValidationTextureResolver {
+pub(super) enum ValidationTextureResolver<'a> {
     Disk(LayeredSourcePlan),
-    Overlay(BTreeMap<String, PathBuf>),
+    Overlay(&'a BTreeMap<String, PathBuf>),
 }
 
-impl ValidationTextureResolver {
+impl ValidationTextureResolver<'_> {
     pub(super) fn new(root: &Path, game_index: Option<&GameIndex>) -> EngineResult<Self> {
         let mut roots = game_index
             .map(|index| index.indexed_roots.clone())

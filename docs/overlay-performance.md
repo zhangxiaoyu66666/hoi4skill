@@ -15,3 +15,4 @@ The compatibility accessor is measured separately because existing desktop calle
 | Wave | Build ms | Update ms | index() ms | Full ms | Target ms | ModIndex ms | Loc ms | Gfx ms | Logic ms | Snapshot MiB | With flat index MiB |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
 | 0 (5fc2fb8f) | 601.373 | 269.322 | 0.000 | 617.591 | — | 673.710 | 718.465 | 155.303 | 521.307 | 91.899 | 91.899 |
+| 1 | 91.437 | 25.376 | 67.616 | 257.31 | 1.081 | 212.664 | 343.757 | 45.439 | 191.839 | 18.78 | 64.876 |

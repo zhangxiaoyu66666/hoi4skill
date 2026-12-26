@@ -4,7 +4,7 @@
 //! These helpers keep the worker count owned by Rayon while creating enough
 //! byte-balanced work for modern CPUs without spawning a task per file.
 
-use crate::EngineResult;
+use crate::{CancelProbe, EngineResult};
 use rayon::prelude::*;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -139,6 +139,34 @@ pub fn files_per_cpu_chunk(file_count: usize) -> usize {
         .saturating_mul(TARGET_CHUNKS_PER_WORKER)
         .max(1);
     file_count.div_ceil(target_chunks).max(1)
+}
+
+/// Bound simultaneous partial results even when the tree contains many huge files.
+/// Always drain in input order, including failures. Workers only own a chunk.
+pub(crate) fn ordered_chunks<T: Send>(
+    files: &[FileWork],
+    cancel: &dyn CancelProbe,
+    map: impl Fn(WorkChunk) -> EngineResult<T> + Sync,
+    mut consume: impl FnMut(T) -> EngineResult<()>,
+) -> EngineResult<()> {
+    cancel.check()?;
+    let chunks = plan_byte_balanced_chunks(files);
+    for batch in chunks.chunks(rayon::current_num_threads().clamp(1, 16)) {
+        cancel.check()?;
+        let partials = batch
+            .par_iter()
+            .map(|&c| {
+                cancel.check()?;
+                map(c)
+            })
+            .collect::<Vec<_>>();
+        for part in partials {
+            let value = part?;
+            cancel.check()?;
+            consume(value)?;
+        }
+    }
+    cancel.check()
 }
 
 #[cfg(test)]

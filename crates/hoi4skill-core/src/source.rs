@@ -97,6 +97,11 @@ pub trait SourceOverlay: Send + Sync {
     fn files(&self, cancel: &dyn CancelProbe) -> EngineResult<Vec<SourceFile>>;
     fn read(&self, path: &Path, cancel: &dyn CancelProbe) -> EngineResult<Arc<[u8]>>;
 
+    /// Optional content version. Without one, hosts must list same-size edits in changed.
+    fn file_revision(&self, _path: &Path) -> Option<u64> {
+        None
+    }
+
     /// Restrict enumeration for bounded queries, e.g. event graphs.
     fn files_in(&self, dirs: &[&str], cancel: &dyn CancelProbe) -> EngineResult<Vec<SourceFile>> {
         let mut files = self.files(cancel)?;
@@ -308,7 +313,7 @@ impl SourceOverlay for FsSourceOverlay {
 #[derive(Clone, Debug)]
 enum Content {
     Disk(PathBuf),
-    Bytes(Arc<[u8]>),
+    Bytes(Arc<[u8]>, u64),
 }
 
 /// An effective manifest, not a recursive mount. Physical paths can be unrelated
@@ -335,7 +340,7 @@ impl MemorySourceOverlay {
         if let Some((old, body)) = self.entries.get(&key) {
             if old.layer > layer
                 || (old.layer == layer
-                    && matches!(body, Content::Bytes(_))
+                    && matches!(body, Content::Bytes(..))
                     && matches!(content, Content::Disk(_)))
             {
                 return Ok(());
@@ -362,7 +367,15 @@ impl MemorySourceOverlay {
     ) -> EngineResult<()> {
         let data = bytes.into();
         let size = data.len() as u64;
-        self.insert(layer, path.as_ref(), Content::Bytes(data), size)
+        use std::hash::{Hash, Hasher};
+        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        data.hash(&mut hasher);
+        self.insert(
+            layer,
+            path.as_ref(),
+            Content::Bytes(data, hasher.finish()),
+            size,
+        )
     }
     pub fn insert_text(
         &mut self,
@@ -381,6 +394,12 @@ impl MemorySourceOverlay {
 }
 
 impl SourceOverlay for MemorySourceOverlay {
+    fn file_revision(&self, path: &Path) -> Option<u64> {
+        match &self.entries.get(&path_key(path))?.1 {
+            Content::Bytes(_, version) => Some(*version),
+            Content::Disk(_) => None,
+        }
+    }
     fn files(&self, cancel: &dyn CancelProbe) -> EngineResult<Vec<SourceFile>> {
         cancel.check()?;
         self.entries
@@ -395,7 +414,7 @@ impl SourceOverlay for MemorySourceOverlay {
         cancel.check()?;
         let key = path_key(&virtual_path(path)?);
         match self.entries.get(&key) {
-            Some((_, Content::Bytes(data))) => Ok(Arc::clone(data)),
+            Some((_, Content::Bytes(data, _))) => Ok(Arc::clone(data)),
             Some((_, Content::Disk(physical))) => read_disk(physical, cancel),
             None => Err(EngineError::Read {
                 path: path.to_owned(),

@@ -1051,6 +1051,12 @@ pub fn collect_cosmetic_country_tags(text: &str, tags: &mut BTreeSet<String>) {
 }
 
 pub fn collect_localisation_index_data(index: &mut GameIndex, text: &str) {
+    collect_localisation_data(index, text, false)
+}
+
+// A singleton alias is identical to the winning value. Snapshots only keep
+// additional spellings and reconstruct the public alias map on export.
+pub(crate) fn collect_localisation_data(index: &mut GameIndex, text: &str, compact: bool) {
     for line in text.lines() {
         let Some((key, value)) = parse_localisation_line(line) else {
             continue;
@@ -1072,12 +1078,34 @@ pub fn collect_localisation_index_data(index: &mut GameIndex, text: &str) {
                 .or_default()
                 .insert(icon);
         }
-        index
-            .localisation_entry_aliases
-            .entry(key.clone())
-            .or_default()
-            .insert(value.clone());
-        index.localisation_entries.insert(key, value);
+        if compact {
+            insert_compact_localisation(index, key, value);
+        } else {
+            index
+                .localisation_entry_aliases
+                .entry(key.clone())
+                .or_default()
+                .insert(value.clone());
+            index.localisation_entries.insert(key, value);
+        }
+    }
+}
+
+pub(crate) fn insert_compact_localisation(index: &mut GameIndex, key: String, value: String) {
+    use std::collections::btree_map::Entry;
+    match index.localisation_entries.entry(key) {
+        Entry::Vacant(e) => {
+            e.insert(value);
+        }
+        Entry::Occupied(mut e) if e.get() != &value => {
+            let old = e.insert(value);
+            index
+                .localisation_entry_aliases
+                .entry(e.key().clone())
+                .or_default()
+                .insert(old);
+        }
+        _ => {}
     }
 }
 

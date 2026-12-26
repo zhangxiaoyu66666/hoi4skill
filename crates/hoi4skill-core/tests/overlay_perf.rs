@@ -115,7 +115,9 @@ fn overlay_perf() -> EngineResult<()> {
         report.errors.len(),
         report.warnings.len()
     );
-    println!("perf targets n/a");
+    time("targets", || {
+        validate_overlay_targets(&source, &edited, &targets, options, purpose, cancel)
+    })?;
     time("mod_index", || build_mod_index_overlay(&source, cancel))?;
     time("loc", || loc_audit_overlay(&source, false, &[], cancel))?;
     time("gfx", || gfx_audit_overlay(&source, false, &[], cancel))?;

@@ -203,21 +203,99 @@ pub fn validate_overlay(
     cancel: &dyn CancelProbe,
 ) -> EngineResult<Reporter> {
     let view = SourceView::new(Path::new("."), source, cancel)?;
-    let mut files = Vec::new();
     let mut assets = BTreeMap::new();
+    for file in &view.files {
+        cancel.check()?;
+        let key = path_key(&file.path);
+        if crate::snapshot::is_asset(&key) {
+            assets.insert(key, file.path.clone());
+        }
+    }
+    validate_view(&view, index, &assets, None, options, purpose)
+}
+
+/// Validate a complete generation using the snapshot's retained asset inventory.
+pub fn validate_snapshot(
+    source: &dyn SourceOverlay,
+    snapshot: &IndexSnapshot,
+    options: ValidationOptions,
+    purpose: ValidationPurpose,
+    cancel: &dyn CancelProbe,
+) -> EngineResult<Reporter> {
+    validate_selection(source, snapshot, None, options, purpose, cancel)
+}
+
+/// Validate only the requested effective project paths. Supply the snapshot
+/// from this exact generation. Removed files and lower layers emit no issues.
+pub fn validate_overlay_targets(
+    source: &dyn SourceOverlay,
+    snapshot: &IndexSnapshot,
+    targets: &[PathBuf],
+    options: ValidationOptions,
+    purpose: ValidationPurpose,
+    cancel: &dyn CancelProbe,
+) -> EngineResult<Reporter> {
+    validate_selection(source, snapshot, Some(targets), options, purpose, cancel)
+}
+fn validate_selection(
+    source: &dyn SourceOverlay,
+    snapshot: &IndexSnapshot,
+    targets: Option<&[PathBuf]>,
+    options: ValidationOptions,
+    purpose: ValidationPurpose,
+    cancel: &dyn CancelProbe,
+) -> EngineResult<Reporter> {
+    cancel.check()?;
+    let mut files = Vec::new();
+    if let Some(targets) = targets {
+        for path in targets {
+            cancel.check()?;
+            if let Some(file) = snapshot.files.get(&path_key(&virtual_path(path)?)) {
+                files.push(file.clone());
+            }
+        }
+    } else {
+        for file in snapshot.files.values() {
+            cancel.check()?;
+            files.push(file.clone());
+        }
+    }
+    files.sort_unstable_by(|a, b| a.path.cmp(&b.path));
+    files.dedup_by(|a, b| a.path == b.path);
+    if files.is_empty() {
+        return Ok(Reporter::default());
+    }
+    let view = SourceView {
+        root: Path::new("."),
+        source,
+        cancel,
+        files,
+    };
+    let index = snapshot.index_checked(cancel)?;
+    validate_view(
+        &view,
+        &index,
+        &snapshot.assets,
+        targets.map(|_| snapshot),
+        options,
+        purpose,
+    )
+}
+
+fn validate_view(
+    view: &SourceView<'_>,
+    index: &GameIndex,
+    assets: &BTreeMap<String, PathBuf>,
+    context: Option<&IndexSnapshot>,
+    options: ValidationOptions,
+    purpose: ValidationPurpose,
+) -> EngineResult<Reporter> {
+    let cancel = view.cancel;
+    let mut files = Vec::new();
     let mut reporter = Reporter::default();
     for file in &view.files {
         cancel.check()?;
         let key = path_key(&file.path);
-        if key.starts_with("gfx/")
-            || file.path.extension().is_some_and(|ext| {
-                ["dds", "tga", "png", "bmp"]
-                    .iter()
-                    .any(|x| ext.eq_ignore_ascii_case(x))
-            })
-        {
-            assets.insert(key.clone(), file.path.clone());
-        }
         if file.layer != SourceLayer::ProjectMod {
             continue;
         }
@@ -241,7 +319,7 @@ pub fn validate_overlay(
     }
     let resolver = ValidationTextureResolver::Overlay(assets);
     let mut scan = scan_inventory(
-        &view,
+        view,
         &files,
         Some(index),
         options,
@@ -250,6 +328,9 @@ pub fn validate_overlay(
         |_, _| {},
     )?;
     reporter.append(std::mem::take(&mut scan.reporter));
+    if let Some(snapshot) = context {
+        snapshot.extend_context(&mut scan.ids, &mut scan.namespaces, cancel)?;
+    }
     finish_validation(
         reporter,
         scan,
