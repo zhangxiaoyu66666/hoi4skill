@@ -32,7 +32,8 @@ fn install_doctor_preserves_cross_tool_and_source_checkouts() {
         false,
         false,
     )
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     assert!(err.contains("Cargo") || err.contains("repository") || err.contains("git"));
     assert!(claude_other.join("SKILL.md").is_file());
     assert!(repo_copy.join("SKILL.md").is_file());
@@ -72,7 +73,7 @@ fn args_boolean_flags_do_not_swallow_positionals_and_suggest_typos() {
     assert_eq!(value(&parsed, "version"), Some("0.2.0"));
 
     let bad = vec!["--strcit-code-index".to_string(), "my_mod".to_string()];
-    let err = validate_known_options(&bad).unwrap_err();
+    let err = validate_known_options(&bad).unwrap_err().to_string();
     assert!(err.contains("unknown option"));
     assert!(err.contains("--strict-code-index"));
 }

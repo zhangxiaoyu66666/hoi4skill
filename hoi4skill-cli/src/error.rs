@@ -1,8 +1,7 @@
 //! CLI-level error types.
 //!
-//! Most legacy command functions still return plain strings while the monolith
-//! is being split. The binary entrypoint now has a typed boundary so future
-//! modules can migrate toward structured variants without changing `main`.
+//! Commands propagate EngineResult internally. Routing translates failures into
+//! usage or command messages at the public CLI boundary.
 
 use std::error::Error;
 use std::fmt;

@@ -1,11 +1,11 @@
 use crate::*;
 
-pub(crate) fn cmd_stale_plan_gate(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_stale_plan_gate(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let input = normalize_path(&require_value(&map, "input")?)?;
     let knowledge = normalize_path(&require_value(&map, "knowledge")?)?;
-    let plan_text = read_utf8_lossy(&input)?;
-    let knowledge_text = read_utf8_lossy(&knowledge)?;
+    let plan_text = try_read_utf8_lossy(&input)?;
+    let knowledge_text = try_read_utf8_lossy(&knowledge)?;
     let changed_files = stale_plan_json_string_array(&plan_text, "changed_files");
     let changed_cache_keys = stale_knowledge_changed_cache_keys(&knowledge_text);
     let stale_markers = [
@@ -43,7 +43,7 @@ pub(crate) fn cmd_stale_plan_gate(args: &[String]) -> Result<(), String> {
     );
     write_or_print(&report, value(&map, "output"))?;
     if map.flags.contains("require-passed") && !ok {
-        return Err(blockers.join("; "));
+        return Err(EngineError::Analysis(blockers.join("; ")));
     }
     Ok(())
 }

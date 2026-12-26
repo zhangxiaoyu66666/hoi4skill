@@ -1,7 +1,7 @@
 use crate::*;
 mod reports;
 
-pub(crate) fn cmd_diplomatic_effect_plan(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_diplomatic_effect_plan(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let text = require_value(&map, "text")?;
     let index = diplomacy_game_index(&map)?;
@@ -56,12 +56,12 @@ pub(crate) fn cmd_diplomatic_effect_plan(args: &[String]) -> Result<(), String> 
     }) + "\n";
     write_or_print(&json, value(&map, "output"))?;
     if map.flags.contains("require-passed") && !ok {
-        return Err(blockers.join("; "));
+        return Err(EngineError::Analysis(blockers.join("; ")));
     }
     Ok(())
 }
 
-pub(crate) fn cmd_iterator_diplomacy_plan(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_iterator_diplomacy_plan(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let index = diplomacy_game_index(&map)?;
     let iterator = require_value(&map, "iterator")?;
@@ -115,12 +115,12 @@ pub(crate) fn cmd_iterator_diplomacy_plan(args: &[String]) -> Result<(), String>
     }) + "\n";
     write_or_print(&json, value(&map, "output"))?;
     if map.flags.contains("require-passed") && !ok {
-        return Err(blockers.join("; "));
+        return Err(EngineError::Analysis(blockers.join("; ")));
     }
     Ok(())
 }
 
-pub(crate) fn cmd_ai_strategy_audit(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_ai_strategy_audit(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let index = diplomacy_game_index(&map)?;
     let strategy_type = require_value(&map, "type")?;
@@ -156,12 +156,12 @@ pub(crate) fn cmd_ai_strategy_audit(args: &[String]) -> Result<(), String> {
     }) + "\n";
     write_or_print(&json, value(&map, "output"))?;
     if map.flags.contains("require-passed") && !ok {
-        return Err(blockers.join("; "));
+        return Err(EngineError::Analysis(blockers.join("; ")));
     }
     Ok(())
 }
 
-pub(crate) fn cmd_war_goal_plan(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_war_goal_plan(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let index = diplomacy_game_index(&map)?;
     let target_filter = require_value(&map, "target-filter")?;
@@ -191,14 +191,14 @@ pub(crate) fn cmd_war_goal_plan(args: &[String]) -> Result<(), String> {
     }) + "\n";
     write_or_print(&json, value(&map, "output"))?;
     if map.flags.contains("require-passed") && !ok {
-        return Err(blockers.join("; "));
+        return Err(EngineError::Analysis(blockers.join("; ")));
     }
     Ok(())
 }
 
-fn diplomacy_game_index(map: &ArgMap) -> Result<GameIndex, String> {
+fn diplomacy_game_index(map: &ArgMap) -> EngineResult<GameIndex> {
     let game_root = normalize_path(&require_value(map, "game-root")?)?;
     let mod_root = value(map, "mod-root").map(normalize_path).transpose()?;
     let mod_paths = dependency_mod_roots_for_optional_edited_mod(map, mod_root.as_deref(), true)?;
-    build_game_index_with_mod_paths(&game_root, &mod_paths).map_err(String::from)
+    build_game_index_with_mod_paths(&game_root, &mod_paths)
 }

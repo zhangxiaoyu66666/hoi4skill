@@ -1,7 +1,7 @@
 use crate::*;
 mod reports;
 
-pub(crate) fn cmd_ideology_intent_plan(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_ideology_intent_plan(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let text = require_value(&map, "text")?;
     let game_root = value(&map, "game-root").map(normalize_path).transpose()?;
@@ -67,12 +67,12 @@ pub(crate) fn cmd_ideology_intent_plan(args: &[String]) -> Result<(), String> {
     }) + "\n";
     write_or_print(&json, value(&map, "output"))?;
     if map.flags.contains("require-passed") && !ok {
-        return Err(blockers.join("; "));
+        return Err(EngineError::Analysis(blockers.join("; ")));
     }
     Ok(())
 }
 
-pub(crate) fn cmd_ideology_batch_copy_plan(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_ideology_batch_copy_plan(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let text = require_value(&map, "text")?;
     let game_root = normalize_path(&require_value(&map, "game-root")?)?;
@@ -167,12 +167,12 @@ pub(crate) fn cmd_ideology_batch_copy_plan(args: &[String]) -> Result<(), String
     }) + "\n";
     write_or_print(&json, value(&map, "output"))?;
     if map.flags.contains("require-passed") && !ok {
-        return Err(blockers.join("; "));
+        return Err(EngineError::Analysis(blockers.join("; ")));
     }
     Ok(())
 }
 
-pub(crate) fn cmd_politics_intent_plan(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_politics_intent_plan(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let text = require_value(&map, "text")?;
     let index = ideology_game_index(&map)?;
@@ -224,12 +224,12 @@ pub(crate) fn cmd_politics_intent_plan(args: &[String]) -> Result<(), String> {
     }) + "\n";
     write_or_print(&json, value(&map, "output"))?;
     if map.flags.contains("require-passed") && !ok {
-        return Err(blockers.join("; "));
+        return Err(EngineError::Analysis(blockers.join("; ")));
     }
     Ok(())
 }
 
-pub(crate) fn cmd_party_popularity_plan(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_party_popularity_plan(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let index = ideology_game_index(&map)?;
     let tag = require_value(&map, "tag")?;
@@ -283,12 +283,12 @@ pub(crate) fn cmd_party_popularity_plan(args: &[String]) -> Result<(), String> {
     }) + "\n";
     write_or_print(&json, value(&map, "output"))?;
     if map.flags.contains("require-passed") && !ok {
-        return Err(blockers.join("; "));
+        return Err(EngineError::Analysis(blockers.join("; ")));
     }
     Ok(())
 }
 
-pub(crate) fn cmd_cosmetic_tag_batch_plan(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_cosmetic_tag_batch_plan(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let index = ideology_game_index(&map)?;
     let new_ideology = require_value(&map, "new-ideology")?;
@@ -373,12 +373,12 @@ pub(crate) fn cmd_cosmetic_tag_batch_plan(args: &[String]) -> Result<(), String>
     }) + "\n";
     write_or_print(&json, value(&map, "output"))?;
     if map.flags.contains("require-passed") && !ok {
-        return Err(blockers.join("; "));
+        return Err(EngineError::Analysis(blockers.join("; ")));
     }
     Ok(())
 }
 
-pub(crate) fn cmd_cosmetic_transition_plan(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_cosmetic_transition_plan(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let text = require_value(&map, "text")?;
     let index = ideology_game_index(&map)?;
@@ -472,12 +472,12 @@ pub(crate) fn cmd_cosmetic_transition_plan(args: &[String]) -> Result<(), String
     }) + "\n";
     write_or_print(&json, value(&map, "output"))?;
     if map.flags.contains("require-passed") && !ok {
-        return Err(blockers.join("; "));
+        return Err(EngineError::Analysis(blockers.join("; ")));
     }
     Ok(())
 }
 
-pub(crate) fn cmd_flag_copy_plan(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_flag_copy_plan(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let index = ideology_game_index(&map)?;
     let tag = require_value(&map, "tag")?;
@@ -537,12 +537,12 @@ pub(crate) fn cmd_flag_copy_plan(args: &[String]) -> Result<(), String> {
     }) + "\n";
     write_or_print(&json, value(&map, "output"))?;
     if map.flags.contains("require-passed") && !ok {
-        return Err(blockers.join("; "));
+        return Err(EngineError::Analysis(blockers.join("; ")));
     }
     Ok(())
 }
 
-pub(crate) fn cmd_country_name_batch_plan(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_country_name_batch_plan(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let index = ideology_game_index(&map)?;
     let tag = require_value(&map, "tag")?;
@@ -588,12 +588,12 @@ pub(crate) fn cmd_country_name_batch_plan(args: &[String]) -> Result<(), String>
     }) + "\n";
     write_or_print(&json, value(&map, "output"))?;
     if map.flags.contains("require-passed") && !ok {
-        return Err(blockers.join("; "));
+        return Err(EngineError::Analysis(blockers.join("; ")));
     }
     Ok(())
 }
 
-pub(crate) fn cmd_formation_chain_plan(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_formation_chain_plan(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let text = require_value(&map, "text")?;
     let index = ideology_game_index(&map)?;
@@ -676,14 +676,14 @@ pub(crate) fn cmd_formation_chain_plan(args: &[String]) -> Result<(), String> {
     }) + "\n";
     write_or_print(&json, value(&map, "output"))?;
     if map.flags.contains("require-passed") && !ok {
-        return Err(blockers.join("; "));
+        return Err(EngineError::Analysis(blockers.join("; ")));
     }
     Ok(())
 }
 
-fn ideology_game_index(map: &ArgMap) -> Result<GameIndex, String> {
+fn ideology_game_index(map: &ArgMap) -> EngineResult<GameIndex> {
     let game_root = normalize_path(&require_value(map, "game-root")?)?;
     let mod_root = value(map, "mod-root").map(normalize_path).transpose()?;
     let mod_paths = dependency_mod_roots_for_optional_edited_mod(map, mod_root.as_deref(), true)?;
-    build_game_index_with_mod_paths(&game_root, &mod_paths).map_err(String::from)
+    build_game_index_with_mod_paths(&game_root, &mod_paths)
 }

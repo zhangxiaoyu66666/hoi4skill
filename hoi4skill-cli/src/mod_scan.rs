@@ -1,6 +1,6 @@
 use crate::*;
 
-pub(crate) fn cmd_scan_mod_style(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_scan_mod_style(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let input = map
         .positionals
@@ -18,11 +18,11 @@ pub(crate) fn cmd_scan_mod_style(args: &[String]) -> Result<(), String> {
     write_or_print(&json, value(&map, "output"))
 }
 
-pub(crate) fn cmd_mod_knowledge(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_mod_knowledge(args: &[String]) -> EngineResult<()> {
     cmd_mod_knowledge_options(parse_args(args))
 }
 
-pub(crate) fn cmd_mod_knowledge_options(map: crate::args::ArgMap) -> Result<(), String> {
+pub(crate) fn cmd_mod_knowledge_options(map: crate::args::ArgMap) -> EngineResult<()> {
     let input = map
         .positionals
         .first()

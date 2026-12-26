@@ -15,11 +15,11 @@ pub(super) fn gui_runtime_runner_report_json(
     extra_args: &[String],
     require_session_plan: bool,
     execute: bool,
-) -> Result<String, String> {
+) -> EngineResult<String> {
     let session_text = read_optional_existing_report(runtime_session_plan)?;
     let session_plan_ready = gui_runtime_session_plan_ready(require_session_plan, &session_text);
     let launch_plan_text = if let Some(path) = runtime_launch_plan.filter(|path| path.is_file()) {
-        read_utf8_lossy(path)?
+        try_read_utf8_lossy(path)?
     } else {
         gui_runtime_launch_plan_json(mod_root, game_root, apply_report, window_name)
     };
@@ -214,7 +214,7 @@ pub(super) fn gui_runtime_runner_report_json(
 pub(super) fn probe_windows_process_list_json(
     process_name: &str,
     window_name: Option<&str>,
-) -> Result<String, String> {
+) -> EngineResult<String> {
     let process_s = process_name.replace('\'', "''");
     let window_s = window_name.unwrap_or("").replace('\'', "''");
     let script = format!(
@@ -237,11 +237,11 @@ if ($items) {{ $items | ConvertTo-Json -Compress }} else {{ '[]' }}"
     if output.status.success() {
         Ok(String::from_utf8_lossy(&output.stdout).trim().to_string())
     } else {
-        Err(format!(
+        Err(EngineError::Analysis(format!(
             "powershell window probe exited with {}: {}",
             output.status,
             String::from_utf8_lossy(&output.stderr).trim()
-        ))
+        )))
     }
 }
 
@@ -255,10 +255,10 @@ pub(super) fn gui_runtime_click_plan_report_json(
     capture_after_screenshot: bool,
     require_session_plan: bool,
     execute: bool,
-) -> Result<String, String> {
+) -> EngineResult<String> {
     let session_text = read_optional_existing_report(runtime_session_plan)?;
     let session_plan_ready = gui_runtime_session_plan_ready(require_session_plan, &session_text);
-    let layout_text = read_utf8_lossy(layout_probe)?;
+    let layout_text = try_read_utf8_lossy(layout_probe)?;
     let layout_ready = status_json_string_field(&layout_text, "schema").as_deref()
         == Some("hoi4skill.gui_runtime_layout_probe.v1")
         && status_json_top_level_bool_field_has_value(&layout_text, "layout_probe_ready", true);
@@ -291,11 +291,12 @@ pub(super) fn gui_runtime_click_plan_report_json(
                     executed = true;
                     if capture_after_screenshot {
                         if let Some(path) = after_screenshot {
-                            after_screenshot_error = capture_primary_screen_to_png(path).err();
+                            after_screenshot_error =
+                                capture_primary_screen_to_png(path).err().map(String::from);
                         }
                     }
                 }
-                Err(error) => execute_error = Some(error),
+                Err(error) => execute_error = Some(String::from(error)),
             }
         }
     }
@@ -437,8 +438,8 @@ pub(super) fn gui_runtime_pixel_probe_report_json(
     target_widgets: &[String],
     min_opaque_ratio: f64,
     min_color_range: u8,
-) -> Result<String, String> {
-    let layout_text = read_utf8_lossy(layout_probe)?;
+) -> EngineResult<String> {
+    let layout_text = try_read_utf8_lossy(layout_probe)?;
     let layout_ready = status_json_string_field(&layout_text, "schema").as_deref()
         == Some("hoi4skill.gui_runtime_layout_probe.v1")
         && status_json_top_level_bool_field_has_value(&layout_text, "layout_probe_ready", true);
@@ -553,7 +554,7 @@ pub(super) fn gui_runtime_pixel_probe_report_json(
     }) + "\n")
 }
 
-pub(super) fn decode_gui_runtime_png(path: &Path) -> Result<GuiDecodedPng, String> {
+pub(super) fn decode_gui_runtime_png(path: &Path) -> EngineResult<GuiDecodedPng> {
     let file = fs::File::open(path).map_err(|e| format!("open {}: {e}", path.display()))?;
     let reader = std::io::BufReader::new(file);
     let mut decoder = png::Decoder::new(reader);
@@ -561,7 +562,12 @@ pub(super) fn decode_gui_runtime_png(path: &Path) -> Result<GuiDecodedPng, Strin
     let mut reader = decoder
         .read_info()
         .map_err(|e| format!("decode png {}: {e}", path.display()))?;
-    let mut buf = vec![0; reader.output_buffer_size().ok_or("PNG output too large")?];
+    let mut buf = vec![
+        0;
+        reader
+            .output_buffer_size()
+            .ok_or_else(|| "PNG output too large".to_string())?
+    ];
     let info = reader
         .next_frame(&mut buf)
         .map_err(|e| format!("read png frame {}: {e}", path.display()))?;
@@ -590,7 +596,9 @@ pub(super) fn decode_gui_runtime_png(path: &Path) -> Result<GuiDecodedPng, Strin
             out
         }
         png::ColorType::Indexed => {
-            return Err("indexed png was not expanded by decoder".to_string());
+            return Err(EngineError::Analysis(
+                "indexed png was not expanded by decoder".to_string(),
+            ));
         }
     };
     Ok(GuiDecodedPng {
@@ -600,7 +608,7 @@ pub(super) fn decode_gui_runtime_png(path: &Path) -> Result<GuiDecodedPng, Strin
     })
 }
 
-pub(super) fn execute_windows_mouse_click(x: i64, y: i64) -> Result<(), String> {
+pub(super) fn execute_windows_mouse_click(x: i64, y: i64) -> EngineResult<()> {
     let script = format!(
         "Add-Type -AssemblyName System.Windows.Forms; \
 Add-Type -TypeDefinition 'using System; using System.Runtime.InteropServices; public class M {{ [DllImport(\"user32.dll\")] public static extern void mouse_event(uint dwFlags, uint dx, uint dy, uint dwData, UIntPtr dwExtraInfo); }}'; \
@@ -622,33 +630,35 @@ Start-Sleep -Milliseconds 60; \
     if status.success() {
         Ok(())
     } else {
-        Err(format!("powershell click exited with {status}"))
+        Err(EngineError::Analysis(format!(
+            "powershell click exited with {status}"
+        )))
     }
 }
 
-pub(super) fn parse_gui_f64_option(map: &ArgMap, key: &str, default: f64) -> Result<f64, String> {
+pub(super) fn parse_gui_f64_option(map: &ArgMap, key: &str, default: f64) -> EngineResult<f64> {
     value(map, key)
         .map(|raw| {
             raw.parse::<f64>()
-                .map_err(|_| format!("invalid --{key} `{raw}`"))
+                .map_err(|_| EngineError::Analysis(format!("invalid --{key} `{raw}`")))
         })
         .unwrap_or(Ok(default))
 }
 
-pub(super) fn parse_gui_u8_option(map: &ArgMap, key: &str, default: u8) -> Result<u8, String> {
+pub(super) fn parse_gui_u8_option(map: &ArgMap, key: &str, default: u8) -> EngineResult<u8> {
     value(map, key)
         .map(|raw| {
             raw.parse::<u8>()
-                .map_err(|_| format!("invalid --{key} `{raw}`"))
+                .map_err(|_| EngineError::Analysis(format!("invalid --{key} `{raw}`")))
         })
         .unwrap_or(Ok(default))
 }
 
-pub(super) fn parse_gui_u64_option(map: &ArgMap, key: &str, default: u64) -> Result<u64, String> {
+pub(super) fn parse_gui_u64_option(map: &ArgMap, key: &str, default: u64) -> EngineResult<u64> {
     value(map, key)
         .map(|raw| {
             raw.parse::<u64>()
-                .map_err(|_| format!("invalid --{key} `{raw}`"))
+                .map_err(|_| EngineError::Analysis(format!("invalid --{key} `{raw}`")))
         })
         .unwrap_or(Ok(default))
 }
@@ -656,26 +666,28 @@ pub(super) fn parse_gui_u64_option(map: &ArgMap, key: &str, default: u64) -> Res
 pub(super) fn gui_runtime_min_screenshot_dimensions(
     map: &ArgMap,
     resolution: Option<&str>,
-) -> Result<(u32, u32), String> {
+) -> EngineResult<(u32, u32)> {
     let default = resolution.and_then(parse_gui_resolution).unwrap_or((1, 1));
     let width = value(map, "min-screenshot-width")
         .or_else(|| value(map, "min-width"))
         .map(|raw| {
-            raw.parse::<u32>()
-                .map_err(|_| format!("invalid --min-screenshot-width `{raw}`"))
+            raw.parse::<u32>().map_err(|_| {
+                EngineError::Analysis(format!("invalid --min-screenshot-width `{raw}`"))
+            })
         })
         .unwrap_or(Ok(default.0))?;
     let height = value(map, "min-screenshot-height")
         .or_else(|| value(map, "min-height"))
         .map(|raw| {
-            raw.parse::<u32>()
-                .map_err(|_| format!("invalid --min-screenshot-height `{raw}`"))
+            raw.parse::<u32>().map_err(|_| {
+                EngineError::Analysis(format!("invalid --min-screenshot-height `{raw}`"))
+            })
         })
         .unwrap_or(Ok(default.1))?;
     Ok((width, height))
 }
 
-pub(super) fn capture_primary_screen_to_png(output: &Path) -> Result<(), String> {
+pub(super) fn capture_primary_screen_to_png(output: &Path) -> EngineResult<()> {
     if let Some(parent) = output.parent() {
         fs::create_dir_all(parent).map_err(|e| format!("create {}: {e}", parent.display()))?;
     }
@@ -702,9 +714,9 @@ $graphics.Dispose(); $bmp.Dispose();"
     if status.success() {
         Ok(())
     } else {
-        Err(format!(
+        Err(EngineError::Analysis(format!(
             "powershell screenshot capture exited with {status}"
-        ))
+        )))
     }
 }
 
@@ -712,7 +724,7 @@ pub(super) fn capture_window_to_png(
     output: &Path,
     window_name: Option<&str>,
     process_name: &str,
-) -> Result<(), String> {
+) -> EngineResult<()> {
     if let Some(parent) = output.parent() {
         fs::create_dir_all(parent).map_err(|e| format!("create {}: {e}", parent.display()))?;
     }
@@ -746,9 +758,9 @@ $graphics.Dispose(); $bmp.Dispose();"
     if status.success() {
         Ok(())
     } else {
-        Err(format!(
+        Err(EngineError::Analysis(format!(
             "powershell window screenshot capture exited with {status}"
-        ))
+        )))
     }
 }
 
@@ -757,10 +769,10 @@ pub(super) fn gui_runtime_one_shot_report_path(
     output_dir: &Path,
     keys: &[&str],
     default_relative: &str,
-) -> Result<PathBuf, String> {
+) -> EngineResult<PathBuf> {
     for key in keys {
         if let Some(value) = value(map, key) {
-            return normalize_path(value).map_err(String::from);
+            return normalize_path(value);
         }
     }
     Ok(output_dir.join(default_relative))
@@ -768,7 +780,7 @@ pub(super) fn gui_runtime_one_shot_report_path(
 
 pub(super) fn gui_runtime_one_shot_workflow_paths(
     map: &ArgMap,
-) -> Result<Option<(PathBuf, PathBuf)>, String> {
+) -> EngineResult<Option<(PathBuf, PathBuf)>> {
     if let Some(path) = value(map, "workflow-report")
         .or_else(|| value(map, "gui-workflow-report"))
         .or_else(|| value(map, "request-workflow-report"))

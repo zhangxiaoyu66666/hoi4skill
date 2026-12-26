@@ -1,6 +1,6 @@
 use crate::*;
 
-pub(crate) fn cmd_core_capability_audit(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_core_capability_audit(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let phase_filter = value(&map, "phase")
         .or_else(|| value(&map, "p"))
@@ -27,7 +27,7 @@ pub(crate) fn cmd_core_capability_audit(args: &[String]) -> Result<(), String> {
     }
 
     if map.flags.contains("require-passed") && !all_selected_ready {
-        return Err("selected phase set is not ready; rerun with a narrower completed phase such as --phase P0 or finish blockers first".to_string());
+        return Err(EngineError::Analysis("selected phase set is not ready; rerun with a narrower completed phase such as --phase P0 or finish blockers first".to_string()));
     }
 
     Ok(())

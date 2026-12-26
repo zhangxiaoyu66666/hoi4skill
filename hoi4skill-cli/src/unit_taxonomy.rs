@@ -1,7 +1,7 @@
 use crate::*;
 mod reports;
 
-pub(crate) fn cmd_unit_taxonomy_build(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_unit_taxonomy_build(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let game_root = normalize_path(&require_value(&map, "game-root")?)?;
     let mod_root = value(&map, "mod-root").map(normalize_path).transpose()?;
@@ -16,16 +16,16 @@ pub(crate) fn cmd_unit_taxonomy_build(args: &[String]) -> Result<(), String> {
     let json = render_unit_taxonomy_json(&game_root, mod_root.as_deref(), &entries, &blockers);
     write_or_print(&json, value(&map, "output"))?;
     if map.flags.contains("require-passed") && !ok {
-        return Err(blockers.join("; "));
+        return Err(EngineError::Analysis(blockers.join("; ")));
     }
     Ok(())
 }
 
-pub(crate) fn cmd_unit_intent_classify(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_unit_intent_classify(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let taxonomy_path = normalize_path(&require_value(&map, "taxonomy")?)?;
     let text = history_plan_input_text(&map)?;
-    let taxonomy = read_utf8_lossy(&taxonomy_path)?;
+    let taxonomy = try_read_utf8_lossy(&taxonomy_path)?;
     let entries = parse_unit_taxonomy_entries(&taxonomy);
     let matches = classify_unit_intent_matches(&entries, &text);
     let blockers = unit_intent_blockers(&matches);
@@ -33,19 +33,21 @@ pub(crate) fn cmd_unit_intent_classify(args: &[String]) -> Result<(), String> {
     let json = render_unit_intent_json(&taxonomy_path, &text, &matches, &blockers);
     write_or_print(&json, value(&map, "output"))?;
     if map.flags.contains("require-passed") && !ok {
-        return Err(blockers.join("; "));
+        return Err(EngineError::Analysis(blockers.join("; ")));
     }
     Ok(())
 }
 
-pub(crate) fn cmd_oob_template_resolve(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_oob_template_resolve(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let text = history_plan_input_text(&map)?;
     let (taxonomy_source, entries) = if let Some(raw) = value(&map, "taxonomy") {
         let taxonomy_path = normalize_path(raw)?;
-        let taxonomy = read_utf8_lossy(&taxonomy_path)?;
+        let taxonomy = try_read_utf8_lossy(&taxonomy_path)?;
         if !taxonomy.contains("\"schema\": \"hoi4skill.unit_taxonomy.v1\"") {
-            return Err("input is not a unit taxonomy report".to_string());
+            return Err(EngineError::Analysis(
+                "input is not a unit taxonomy report".to_string(),
+            ));
         }
         (
             taxonomy_path.display().to_string(),
@@ -146,15 +148,15 @@ pub(crate) fn cmd_oob_template_resolve(args: &[String]) -> Result<(), String> {
     }) + "\n";
     write_or_print(&json, value(&map, "output"))?;
     if map.flags.contains("require-passed") && !ok {
-        return Err(blockers.join("; "));
+        return Err(EngineError::Analysis(blockers.join("; ")));
     }
     Ok(())
 }
 
-pub(crate) fn cmd_unit_taxonomy_audit(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_unit_taxonomy_audit(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let taxonomy_path = normalize_path(&require_value(&map, "taxonomy")?)?;
-    let taxonomy = read_utf8_lossy(&taxonomy_path)?;
+    let taxonomy = try_read_utf8_lossy(&taxonomy_path)?;
     let entries = parse_unit_taxonomy_entries(&taxonomy);
     let mut blockers = Vec::new();
     if !taxonomy.contains("\"schema\": \"hoi4skill.unit_taxonomy.v1\"") {
@@ -178,16 +180,16 @@ pub(crate) fn cmd_unit_taxonomy_audit(args: &[String]) -> Result<(), String> {
     }) + "\n";
     write_or_print(&json, value(&map, "output"))?;
     if map.flags.contains("require-passed") && !ok {
-        return Err(blockers.join("; "));
+        return Err(EngineError::Analysis(blockers.join("; ")));
     }
     Ok(())
 }
 
-pub(crate) fn cmd_division_template_plan(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_division_template_plan(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let taxonomy_path = normalize_path(&require_value(&map, "taxonomy")?)?;
     let text = history_plan_input_text(&map)?;
-    let taxonomy = read_utf8_lossy(&taxonomy_path)?;
+    let taxonomy = try_read_utf8_lossy(&taxonomy_path)?;
     let entries = parse_unit_taxonomy_entries(&taxonomy);
     let name = value(&map, "name")
         .map(str::to_string)
@@ -251,15 +253,15 @@ pub(crate) fn cmd_division_template_plan(args: &[String]) -> Result<(), String> 
     );
     write_or_print(&json, value(&map, "output"))?;
     if map.flags.contains("require-passed") && !ok {
-        return Err(blockers.join("; "));
+        return Err(EngineError::Analysis(blockers.join("; ")));
     }
     Ok(())
 }
 
-pub(crate) fn cmd_division_template_audit(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_division_template_audit(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let input = normalize_path(&require_value(&map, "input")?)?;
-    let plan = read_utf8_lossy(&input)?;
+    let plan = try_read_utf8_lossy(&input)?;
     let mut blockers = Vec::new();
     if !plan.contains("\"schema\": \"hoi4skill.division_template_plan.v1\"") {
         blockers.push("input is not a division-template-plan report".to_string());
@@ -297,17 +299,17 @@ pub(crate) fn cmd_division_template_audit(args: &[String]) -> Result<(), String>
     }) + "\n";
     write_or_print(&json, value(&map, "output"))?;
     if map.flags.contains("require-passed") && !ok {
-        return Err(blockers.join("; "));
+        return Err(EngineError::Analysis(blockers.join("; ")));
     }
     Ok(())
 }
 
-pub(crate) fn cmd_division_template_apply(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_division_template_apply(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let input = normalize_path(&require_value(&map, "input")?)?;
     let mod_root = normalize_path(&require_value(&map, "mod-root")?)?;
     let oob = require_value(&map, "oob")?;
-    let plan = read_utf8_lossy(&input)?;
+    let plan = try_read_utf8_lossy(&input)?;
     let mut blockers = Vec::new();
     if !map.flags.contains("execute") {
         blockers.push("division-template-apply requires --execute".to_string());
@@ -337,7 +339,7 @@ pub(crate) fn cmd_division_template_apply(args: &[String]) -> Result<(), String>
     let mut changed_files = Vec::new();
     if blockers.is_empty() {
         if target_file.exists() {
-            let existing = read_utf8_lossy(&target_file)?;
+            let existing = try_read_utf8_lossy(&target_file)?;
             if existing.contains(&format!("name = \"{name}\""))
                 || existing.contains(&format!("division_template = \"{name}\""))
             {
@@ -351,7 +353,7 @@ pub(crate) fn cmd_division_template_apply(args: &[String]) -> Result<(), String>
             fs::create_dir_all(target_file.parent().unwrap())
                 .map_err(|e| format!("create {}: {e}", target_file.display()))?;
             let mut text = if target_file.exists() {
-                read_utf8_lossy(&target_file)?
+                try_read_utf8_lossy(&target_file)?
             } else {
                 String::new()
             };
@@ -382,17 +384,17 @@ pub(crate) fn cmd_division_template_apply(args: &[String]) -> Result<(), String>
     }) + "\n";
     write_or_print(&json, value(&map, "output"))?;
     if !ok {
-        return Err(blockers.join("; "));
+        return Err(EngineError::Analysis(blockers.join("; ")));
     }
     Ok(())
 }
 
-pub(crate) fn cmd_oob_kind_classify(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_oob_kind_classify(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let text = history_plan_input_text(&map)?;
     let taxonomy = value(&map, "taxonomy").map(normalize_path).transpose()?;
     let kind = if let Some(path) = &taxonomy {
-        let entries = parse_unit_taxonomy_entries(&read_utf8_lossy(path)?);
+        let entries = parse_unit_taxonomy_entries(&try_read_utf8_lossy(path)?);
         classify_oob_kind_from_taxonomy(&entries, &text)
     } else {
         classify_oob_kind_from_text(&text)
@@ -418,27 +420,27 @@ pub(crate) fn cmd_oob_kind_classify(args: &[String]) -> Result<(), String> {
     }) + "\n";
     write_or_print(&json, value(&map, "output"))?;
     if map.flags.contains("require-passed") && !ok {
-        return Err(blockers.join("; "));
+        return Err(EngineError::Analysis(blockers.join("; ")));
     }
     Ok(())
 }
 
-pub(crate) fn cmd_air_oob_plan(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_air_oob_plan(args: &[String]) -> EngineResult<()> {
     cmd_typed_oob_plan(args, "air")
 }
 
-pub(crate) fn cmd_naval_oob_plan(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_naval_oob_plan(args: &[String]) -> EngineResult<()> {
     cmd_typed_oob_plan(args, "naval")
 }
 
-pub(crate) fn cmd_oob_kind_apply(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_oob_kind_apply(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let input = normalize_path(&require_value(&map, "input")?)?;
     let output_dir = value(&map, "output-dir")
         .map(normalize_path)
         .transpose()?
         .unwrap_or_else(|| PathBuf::from(".hoi4skill").join("oob_kind_apply"));
-    let plan = read_utf8_lossy(&input)?;
+    let plan = try_read_utf8_lossy(&input)?;
     let mut blockers = Vec::new();
     if !map.flags.contains("execute") {
         blockers.push("oob-kind-apply requires --execute".to_string());
@@ -483,12 +485,12 @@ pub(crate) fn cmd_oob_kind_apply(args: &[String]) -> Result<(), String> {
     }) + "\n";
     write_or_print(&json, value(&map, "output"))?;
     if !ok {
-        return Err(blockers.join("; "));
+        return Err(EngineError::Analysis(blockers.join("; ")));
     }
     Ok(())
 }
 
-pub(crate) fn cmd_parent_oob_compat_smoke(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_parent_oob_compat_smoke(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let text = history_plan_input_text(&map)?;
     let game_root = normalize_path(&require_value(&map, "game-root")?)?;
@@ -544,12 +546,12 @@ pub(crate) fn cmd_parent_oob_compat_smoke(args: &[String]) -> Result<(), String>
     });
     write_or_print(&json, value(&map, "output"))?;
     if map.flags.contains("require-passed") && !ok {
-        return Err(blockers.join("; "));
+        return Err(EngineError::Analysis(blockers.join("; ")));
     }
     Ok(())
 }
 
-pub(crate) fn cmd_parent_history_compat_smoke(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_parent_history_compat_smoke(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let text = history_plan_input_text(&map)?;
     let game_root = normalize_path(&require_value(&map, "game-root")?)?;
@@ -600,12 +602,12 @@ pub(crate) fn cmd_parent_history_compat_smoke(args: &[String]) -> Result<(), Str
     });
     write_or_print(&json, value(&map, "output"))?;
     if map.flags.contains("require-passed") && !ok {
-        return Err(blockers.join("; "));
+        return Err(EngineError::Analysis(blockers.join("; ")));
     }
     Ok(())
 }
 
-pub(crate) fn cmd_parent_compat_release_gate(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_parent_compat_release_gate(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let inputs = repeated_values(&map, "input")
         .into_iter()
@@ -619,7 +621,7 @@ pub(crate) fn cmd_parent_compat_release_gate(args: &[String]) -> Result<(), Stri
     }
     let mut reports = Vec::new();
     for input in &inputs {
-        let text = read_utf8_lossy(input)?;
+        let text = try_read_utf8_lossy(input)?;
         let schema_ok = text.contains("\"schema\": \"hoi4skill.parent_oob_compat_smoke.v1\"")
             || text.contains("\"schema\": \"hoi4skill.parent_history_compat_smoke.v1\"");
         if !schema_ok {
@@ -653,12 +655,12 @@ pub(crate) fn cmd_parent_compat_release_gate(args: &[String]) -> Result<(), Stri
     }) + "\n";
     write_or_print(&json, value(&map, "output"))?;
     if map.flags.contains("require-passed") && !ok {
-        return Err(blockers.join("; "));
+        return Err(EngineError::Analysis(blockers.join("; ")));
     }
     Ok(())
 }
 
-fn cmd_typed_oob_plan(args: &[String], kind: &str) -> Result<(), String> {
+fn cmd_typed_oob_plan(args: &[String], kind: &str) -> EngineResult<()> {
     let map = parse_args(args);
     let game_root = normalize_path(&require_value(&map, "game-root")?)?;
     let index = history_index_from_game_and_mods(&map, &game_root)?;
@@ -720,13 +722,13 @@ fn cmd_typed_oob_plan(args: &[String], kind: &str) -> Result<(), String> {
     }) + "\n";
     write_or_print(&json, value(&map, "output"))?;
     if map.flags.contains("require-passed") && !ok {
-        return Err(blockers.join("; "));
+        return Err(EngineError::Analysis(blockers.join("; ")));
     }
     Ok(())
 }
 
-fn history_index_from_game_and_mods(map: &ArgMap, game_root: &Path) -> Result<GameIndex, String> {
+fn history_index_from_game_and_mods(map: &ArgMap, game_root: &Path) -> EngineResult<GameIndex> {
     let mod_root = value(map, "mod-root").map(normalize_path).transpose()?;
     let mod_paths = dependency_mod_roots_for_optional_edited_mod(map, mod_root.as_deref(), true)?;
-    build_game_index_with_mod_paths(game_root, &mod_paths).map_err(String::from)
+    build_game_index_with_mod_paths(game_root, &mod_paths)
 }

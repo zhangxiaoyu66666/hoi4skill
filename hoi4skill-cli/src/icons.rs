@@ -1,10 +1,10 @@
 use crate::*;
 
-pub(crate) fn cmd_icon_preview(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_icon_preview(args: &[String]) -> EngineResult<()> {
     cmd_icon_preview_options(parse_args(args))
 }
 
-pub(crate) fn cmd_icon_preview_options(map: crate::args::ArgMap) -> Result<(), String> {
+pub(crate) fn cmd_icon_preview_options(map: crate::args::ArgMap) -> EngineResult<()> {
     let root = require_value(&map, "mod-root")?;
     let root = normalize_path(&root)?;
     let output = value(&map, "output")
@@ -80,11 +80,11 @@ pub(crate) fn cmd_icon_preview_options(map: crate::args::ArgMap) -> Result<(), S
     Ok(())
 }
 
-pub(crate) fn cmd_register_gfx_icons(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_register_gfx_icons(args: &[String]) -> EngineResult<()> {
     cmd_register_gfx_icons_options(parse_args(args))
 }
 
-pub(crate) fn cmd_register_gfx_icons_options(map: crate::args::ArgMap) -> Result<(), String> {
+pub(crate) fn cmd_register_gfx_icons_options(map: crate::args::ArgMap) -> EngineResult<()> {
     let root = normalize_path(&require_value(&map, "mod-root")?)?;
     let raw_prefix = require_value(&map, "prefix")?;
     let prefix = sanitize_identifier_part(&raw_prefix, "mod");
@@ -97,13 +97,11 @@ pub(crate) fn cmd_register_gfx_icons_options(map: crate::args::ArgMap) -> Result
     )
 }
 
-pub(crate) fn parse_asset_rename_overrides(
-    map: &ArgMap,
-) -> Result<BTreeMap<String, String>, String> {
+pub(crate) fn parse_asset_rename_overrides(map: &ArgMap) -> EngineResult<BTreeMap<String, String>> {
     let mut renames = BTreeMap::new();
     if let Some(map_path) = value(map, "rename-map") {
         let path = normalize_path(map_path)?;
-        let raw = read_utf8_lossy(&path)?;
+        let raw = try_read_utf8_lossy(&path)?;
         let parsed: BTreeMap<String, String> = serde_json::from_str(&raw)
             .map_err(|e| format!("parse --rename-map {}: {e}", path.display()))?;
         for (k, v) in parsed {
@@ -112,20 +110,23 @@ pub(crate) fn parse_asset_rename_overrides(
     }
     for pair in repeated_values(map, "rename") {
         let Some((old, new_name)) = pair.split_once('=') else {
-            return Err(format!(
+            return Err(EngineError::Analysis(format!(
                 "--rename expects <old_stem>=<english_stem>, got `{pair}`"
-            ));
+            )));
         };
         renames.insert(old.trim().to_string(), new_name.trim().to_string());
     }
     Ok(renames)
 }
 
-pub(crate) fn cmd_register_gui_asset(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_register_gui_asset(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let root = normalize_path(&require_value(&map, "mod-root")?)?;
     if !root.is_dir() {
-        return Err(format!("mod root does not exist: {}", root.display()));
+        return Err(EngineError::Analysis(format!(
+            "mod root does not exist: {}",
+            root.display()
+        )));
     }
     let sprite = require_value(&map, "sprite")
         .or_else(|_| require_value(&map, "name"))
@@ -155,12 +156,14 @@ pub(crate) fn cmd_register_gui_asset(args: &[String]) -> Result<(), String> {
         value(&map, "output"),
     )?;
     if map.flags.contains("require-passed") && !report.ok {
-        return Err("register-gui-asset did not pass".to_string());
+        return Err(EngineError::Analysis(
+            "register-gui-asset did not pass".to_string(),
+        ));
     }
     Ok(())
 }
 
-pub(crate) fn cmd_asset_import_plan(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_asset_import_plan(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let root = normalize_path(&require_value(&map, "mod-root")?)?;
     let file = value(&map, "file")
@@ -220,7 +223,7 @@ pub(crate) fn cmd_asset_import_plan(args: &[String]) -> Result<(), String> {
     );
     write_or_print(&json, value(&map, "output"))?;
     if map.flags.contains("require-passed") && !ok {
-        return Err(blockers.join("; "));
+        return Err(EngineError::Analysis(blockers.join("; ")));
     }
     Ok(())
 }
@@ -242,7 +245,7 @@ fn asset_import_default_sprite(kind: &str, map: &ArgMap) -> Option<String> {
     Some(format!("{prefix}_{slug}"))
 }
 
-fn gui_asset_expected_dimensions(map: &ArgMap) -> Result<Option<(u32, u32)>, String> {
+fn gui_asset_expected_dimensions(map: &ArgMap) -> EngineResult<Option<(u32, u32)>> {
     if let Some(value) = value(map, "dimensions")
         .or_else(|| value(map, "expected-dimensions"))
         .or_else(|| value(map, "size"))
@@ -252,7 +255,9 @@ fn gui_asset_expected_dimensions(map: &ArgMap) -> Result<Option<(u32, u32)>, Str
             .replace(['×', '*'], "x")
             .replace(' ', "");
         let Some((width, height)) = normalized.split_once('x') else {
-            return Err(format!("invalid --dimensions `{value}`; expected WxH"));
+            return Err(EngineError::Analysis(format!(
+                "invalid --dimensions `{value}`; expected WxH"
+            )));
         };
         let width = width
             .parse::<u32>()
@@ -272,6 +277,8 @@ fn gui_asset_expected_dimensions(map: &ArgMap) -> Result<Option<(u32, u32)>, Str
                 .map_err(|_| format!("invalid --expected-height `{height}`"))?,
         ))),
         (None, None) => Ok(None),
-        _ => Err("--expected-width and --expected-height must be supplied together".to_string()),
+        _ => Err(EngineError::Analysis(
+            "--expected-width and --expected-height must be supplied together".to_string(),
+        )),
     }
 }

@@ -1,10 +1,10 @@
 use crate::*;
 
-pub(crate) fn cmd_gfx_audit(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_gfx_audit(args: &[String]) -> EngineResult<()> {
     cmd_gfx_audit_options(parse_args(args))
 }
 
-pub(crate) fn cmd_gfx_audit_options(map: crate::args::ArgMap) -> Result<(), String> {
+pub(crate) fn cmd_gfx_audit_options(map: crate::args::ArgMap) -> EngineResult<()> {
     let input = map
         .positionals
         .first()
@@ -22,14 +22,13 @@ pub(crate) fn cmd_gfx_audit_options(map: crate::args::ArgMap) -> Result<(), Stri
             false,
             &changed_files,
             &NeverCancel,
-        )
-        .map_err(|e| e.to_string())?
+        )?
     };
     let json = gfx_audit_json(&resolved, &report, &changed_files, max_items);
     write_or_print(&json, value(&map, "output"))
 }
 
-fn gfx_audit_changed_files(root: &Path, map: &ArgMap) -> Result<Vec<String>, String> {
+fn gfx_audit_changed_files(root: &Path, map: &ArgMap) -> EngineResult<Vec<String>> {
     let mut files = Vec::new();
     for key in ["changed", "changed-file"] {
         for raw in repeated_values(map, key) {

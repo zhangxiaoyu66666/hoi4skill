@@ -1,6 +1,6 @@
 use crate::*;
 
-pub(crate) fn cmd_scope_container_contract(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_scope_container_contract(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let game_root = normalize_path(&require_value(&map, "game-root")?)?;
     let mod_root = value(&map, "mod-root").map(normalize_path).transpose()?;
@@ -29,7 +29,7 @@ pub(crate) fn cmd_scope_container_contract(args: &[String]) -> Result<(), String
     );
     write_or_print(&report, value(&map, "output"))?;
     if map.flags.contains("require-passed") && !ok {
-        return Err(blockers.join("; "));
+        return Err(EngineError::Analysis(blockers.join("; ")));
     }
     Ok(())
 }

@@ -1,6 +1,6 @@
 use crate::*;
 
-pub(crate) fn cmd_detect_hoi4_path(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_detect_hoi4_path(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let mut explicit = Vec::new();
     if let Some(path) = value(&map, "hoi4-path").or_else(|| value(&map, "game-root")) {

@@ -1,31 +1,31 @@
 use crate::*;
 
-pub(crate) fn cmd_system_pack_plan(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_system_pack_plan(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let pack = require_pack_spec(value(&map, "pack"))?;
     system_pack_plan(args, pack)
 }
 
-pub(crate) fn cmd_intelligence_system_pack_plan(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_intelligence_system_pack_plan(args: &[String]) -> EngineResult<()> {
     system_pack_plan(args, system_pack_spec("intelligence_operations")?)
 }
 
-pub(crate) fn cmd_ai_behavior_system_pack_plan(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_ai_behavior_system_pack_plan(args: &[String]) -> EngineResult<()> {
     system_pack_plan(args, system_pack_spec("ai_behavior")?)
 }
 
-pub(crate) fn cmd_technology_depth_system_pack_plan(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_technology_depth_system_pack_plan(args: &[String]) -> EngineResult<()> {
     system_pack_plan(args, system_pack_spec("technology_depth")?)
 }
 
-pub(crate) fn cmd_occupation_resistance_system_pack_plan(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_occupation_resistance_system_pack_plan(args: &[String]) -> EngineResult<()> {
     system_pack_plan(args, system_pack_spec("occupation_resistance")?)
 }
 
-pub(crate) fn cmd_system_pack_apply(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_system_pack_apply(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let input = normalize_path(&require_value(&map, "input")?)?;
-    let plan = read_utf8_lossy(&input)?;
+    let plan = try_read_utf8_lossy(&input)?;
     let mut blockers = Vec::new();
     if !map.flags.contains("execute") {
         blockers.push("system-pack-apply requires --execute".to_string());
@@ -101,12 +101,12 @@ pub(crate) fn cmd_system_pack_apply(args: &[String]) -> Result<(), String> {
     let report = system_pack_apply_json(&input, ok, &changed_files, &blockers, &rollback_blockers);
     write_or_print(&report, value(&map, "output"))?;
     if (map.flags.contains("require-passed") || !blockers.is_empty()) && !ok {
-        return Err(blockers.join("; "));
+        return Err(EngineError::Analysis(blockers.join("; ")));
     }
     Ok(())
 }
 
-fn system_pack_plan(args: &[String], pack: SystemPackSpec) -> Result<(), String> {
+fn system_pack_plan(args: &[String], pack: SystemPackSpec) -> EngineResult<()> {
     let map = parse_args(args);
     let mod_root = normalize_path(&require_value(&map, "mod-root")?)?;
     let target_root = resolve_mod_root(&mod_root)?.root;
@@ -177,7 +177,7 @@ fn system_pack_plan(args: &[String], pack: SystemPackSpec) -> Result<(), String>
     });
     write_or_print(&json, value(&map, "output"))?;
     if map.flags.contains("require-passed") && !ok {
-        return Err(blockers.join("; "));
+        return Err(EngineError::Analysis(blockers.join("; ")));
     }
     Ok(())
 }

@@ -1,6 +1,6 @@
 use crate::*;
 
-pub(crate) fn cmd_author_compiler_plan(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_author_compiler_plan(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let mod_root = normalize_path(&require_value(&map, "mod-root")?)?;
     let target_root = resolve_mod_root(&mod_root)?.root;
@@ -48,12 +48,12 @@ pub(crate) fn cmd_author_compiler_plan(args: &[String]) -> Result<(), String> {
     );
     write_or_print(&report, value(&map, "output"))?;
     if map.flags.contains("require-passed") && !ok {
-        return Err(blockers.join("; "));
+        return Err(EngineError::Analysis(blockers.join("; ")));
     }
     Ok(())
 }
 
-fn author_compiler_input(map: &ArgMap) -> Result<AuthorCompilerInput, String> {
+fn author_compiler_input(map: &ArgMap) -> EngineResult<AuthorCompilerInput> {
     let mut source_items = Vec::new();
     let mut text_parts = Vec::new();
     if let Some(text) = value(map, "text").or_else(|| value(map, "request")) {
@@ -100,7 +100,9 @@ fn author_compiler_input(map: &ArgMap) -> Result<AuthorCompilerInput, String> {
     }
 
     if source_items.is_empty() {
-        return Err("expected --text, --request, --input, --file, or --image".to_string());
+        return Err(EngineError::Analysis(
+            "expected --text, --request, --input, --file, or --image".to_string(),
+        ));
     }
 
     let source_kind = if source_items.len() == 1 {

@@ -1,6 +1,6 @@
 use crate::*;
 
-pub(crate) fn cmd_check_text_alignment(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_check_text_alignment(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let mod_root = normalize_path(&require_value(&map, "mod-root")?)?;
     let report = text_alignment_report_from_args(&mod_root, &map)?;
@@ -9,7 +9,7 @@ pub(crate) fn cmd_check_text_alignment(args: &[String]) -> Result<(), String> {
     if report.missing().is_empty() {
         Ok(())
     } else {
-        Err("text alignment failed".to_string())
+        Err(EngineError::Analysis("text alignment failed".to_string()))
     }
 }
 
@@ -17,7 +17,7 @@ pub(crate) fn check_text_alignment_from_validate_args(
     root: &Path,
     map: &ArgMap,
     reporter: &mut Reporter,
-) -> Result<(), String> {
+) -> EngineResult<()> {
     if !has_text_alignment_args(map) {
         return Ok(());
     }
@@ -42,7 +42,7 @@ pub(crate) fn has_text_alignment_args(map: &ArgMap) -> bool {
 pub(crate) fn text_alignment_report_from_args(
     mod_root: &Path,
     map: &ArgMap,
-) -> Result<TextAlignmentReport, String> {
+) -> EngineResult<TextAlignmentReport> {
     let tag = value(map, "tag").unwrap_or("TAG");
     let prefix = value(map, "prefix").unwrap_or("mod");
     let sheet = value(map, "sheet");
@@ -68,7 +68,7 @@ pub(crate) fn text_alignment_report_from_args(
             format!("explicit --expect-text `{text}`"),
         );
     }
-    text_alignment_report(mod_root, expected).map_err(String::from)
+    text_alignment_report(mod_root, expected)
 }
 
 pub(crate) fn expected_texts_from_path(
@@ -76,7 +76,7 @@ pub(crate) fn expected_texts_from_path(
     sheet: Option<&str>,
     tag: &str,
     prefix: &str,
-) -> Result<Vec<ExpectedText>, String> {
+) -> EngineResult<Vec<ExpectedText>> {
     let extension = input
         .extension()
         .and_then(OsStr::to_str)
@@ -93,7 +93,7 @@ pub(crate) fn expected_texts_from_path(
         }
         return Ok(expected);
     }
-    let text = read_utf8_lossy(input)?;
+    let text = try_read_utf8_lossy(input)?;
     let mut expected = expected_texts_from_workflow_input(&text, None);
     for item in &mut expected {
         item.source = format!("{}:{}", input.display(), item.source);

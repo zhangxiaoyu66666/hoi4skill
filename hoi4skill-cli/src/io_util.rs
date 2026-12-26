@@ -2,7 +2,7 @@ use crate::*;
 use std::io::{self, Read, Write};
 use zip::ZipArchive;
 
-pub(crate) fn write_or_print(text: &str, output: Option<&str>) -> Result<(), String> {
+pub(crate) fn write_or_print(text: &str, output: Option<&str>) -> EngineResult<()> {
     if let Some(path) = output {
         let path = normalize_path(path)?;
         if let Some(parent) = path.parent() {
@@ -17,7 +17,7 @@ pub(crate) fn write_or_print(text: &str, output: Option<&str>) -> Result<(), Str
     Ok(())
 }
 
-pub(crate) fn read_text_document(path: &Path) -> Result<String, String> {
+pub(crate) fn read_text_document(path: &Path) -> EngineResult<String> {
     let extension = path
         .extension()
         .and_then(|value| value.to_str())
@@ -27,12 +27,12 @@ pub(crate) fn read_text_document(path: &Path) -> Result<String, String> {
         return read_docx_text(path);
     }
     if matches!(extension.as_str(), "xlsx" | "xls" | "xlsm" | "xlsb" | "ods") {
-        return read_spreadsheet_text(path);
+        return try_read_spreadsheet_text(path);
     }
-    read_utf8_lossy(path)
+    try_read_utf8_lossy(path)
 }
 
-pub(crate) fn read_docx_text(path: &Path) -> Result<String, String> {
+pub(crate) fn read_docx_text(path: &Path) -> EngineResult<String> {
     let file = fs::File::open(path).map_err(|e| format!("open docx {}: {e}", path.display()))?;
     let mut archive =
         ZipArchive::new(file).map_err(|e| format!("open docx {} as zip: {e}", path.display()))?;

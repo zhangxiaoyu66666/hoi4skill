@@ -1,7 +1,7 @@
 use crate::*;
 mod reports;
 
-pub(crate) fn cmd_ambiguity_report(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_ambiguity_report(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let text = require_value(&map, "text")?;
     let game_root = normalize_path(&require_value(&map, "game-root")?)?;
@@ -20,23 +20,27 @@ pub(crate) fn cmd_ambiguity_report(args: &[String]) -> Result<(), String> {
     let json = ambiguity_report_json(&game_root, mod_root.as_deref(), &text, &questions);
     write_or_print(&json, value(&map, "output"))?;
     if map.flags.contains("require-passed") && !ok {
-        return Err(questions
-            .iter()
-            .map(|question| question.prompt.clone())
-            .collect::<Vec<_>>()
-            .join("; "));
+        return Err(EngineError::Analysis(
+            questions
+                .iter()
+                .map(|question| question.prompt.clone())
+                .collect::<Vec<_>>()
+                .join("; "),
+        ));
     }
     Ok(())
 }
 
-pub(crate) fn cmd_answer_ambiguity(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_answer_ambiguity(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let input = normalize_path(&require_value(&map, "input")?)?;
     let answers = normalize_path(&require_value(&map, "answers")?)?;
-    let report = read_utf8_lossy(&input)?;
-    let answers_text = read_utf8_lossy(&answers)?;
+    let report = try_read_utf8_lossy(&input)?;
+    let answers_text = try_read_utf8_lossy(&answers)?;
     if !report.contains("\"schema\": \"hoi4skill.ambiguity_report.v1\"") {
-        return Err("input is not an ambiguity-report JSON".to_string());
+        return Err(EngineError::Analysis(
+            "input is not an ambiguity-report JSON".to_string(),
+        ));
     }
     let question_ids = json_question_ids(&report);
     let unresolved = question_ids
@@ -62,18 +66,18 @@ pub(crate) fn cmd_answer_ambiguity(args: &[String]) -> Result<(), String> {
     }) + "\n";
     write_or_print(&json, value(&map, "output"))?;
     if map.flags.contains("require-passed") && !ok {
-        return Err(format!(
+        return Err(EngineError::Analysis(format!(
             "unanswered ambiguity question id(s): {}",
             unresolved.join(", ")
-        ));
+        )));
     }
     Ok(())
 }
 
-pub(crate) fn cmd_ambiguity_gate(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_ambiguity_gate(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let input = normalize_path(&require_value(&map, "input")?)?;
-    let text = read_utf8_lossy(&input)?;
+    let text = try_read_utf8_lossy(&input)?;
     let mut blockers = Vec::new();
     if !text.contains("\"schema\": \"hoi4skill.resolved_intent.v1\"") {
         blockers.push("input is not an answer-ambiguity resolved intent".to_string());
@@ -97,7 +101,7 @@ pub(crate) fn cmd_ambiguity_gate(args: &[String]) -> Result<(), String> {
     }) + "\n";
     write_or_print(&json, value(&map, "output"))?;
     if map.flags.contains("require-passed") && !ok {
-        return Err(blockers.join("; "));
+        return Err(EngineError::Analysis(blockers.join("; ")));
     }
     Ok(())
 }

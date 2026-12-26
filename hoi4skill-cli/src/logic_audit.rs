@@ -1,6 +1,6 @@
 use crate::*;
 
-pub(crate) fn cmd_logic_audit(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_logic_audit(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let input = map
         .positionals
@@ -11,7 +11,9 @@ pub(crate) fn cmd_logic_audit(args: &[String]) -> Result<(), String> {
     let resolved = resolve_mod_root(&normalize_path(&input)?)?;
     let changed_files = logic_audit_changed_files(&resolved.root, &map)?;
     if map.flags.contains("changed-only") && changed_files.is_empty() {
-        return Err("--changed-only requires at least one --changed <path>".to_string());
+        return Err(EngineError::Analysis(
+            "--changed-only requires at least one --changed <path>".to_string(),
+        ));
     }
     let max_items = parse_usize_option(&map, "max-items", 200)?;
     let mut report = audit_logic(&resolved.root)?;
@@ -22,7 +24,7 @@ pub(crate) fn cmd_logic_audit(args: &[String]) -> Result<(), String> {
     write_or_print(&json, value(&map, "output"))
 }
 
-fn logic_audit_changed_files(root: &Path, map: &ArgMap) -> Result<Vec<String>, String> {
+fn logic_audit_changed_files(root: &Path, map: &ArgMap) -> EngineResult<Vec<String>> {
     let mut files = Vec::new();
     for key in ["changed", "changed-file"] {
         for raw in repeated_values(map, key) {

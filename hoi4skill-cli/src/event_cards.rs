@@ -1,6 +1,6 @@
 use crate::*;
 
-pub(crate) fn cmd_parse_event_cards(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_parse_event_cards(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let input = normalize_path(&require_value(&map, "input")?)?;
     let tag = value(&map, "tag").unwrap_or("TAG");
@@ -18,16 +18,18 @@ pub(crate) fn cmd_parse_event_cards(args: &[String]) -> Result<(), String> {
         .transpose()?;
     enforce_tag_request_contract(&map, tag, game_index.as_ref())?;
     if game_index.is_none() && !dependency_mods.is_empty() {
-        return Err("--mod-path requires --game-root during event-card parsing".to_string());
+        return Err(EngineError::Analysis(
+            "--mod-path requires --game-root during event-card parsing".to_string(),
+        ));
     }
     let text = read_text_document(&input)?;
     let cards = parse_cards(&text, &["事件"]);
     let parse_errors = event_card_command_parse_errors(&text, &cards);
     if validation_options_from_args(&map).strict_code_index && !parse_errors.is_empty() {
-        return Err(format!(
+        return Err(EngineError::Analysis(format!(
             "strict event-card generation blocked malformed event cards:\n{}",
             parse_errors.join("\n")
-        ));
+        )));
     }
     let chain_plan = mod_root
         .as_ref()
@@ -50,7 +52,7 @@ pub(crate) fn cmd_parse_event_cards(args: &[String]) -> Result<(), String> {
     write_or_print(&json, value(&map, "output"))
 }
 
-pub(crate) fn cmd_apply_event_cards(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_apply_event_cards(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let input = normalize_path(&require_value(&map, "input")?)?;
     let mod_root = normalize_path(&require_value(&map, "mod-root")?)?;
@@ -65,16 +67,18 @@ pub(crate) fn cmd_apply_event_cards(args: &[String]) -> Result<(), String> {
         .transpose()?;
     enforce_tag_request_contract(&map, tag, game_index.as_ref())?;
     if game_index.is_none() && !dependency_mods.is_empty() {
-        return Err("--mod-path requires --game-root during event-card generation".to_string());
+        return Err(EngineError::Analysis(
+            "--mod-path requires --game-root during event-card generation".to_string(),
+        ));
     }
     let text = read_text_document(&input)?;
     let cards = parse_cards(&text, &["事件"]);
     let parse_errors = event_card_command_parse_errors(&text, &cards);
     if !parse_errors.is_empty() {
-        return Err(format!(
+        return Err(EngineError::Analysis(format!(
             "event-card generation blocked malformed event cards:\n{}",
             parse_errors.join("\n")
-        ));
+        )));
     }
     let (chain_index, planned_ids) =
         build_event_chain_index_for_mod_with_ids(&mod_root, &cards, prefix)?;
@@ -114,7 +118,7 @@ pub(crate) fn cmd_apply_event_cards(args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
-pub(crate) fn cmd_event_trigger_report(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_event_trigger_report(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let input = normalize_path(&require_value(&map, "input")?)?;
     let tag = value(&map, "tag").unwrap_or("TAG");
@@ -124,10 +128,10 @@ pub(crate) fn cmd_event_trigger_report(args: &[String]) -> Result<(), String> {
     let cards = parse_cards(&text, &["事件"]);
     let parse_errors = event_card_command_parse_errors(&text, &cards);
     if !parse_errors.is_empty() {
-        return Err(format!(
+        return Err(EngineError::Analysis(format!(
             "event trigger report blocked malformed event cards:\n{}",
             parse_errors.join("\n")
-        ));
+        )));
     }
     let planned_ids = if let Some(mod_root) = mod_root.as_ref() {
         build_event_chain_index_for_mod_with_ids(mod_root, &cards, prefix)?.1
@@ -152,7 +156,7 @@ pub(crate) fn enforce_strict_event_card_gate_with_chain(
     game_index: Option<&GameIndex>,
     chain_index: Option<&EventChainIndex>,
     planned_ids: Option<&[PlannedEventId]>,
-) -> Result<(), String> {
+) -> EngineResult<()> {
     let options = validation_options_from_args(map);
     enforce_strict_event_card_gate_with_options_and_chain(
         options,
@@ -161,7 +165,6 @@ pub(crate) fn enforce_strict_event_card_gate_with_chain(
         chain_index,
         planned_ids,
     )
-    .map_err(String::from)
 }
 
 #[cfg(test)]
@@ -170,6 +173,6 @@ pub(crate) fn apply_event_cards_to_mod(
     cards: &[Card],
     tag: &str,
     prefix: &str,
-) -> Result<Vec<PathBuf>, String> {
-    apply_event_cards_to_mod_with_index(mod_root, cards, tag, prefix, None).map_err(String::from)
+) -> EngineResult<Vec<PathBuf>> {
+    apply_event_cards_to_mod_with_index(mod_root, cards, tag, prefix, None)
 }

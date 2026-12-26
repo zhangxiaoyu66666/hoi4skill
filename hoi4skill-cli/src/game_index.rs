@@ -1,10 +1,10 @@
 use crate::*;
 
-pub(crate) fn cmd_build_game_index(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_build_game_index(args: &[String]) -> EngineResult<()> {
     cmd_build_game_index_options(parse_args(args))
 }
 
-pub(crate) fn cmd_build_game_index_options(map: crate::args::ArgMap) -> Result<(), String> {
+pub(crate) fn cmd_build_game_index_options(map: crate::args::ArgMap) -> EngineResult<()> {
     let game_root = normalize_path(&require_value(&map, "game-root")?)?;
     let mod_paths = dependency_mod_roots(&map)?;
     let index = build_game_index_with_profile_options(
@@ -17,7 +17,7 @@ pub(crate) fn cmd_build_game_index_options(map: crate::args::ArgMap) -> Result<(
     write_or_print(&json, value(&map, "output"))
 }
 
-pub(crate) fn cmd_code_catalog(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_code_catalog(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let game_root = normalize_path(&require_value(&map, "game-root")?)?;
     let mod_root = value(&map, "mod-root").map(normalize_path).transpose()?;
@@ -33,11 +33,11 @@ pub(crate) fn cmd_code_catalog(args: &[String]) -> Result<(), String> {
     write_or_print(&json, value(&map, "output"))
 }
 
-pub(crate) fn cmd_check_code_symbol(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_check_code_symbol(args: &[String]) -> EngineResult<()> {
     cmd_check_code_symbol_options(parse_args(args))
 }
 
-pub(crate) fn cmd_check_code_symbol_options(map: crate::args::ArgMap) -> Result<(), String> {
+pub(crate) fn cmd_check_code_symbol_options(map: crate::args::ArgMap) -> EngineResult<()> {
     let game_root = normalize_path(&require_value(&map, "game-root")?)?;
     let mod_root = value(&map, "mod-root").map(normalize_path).transpose()?;
     let mod_paths = dependency_mod_roots_for_optional_edited_mod(&map, mod_root.as_deref(), true)?;
@@ -54,16 +54,16 @@ pub(crate) fn cmd_check_code_symbol_options(map: crate::args::ArgMap) -> Result<
     if ok {
         Ok(())
     } else {
-        Err(format!(
+        Err(EngineError::Analysis(format!(
             "`{symbol}` was not found in the indexed HOI4 code catalog{}",
             requested_kind
                 .map(|kind| format!(" for kind `{kind}`"))
                 .unwrap_or_default()
-        ))
+        )))
     }
 }
 
-pub(crate) fn cmd_resolve_mod_dependencies(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_resolve_mod_dependencies(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let input = map
         .positionals
@@ -83,18 +83,18 @@ pub(crate) fn cmd_resolve_mod_dependencies(args: &[String]) -> Result<(), String
         .iter()
         .any(|dependency| dependency.status != "resolved")
     {
-        Err("one or more descriptor dependencies were missing or ambiguous; pass exact roots with --mod-path or fix the launcher descriptors".to_string())
+        Err(EngineError::Analysis("one or more descriptor dependencies were missing or ambiguous; pass exact roots with --mod-path or fix the launcher descriptors".to_string()))
     } else {
         Ok(())
     }
 }
 
 #[cfg(test)]
-pub(crate) fn build_game_index(game_root: &Path) -> Result<GameIndex, String> {
-    build_game_index_with_mod_paths(game_root, &[]).map_err(String::from)
+pub(crate) fn build_game_index(game_root: &Path) -> EngineResult<GameIndex> {
+    build_game_index_with_mod_paths(game_root, &[])
 }
 
-pub(crate) fn dependency_mod_roots(map: &ArgMap) -> Result<Vec<PathBuf>, String> {
+pub(crate) fn dependency_mod_roots(map: &ArgMap) -> EngineResult<Vec<PathBuf>> {
     dependency_mod_roots_for_map(map, None, false)
 }
 
@@ -102,7 +102,7 @@ pub(crate) fn dependency_mod_roots_for_edited_mod(
     map: &ArgMap,
     mod_input: &Path,
     auto_default: bool,
-) -> Result<Vec<PathBuf>, String> {
+) -> EngineResult<Vec<PathBuf>> {
     dependency_mod_roots_for_map(map, Some(mod_input), auto_default)
 }
 
@@ -110,7 +110,7 @@ pub(crate) fn dependency_mod_roots_for_optional_edited_mod(
     map: &ArgMap,
     mod_input: Option<&Path>,
     auto_default: bool,
-) -> Result<Vec<PathBuf>, String> {
+) -> EngineResult<Vec<PathBuf>> {
     dependency_mod_roots_for_map(map, mod_input, auto_default)
 }
 
@@ -118,7 +118,7 @@ fn dependency_mod_roots_for_map(
     map: &ArgMap,
     mod_input: Option<&Path>,
     auto_default: bool,
-) -> Result<Vec<PathBuf>, String> {
+) -> EngineResult<Vec<PathBuf>> {
     let mut roots = Vec::new();
     for key in ["mod-path", "dependency-mod", "dependency-mod-path"] {
         for raw in repeated_values(map, key) {
@@ -157,11 +157,11 @@ fn dependency_mod_roots_for_map(
             .map(|dependency| format!("{} ({})", dependency.name, dependency.status))
             .collect::<Vec<_>>();
         if !blocked.is_empty() {
-            return Err(format!(
+            return Err(EngineError::Analysis(format!(
                 "--auto-mod-paths could not resolve every descriptor dependency: {}; run `hoi4skill resolve-mod-dependencies {}` and pass ambiguous/missing roots with --mod-path",
                 blocked.join(", "),
                 resolved.root.display()
-            ));
+            )));
         }
         roots.extend(report.recommended_roots);
     }

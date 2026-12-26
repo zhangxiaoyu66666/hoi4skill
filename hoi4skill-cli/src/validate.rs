@@ -1,10 +1,10 @@
 use crate::*;
 
-pub(crate) fn cmd_validate(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_validate(args: &[String]) -> EngineResult<()> {
     cmd_validate_options(parse_args(args))
 }
 
-pub(crate) fn cmd_validate_options(map: crate::args::ArgMap) -> Result<(), String> {
+pub(crate) fn cmd_validate_options(map: crate::args::ArgMap) -> EngineResult<()> {
     let profile_started = std::time::Instant::now();
     let root = map
         .positionals
@@ -35,7 +35,9 @@ pub(crate) fn cmd_validate_options(map: crate::args::ArgMap) -> Result<(), Strin
         }
     }
     if game_index.is_none() && !dependency_mods.is_empty() {
-        return Err("--mod-path requires --game-root during validation".to_string());
+        return Err(EngineError::Analysis(
+            "--mod-path requires --game-root during validation".to_string(),
+        ));
     }
     let options = validation_options_from_args(&map);
     let validation_started = std::time::Instant::now();
@@ -86,7 +88,7 @@ pub(crate) fn cmd_validate_options(map: crate::args::ArgMap) -> Result<(), Strin
                 &map,
             )?;
         }
-        Err("validation failed".to_string())
+        Err(EngineError::Analysis("validation failed".to_string()))
     }
 }
 
@@ -96,7 +98,7 @@ fn validation_profile_phase(phase: &str, elapsed: std::time::Duration) {
     }
 }
 
-pub(crate) fn cmd_validation_baseline(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_validation_baseline(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let root = map
         .positionals
@@ -121,7 +123,9 @@ pub(crate) fn cmd_validation_baseline(args: &[String]) -> Result<(), String> {
         })
         .transpose()?;
     if game_index.is_none() && !dependency_mods.is_empty() {
-        return Err("--mod-path requires --game-root during validation".to_string());
+        return Err(EngineError::Analysis(
+            "--mod-path requires --game-root during validation".to_string(),
+        ));
     }
     let options = validation_options_from_args(&map);
     let mut reporter = validate_mod_with_options(&root, game_index.as_ref(), options)?;
@@ -152,11 +156,11 @@ pub(crate) fn cmd_validation_baseline(args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
-pub(crate) fn cmd_validate_repair_context(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_validate_repair_context(args: &[String]) -> EngineResult<()> {
     cmd_validate_repair_context_options(parse_args(args))
 }
 
-pub(crate) fn cmd_validate_repair_context_options(map: crate::args::ArgMap) -> Result<(), String> {
+pub(crate) fn cmd_validate_repair_context_options(map: crate::args::ArgMap) -> EngineResult<()> {
     let root = map
         .positionals
         .first()
@@ -251,7 +255,7 @@ fn write_auto_validation_repair_context_artifacts(
     report: &ValidationReport,
     index: &GameIndex,
     map: &ArgMap,
-) -> Result<(), String> {
+) -> EngineResult<()> {
     if map.flags.contains("no-repair-context") || map.flags.contains("skip-repair-context") {
         return Ok(());
     }
@@ -344,7 +348,7 @@ pub(crate) fn run_post_apply_checks(
     map: &ArgMap,
     game_index: Option<&GameIndex>,
     default_text_source: Option<&Path>,
-) -> Result<(), String> {
+) -> EngineResult<()> {
     if !should_run_final_checks(map) {
         return Ok(());
     }
@@ -367,10 +371,10 @@ pub(crate) fn run_post_apply_checks(
     if reporter.errors.is_empty() {
         Ok(())
     } else {
-        Err(
+        Err(EngineError::Analysis(
             "post-apply final checks failed; fix the generated output before claiming completion"
                 .to_string(),
-        )
+        ))
     }
 }
 
@@ -381,7 +385,7 @@ fn validation_report_from_args(
     game_root: Option<&Path>,
     dependency_mods: &[PathBuf],
     game_index: Option<&GameIndex>,
-) -> Result<ValidationReport, String> {
+) -> EngineResult<ValidationReport> {
     let baseline = value(map, "baseline")
         .map(normalize_path)
         .transpose()?
@@ -404,7 +408,9 @@ fn validation_report_from_args(
 
     if map.flags.contains("changed-only") {
         if changed_files.is_empty() {
-            return Err("--changed-only requires at least one --changed <path>".to_string());
+            return Err(EngineError::Analysis(
+                "--changed-only requires at least one --changed <path>".to_string(),
+            ));
         }
         errors.retain(|error| validation_message_mentions_changed(root, error, &changed_files));
         warnings
@@ -431,7 +437,7 @@ fn validation_report_from_args(
     })
 }
 
-fn validation_changed_files(root: &Path, map: &ArgMap) -> Result<Vec<String>, String> {
+fn validation_changed_files(root: &Path, map: &ArgMap) -> EngineResult<Vec<String>> {
     let mut files = BTreeSet::new();
     for key in ["changed", "changed-file"] {
         for raw in repeated_values(map, key) {

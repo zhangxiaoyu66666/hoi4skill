@@ -1,7 +1,7 @@
 use crate::*;
 mod reports;
 
-pub(crate) fn cmd_character_intent_plan(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_character_intent_plan(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let text = require_value(&map, "text")?;
     let index = character_game_index(&map)?;
@@ -89,12 +89,12 @@ pub(crate) fn cmd_character_intent_plan(args: &[String]) -> Result<(), String> {
     }) + "\n";
     write_or_print(&json, value(&map, "output"))?;
     if map.flags.contains("require-passed") && !ok {
-        return Err(blockers.join("; "));
+        return Err(EngineError::Analysis(blockers.join("; ")));
     }
     Ok(())
 }
 
-pub(crate) fn cmd_character_template_recommend(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_character_template_recommend(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let role = require_value(&map, "role")?;
     let templates = character_templates()
@@ -117,7 +117,7 @@ pub(crate) fn cmd_character_template_recommend(args: &[String]) -> Result<(), St
     write_or_print(&json, value(&map, "output"))
 }
 
-pub(crate) fn cmd_portrait_register_plan(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_portrait_register_plan(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let role = value(&map, "role").unwrap_or("leader");
     let file = require_value(&map, "file")?;
@@ -165,12 +165,12 @@ pub(crate) fn cmd_portrait_register_plan(args: &[String]) -> Result<(), String> 
     }) + "\n";
     write_or_print(&json, value(&map, "output"))?;
     if map.flags.contains("require-passed") && !ok {
-        return Err(blockers.join("; "));
+        return Err(EngineError::Analysis(blockers.join("; ")));
     }
     Ok(())
 }
 
-pub(crate) fn cmd_character_scope_audit(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_character_scope_audit(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let character = require_value(&map, "character")?;
     let usage = require_value(&map, "usage")?;
@@ -198,14 +198,14 @@ pub(crate) fn cmd_character_scope_audit(args: &[String]) -> Result<(), String> {
     }) + "\n";
     write_or_print(&json, value(&map, "output"))?;
     if map.flags.contains("require-passed") && !ok {
-        return Err(blockers.join("; "));
+        return Err(EngineError::Analysis(blockers.join("; ")));
     }
     Ok(())
 }
 
-fn character_game_index(map: &ArgMap) -> Result<GameIndex, String> {
+fn character_game_index(map: &ArgMap) -> EngineResult<GameIndex> {
     let game_root = normalize_path(&require_value(map, "game-root")?)?;
     let mod_root = value(map, "mod-root").map(normalize_path).transpose()?;
     let mod_paths = dependency_mod_roots_for_optional_edited_mod(map, mod_root.as_deref(), true)?;
-    build_game_index_with_mod_paths(&game_root, &mod_paths).map_err(String::from)
+    build_game_index_with_mod_paths(&game_root, &mod_paths)
 }

@@ -27,7 +27,7 @@ pub(super) fn run_apply_gui_intent_final_checks(
     execute: bool,
     write_error: Option<&str>,
     extra_mod_paths: &[PathBuf],
-) -> Result<Option<GuiFinalCheckReport>, String> {
+) -> EngineResult<Option<GuiFinalCheckReport>> {
     if !map.flags.contains("final-check") {
         return Ok(None);
     }
@@ -101,7 +101,7 @@ pub(super) fn run_apply_gui_intent_final_checks(
         if let Err(error) = &result {
             blockers.push(format!("text_alignment_failed:{error}"));
         }
-        if let Ok(text) = read_utf8_lossy(&text_report) {
+        if let Ok(text) = try_read_utf8_lossy(&text_report) {
             text_alignment_missing_count =
                 status_json_i64_field(&text, "missing_count").unwrap_or(0);
             if text_alignment_missing_count > 0 {
@@ -208,7 +208,7 @@ pub(super) fn run_apply_gui_intent_final_checks(
                 blockers.push(format!("error_log_analysis_failed:{error}"));
                 false
             } else {
-                let text = read_utf8_lossy(&error_log_report)?;
+                let text = try_read_utf8_lossy(&error_log_report)?;
                 let effective = status_json_i64_field(&text, "diagnostics_effective").unwrap_or(0);
                 error_log_gui_diagnostics = gui_error_log_diagnostic_summaries(&text);
                 if !error_log_gui_diagnostics.is_empty() {
@@ -266,7 +266,7 @@ pub(super) fn run_gui_final_strict_validation_report(
     output_audit: Option<&GuiOutputAudit>,
     extra_mod_paths: &[PathBuf],
     output: &Path,
-) -> Result<(), String> {
+) -> EngineResult<()> {
     let mut dependency_roots = extra_mod_paths.to_vec();
     dependency_roots.extend(
         repeated_values(map, "style-mod")
@@ -300,7 +300,7 @@ pub(super) fn run_gui_final_strict_validation_report(
             ));
             continue;
         }
-        let text = read_utf8_lossy(&path)?;
+        let text = try_read_utf8_lossy(&path)?;
         if matches!(ext.as_str(), "txt" | "mod" | "gfx" | "gui" | "asset") {
             check_braces(&path, &text, &mut reporter);
             check_script_semantics_with_options(
@@ -363,14 +363,16 @@ pub(super) fn run_gui_final_strict_validation_report(
     if reporter.errors.is_empty() {
         Ok(())
     } else {
-        Err("GUI final strict validation failed".to_string())
+        Err(EngineError::Analysis(
+            "GUI final strict validation failed".to_string(),
+        ))
     }
 }
 
 pub(super) fn run_validate_with_optional_timeout(
     map: &ArgMap,
     args: &[String],
-) -> Result<(), String> {
+) -> EngineResult<()> {
     let Some(seconds) =
         value(map, "final-check-timeout-seconds").or_else(|| value(map, "strict-timeout-seconds"))
     else {
@@ -380,7 +382,9 @@ pub(super) fn run_validate_with_optional_timeout(
         .parse::<u64>()
         .map_err(|_| format!("invalid --final-check-timeout-seconds value `{seconds}`"))?;
     if seconds == 0 {
-        return Err("--final-check-timeout-seconds must be greater than 0".to_string());
+        return Err(EngineError::Analysis(
+            "--final-check-timeout-seconds must be greater than 0".to_string(),
+        ));
     }
     run_hoi4skill_subcommand_with_timeout("validate", args, Duration::from_secs(seconds))
 }
@@ -389,7 +393,7 @@ pub(super) fn run_hoi4skill_subcommand_with_timeout(
     subcommand: &str,
     args: &[String],
     timeout: Duration,
-) -> Result<(), String> {
+) -> EngineResult<()> {
     let exe = std::env::current_exe().map_err(|e| format!("resolve current executable: {e}"))?;
     let mut child = Command::new(&exe)
         .arg(subcommand)
@@ -403,23 +407,25 @@ pub(super) fn run_hoi4skill_subcommand_with_timeout(
                 if status.success() {
                     return Ok(());
                 }
-                return Err(format!("{subcommand} exited with status {status}"));
+                return Err(EngineError::Analysis(format!(
+                    "{subcommand} exited with status {status}"
+                )));
             }
             Ok(None) => {
                 if start.elapsed() >= timeout {
                     let _ = child.kill();
                     let _ = child.wait();
-                    return Err(format!(
+                    return Err(EngineError::Analysis(format!(
                         "{subcommand} timed out after {} seconds",
                         timeout.as_secs()
-                    ));
+                    )));
                 }
                 thread::sleep(Duration::from_millis(100));
             }
             Err(error) => {
                 let _ = child.kill();
                 let _ = child.wait();
-                return Err(format!("poll {subcommand}: {error}"));
+                return Err(EngineError::Analysis(format!("poll {subcommand}: {error}")));
             }
         }
     }
@@ -429,9 +435,9 @@ pub(super) fn apply_gui_intent_final_check_reports_dir(
     map: &ArgMap,
     mod_root: &Path,
     intent: &GuiIntentFields,
-) -> Result<PathBuf, String> {
+) -> EngineResult<PathBuf> {
     if let Some(dir) = value(map, "final-check-dir").or_else(|| value(map, "check-dir")) {
-        return normalize_path(dir).map_err(String::from);
+        return normalize_path(dir);
     }
     let id = intent
         .scripted_gui_id
@@ -444,17 +450,17 @@ pub(super) fn apply_gui_intent_final_check_reports_dir(
         .join(sanitize_file_stem(id)))
 }
 
-pub(super) fn large_mod_gui_authoring_request_text(map: &ArgMap) -> Result<String, String> {
+pub(super) fn large_mod_gui_authoring_request_text(map: &ArgMap) -> EngineResult<String> {
     if let Some(text) = value(map, "text").or_else(|| value(map, "request")) {
         return Ok(text.to_string());
     }
     if let Some(input) = value(map, "input") {
-        return read_utf8_lossy(&normalize_path(input)?);
+        return try_read_utf8_lossy(&normalize_path(input)?);
     }
     Ok(String::new())
 }
 
-pub(super) fn gui_mount_audit_scope_from_args(map: &ArgMap) -> Result<GuiMountAuditScope, String> {
+pub(super) fn gui_mount_audit_scope_from_args(map: &ArgMap) -> EngineResult<GuiMountAuditScope> {
     let mut scope = GuiMountAuditScope::default();
     for id in repeated_values(map, "scripted-gui-id")
         .into_iter()
@@ -467,7 +473,7 @@ pub(super) fn gui_mount_audit_scope_from_args(map: &ArgMap) -> Result<GuiMountAu
     }
     if let Some(apply_report) = value(map, "apply-report") {
         let apply_report = normalize_path(apply_report)?;
-        let text = read_utf8_lossy(&apply_report)?;
+        let text = try_read_utf8_lossy(&apply_report)?;
         if let Some(id) = top_level_json_string_field(&text, "scripted_gui_id") {
             if !id.trim().is_empty() {
                 scope.scripted_gui_ids.insert(id);
@@ -486,7 +492,7 @@ pub(super) fn write_large_mod_capability_smoke_inputs(
     docx: &Path,
     xlsx: &Path,
     text: &Path,
-) -> Result<(), String> {
+) -> EngineResult<()> {
     write_large_mod_smoke_docx(
         docx,
         &[
@@ -507,10 +513,10 @@ pub(super) fn write_large_mod_capability_smoke_inputs(
         text,
         "动态修正：中国制造 建造速度+10%\n生产效率上限+0.05\n本地化：【红色：【中共旗子】【中华人民共和国】领导人【中共领导人】】宣布中华人民共和国今天成立了\n",
     )
-    .map_err(|e| format!("write {}: {e}", text.display()))
+    .map_err(|e| EngineError::Analysis(format!("write {}: {e}", text.display())))
 }
 
-pub(super) fn write_large_mod_smoke_docx(path: &Path, paragraphs: &[&str]) -> Result<(), String> {
+pub(super) fn write_large_mod_smoke_docx(path: &Path, paragraphs: &[&str]) -> EngineResult<()> {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent).map_err(|e| format!("create {}: {e}", parent.display()))?;
     }
@@ -537,10 +543,10 @@ pub(super) fn write_large_mod_smoke_docx(path: &Path, paragraphs: &[&str]) -> Re
     )?;
     zip.finish()
         .map(|_| ())
-        .map_err(|e| format!("finish {}: {e}", path.display()))
+        .map_err(|e| EngineError::Analysis(format!("finish {}: {e}", path.display())))
 }
 
-pub(super) fn write_large_mod_smoke_xlsx(path: &Path, rows: &[&str]) -> Result<(), String> {
+pub(super) fn write_large_mod_smoke_xlsx(path: &Path, rows: &[&str]) -> EngineResult<()> {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent).map_err(|e| format!("create {}: {e}", parent.display()))?;
     }
@@ -615,7 +621,7 @@ pub(super) fn write_large_mod_smoke_xlsx(path: &Path, rows: &[&str]) -> Result<(
     )?;
     zip.finish()
         .map(|_| ())
-        .map_err(|e| format!("finish {}: {e}", path.display()))
+        .map_err(|e| EngineError::Analysis(format!("finish {}: {e}", path.display())))
 }
 
 pub(super) fn write_large_mod_smoke_zip_xml(
@@ -623,44 +629,48 @@ pub(super) fn write_large_mod_smoke_zip_xml(
     options: zip::write::SimpleFileOptions,
     path: &str,
     xml: &str,
-) -> Result<(), String> {
+) -> EngineResult<()> {
     use std::io::Write;
 
     zip.start_file(path, options)
         .map_err(|e| format!("start zip file {path}: {e}"))?;
     zip.write_all(xml.as_bytes())
-        .map_err(|e| format!("write zip file {path}: {e}"))
+        .map_err(|e| EngineError::Analysis(format!("write zip file {path}: {e}")))
 }
 
-pub(super) fn large_mod_source_text(map: &ArgMap) -> Result<String, String> {
+pub(super) fn large_mod_source_text(map: &ArgMap) -> EngineResult<String> {
     if let Some(text) = value(map, "text") {
         return Ok(text.to_string());
     }
     if let Some(input) = value(map, "input") {
         let path = normalize_path(input)?;
-        return read_utf8_lossy(&path);
+        return try_read_utf8_lossy(&path);
     }
-    Err("missing --text or --input".to_string())
+    Err(EngineError::Analysis(
+        "missing --text or --input".to_string(),
+    ))
 }
 
 pub(super) fn large_mod_blueprint_path_from_args(
     map: &ArgMap,
     mod_root: Option<&Path>,
-) -> Result<PathBuf, String> {
+) -> EngineResult<PathBuf> {
     if let Some(blueprint) = value(map, "blueprint") {
-        return normalize_path(blueprint).map_err(String::from);
+        return normalize_path(blueprint);
     }
     if let Some(root) = mod_root {
         return Ok(root.join(".hoi4skill").join("large_mod_blueprint.yml"));
     }
-    Err("missing --blueprint or --mod-root".to_string())
+    Err(EngineError::Analysis(
+        "missing --blueprint or --mod-root".to_string(),
+    ))
 }
 
 pub(super) fn write_run_work_packages_manifest(
     map: &ArgMap,
     mod_root: &Path,
     json: &str,
-) -> Result<(), String> {
+) -> EngineResult<()> {
     let output = value(map, "output").map(str::to_string).unwrap_or_else(|| {
         mod_root
             .join(".hoi4skill")

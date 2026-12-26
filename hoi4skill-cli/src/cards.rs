@@ -1,7 +1,7 @@
 use crate::*;
 mod reports;
 
-pub(crate) fn cmd_compile_intent(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_compile_intent(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let input_text = intent_text_from_args(&map)?;
     let intent = normalize_llm_intent_text(&input_text);
@@ -24,14 +24,16 @@ pub(crate) fn cmd_compile_intent(args: &[String]) -> Result<(), String> {
         .map(|path| build_game_index_with_mod_paths(path, &dependency_mods))
         .transpose()?;
     if game_index.is_none() && !dependency_mods.is_empty() {
-        return Err("--mod-path requires --game-root during intent compilation".to_string());
+        return Err(EngineError::Analysis(
+            "--mod-path requires --game-root during intent compilation".to_string(),
+        ));
     }
     let options = validation_options_from_args(&map);
     if options.strict_code_index && game_index.is_none() {
-        return Err(
+        return Err(EngineError::Analysis(
             "strict intent compilation requires --game-root before accepting compiled code"
                 .to_string(),
-        );
+        ));
     }
     if game_index
         .as_ref()
@@ -87,15 +89,17 @@ pub(crate) fn cmd_compile_intent(args: &[String]) -> Result<(), String> {
     );
     write_or_print(&json, value(&map, "output"))?;
     if !errors.is_empty() {
-        Err("intent compilation blocked unresolved or unindexed HOI4 code".to_string())
+        Err(EngineError::Analysis(
+            "intent compilation blocked unresolved or unindexed HOI4 code".to_string(),
+        ))
     } else if compile_intent_requires_final_code(&map) && !final_blockers.is_empty() {
-        Err("intent compilation produced draft-only code; rerun with --game-root and --strict-code-index before final use".to_string())
+        Err(EngineError::Analysis("intent compilation produced draft-only code; rerun with --game-root and --strict-code-index before final use".to_string()))
     } else {
         Ok(())
     }
 }
 
-pub(crate) fn cmd_author_intent_plan(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_author_intent_plan(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let input_text = intent_text_from_args(&map)?;
     let systems_for_text = author_intent_systems_from_text(&input_text);
@@ -118,7 +122,9 @@ pub(crate) fn cmd_author_intent_plan(args: &[String]) -> Result<(), String> {
         .map(|path| build_game_index_with_mod_paths(path, &dependency_mods))
         .transpose()?;
     if game_index.is_none() && !dependency_mods.is_empty() {
-        return Err("--mod-path requires --game-root during author intent planning".to_string());
+        return Err(EngineError::Analysis(
+            "--mod-path requires --game-root during author intent planning".to_string(),
+        ));
     }
     let options = validation_options_from_args(&map);
     let context = effective_compile_intent_context(&intent, requested_context, game_index.as_ref());
@@ -174,21 +180,23 @@ pub(crate) fn cmd_author_intent_plan(args: &[String]) -> Result<(), String> {
     if blockers.is_empty() {
         Ok(())
     } else if map.flags.contains("fail-on-blocker") || map.flags.contains("require-ready") {
-        Err("author intent plan blocked missing context or unsafe code".to_string())
+        Err(EngineError::Analysis(
+            "author intent plan blocked missing context or unsafe code".to_string(),
+        ))
     } else {
         Ok(())
     }
 }
 
-pub(crate) fn cmd_author_intent(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_author_intent(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     if !map.flags.contains("execute") {
         return cmd_author_intent_plan(args);
     }
     if !map.flags.contains("final-check") {
-        return Err(
+        return Err(EngineError::Analysis(
             "author-intent --execute writes mod files and requires --final-check".to_string(),
-        );
+        ));
     }
     let input_text = intent_text_from_args(&map)?;
     let systems_for_text = author_intent_systems_from_text(&input_text);
@@ -253,7 +261,9 @@ pub(crate) fn cmd_author_intent(args: &[String]) -> Result<(), String> {
             Some(&game_index),
         );
         write_or_print(&plan, value(&map, "output"))?;
-        return Err("author-intent execution blocked missing context or unsafe code".to_string());
+        return Err(EngineError::Analysis(
+            "author-intent execution blocked missing context or unsafe code".to_string(),
+        ));
     }
     let prepared = prepare_author_intent_execution_files(&map, &input_text, &intent, &systems)?;
     let mut delegated_args = author_intent_delegated_args_without_text(args);
@@ -327,7 +337,7 @@ fn compile_intent_requires_final_code(map: &ArgMap) -> bool {
         || map.flags.contains("no-draft")
 }
 
-pub(crate) fn cmd_plan_dynamic_modifier_change(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_plan_dynamic_modifier_change(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let input_text = intent_text_from_args(&map)?;
     let intent = normalize_llm_intent_text(&input_text);
@@ -454,16 +464,18 @@ pub(crate) fn cmd_plan_dynamic_modifier_change(args: &[String]) -> Result<(), St
     if errors.is_empty() {
         Ok(())
     } else {
-        Err("dynamic modifier change plan blocked unresolved or unindexed code".to_string())
+        Err(EngineError::Analysis(
+            "dynamic modifier change plan blocked unresolved or unindexed code".to_string(),
+        ))
     }
 }
 
-pub(crate) fn cmd_apply_intent_patch_plan(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_apply_intent_patch_plan(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     if !map.flags.contains("final-check") {
-        return Err(
+        return Err(EngineError::Analysis(
             "apply-intent-patch-plan writes mod files and requires --final-check".to_string(),
-        );
+        ));
     }
     let mod_root = normalize_path(&require_value(&map, "mod-root")?)?;
     let input_text = intent_text_from_args(&map)?;
@@ -512,7 +524,9 @@ pub(crate) fn cmd_apply_intent_patch_plan(args: &[String]) -> Result<(), String>
             Some(generation_tag),
         );
         write_or_print(&json, value(&map, "output"))?;
-        return Err("intent patch apply blocked unresolved or unindexed HOI4 code".to_string());
+        return Err(EngineError::Analysis(
+            "intent patch apply blocked unresolved or unindexed HOI4 code".to_string(),
+        ));
     }
 
     let result = apply_intent_suggestions_to_mod(
@@ -535,10 +549,12 @@ pub(crate) fn cmd_apply_intent_patch_plan(args: &[String]) -> Result<(), String>
     Ok(())
 }
 
-pub(crate) fn cmd_apply_focus_intent(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_apply_focus_intent(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     if !map.flags.contains("final-check") {
-        return Err("apply-focus-intent writes mod files and requires --final-check".to_string());
+        return Err(EngineError::Analysis(
+            "apply-focus-intent writes mod files and requires --final-check".to_string(),
+        ));
     }
     let input = normalize_path(&require_value(&map, "input")?)?;
     let mod_root = normalize_path(&require_value(&map, "mod-root")?)?;
@@ -552,7 +568,7 @@ pub(crate) fn cmd_apply_focus_intent(args: &[String]) -> Result<(), String> {
     let game_index = build_game_index_with_mod_paths(&game_root, &dependency_mods)?;
     enforce_tag_request_contract(&map, tag, Some(&game_index))?;
 
-    let layout_text = read_utf8_lossy(&input)?;
+    let layout_text = try_read_utf8_lossy(&input)?;
     let mut layout = parse_focus_layout_with_rewards(&layout_text, tag, prefix);
     if let Some(tree_id) = value(&map, "tree-id") {
         layout.tree_id = tree_id.to_string();
@@ -596,7 +612,9 @@ pub(crate) fn cmd_apply_focus_intent(args: &[String]) -> Result<(), String> {
             Some(tag),
         );
         write_or_print(&json, value(&map, "output"))?;
-        return Err("focus intent apply blocked unresolved or unindexed HOI4 code".to_string());
+        return Err(EngineError::Analysis(
+            "focus intent apply blocked unresolved or unindexed HOI4 code".to_string(),
+        ));
     }
 
     let target_focus_id = inject_intent_effects_into_focus_layout(
@@ -632,12 +650,12 @@ pub(crate) fn cmd_apply_focus_intent(args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
-pub(crate) fn cmd_apply_decision_intent(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_apply_decision_intent(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     if !map.flags.contains("final-check") {
-        return Err(
+        return Err(EngineError::Analysis(
             "apply-decision-intent writes mod files and requires --final-check".to_string(),
-        );
+        ));
     }
     let input = normalize_path(&require_value(&map, "input")?)?;
     let mod_root = normalize_path(&require_value(&map, "mod-root")?)?;
@@ -651,7 +669,7 @@ pub(crate) fn cmd_apply_decision_intent(args: &[String]) -> Result<(), String> {
     let game_index = build_game_index_with_mod_paths(&game_root, &dependency_mods)?;
     enforce_tag_request_contract(&map, tag, Some(&game_index))?;
 
-    let card_text = read_utf8_lossy(&input)?;
+    let card_text = try_read_utf8_lossy(&input)?;
     let mut cards = parse_cards(&card_text, FEATURE_CARD_HEADERS);
     let intent_text = focus_intent_text_from_args(&map)?;
     let intent = normalize_llm_intent_text(&intent_text);
@@ -692,7 +710,9 @@ pub(crate) fn cmd_apply_decision_intent(args: &[String]) -> Result<(), String> {
             Some(tag),
         );
         write_or_print(&json, value(&map, "output"))?;
-        return Err("decision intent apply blocked unresolved or unindexed HOI4 code".to_string());
+        return Err(EngineError::Analysis(
+            "decision intent apply blocked unresolved or unindexed HOI4 code".to_string(),
+        ));
     }
 
     let target_decision_title = inject_intent_effects_into_decision_cards(
@@ -731,10 +751,12 @@ pub(crate) fn cmd_apply_decision_intent(args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
-pub(crate) fn cmd_apply_event_intent(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_apply_event_intent(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     if !map.flags.contains("final-check") {
-        return Err("apply-event-intent writes mod files and requires --final-check".to_string());
+        return Err(EngineError::Analysis(
+            "apply-event-intent writes mod files and requires --final-check".to_string(),
+        ));
     }
     let input = normalize_path(&require_value(&map, "input")?)?;
     let mod_root = normalize_path(&require_value(&map, "mod-root")?)?;
@@ -752,10 +774,10 @@ pub(crate) fn cmd_apply_event_intent(args: &[String]) -> Result<(), String> {
     let mut cards = parse_cards(&card_text, &["事件"]);
     let parse_errors = event_card_command_parse_errors(&card_text, &cards);
     if !parse_errors.is_empty() {
-        return Err(format!(
+        return Err(EngineError::Analysis(format!(
             "event intent apply blocked malformed event cards:\n{}",
             parse_errors.join("\n")
-        ));
+        )));
     }
     let intent_text = focus_intent_text_from_args(&map)?;
     let intent = normalize_llm_intent_text(&intent_text);
@@ -796,7 +818,9 @@ pub(crate) fn cmd_apply_event_intent(args: &[String]) -> Result<(), String> {
             Some(tag),
         );
         write_or_print(&json, value(&map, "output"))?;
-        return Err("event intent apply blocked unresolved or unindexed HOI4 code".to_string());
+        return Err(EngineError::Analysis(
+            "event intent apply blocked unresolved or unindexed HOI4 code".to_string(),
+        ));
     }
 
     let event_target = inject_intent_effects_into_event_cards(
@@ -845,24 +869,28 @@ pub(crate) fn cmd_apply_event_intent(args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
-pub(crate) fn intent_text_from_args(map: &ArgMap) -> Result<String, String> {
+pub(crate) fn intent_text_from_args(map: &ArgMap) -> EngineResult<String> {
     if let Some(text) = value(map, "text").or_else(|| value(map, "intent")) {
         return Ok(text.to_string());
     }
     if let Some(input) = value(map, "input") {
         return read_text_document(&normalize_path(input)?);
     }
-    Err("compile-intent requires --text or --input".to_string())
+    Err(EngineError::Analysis(
+        "compile-intent requires --text or --input".to_string(),
+    ))
 }
 
-pub(crate) fn focus_intent_text_from_args(map: &ArgMap) -> Result<String, String> {
+pub(crate) fn focus_intent_text_from_args(map: &ArgMap) -> EngineResult<String> {
     if let Some(text) = value(map, "text").or_else(|| value(map, "intent")) {
         return Ok(text.to_string());
     }
     if let Some(input) = value(map, "intent-input") {
-        return read_utf8_lossy(&normalize_path(input)?);
+        return try_read_utf8_lossy(&normalize_path(input)?);
     }
-    Err("apply-focus-intent requires --text, --intent, or --intent-input".to_string())
+    Err(EngineError::Analysis(
+        "apply-focus-intent requires --text, --intent, or --intent-input".to_string(),
+    ))
 }
 
 pub(crate) fn author_intent_missing_context_blockers(
@@ -986,7 +1014,7 @@ pub(crate) fn prepare_author_intent_execution_files(
     input_text: &str,
     intent_text: &str,
     systems: &[String],
-) -> Result<PreparedAuthorIntentFiles, String> {
+) -> EngineResult<PreparedAuthorIntentFiles> {
     let mod_root = value(map, "mod-root").map(normalize_path).transpose()?;
     let output_dir = value(map, "output-dir")
         .map(normalize_path)

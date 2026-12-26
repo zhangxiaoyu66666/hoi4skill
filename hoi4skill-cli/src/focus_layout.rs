@@ -1,10 +1,10 @@
 use crate::*;
 
-pub(crate) fn cmd_parse_focus_layout(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_parse_focus_layout(args: &[String]) -> EngineResult<()> {
     cmd_parse_focus_layout_options(parse_args(args))
 }
 
-pub(crate) fn cmd_parse_focus_layout_options(map: crate::args::ArgMap) -> Result<(), String> {
+pub(crate) fn cmd_parse_focus_layout_options(map: crate::args::ArgMap) -> EngineResult<()> {
     let input = normalize_path(&require_value(&map, "input")?)?;
     let tag = value(&map, "tag").unwrap_or("TAG");
     let prefix = value(&map, "prefix").unwrap_or("focus");
@@ -21,9 +21,11 @@ pub(crate) fn cmd_parse_focus_layout_options(map: crate::args::ArgMap) -> Result
         .transpose()?;
     enforce_tag_request_contract(&map, tag, game_index.as_ref())?;
     if game_index.is_none() && !dependency_mods.is_empty() {
-        return Err("--mod-path requires --game-root during focus layout parsing".to_string());
+        return Err(EngineError::Analysis(
+            "--mod-path requires --game-root during focus layout parsing".to_string(),
+        ));
     }
-    let text = read_utf8_lossy(&input)?;
+    let text = try_read_utf8_lossy(&input)?;
     let mut layout = parse_focus_layout_with_rewards(&text, tag, prefix);
     if let Some(tree_id) = value(&map, "tree-id") {
         layout.tree_id = tree_id.to_string();
@@ -39,15 +41,15 @@ pub(crate) fn cmd_parse_focus_layout_options(map: crate::args::ArgMap) -> Result
         "json" | "plan" => focus_layout_json(&layout, tag, prefix),
         "focus-tree" | "focus_tree" | "script" | "code" | "txt" => render_focus_tree(&layout, tag),
         other => {
-            return Err(format!(
+            return Err(EngineError::Analysis(format!(
                 "unknown focus layout format: {other}; use json or focus-tree"
-            ))
+            )))
         }
     };
     write_or_print(&rendered, value(&map, "output"))
 }
 
-pub(crate) fn cmd_render_focus_code(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_render_focus_code(args: &[String]) -> EngineResult<()> {
     let mut forwarded = args.to_vec();
     if !forwarded
         .iter()
@@ -59,11 +61,11 @@ pub(crate) fn cmd_render_focus_code(args: &[String]) -> Result<(), String> {
     cmd_parse_focus_layout(&forwarded)
 }
 
-pub(crate) fn cmd_apply_focus_layout(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_apply_focus_layout(args: &[String]) -> EngineResult<()> {
     cmd_apply_focus_layout_options(parse_args(args))
 }
 
-pub(crate) fn cmd_apply_focus_layout_options(map: crate::args::ArgMap) -> Result<(), String> {
+pub(crate) fn cmd_apply_focus_layout_options(map: crate::args::ArgMap) -> EngineResult<()> {
     let input = normalize_path(&require_value(&map, "input")?)?;
     let mod_root = normalize_path(&require_value(&map, "mod-root")?)?;
     let tag = value(&map, "tag").unwrap_or("TAG");
@@ -78,9 +80,11 @@ pub(crate) fn cmd_apply_focus_layout_options(map: crate::args::ArgMap) -> Result
         .transpose()?;
     enforce_tag_request_contract(&map, tag, game_index.as_ref())?;
     if game_index.is_none() && !dependency_mods.is_empty() {
-        return Err("--mod-path requires --game-root during focus layout application".to_string());
+        return Err(EngineError::Analysis(
+            "--mod-path requires --game-root during focus layout application".to_string(),
+        ));
     }
-    let text = read_utf8_lossy(&input)?;
+    let text = try_read_utf8_lossy(&input)?;
     let mut layout = parse_focus_layout_with_rewards(&text, tag, prefix);
     if let Some(tree_id) = tree_id {
         layout.tree_id = tree_id.to_string();
@@ -121,8 +125,7 @@ pub(crate) fn enforce_strict_focus_layout_gate(
     layout: &FocusLayout,
     tag: &str,
     game_index: Option<&GameIndex>,
-) -> Result<(), String> {
+) -> EngineResult<()> {
     let options = validation_options_from_args(map);
     enforce_strict_focus_layout_gate_with_options(options, mod_root, layout, tag, game_index)
-        .map_err(String::from)
 }

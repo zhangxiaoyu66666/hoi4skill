@@ -1,9 +1,9 @@
 use crate::*;
 
-pub(crate) fn cmd_writer_readiness_gate(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_writer_readiness_gate(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let input = normalize_path(&require_value(&map, "input")?)?;
-    let text = read_utf8_lossy(&input)?;
+    let text = try_read_utf8_lossy(&input)?;
     let systems = writer_systems_from_plan(&text);
     let changed_files = writer_json_string_array(&text, "changed_files");
     let rows = writer_readiness_rows();
@@ -41,7 +41,7 @@ pub(crate) fn cmd_writer_readiness_gate(args: &[String]) -> Result<(), String> {
     let report = writer_readiness_gate_json(ok, &input, &systems, &changed_files, &rows, &blockers);
     write_or_print(&report, value(&map, "output"))?;
     if map.flags.contains("require-passed") && !ok {
-        return Err(blockers.join("; "));
+        return Err(EngineError::Analysis(blockers.join("; ")));
     }
     Ok(())
 }

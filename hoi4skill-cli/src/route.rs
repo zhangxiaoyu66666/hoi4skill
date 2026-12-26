@@ -1,17 +1,16 @@
 use crate::*;
 mod reports;
 
-pub(crate) fn cmd_event_chain_graph(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_event_chain_graph(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let root = required_mod_root_for_route(&map)?;
     let max_items = parse_usize_option(&map, "max-items", usize::MAX)?;
-    let graph = event_chain_graph_overlay(&FsSourceOverlay::new(&root), max_items, &NeverCancel)
-        .map_err(|e| e.to_string())?;
+    let graph = event_chain_graph_overlay(&FsSourceOverlay::new(&root), max_items, &NeverCancel)?;
     let json = graph.to_json(&root);
     write_or_print(&json, value(&map, "output"))
 }
 
-pub(crate) fn cmd_route_guide(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_route_guide(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let root = required_mod_root_for_route(&map)?;
     let start = require_value(&map, "start")?;
@@ -34,17 +33,17 @@ pub(crate) fn cmd_route_guide(args: &[String]) -> Result<(), String> {
     }) + "\n";
     write_or_print(&json, value(&map, "output"))?;
     if map.flags.contains("require-passed") && steps.is_empty() {
-        return Err(format!(
+        return Err(EngineError::Analysis(format!(
             "route start `{start}` was not found in indexed events"
-        ));
+        )));
     }
     Ok(())
 }
 
-pub(crate) fn cmd_transaction_route_plan(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_transaction_route_plan(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let input = normalize_path(&require_value(&map, "input")?)?;
-    let text = read_utf8_lossy(&input)?;
+    let text = try_read_utf8_lossy(&input)?;
     let changed_files = json_string_array_field(&text, "changed_files");
     let systems = route_transaction_systems(&text, &changed_files);
     let has_focus = systems.contains("focus");
@@ -98,19 +97,21 @@ pub(crate) fn cmd_transaction_route_plan(args: &[String]) -> Result<(), String> 
     }) + "\n";
     write_or_print(&json, value(&map, "output"))?;
     if map.flags.contains("require-passed") && !ok {
-        return Err(blockers.join("; "));
+        return Err(EngineError::Analysis(blockers.join("; ")));
     }
     Ok(())
 }
 
-pub(crate) fn cmd_event_chain_author_plan(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_event_chain_author_plan(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let text = if let Some(text) = value(&map, "text").or_else(|| value(&map, "request")) {
         text.to_string()
     } else if let Some(input) = value(&map, "input") {
         read_text_document(&normalize_path(input)?)?
     } else {
-        return Err("event-chain-author-plan requires --text, --request, or --input".to_string());
+        return Err(EngineError::Analysis(
+            "event-chain-author-plan requires --text, --request, or --input".to_string(),
+        ));
     };
     let namespace = value(&map, "namespace")
         .map(str::to_string)
@@ -137,12 +138,12 @@ pub(crate) fn cmd_event_chain_author_plan(args: &[String]) -> Result<(), String>
     );
     write_or_print(&json, value(&map, "output"))?;
     if map.flags.contains("require-passed") && !ok {
-        return Err(blockers.join("; "));
+        return Err(EngineError::Analysis(blockers.join("; ")));
     }
     Ok(())
 }
 
-pub(crate) fn cmd_trigger_source_graph(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_trigger_source_graph(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let root = required_mod_root_for_route(&map)?;
     let target = require_value(&map, "event").or_else(|_| require_value(&map, "target-event"))?;
@@ -185,12 +186,12 @@ pub(crate) fn cmd_trigger_source_graph(args: &[String]) -> Result<(), String> {
     }) + "\n";
     write_or_print(&json, value(&map, "output"))?;
     if map.flags.contains("require-passed") && !ok {
-        return Err(blockers.join("; "));
+        return Err(EngineError::Analysis(blockers.join("; ")));
     }
     Ok(())
 }
 
-pub(crate) fn cmd_on_action_graph(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_on_action_graph(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let root = required_mod_root_for_route(&map)?;
     let sources = scan_on_action_sources(&root)?;
@@ -211,12 +212,12 @@ pub(crate) fn cmd_on_action_graph(args: &[String]) -> Result<(), String> {
     }) + "\n";
     write_or_print(&json, value(&map, "output"))?;
     if map.flags.contains("require-passed") && !ok {
-        return Err("no on_actions found".to_string());
+        return Err(EngineError::Analysis("no on_actions found".to_string()));
     }
     Ok(())
 }
 
-pub(crate) fn cmd_dead_event_audit(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_dead_event_audit(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let root = required_mod_root_for_route(&map)?;
     let nodes = scan_event_nodes(&root)?;
@@ -253,7 +254,7 @@ pub(crate) fn cmd_dead_event_audit(args: &[String]) -> Result<(), String> {
     write_or_print(&json, value(&map, "output"))
 }
 
-pub(crate) fn cmd_route_blocker_audit(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_route_blocker_audit(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let root = required_mod_root_for_route(&map)?;
     let target = require_value(&map, "target-event").or_else(|_| require_value(&map, "event"))?;
@@ -271,7 +272,7 @@ pub(crate) fn cmd_route_blocker_audit(args: &[String]) -> Result<(), String> {
         .transpose()?;
     let unknown_triggers = if let Some(node) = target_node {
         let file = root.join(node.file.replace('/', "\\"));
-        let text = read_utf8_lossy(&file)?;
+        let text = try_read_utf8_lossy(&file)?;
         index
             .as_ref()
             .map(|index| unindexed_trigger_keys(&text, index))
@@ -308,12 +309,12 @@ pub(crate) fn cmd_route_blocker_audit(args: &[String]) -> Result<(), String> {
     }) + "\n";
     write_or_print(&json, value(&map, "output"))?;
     if map.flags.contains("require-passed") && !ok {
-        return Err(blockers.join("; "));
+        return Err(EngineError::Analysis(blockers.join("; ")));
     }
     Ok(())
 }
 
-pub(crate) fn cmd_icon_generate_plan(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_icon_generate_plan(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let id = require_value(&map, "id")?;
     let kind = value(&map, "kind").unwrap_or("focus");
@@ -341,7 +342,7 @@ pub(crate) fn cmd_icon_generate_plan(args: &[String]) -> Result<(), String> {
     write_or_print(&json, value(&map, "output"))
 }
 
-pub(crate) fn cmd_import_generated_icon(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_import_generated_icon(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let root = required_mod_root_for_route(&map)?;
     let sprite = require_value(&map, "sprite")?;
@@ -376,7 +377,7 @@ pub(crate) fn cmd_import_generated_icon(args: &[String]) -> Result<(), String> {
     write_or_print(&json, value(&map, "output"))
 }
 
-fn required_mod_root_for_route(map: &ArgMap) -> Result<PathBuf, String> {
+fn required_mod_root_for_route(map: &ArgMap) -> EngineResult<PathBuf> {
     let input = map
         .positionals
         .first()

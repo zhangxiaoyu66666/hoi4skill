@@ -1,6 +1,6 @@
 use crate::*;
 
-pub(crate) fn cmd_localisation_token_report(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_localisation_token_report(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let input = value(&map, "input")
         .or_else(|| map.positionals.first().map(String::as_str))
@@ -12,7 +12,7 @@ pub(crate) fn cmd_localisation_token_report(args: &[String]) -> Result<(), Strin
     write_or_print(&json, value(&map, "output"))
 }
 
-pub(crate) fn cmd_localisation_token_check(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_localisation_token_check(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let source = value(&map, "source")
         .or_else(|| value(&map, "input"))
@@ -26,15 +26,15 @@ pub(crate) fn cmd_localisation_token_check(args: &[String]) -> Result<(), String
     let report = localisation_token_check_json(&source, &translated, max_items)?;
     write_or_print(&report.json, value(&map, "output"))?;
     if map.flags.contains("strict") && !report.ok {
-        return Err(format!(
+        return Err(EngineError::Analysis(format!(
             "localisation token check failed: {} mismatch(es), {} missing translation(s), {} extra translation key(s)",
             report.mismatch_count, report.missing_translation_count, report.extra_translation_count
-        ));
+        )));
     }
     Ok(())
 }
 
-pub(crate) fn cmd_author_placeholder_plan(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_author_placeholder_plan(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let text = author_placeholder_text_from_args(&map)?;
     let dependency_mods = dependency_mod_roots(&map)?;
@@ -48,16 +48,18 @@ pub(crate) fn cmd_author_placeholder_plan(args: &[String]) -> Result<(), String>
     if report.ok {
         Ok(())
     } else {
-        Err("author placeholder plan blocked unresolved placeholders; answer questions before final localisation".to_string())
+        Err(EngineError::Analysis("author placeholder plan blocked unresolved placeholders; answer questions before final localisation".to_string()))
     }
 }
 
-pub(crate) fn author_placeholder_text_from_args(map: &ArgMap) -> Result<String, String> {
+pub(crate) fn author_placeholder_text_from_args(map: &ArgMap) -> EngineResult<String> {
     if let Some(text) = value(map, "text").or_else(|| value(map, "copy")) {
         return Ok(text.to_string());
     }
     if let Some(input) = value(map, "input") {
         return read_text_document(&normalize_path(input)?);
     }
-    Err("author-placeholder-plan requires --text or --input".to_string())
+    Err(EngineError::Analysis(
+        "author-placeholder-plan requires --text or --input".to_string(),
+    ))
 }

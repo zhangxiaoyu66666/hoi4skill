@@ -1,14 +1,14 @@
 use crate::*;
 
-pub(crate) fn cmd_documentation_catalog(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_documentation_catalog(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let game_root = normalize_path(&require_value(&map, "game-root")?)?;
     let documentation_root = game_root.join("documentation");
     if !documentation_root.is_dir() {
-        return Err(format!(
+        return Err(EngineError::Analysis(format!(
             "{}: HOI4 documentation directory does not exist",
             documentation_root.display()
-        ));
+        )));
     }
     let query = value(&map, "query")
         .or_else(|| map.positionals.first().map(String::as_str))

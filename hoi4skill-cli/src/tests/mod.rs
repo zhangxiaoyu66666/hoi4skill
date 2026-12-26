@@ -1,6 +1,7 @@
 #[allow(unused_imports)]
 use crate::*;
 
+mod command_errors;
 #[path = "../../../crates/hoi4skill-core/tests/support/dds.rs"]
 mod dds;
 mod modern_optimizations;

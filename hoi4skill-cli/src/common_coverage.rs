@@ -1,6 +1,6 @@
 use crate::*;
 
-pub(crate) fn cmd_common_coverage_audit(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_common_coverage_audit(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let game_root = normalize_path(&require_value(&map, "game-root")?)?;
     let mod_root = normalize_path(&require_value(&map, "mod-root")?)?;
@@ -66,12 +66,12 @@ pub(crate) fn cmd_common_coverage_audit(args: &[String]) -> Result<(), String> {
     );
     write_or_print(&json, value(&map, "output"))?;
     if map.flags.contains("require-passed") && !ok {
-        return Err(blockers.join("; "));
+        return Err(EngineError::Analysis(blockers.join("; ")));
     }
     Ok(())
 }
 
-pub(crate) fn cmd_common_release_gate(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_common_release_gate(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let game_root = normalize_path(&require_value(&map, "game-root")?)?;
     let mod_root = normalize_path(&require_value(&map, "mod-root")?)?;
@@ -137,7 +137,7 @@ pub(crate) fn cmd_common_release_gate(args: &[String]) -> Result<(), String> {
     );
     write_or_print(&json, value(&map, "output"))?;
     if map.flags.contains("require-passed") && !ok {
-        return Err(blockers.join("; "));
+        return Err(EngineError::Analysis(blockers.join("; ")));
     }
     Ok(())
 }

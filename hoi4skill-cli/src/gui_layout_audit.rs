@@ -1,6 +1,6 @@
 use crate::*;
 
-pub(crate) fn cmd_gui_layout_audit(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_gui_layout_audit(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let input = map
         .positionals
@@ -35,10 +35,10 @@ pub(crate) fn cmd_gui_layout_audit(args: &[String]) -> Result<(), String> {
     );
     write_or_print(&report, value(&map, "output"))?;
     if map.flags.contains("require-passed") && !ok {
-        Err(
+        Err(EngineError::Analysis(
             "gui-layout-audit found confirmed runtime errors or unresolved layout hazards"
                 .to_string(),
-        )
+        ))
     } else {
         Ok(())
     }

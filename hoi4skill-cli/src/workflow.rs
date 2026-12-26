@@ -1,6 +1,6 @@
 use crate::*;
 
-pub(crate) fn cmd_resolve_country_tag(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_resolve_country_tag(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let text = one_sentence_input_text(&map)?;
     let game_root = normalize_path(&require_value(&map, "game-root")?)?;
@@ -21,7 +21,7 @@ pub(crate) fn cmd_resolve_country_tag(args: &[String]) -> Result<(), String> {
     )
 }
 
-pub(crate) fn cmd_run_workflow(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_run_workflow(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let input = normalize_path(&require_value(&map, "input")?)?;
     let mod_root = value(&map, "mod-root").map(normalize_path).transpose()?;
@@ -37,7 +37,9 @@ pub(crate) fn cmd_run_workflow(args: &[String]) -> Result<(), String> {
         .map(|path| build_game_index_with_mod_paths(&path, &dependency_mods))
         .transpose()?;
     if game_index.is_none() && !dependency_mods.is_empty() {
-        return Err("--mod-path requires --game-root during workflow generation".to_string());
+        return Err(EngineError::Analysis(
+            "--mod-path requires --game-root during workflow generation".to_string(),
+        ));
     }
     let validation_options = validation_options_from_args(&map);
     let mut workflow_input = workflow_input_from_path(&input, sheet, tag, prefix)?;
@@ -62,7 +64,7 @@ pub(crate) fn workflow_input_from_path(
     sheet: Option<&str>,
     tag: &str,
     prefix: &str,
-) -> Result<WorkflowInput, String> {
+) -> EngineResult<WorkflowInput> {
     let extension = input
         .extension()
         .and_then(OsStr::to_str)
@@ -90,7 +92,7 @@ pub(crate) fn workflow_input_from_path(
     })
 }
 
-pub(crate) fn cmd_generate_mod(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_generate_mod(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let text = one_sentence_input_text(&map)?;
     let source_roots = generate_mod_source_roots(&map)?;
@@ -110,15 +112,15 @@ pub(crate) fn cmd_generate_mod(args: &[String]) -> Result<(), String> {
         .map(|path| build_game_index_with_mod_paths(&path, &dependency_mods))
         .transpose()?;
     if game_index.is_none() && !dependency_mods.is_empty() {
-        return Err(
+        return Err(EngineError::Analysis(
             "--mod-path requires --game-root during one-sentence mod generation".to_string(),
-        );
+        ));
     }
     let validation_options = validation_options_from_args(&map);
     if validation_options.strict_code_index && game_index.is_none() {
-        return Err(
+        return Err(EngineError::Analysis(
             "strict generate-mod requires --game-root before accepting generated files".to_string(),
-        );
+        ));
     }
     let resolution = resolve_country_tag(
         &text,
@@ -171,7 +173,7 @@ pub(crate) fn enforce_tag_request_contract(
     map: &ArgMap,
     tag: &str,
     game_index: Option<&GameIndex>,
-) -> Result<(), String> {
+) -> EngineResult<()> {
     let Some(request) = value(map, "request") else {
         return Ok(());
     };
@@ -189,10 +191,9 @@ pub(crate) fn enforce_tag_request_contract(
         map.flags.contains("allow-new-tag"),
     )
     .map(|_| ())
-    .map_err(String::from)
 }
 
-pub(crate) fn one_sentence_input_text(map: &ArgMap) -> Result<String, String> {
+pub(crate) fn one_sentence_input_text(map: &ArgMap) -> EngineResult<String> {
     if let Some(text) = value(map, "text").or_else(|| value(map, "sentence")) {
         return Ok(text.trim().to_string());
     }
@@ -201,13 +202,15 @@ pub(crate) fn one_sentence_input_text(map: &ArgMap) -> Result<String, String> {
     }
     let text = map.positionals.join(" ");
     if text.trim().is_empty() {
-        Err("missing --text, --input, or positional sentence".to_string())
+        Err(EngineError::Analysis(
+            "missing --text, --input, or positional sentence".to_string(),
+        ))
     } else {
         Ok(text.trim().to_string())
     }
 }
 
-pub(crate) fn generate_mod_source_roots(map: &ArgMap) -> Result<Vec<PathBuf>, String> {
+pub(crate) fn generate_mod_source_roots(map: &ArgMap) -> EngineResult<Vec<PathBuf>> {
     let mut roots = Vec::new();
 
     for raw in repeated_values(map, "game-root") {
@@ -220,7 +223,7 @@ pub(crate) fn generate_mod_source_roots(map: &ArgMap) -> Result<Vec<PathBuf>, St
     Ok(dedupe_paths(roots))
 }
 
-pub(crate) fn generate_mod_explicit_source_roots(map: &ArgMap) -> Result<Vec<PathBuf>, String> {
+pub(crate) fn generate_mod_explicit_source_roots(map: &ArgMap) -> EngineResult<Vec<PathBuf>> {
     let mut roots = Vec::new();
     for key in ["source-root", "source-mod", "source-mod-root"] {
         for raw in repeated_values(map, key) {
@@ -235,7 +238,7 @@ pub(crate) fn generate_mod_explicit_source_roots(map: &ArgMap) -> Result<Vec<Pat
     Ok(dedupe_paths(roots))
 }
 
-pub(crate) fn cmd_country_localisation_template(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_country_localisation_template(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let tag = require_value(&map, "tag")?;
     let name = require_value(&map, "name")?;

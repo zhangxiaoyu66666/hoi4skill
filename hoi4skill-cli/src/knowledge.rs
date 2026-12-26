@@ -1,6 +1,6 @@
 use crate::*;
 
-pub(crate) fn cmd_knowledge_base_refresh(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_knowledge_base_refresh(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let roots = knowledge_roots_from_args(&map)?;
     let max_files = parse_usize_option(&map, "max-files", 10000)?;
@@ -30,14 +30,16 @@ pub(crate) fn cmd_knowledge_base_refresh(args: &[String]) -> Result<(), String> 
     }
 }
 
-pub(crate) fn cmd_knowledge_template_summarize(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_knowledge_template_summarize(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let mut roots = knowledge_roots_from_args(&map)?;
     if let Some(source) = value(&map, "source") {
         let kind = knowledge_source_kind(source)?;
         roots.retain(|root| root.kind == kind);
         if roots.is_empty() {
-            return Err(format!("--source {source} did not match any supplied root"));
+            return Err(EngineError::Analysis(format!(
+                "--source {source} did not match any supplied root"
+            )));
         }
     }
     let max_files = parse_usize_option(&map, "max-files", 10000)?;
@@ -71,15 +73,15 @@ pub(crate) fn cmd_knowledge_template_summarize(args: &[String]) -> Result<(), St
     write_or_print(&json, value(&map, "output"))?;
 
     if map.flags.contains("require-evidence") && evidence_count == 0 {
-        return Err(
+        return Err(EngineError::Analysis(
             "no reusable HOI4 code or prose templates were found in supplied roots".to_string(),
-        );
+        ));
     }
 
     Ok(())
 }
 
-pub(crate) fn cmd_evidence_db_audit(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_evidence_db_audit(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let roots = knowledge_roots_from_args(&map)?;
     let max_files = parse_usize_option(&map, "max-files", 10000)?;
@@ -96,7 +98,7 @@ pub(crate) fn cmd_evidence_db_audit(args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
-pub(crate) fn cmd_knowledge_compatibility_plan(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_knowledge_compatibility_plan(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let roots = knowledge_roots_from_args(&map)?;
     let max_files = parse_usize_option(&map, "max-files", 10000)?;
@@ -134,19 +136,20 @@ pub(crate) fn cmd_knowledge_compatibility_plan(args: &[String]) -> Result<(), St
     );
     write_or_print(&json, value(&map, "output"))?;
     if map.flags.contains("require-passed") && full_rebuild_required {
-        return Err("knowledge compatibility plan requires full rebuild before apply".to_string());
+        return Err(EngineError::Analysis(
+            "knowledge compatibility plan requires full rebuild before apply".to_string(),
+        ));
     }
     Ok(())
 }
 
-fn knowledge_manifest_paths_from_args(map: &ArgMap) -> Result<Vec<PathBuf>, String> {
+fn knowledge_manifest_paths_from_args(map: &ArgMap) -> EngineResult<Vec<PathBuf>> {
     repeated_values(map, "manifest")
         .into_iter()
         .chain(repeated_values(map, "game-manifest"))
         .chain(repeated_values(map, "mod-manifest"))
         .map(normalize_path)
         .collect::<hoi4skill_core::EngineResult<Vec<_>>>()
-        .map_err(String::from)
 }
 
 fn knowledge_steamdb_inputs(map: &ArgMap) -> Vec<(String, String)> {
@@ -160,7 +163,7 @@ fn knowledge_steamdb_inputs(map: &ArgMap) -> Vec<(String, String)> {
     inputs
 }
 
-fn knowledge_roots_from_args(map: &ArgMap) -> Result<Vec<KnowledgeRoot>, String> {
+fn knowledge_roots_from_args(map: &ArgMap) -> EngineResult<Vec<KnowledgeRoot>> {
     let mut roots = Vec::new();
     if let Some(input) = map
         .positionals
@@ -177,7 +180,10 @@ fn knowledge_roots_from_args(map: &ArgMap) -> Result<Vec<KnowledgeRoot>, String>
     if let Some(game_root) = value(map, "game-root") {
         let root = normalize_path(game_root)?;
         if !root.is_dir() {
-            return Err(format!("{}: game root is not a directory", root.display()));
+            return Err(EngineError::Analysis(format!(
+                "{}: game root is not a directory",
+                root.display()
+            )));
         }
         roots.push(KnowledgeRoot {
             kind: "game".to_string(),
@@ -192,9 +198,9 @@ fn knowledge_roots_from_args(map: &ArgMap) -> Result<Vec<KnowledgeRoot>, String>
         });
     }
     if roots.is_empty() {
-        return Err(
+        return Err(EngineError::Analysis(
             "missing --mod-root, positional mod root, --game-root, or --mod-path".to_string(),
-        );
+        ));
     }
     roots.sort_by(|a, b| a.kind.cmp(&b.kind).then(a.root.cmp(&b.root)));
     roots.dedup_by(|a, b| a.kind == b.kind && a.root == b.root);

@@ -1,7 +1,7 @@
 use crate::*;
 mod reports;
 
-pub(crate) fn cmd_map_data_audit(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_map_data_audit(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let mod_root = normalize_path(&require_value(&map, "mod-root")?)?;
     let game_root = value(&map, "game-root").map(normalize_path).transpose()?;
@@ -18,16 +18,20 @@ pub(crate) fn cmd_map_data_audit(args: &[String]) -> Result<(), String> {
     if map.flags.contains("require-passed")
         && (report.contains("\"status\": \"blocked\"") || report.contains("\"blocking_count\": 1"))
     {
-        return Err("map-data-audit has blocking items".to_string());
+        return Err(EngineError::Analysis(
+            "map-data-audit has blocking items".to_string(),
+        ));
     }
     Ok(())
 }
 
-pub(crate) fn cmd_map_intent_plan(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_map_intent_plan(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let text = history_plan_input_text(&map)?;
     if text.trim().is_empty() {
-        return Err("map-intent-plan requires --text or --input".to_string());
+        return Err(EngineError::Analysis(
+            "map-intent-plan requires --text or --input".to_string(),
+        ));
     }
     let mod_root = value(&map, "mod-root").map(normalize_path).transpose()?;
     let game_root = value(&map, "game-root").map(normalize_path).transpose()?;
@@ -46,18 +50,22 @@ pub(crate) fn cmd_map_intent_plan(args: &[String]) -> Result<(), String> {
     )?;
     write_or_print(&report, value(&map, "output"))?;
     if map.flags.contains("require-passed") && report.contains("\"ok\": false") {
-        return Err("map-intent-plan has unresolved blockers".to_string());
+        return Err(EngineError::Analysis(
+            "map-intent-plan has unresolved blockers".to_string(),
+        ));
     }
     Ok(())
 }
 
-pub(crate) fn cmd_province_query(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_province_query(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let text = value(&map, "text").unwrap_or("").trim().to_string();
     let mod_root = value(&map, "mod-root").map(normalize_path).transpose()?;
     let game_root = value(&map, "game-root").map(normalize_path).transpose()?;
     if mod_root.is_none() && game_root.is_none() {
-        return Err("province-query requires --mod-root or --game-root".to_string());
+        return Err(EngineError::Analysis(
+            "province-query requires --mod-root or --game-root".to_string(),
+        ));
     }
     let dependency_roots =
         dependency_mod_roots_for_optional_edited_mod(&map, mod_root.as_deref(), false)?;
@@ -94,12 +102,14 @@ pub(crate) fn cmd_province_query(args: &[String]) -> Result<(), String> {
     )?;
     write_or_print(&report, value(&map, "output"))?;
     if map.flags.contains("require-passed") && report.contains("\"ok\": false") {
-        return Err("province-query has unresolved blockers".to_string());
+        return Err(EngineError::Analysis(
+            "province-query has unresolved blockers".to_string(),
+        ));
     }
     Ok(())
 }
 
-pub(crate) fn cmd_state_transaction_plan(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_state_transaction_plan(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let mod_root = normalize_path(&require_value(&map, "mod-root")?)?;
     let text = history_plan_input_text(&map)?;
@@ -115,11 +125,13 @@ pub(crate) fn cmd_state_transaction_plan(args: &[String]) -> Result<(), String> 
         .filter_map(parse_int)
         .collect::<Vec<_>>();
     if states.is_empty() && text.trim().is_empty() {
-        return Err("state-transaction-plan requires --state <id>".to_string());
+        return Err(EngineError::Analysis(
+            "state-transaction-plan requires --state <id>".to_string(),
+        ));
     }
     let operations = if states.is_empty() {
         let Some(index) = game_index.as_ref() else {
-            return Err("state-transaction-plan --text requires --game-root for indexed state/resource localisation".to_string());
+            return Err(EngineError::Analysis("state-transaction-plan --text requires --game-root for indexed state/resource localisation".to_string()));
         };
         state_transaction_operations_from_text(
             &text,
@@ -151,15 +163,15 @@ pub(crate) fn cmd_state_transaction_plan(args: &[String]) -> Result<(), String> 
     );
     write_or_print(&report, value(&map, "output"))?;
     if map.flags.contains("require-passed") && !ok {
-        return Err(blockers.join("; "));
+        return Err(EngineError::Analysis(blockers.join("; ")));
     }
     Ok(())
 }
 
-pub(crate) fn cmd_state_transaction_apply(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_state_transaction_apply(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let input = normalize_path(&require_value(&map, "input")?)?;
-    let plan = read_utf8_lossy(&input)?;
+    let plan = try_read_utf8_lossy(&input)?;
     let mut blockers = Vec::new();
     if !plan.contains("\"schema\": \"hoi4skill.state_transaction_plan.v1\"") {
         blockers.push("input is not a state-transaction-plan report".to_string());
@@ -234,12 +246,12 @@ pub(crate) fn cmd_state_transaction_apply(args: &[String]) -> Result<(), String>
     }) + "\n";
     write_or_print(&manifest, value(&map, "output"))?;
     if map.flags.contains("require-passed") && !ok {
-        return Err(blockers.join("; "));
+        return Err(EngineError::Analysis(blockers.join("; ")));
     }
     Ok(())
 }
 
-pub(crate) fn cmd_supply_network_plan(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_supply_network_plan(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let mod_root = normalize_path(&require_value(&map, "mod-root")?)?;
     let game_root = value(&map, "game-root").map(normalize_path).transpose()?;
@@ -262,15 +274,17 @@ pub(crate) fn cmd_supply_network_plan(args: &[String]) -> Result<(), String> {
     )?;
     write_or_print(&report, value(&map, "output"))?;
     if map.flags.contains("require-passed") && report.contains("\"ok\": false") {
-        return Err("supply-network-plan has unresolved blockers".to_string());
+        return Err(EngineError::Analysis(
+            "supply-network-plan has unresolved blockers".to_string(),
+        ));
     }
     Ok(())
 }
 
-pub(crate) fn cmd_supply_network_apply(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_supply_network_apply(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let input = normalize_path(&require_value(&map, "input")?)?;
-    let plan = read_utf8_lossy(&input)?;
+    let plan = try_read_utf8_lossy(&input)?;
     let mut blockers = Vec::new();
     if !plan.contains("\"schema\": \"hoi4skill.supply_network_plan.v1\"") {
         blockers.push("input is not a supply-network-plan report".to_string());
@@ -345,12 +359,12 @@ pub(crate) fn cmd_supply_network_apply(args: &[String]) -> Result<(), String> {
     }) + "\n";
     write_or_print(&manifest, value(&map, "output"))?;
     if map.flags.contains("require-passed") && !ok {
-        return Err(blockers.join("; "));
+        return Err(EngineError::Analysis(blockers.join("; ")));
     }
     Ok(())
 }
 
-pub(crate) fn cmd_strategic_region_plan(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_strategic_region_plan(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let mod_root = normalize_path(&require_value(&map, "mod-root")?)?;
     let game_root = value(&map, "game-root").map(normalize_path).transpose()?;
@@ -369,12 +383,14 @@ pub(crate) fn cmd_strategic_region_plan(args: &[String]) -> Result<(), String> {
     )?;
     write_or_print(&report, value(&map, "output"))?;
     if map.flags.contains("require-passed") && report.contains("\"ok\": false") {
-        return Err("strategic-region-plan has unresolved blockers".to_string());
+        return Err(EngineError::Analysis(
+            "strategic-region-plan has unresolved blockers".to_string(),
+        ));
     }
     Ok(())
 }
 
-pub(crate) fn cmd_map_topology_plan(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_map_topology_plan(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let mod_root = normalize_path(&require_value(&map, "mod-root")?)?;
     let game_root = value(&map, "game-root").map(normalize_path).transpose()?;
@@ -393,15 +409,17 @@ pub(crate) fn cmd_map_topology_plan(args: &[String]) -> Result<(), String> {
     )?;
     write_or_print(&report, value(&map, "output"))?;
     if map.flags.contains("require-passed") && report.contains("\"ok\": false") {
-        return Err("map-topology-plan has unresolved blockers".to_string());
+        return Err(EngineError::Analysis(
+            "map-topology-plan has unresolved blockers".to_string(),
+        ));
     }
     Ok(())
 }
 
-pub(crate) fn cmd_map_topology_gate(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_map_topology_gate(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let input = normalize_path(&require_value(&map, "input")?)?;
-    let plan = read_utf8_lossy(&input)?;
+    let plan = try_read_utf8_lossy(&input)?;
     let mut blockers = Vec::new();
     if !plan.contains("\"schema\": \"hoi4skill.map_topology_plan.v1\"") {
         blockers.push("input is not a map-topology-plan report".to_string());
@@ -437,12 +455,12 @@ pub(crate) fn cmd_map_topology_gate(args: &[String]) -> Result<(), String> {
     }) + "\n";
     write_or_print(&report, value(&map, "output"))?;
     if map.flags.contains("require-passed") && !ok {
-        return Err(blockers.join("; "));
+        return Err(EngineError::Analysis(blockers.join("; ")));
     }
     Ok(())
 }
 
-pub(crate) fn cmd_map_override_risk_audit(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_map_override_risk_audit(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let mod_root = normalize_path(&require_value(&map, "mod-root")?)?;
     let game_root = value(&map, "game-root").map(normalize_path).transpose()?;
@@ -456,22 +474,26 @@ pub(crate) fn cmd_map_override_risk_audit(args: &[String]) -> Result<(), String>
     )?;
     write_or_print(&report, value(&map, "output"))?;
     if map.flags.contains("require-passed") && report.contains("\"ok\": false") {
-        return Err("map-override-risk-audit has unresolved blockers".to_string());
+        return Err(EngineError::Analysis(
+            "map-override-risk-audit has unresolved blockers".to_string(),
+        ));
     }
     Ok(())
 }
 
-pub(crate) fn cmd_map_runtime_gate(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_map_runtime_gate(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let report = map_runtime_gate_json(&map)?;
     write_or_print(&report, value(&map, "output"))?;
     if map.flags.contains("require-passed") && report.contains("\"ok\": false") {
-        return Err("map-runtime-gate has unresolved blockers".to_string());
+        return Err(EngineError::Analysis(
+            "map-runtime-gate has unresolved blockers".to_string(),
+        ));
     }
     Ok(())
 }
 
-pub(crate) fn cmd_map_release_gate(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_map_release_gate(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let mod_root = normalize_path(&require_value(&map, "mod-root")?)?;
     let reports = repeated_values(&map, "report")
@@ -481,25 +503,29 @@ pub(crate) fn cmd_map_release_gate(args: &[String]) -> Result<(), String> {
     let report = map_release_gate_json(&mod_root, &reports)?;
     write_or_print(&report, value(&map, "output"))?;
     if map.flags.contains("require-passed") && report.contains("\"ok\": false") {
-        return Err("map-release-gate has unresolved blockers".to_string());
+        return Err(EngineError::Analysis(
+            "map-release-gate has unresolved blockers".to_string(),
+        ));
     }
     Ok(())
 }
 
-pub(crate) fn cmd_map_transaction_gate(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_map_transaction_gate(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let reports = repeated_values(&map, "report")
         .into_iter()
         .map(PathBuf::from)
         .collect::<Vec<_>>();
     if reports.is_empty() {
-        return Err("map-transaction-gate requires at least one --report".to_string());
+        return Err(EngineError::Analysis(
+            "map-transaction-gate requires at least one --report".to_string(),
+        ));
     }
     let mut rows = Vec::new();
     let mut schemas = BTreeSet::new();
     let mut blockers = Vec::new();
     for report in &reports {
-        let text = read_utf8_lossy(report)?;
+        let text = try_read_utf8_lossy(report)?;
         let schema = json_schema_name(&text).unwrap_or_else(|| "unknown".to_string());
         let ok = text.contains("\"ok\": true");
         if !ok {
@@ -573,7 +599,7 @@ pub(crate) fn cmd_map_transaction_gate(args: &[String]) -> Result<(), String> {
     }) + "\n";
     write_or_print(&report, value(&map, "output"))?;
     if map.flags.contains("require-passed") && !ok {
-        return Err(blockers.join("; "));
+        return Err(EngineError::Analysis(blockers.join("; ")));
     }
     Ok(())
 }
@@ -585,7 +611,7 @@ fn state_transaction_operations(
     dependency_roots: &[PathBuf],
     index: Option<&GameIndex>,
     states: &[i64],
-) -> Result<Vec<StateTransactionOperation>, String> {
+) -> EngineResult<Vec<StateTransactionOperation>> {
     let (target_states, parent_states, game_states) =
         layered_history_state_views(Some(mod_root), game_root, dependency_roots)?;
     let mut out = Vec::new();
@@ -746,7 +772,7 @@ fn map_topology_plan_json(
     dependency_roots: &[PathBuf],
     index: Option<&GameIndex>,
     map: &ArgMap,
-) -> Result<String, String> {
+) -> EngineResult<String> {
     let (roots, _layered_scan) = map_data_roots(
         mod_root,
         game_root,
@@ -893,12 +919,12 @@ fn map_topology_plan_json(
     }) + "\n")
 }
 
-fn map_runtime_gate_json(map: &ArgMap) -> Result<String, String> {
+fn map_runtime_gate_json(map: &ArgMap) -> EngineResult<String> {
     let baseline = value(map, "baseline")
         .map(normalize_path)
         .transpose()?
         .filter(|path| path.exists())
-        .map(|path| read_utf8_lossy(&path))
+        .map(|path| try_read_utf8_lossy(&path))
         .transpose()?
         .unwrap_or_default();
     let log_paths = ["error-log", "map-log", "setup-log"]
@@ -916,7 +942,7 @@ fn map_runtime_gate_json(map: &ArgMap) -> Result<String, String> {
             blockers.push(format!("{kind} `{}` does not exist", path.display()));
             continue;
         }
-        for line in read_utf8_lossy(path)?.lines() {
+        for line in try_read_utf8_lossy(path)?.lines() {
             if map_runtime_line_is_relevant(line) && !baseline.contains(line) {
                 findings.push(format!("{kind}:{}", line.trim()));
             }
@@ -962,7 +988,7 @@ fn strategic_region_plan_json(
     dependency_roots: &[PathBuf],
     index: Option<&GameIndex>,
     map: &ArgMap,
-) -> Result<String, String> {
+) -> EngineResult<String> {
     let (roots, _layered_scan) = map_data_roots(
         mod_root,
         game_root,
@@ -1110,7 +1136,7 @@ fn supply_network_plan_json(
     index: Option<&GameIndex>,
     state_id: Option<i64>,
     map: &ArgMap,
-) -> Result<String, String> {
+) -> EngineResult<String> {
     let (roots, _layered_scan) = map_data_roots(
         mod_root,
         game_root,

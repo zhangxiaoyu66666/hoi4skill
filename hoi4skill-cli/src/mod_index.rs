@@ -1,6 +1,6 @@
 use crate::*;
 
-pub(crate) fn cmd_build_mod_index(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_build_mod_index(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let input = map
         .positionals
@@ -15,7 +15,7 @@ pub(crate) fn cmd_build_mod_index(args: &[String]) -> Result<(), String> {
     write_or_print(&json, value(&map, "output"))
 }
 
-pub(crate) fn cmd_query_symbol(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_query_symbol(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let input = map
         .positionals
@@ -34,7 +34,7 @@ pub(crate) fn cmd_query_symbol(args: &[String]) -> Result<(), String> {
     write_or_print(&json, value(&map, "output"))
 }
 
-pub(crate) fn cmd_impact(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_impact(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let input = map
         .positionals
@@ -45,7 +45,9 @@ pub(crate) fn cmd_impact(args: &[String]) -> Result<(), String> {
     let symbol = value(&map, "symbol").map(str::to_string);
     let changed = value(&map, "changed").map(str::to_string);
     if symbol.is_none() && changed.is_none() {
-        return Err("missing --symbol or --changed".to_string());
+        return Err(EngineError::Analysis(
+            "missing --symbol or --changed".to_string(),
+        ));
     }
     let max_symbols = parse_usize_option(&map, "max-symbols", 80)?;
     let max_references = parse_usize_option(&map, "max-references", 200)?;
@@ -63,7 +65,7 @@ pub(crate) fn cmd_impact(args: &[String]) -> Result<(), String> {
     write_or_print(&json, value(&map, "output"))
 }
 
-pub(crate) fn cmd_reserve_id(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_reserve_id(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let input = map
         .positionals
@@ -74,7 +76,9 @@ pub(crate) fn cmd_reserve_id(args: &[String]) -> Result<(), String> {
     let kind = require_value(&map, "kind")?;
     let count = parse_usize_option(&map, "count", 1)?;
     if count == 0 {
-        return Err("--count must be at least 1".to_string());
+        return Err(EngineError::Analysis(
+            "--count must be at least 1".to_string(),
+        ));
     }
     let resolved = resolve_mod_root(&normalize_path(&input)?)?;
     let index = build_mod_index(&resolved.root)?;
@@ -90,7 +94,7 @@ pub(crate) fn cmd_reserve_id(args: &[String]) -> Result<(), String> {
     write_or_print(&json, value(&map, "output"))
 }
 
-pub(crate) fn cmd_check_namespace(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_check_namespace(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let input = map
         .positionals
@@ -106,7 +110,7 @@ pub(crate) fn cmd_check_namespace(args: &[String]) -> Result<(), String> {
     write_or_print(&json, value(&map, "output"))
 }
 
-pub(crate) fn cmd_feature_context(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_feature_context(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let input = map
         .positionals
@@ -117,7 +121,9 @@ pub(crate) fn cmd_feature_context(args: &[String]) -> Result<(), String> {
     let tag = value(&map, "tag").map(str::to_string);
     let system = value(&map, "system").map(str::to_string);
     if tag.is_none() && system.is_none() {
-        return Err("missing --tag or --system".to_string());
+        return Err(EngineError::Analysis(
+            "missing --tag or --system".to_string(),
+        ));
     }
     let max_symbols = parse_usize_option(&map, "max-symbols", 120)?;
     let max_references = parse_usize_option(&map, "max-references", 120)?;

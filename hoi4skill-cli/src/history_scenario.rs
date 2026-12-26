@@ -1,7 +1,7 @@
 use crate::*;
 mod reports;
 
-pub(crate) fn cmd_history_scenario_plan(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_history_scenario_plan(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let text = history_plan_input_text(&map)?;
     let game_root = normalize_path(&require_value(&map, "game-root")?)?;
@@ -158,15 +158,15 @@ pub(crate) fn cmd_history_scenario_plan(args: &[String]) -> Result<(), String> {
     });
     write_or_print(&json, value(&map, "output"))?;
     if map.flags.contains("require-passed") && !ok {
-        return Err(blockers.join("; "));
+        return Err(EngineError::Analysis(blockers.join("; ")));
     }
     Ok(())
 }
 
-pub(crate) fn cmd_history_scenario_apply(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_history_scenario_apply(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let input = normalize_path(&require_value(&map, "input")?)?;
-    let plan = read_utf8_lossy(&input)?;
+    let plan = try_read_utf8_lossy(&input)?;
     let mod_root = normalize_path(&require_value(&map, "mod-root")?)?;
     let target_root = resolve_mod_root(&mod_root)?.root;
     let output_dir = value(&map, "output-dir")
@@ -282,12 +282,12 @@ pub(crate) fn cmd_history_scenario_apply(args: &[String]) -> Result<(), String> 
     );
     write_or_print(&report, value(&map, "output"))?;
     if !ok {
-        return Err(blockers.join("; "));
+        return Err(EngineError::Analysis(blockers.join("; ")));
     }
     Ok(())
 }
 
-pub(crate) fn cmd_history_transaction_plan(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_history_transaction_plan(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let text = history_plan_input_text(&map)?;
     let game_root = normalize_path(&require_value(&map, "game-root")?)?;
@@ -416,15 +416,15 @@ pub(crate) fn cmd_history_transaction_plan(args: &[String]) -> Result<(), String
     });
     write_or_print(&json, value(&map, "output"))?;
     if map.flags.contains("require-passed") && !ok {
-        return Err(blockers.join("; "));
+        return Err(EngineError::Analysis(blockers.join("; ")));
     }
     Ok(())
 }
 
-pub(crate) fn cmd_history_transaction_audit(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_history_transaction_audit(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let input = normalize_path(&require_value(&map, "input")?)?;
-    let plan = read_utf8_lossy(&input)?;
+    let plan = try_read_utf8_lossy(&input)?;
     let mut blockers = Vec::new();
     if !plan.contains("\"schema\": \"hoi4skill.history_transaction_plan.v1\"") {
         blockers.push("input is not a history-transaction-plan report".to_string());
@@ -457,19 +457,19 @@ pub(crate) fn cmd_history_transaction_audit(args: &[String]) -> Result<(), Strin
     }) + "\n";
     write_or_print(&json, value(&map, "output"))?;
     if map.flags.contains("require-passed") && !ok {
-        return Err(blockers.join("; "));
+        return Err(EngineError::Analysis(blockers.join("; ")));
     }
     Ok(())
 }
 
-pub(crate) fn cmd_history_startdate_gate(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_history_startdate_gate(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let input = normalize_path(&require_value(&map, "input")?)?;
-    let plan = read_utf8_lossy(&input)?;
+    let plan = try_read_utf8_lossy(&input)?;
     let taxonomy_text = value(&map, "taxonomy")
         .map(normalize_path)
         .transpose()?
-        .map(|path| read_utf8_lossy(&path).map(|text| (path, text)))
+        .map(|path| try_read_utf8_lossy(&path).map(|text| (path, text)))
         .transpose()?;
     let mut blockers = Vec::new();
     if !plan.contains("\"schema\": \"hoi4skill.history_transaction_plan.v1\"") {
@@ -547,22 +547,22 @@ pub(crate) fn cmd_history_startdate_gate(args: &[String]) -> Result<(), String> 
     }) + "\n";
     write_or_print(&json, value(&map, "output"))?;
     if map.flags.contains("require-passed") && !ok {
-        return Err(blockers.join("; "));
+        return Err(EngineError::Analysis(blockers.join("; ")));
     }
     Ok(())
 }
 
-pub(crate) fn cmd_startdate_closure_plan(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_startdate_closure_plan(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let input = normalize_path(&require_value(&map, "input")?)?;
-    let plan = read_utf8_lossy(&input)?;
+    let plan = try_read_utf8_lossy(&input)?;
     let reports = repeated_values(&map, "report")
         .into_iter()
         .map(normalize_path)
         .collect::<Result<Vec<_>, _>>()?;
     let mut report_texts = Vec::new();
     for report in &reports {
-        report_texts.push((report.clone(), read_utf8_lossy(report)?));
+        report_texts.push((report.clone(), try_read_utf8_lossy(report)?));
     }
 
     let mut blockers = Vec::new();
@@ -642,15 +642,15 @@ pub(crate) fn cmd_startdate_closure_plan(args: &[String]) -> Result<(), String> 
     );
     write_or_print(&json, value(&map, "output"))?;
     if map.flags.contains("require-passed") && !ok {
-        return Err(blockers.join("; "));
+        return Err(EngineError::Analysis(blockers.join("; ")));
     }
     Ok(())
 }
 
-pub(crate) fn cmd_history_transaction_apply(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_history_transaction_apply(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let input = normalize_path(&require_value(&map, "input")?)?;
-    let plan = read_utf8_lossy(&input)?;
+    let plan = try_read_utf8_lossy(&input)?;
     let mod_root = normalize_path(&require_value(&map, "mod-root")?)?;
     let target_root = resolve_mod_root(&mod_root)?.root;
     let output_dir = value(&map, "output-dir")
@@ -750,7 +750,7 @@ pub(crate) fn cmd_history_transaction_apply(args: &[String]) -> Result<(), Strin
     );
     write_or_print(&report, value(&map, "output"))?;
     if !ok {
-        return Err(blockers.join("; "));
+        return Err(EngineError::Analysis(blockers.join("; ")));
     }
     Ok(())
 }

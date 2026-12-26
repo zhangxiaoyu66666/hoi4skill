@@ -427,7 +427,8 @@ fn large_mod_production_gate_splits_semiauto_and_release_readiness() {
         "--output".to_string(),
         bad_ingest_output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     let bad_ingest = read_utf8_lossy(&bad_ingest_output).unwrap();
     assert!(err.contains("semiauto_ready=false"));
     assert!(bad_ingest.contains("\"lane_isolation_ok\": false"));
@@ -460,7 +461,8 @@ fn large_mod_production_gate_splits_semiauto_and_release_readiness() {
         "--output".to_string(),
         undercovered_output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     let undercovered = read_utf8_lossy(&undercovered_output).unwrap();
     assert!(err.contains("semiauto_ready=false"));
     assert!(undercovered.contains("\"coverage_ok\": false"));
@@ -489,7 +491,8 @@ fn large_mod_production_gate_splits_semiauto_and_release_readiness() {
         "--output".to_string(),
         stale_scope_output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     let stale_scope = read_utf8_lossy(&stale_scope_output).unwrap();
     assert!(err.contains("semiauto_ready=false"));
     assert!(stale_scope.contains("\"scope_ok\": false"));
@@ -526,7 +529,8 @@ fn large_mod_production_gate_splits_semiauto_and_release_readiness() {
         "--output".to_string(),
         missing_context_output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     let missing_context = read_utf8_lossy(&missing_context_output).unwrap();
     assert!(err.contains("semiauto_ready=false"));
     assert!(missing_context.contains("\"package_context_ok\": false"));
@@ -554,7 +558,8 @@ fn large_mod_production_gate_splits_semiauto_and_release_readiness() {
         "--output".to_string(),
         stale_context_output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     let stale_context = read_utf8_lossy(&stale_context_output).unwrap();
     assert!(err.contains("semiauto_ready=false"));
     assert!(stale_context.contains("\"package_context_ok\": false"));
@@ -592,7 +597,8 @@ fn large_mod_production_gate_splits_semiauto_and_release_readiness() {
         "--output".to_string(),
         bad_context_output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     let bad_context = read_utf8_lossy(&bad_context_output).unwrap();
     assert!(err.contains("semiauto_ready=false"));
     assert!(bad_context.contains("\"id\": \"ai_context_contract\""));
@@ -640,7 +646,8 @@ fn large_mod_production_gate_splits_semiauto_and_release_readiness() {
         "--output".to_string(),
         undercovered_ownership_output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     let undercovered_ownership = read_utf8_lossy(&undercovered_ownership_output).unwrap();
     assert!(err.contains("semiauto_ready=false"));
     assert!(undercovered_ownership.contains("ownership_package_coverage"));
@@ -679,7 +686,8 @@ fn large_mod_production_gate_splits_semiauto_and_release_readiness() {
         "--output".to_string(),
         bad_dependency_output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     let bad_dependency = read_utf8_lossy(&bad_dependency_output).unwrap();
     assert!(err.contains("semiauto_ready=false"));
     assert!(bad_dependency.contains("\"id\": \"dependency_graph\""));
@@ -728,7 +736,8 @@ fn large_mod_production_gate_splits_semiauto_and_release_readiness() {
         "--output".to_string(),
         missing_text_output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     let missing_text = read_utf8_lossy(&missing_text_output).unwrap();
     assert!(err.contains("semiauto_ready=false"));
     assert!(missing_text.contains("\"id\": \"text_alignment\""));
@@ -777,7 +786,8 @@ fn large_mod_production_gate_splits_semiauto_and_release_readiness() {
         "--output".to_string(),
         bad_loc_output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     let bad_loc = read_utf8_lossy(&bad_loc_output).unwrap();
     assert!(err.contains("semiauto_ready=false"));
     assert!(bad_loc.contains("\"id\": \"localisation_audit\""));
@@ -812,7 +822,8 @@ fn large_mod_production_gate_splits_semiauto_and_release_readiness() {
         "--output".to_string(),
         bad_token_output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     let bad_token = read_utf8_lossy(&bad_token_output).unwrap();
     assert!(err.contains("semiauto_ready=false"));
     assert!(bad_token.contains("\"localisation_token_check_ok\": false"));
@@ -841,7 +852,8 @@ fn large_mod_production_gate_splits_semiauto_and_release_readiness() {
         "--output".to_string(),
         bad_placeholder_output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     let bad_placeholder = read_utf8_lossy(&bad_placeholder_output).unwrap();
     assert!(err.contains("semiauto_ready=false"));
     assert!(bad_placeholder.contains("\"placeholder_plan_ok\": false"));
@@ -875,7 +887,8 @@ fn large_mod_production_gate_splits_semiauto_and_release_readiness() {
         "--output".to_string(),
         bad_gfx_output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     let bad_gfx = read_utf8_lossy(&bad_gfx_output).unwrap();
     assert!(err.contains("semiauto_ready=false"));
     assert!(bad_gfx.contains("\"id\": \"gfx_audit\""));
@@ -912,7 +925,8 @@ fn large_mod_production_gate_splits_semiauto_and_release_readiness() {
         "--output".to_string(),
         bad_logic_output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     let bad_logic = read_utf8_lossy(&bad_logic_output).unwrap();
     assert!(err.contains("semiauto_ready=false"));
     assert!(bad_logic.contains("\"id\": \"logic_audit\""));
@@ -952,7 +966,8 @@ fn large_mod_production_gate_splits_semiauto_and_release_readiness() {
         "--output".to_string(),
         unapplied_repair_output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     let unapplied_repair = read_utf8_lossy(&unapplied_repair_output).unwrap();
     assert!(err.contains("semiauto_ready=false"));
     assert!(unapplied_repair.contains("\"repair_apply_ok\": false"));
@@ -997,7 +1012,8 @@ fn large_mod_production_gate_splits_semiauto_and_release_readiness() {
         "--output".to_string(),
         blocked_output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     let blocked = read_utf8_lossy(&blocked_output).unwrap();
     fs::remove_dir_all(&root).unwrap();
 
@@ -1653,7 +1669,10 @@ fn work_package_claim_records_assignee_and_blocks_dependency_violations() {
         claim_output.to_string_lossy().to_string(),
     ]);
     assert!(duplicate.is_err());
-    assert!(duplicate.unwrap_err().contains("claim already exists"));
+    assert!(duplicate
+        .unwrap_err()
+        .to_string()
+        .contains("claim already exists"));
 
     let blocked = cmd_work_package_claim(&[
         "--mod-root".to_string(),
@@ -1670,6 +1689,7 @@ fn work_package_claim_records_assignee_and_blocks_dependency_violations() {
     assert!(blocked.is_err());
     assert!(blocked
         .unwrap_err()
+        .to_string()
         .contains("blocked by dependencies: country_rus"));
 }
 
@@ -1752,7 +1772,10 @@ fn work_package_release_claim_archives_active_claim_and_reopens_package() {
         "codex-a".to_string(),
     ]);
     assert!(missing_reason.is_err());
-    assert!(missing_reason.unwrap_err().contains("missing --reason"));
+    assert!(missing_reason
+        .unwrap_err()
+        .to_string()
+        .contains("missing --reason"));
 
     let release_args = [
         "--mod-root".to_string(),
@@ -1771,7 +1794,9 @@ fn work_package_release_claim_archives_active_claim_and_reopens_package() {
     claim["package"]["id"] = serde_json::json!("different_package");
     claim["evidence"] = serde_json::json!({"id":"country_rus"});
     fs::write(&active_claim, json::report_json(&claim)).unwrap();
-    let mismatch = cmd_work_package_release_claim(&release_args).unwrap_err();
+    let mismatch = cmd_work_package_release_claim(&release_args)
+        .unwrap_err()
+        .to_string();
     assert!(mismatch.contains("does not belong to package"));
     assert!(active_claim.exists() && !release_output.exists());
     claim["package"]["id"] = serde_json::json!("country_rus");
@@ -3214,6 +3239,7 @@ fn work_package_playtest_report_writes_gate_compatible_json() {
     assert!(contradictory.is_err());
     assert!(contradictory
         .unwrap_err()
+        .to_string()
         .contains("--finding requires --result needs_review"));
 
     cmd_large_mod_playtest_gate(&[
@@ -3336,6 +3362,7 @@ fn generate_work_package_dry_run_outputs_safe_execution_plan() {
     assert!(blocked.is_err());
     assert!(blocked
         .unwrap_err()
+        .to_string()
         .contains("generate-work-package is dry-run only"));
 
     cmd_generate_work_package(&[
@@ -3570,7 +3597,7 @@ fn run_work_package_execute_writes_repair_bundle_when_blocked() {
         output_dir.to_string_lossy().to_string(),
         "--execute".to_string(),
     ]);
-    let err = result.unwrap_err();
+    let err = result.unwrap_err().to_string();
     assert!(err.contains("work package run failed"));
     assert!(err.contains("repair_bundle_country_rus"));
 
@@ -4000,7 +4027,8 @@ fn p62_author_compiler_plan_splits_mixed_request_into_lanes() {
         "completion_reward = { add_political_power = 50 }".to_string(),
         "--require-passed".to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     fs::remove_dir_all(&root).unwrap();
 
     assert!(json.contains("\"schema\": \"hoi4skill.author_compiler_plan.v1\""));
@@ -4120,7 +4148,8 @@ fn p63_stale_plan_gate_blocks_changed_knowledge_and_missing_changed_files() {
         stale_kb.to_string_lossy().to_string(),
         "--require-passed".to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     let no_files = root.join("no_files.json");
     fs::write(&no_files, "{\"schema\":\"x\"}").unwrap();
     let no_files_err = cmd_stale_plan_gate(&[
@@ -4130,7 +4159,8 @@ fn p63_stale_plan_gate_blocks_changed_knowledge_and_missing_changed_files() {
         clean_kb.to_string_lossy().to_string(),
         "--require-passed".to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     cmd_core_capability_audit(&[
         "--phase".to_string(),
         "P63".to_string(),
@@ -4293,7 +4323,8 @@ fn p65_writer_readiness_gate_requires_registered_writer_policy_and_apply_flags()
         "--atomic".to_string(),
         "--require-passed".to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     cmd_writer_readiness_gate(&[
         "--input".to_string(),
         review_plan.to_string_lossy().to_string(),
@@ -4361,7 +4392,8 @@ fn p66_history_startdate_gate_requires_transaction_and_unit_taxonomy() {
         plan.to_string_lossy().to_string(),
         "--require-passed".to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     cmd_core_capability_audit(&[
         "--phase".to_string(),
         "P66".to_string(),
@@ -4425,7 +4457,8 @@ fn common_coverage_audit_reports_actual_common_dirs_and_blocks_uncovered_target_
         target.to_string_lossy().to_string(),
         "--require-passed".to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     let p16 = root.join("p16.json");
     cmd_core_capability_audit(&[
         "--phase".to_string(),
@@ -4562,7 +4595,8 @@ fn on_action_insert_plan_requires_registered_on_action_and_event() {
         "chi.404".to_string(),
         "--require-passed".to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
 
     let json = read_utf8_lossy(&report).unwrap();
     fs::remove_dir_all(&root).unwrap();
@@ -4616,7 +4650,8 @@ fn common_definition_plan_blocks_duplicates_and_plans_new_common_symbols() {
         "CHI_old_friend".to_string(),
         "--require-passed".to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
 
     let json = read_utf8_lossy(&ready).unwrap();
     let p17_json = read_utf8_lossy(&p17).unwrap();
@@ -5193,14 +5228,16 @@ fn p18_system_pack_plan_outputs_graph_and_apply_writes_transactional_skeletons()
         "CHI_missing_focus".to_string(),
         "--require-passed".to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     let apply_gate_err = cmd_system_pack_apply(&[
         "--input".to_string(),
         plan.to_string_lossy().to_string(),
         "--output".to_string(),
         apply.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     cmd_system_pack_apply(&[
         "--input".to_string(),
         plan.to_string_lossy().to_string(),
@@ -5218,7 +5255,8 @@ fn p18_system_pack_plan_outputs_graph_and_apply_writes_transactional_skeletons()
         "--final-check".to_string(),
         "--require-passed".to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     cmd_core_capability_audit(&[
         "--phase".to_string(),
         "P18".to_string(),
@@ -5311,7 +5349,8 @@ fn p19_country_setup_plan_requires_explicit_authorization_and_checks_collisions(
         "ABC".to_string(),
         "--require-passed".to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     cmd_country_setup_plan(&[
         "--mod-root".to_string(),
         target.to_string_lossy().to_string(),
@@ -5346,7 +5385,8 @@ fn p19_country_setup_plan_requires_explicit_authorization_and_checks_collisions(
         "123".to_string(),
         "--require-passed".to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     cmd_country_setup_plan(&[
         "--mod-root".to_string(),
         target.to_string_lossy().to_string(),
@@ -5367,7 +5407,8 @@ fn p19_country_setup_plan_requires_explicit_authorization_and_checks_collisions(
         "--final-check".to_string(),
         "--require-passed".to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     let collision = cmd_country_setup_plan(&[
         "--mod-root".to_string(),
         target.to_string_lossy().to_string(),
@@ -5378,7 +5419,8 @@ fn p19_country_setup_plan_requires_explicit_authorization_and_checks_collisions(
         "--create-new-tag".to_string(),
         "--require-passed".to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     cmd_core_capability_audit(&[
         "--phase".to_string(),
         "P19".to_string(),
@@ -5530,7 +5572,8 @@ fn p20_ai_behavior_audit_validates_refs_routes_and_ai_chance() {
         "CHI_ai".to_string(),
         "--require-passed".to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     let missing = cmd_ai_behavior_audit(&[
         "--game-root".to_string(),
         game.to_string_lossy().to_string(),
@@ -5544,7 +5587,8 @@ fn p20_ai_behavior_audit_validates_refs_routes_and_ai_chance() {
         "CHI_a".to_string(),
         "--require-passed".to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     cmd_core_capability_audit(&[
         "--phase".to_string(),
         "P20".to_string(),
@@ -5656,7 +5700,8 @@ fn p21_ui_cosmetic_common_plan_checks_assets_sprites_and_template_todos() {
         "--final-check".to_string(),
         "--require-passed".to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     let missing = cmd_ui_cosmetic_common_plan(&[
         "--mod-root".to_string(),
         target.to_string_lossy().to_string(),
@@ -5670,7 +5715,8 @@ fn p21_ui_cosmetic_common_plan_checks_assets_sprites_and_template_todos() {
         "GFX_missing_bg".to_string(),
         "--require-passed".to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     let no_template = root.join("no_template.json");
     cmd_ui_cosmetic_common_plan(&[
         "--mod-root".to_string(),
@@ -5688,7 +5734,8 @@ fn p21_ui_cosmetic_common_plan_checks_assets_sprites_and_template_todos() {
         "--final-check".to_string(),
         "--require-passed".to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     cmd_core_capability_audit(&[
         "--phase".to_string(),
         "P21".to_string(),
@@ -5912,7 +5959,7 @@ fn p34_generic_ai_output_insurance_reports_unknown_scope_and_container_errors() 
         markdown.to_string_lossy().to_string(),
         "--require-passed".to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err().to_string();
 
     let json = read_utf8_lossy(&output).unwrap();
     let md = read_utf8_lossy(&markdown).unwrap();
@@ -5988,7 +6035,8 @@ fn p2_safety_gates_reject_unregistered_symbols_and_wrong_scope() {
         "political_p_gain".to_string(),
         "--require-passed".to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     assert!(bad_symbol.contains("unregistered modifier"));
 
     let symbol_report = root.join("symbol_report.json");
@@ -6014,7 +6062,8 @@ fn p2_safety_gates_reject_unregistered_symbols_and_wrong_scope() {
         "is_fake_trigger".to_string(),
         "--require-passed".to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     assert!(bad_condition.contains("not registered HOI4 triggers"));
 
     let bad_scope = cmd_scope_compat_audit(&[
@@ -6026,7 +6075,8 @@ fn p2_safety_gates_reject_unregistered_symbols_and_wrong_scope() {
         "national_spirit".to_string(),
         "--require-passed".to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     assert!(bad_scope.contains("not safe in `national_spirit`"));
 
     let iterator_report = root.join("iterator_plan.json");
@@ -6159,7 +6209,8 @@ fn p11_diplomacy_wargoal_and_ai_strategy_plans_validate_symbols() {
         "fake_wargoal_effect".to_string(),
         "--require-passed".to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     let bad_wargoal = cmd_war_goal_plan(&[
         "--game-root".to_string(),
         game_root.to_string_lossy().to_string(),
@@ -6169,7 +6220,8 @@ fn p11_diplomacy_wargoal_and_ai_strategy_plans_validate_symbols() {
         "fake_wargoal".to_string(),
         "--require-passed".to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
 
     let diplomacy_json = read_utf8_lossy(&diplomacy).unwrap();
     let iterator_json = read_utf8_lossy(&iterator).unwrap();
@@ -6253,7 +6305,8 @@ fn p3_transaction_registers_content_and_assembles_verified_national_spirit() {
         "0.05".to_string(),
         "--require-passed".to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
 
     let transaction_json = read_utf8_lossy(&transaction).unwrap();
     let registry_json = read_utf8_lossy(&registry).unwrap();
@@ -6358,7 +6411,8 @@ fn p51_mod_transaction_blocks_raw_clausewitz_and_apply_without_final_check() {
         "--output".to_string(),
         plan.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     assert!(err.contains("raw Clausewitz block detected"));
     fs::write(
         &plan,
@@ -6371,7 +6425,8 @@ fn p51_mod_transaction_blocks_raw_clausewitz_and_apply_without_final_check() {
         "--execute".to_string(),
         "--require-passed".to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     fs::remove_dir_all(&root).unwrap();
     assert!(apply_err.contains("requires --final-check"));
 }
@@ -6408,7 +6463,8 @@ fn p71_mod_transaction_bus_requires_atomic_and_reports_phase_capability() {
         "--final-check".to_string(),
         "--require-passed".to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     cmd_core_capability_audit(&[
         "--phase".to_string(),
         "P71".to_string(),
@@ -6524,7 +6580,8 @@ fn p105_event_chain_author_plan_blocks_missing_followups_and_registers_phase() {
         "事件：开局党政会议\n选项A：推动整风\n后续事件A：不存在的会议".to_string(),
         "--require-passed".to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     cmd_core_capability_audit(&[
         "--phase".to_string(),
         "P105".to_string(),
@@ -6614,7 +6671,8 @@ fn p106_startdate_closure_plan_aggregates_history_oob_bookmark_and_stockpile() {
         "--require-bookmark".to_string(),
         "--require-passed".to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     cmd_core_capability_audit(&[
         "--phase".to_string(),
         "P106".to_string(),
@@ -6695,7 +6753,8 @@ fn p107_asset_import_plan_routes_flags_icons_and_blocks_bad_formats() {
         bad.to_string_lossy().to_string(),
         "--require-passed".to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     cmd_core_capability_audit(&[
         "--phase".to_string(),
         "P107".to_string(),
@@ -6838,7 +6897,8 @@ fn p72_runtime_evidence_gate_aggregates_lane_specific_runtime_reports() {
         regression.to_string_lossy().to_string(),
         "--require-passed".to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     fs::write(&route, "{\n  \"schema\": \"hoi4skill.route_guide.v1\",\n  \"ok\": true,\n  \"status\": \"route_ready\"\n}\n").unwrap();
     fs::write(&map_runtime, "{\n  \"schema\": \"hoi4skill.map_runtime_gate.v1\",\n  \"ok\": true,\n  \"status\": \"map_runtime_gate_ready\"\n}\n").unwrap();
     fs::write(&gui_runtime, "{\n  \"schema\": \"hoi4skill.gui_runtime_evidence_contract.v1\",\n  \"ok\": true,\n  \"runtime_evidence_ready\": true\n}\n").unwrap();
@@ -6983,7 +7043,8 @@ fn p109_runtime_release_gate_requires_prior_phase_and_runtime_evidence() {
         "--require-p101-p108".to_string(),
         "--require-passed".to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     fs::write(
         &phases,
         "{\"schema\":\"hoi4skill.core_capability_audit.v1\",\"ok\":true,\"phases\":[{\"id\":\"P101\",\"ready\":true},{\"id\":\"P102\",\"ready\":true},{\"id\":\"P103\",\"ready\":true},{\"id\":\"P104\",\"ready\":true},{\"id\":\"P105\",\"ready\":true},{\"id\":\"P106\",\"ready\":true},{\"id\":\"P107\",\"ready\":true},{\"id\":\"P108\",\"ready\":true}],\"all_selected_ready\":true}",
@@ -7060,7 +7121,8 @@ fn p110_export_mod_apply_requires_runtime_release_gate_and_writes_manifest() {
         "--execute".to_string(),
         "--require-passed".to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
 
     cmd_export_mod(&[
         "--mod-root".to_string(),
@@ -7385,7 +7447,8 @@ fn p52_writer_coverage_audit_reports_direct_writer_gaps_and_atomic_apply_marker(
         "--require-direct-writers".to_string(),
         "--require-passed".to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     let plan = root.join("mod_transaction.json");
     let apply = root.join("mod_transaction_apply.json");
     fs::write(
@@ -7448,7 +7511,8 @@ fn p32_author_one_shot_refuses_execute_flag() {
         "民族精神：测试 效果：稳定度 +5%".to_string(),
         "--execute".to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     assert!(err.contains("only writes a transaction plan"));
 }
 
@@ -7599,7 +7663,8 @@ fn p10_route_source_dead_event_and_blocker_audits_work() {
         "--output".to_string(),
         blockers.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
 
     let sources_json = read_utf8_lossy(&sources).unwrap();
     let on_actions_json = read_utf8_lossy(&on_actions).unwrap();
@@ -7843,7 +7908,8 @@ fn p12_history_oob_tech_equipment_plans_validate_indexed_ids() {
         "123".to_string(),
         "--require-passed".to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     let bad_equipment = cmd_tech_equipment_plan(&[
         "--game-root".to_string(),
         game_root.to_string_lossy().to_string(),
@@ -7853,7 +7919,8 @@ fn p12_history_oob_tech_equipment_plans_validate_indexed_ids() {
         "fake_equipment".to_string(),
         "--require-passed".to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
 
     let state_json = read_utf8_lossy(&state_plan).unwrap();
     let oob_json = read_utf8_lossy(&oob).unwrap();
@@ -8010,7 +8077,8 @@ fn p94_map_transaction_gate_unifies_risk_reports_and_blocks_ungated_topology() {
         topology.to_string_lossy().to_string(),
         "--require-passed".to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     cmd_core_capability_audit(&[
         "--phase".to_string(),
         "P94".to_string(),
@@ -8337,7 +8405,8 @@ fn state_transaction_text_blocks_unknown_localised_state_or_resource() {
         "火星省添加500秘银".to_string(),
         "--require-passed".to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     fs::remove_dir_all(&root).unwrap();
     assert!(err.contains("state name"));
     assert!(err.contains("resource"));
@@ -8389,7 +8458,8 @@ fn p43_state_transaction_blocks_vp_outside_state_and_apply_without_final_check()
         "--output".to_string(),
         plan.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     assert!(err.contains("not indexed") || err.contains("not in state"));
     fs::write(
         &plan,
@@ -8402,7 +8472,8 @@ fn p43_state_transaction_blocks_vp_outside_state_and_apply_without_final_check()
         "--execute".to_string(),
         "--require-passed".to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     fs::remove_dir_all(&root).unwrap();
     assert!(apply_err.contains("requires --final-check"));
 }
@@ -8539,7 +8610,8 @@ fn p44_province_query_blocks_place_name_without_id() {
         "--output".to_string(),
         output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     let json = read_utf8_lossy(&output).unwrap();
     fs::remove_dir_all(&root).unwrap();
     assert!(err.contains("province-query has unresolved blockers"));
@@ -8651,7 +8723,8 @@ fn p45_supply_network_blocks_duplicate_supply_node_and_missing_final_check() {
         "--output".to_string(),
         plan.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     assert!(err.contains("supply-network-plan has unresolved blockers"));
     fs::write(
         &plan,
@@ -8664,7 +8737,8 @@ fn p45_supply_network_blocks_duplicate_supply_node_and_missing_final_check() {
         "--execute".to_string(),
         "--require-passed".to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     fs::remove_dir_all(&root).unwrap();
     assert!(apply_err.contains("requires --final-check"));
 }
@@ -8771,7 +8845,8 @@ fn p53_runtime_session_plan_and_runner_collect_log_evidence() {
         plan.to_string_lossy().to_string(),
         "--require-passed".to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     cmd_hoi4_runtime_session_runner(&[
         "--input".to_string(),
         plan.to_string_lossy().to_string(),
@@ -8880,7 +8955,8 @@ fn p46_strategic_region_blocks_duplicate_province_membership() {
         "--output".to_string(),
         output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     let json = read_utf8_lossy(&output).unwrap();
     fs::remove_dir_all(&root).unwrap();
     assert!(err.contains("strategic-region-plan has unresolved blockers"));
@@ -8938,7 +9014,8 @@ fn p47_map_topology_plan_requires_review_evidence_and_gate_confirmation() {
         plan.to_string_lossy().to_string(),
         "--require-passed".to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     cmd_map_topology_gate(&[
         "--input".to_string(),
         plan.to_string_lossy().to_string(),
@@ -8984,7 +9061,8 @@ fn p47_map_topology_blocks_missing_new_province_evidence() {
         "--output".to_string(),
         output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     let json = read_utf8_lossy(&output).unwrap();
     fs::remove_dir_all(&root).unwrap();
     assert!(err.contains("map-topology-plan has unresolved blockers"));
@@ -9048,7 +9126,8 @@ fn p48_map_override_risk_audit_blocks_stale_plan_changed_files() {
         "--output".to_string(),
         output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     let json = read_utf8_lossy(&output).unwrap();
     fs::remove_dir_all(&root).unwrap();
     assert!(err.contains("map-override-risk-audit has unresolved blockers"));
@@ -9077,7 +9156,8 @@ fn p49_map_runtime_gate_blocks_new_map_errors_but_ignores_baseline() {
         "--output".to_string(),
         output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     let json = read_utf8_lossy(&output).unwrap();
     fs::remove_dir_all(&root).unwrap();
     assert!(err.contains("map-runtime-gate has unresolved blockers"));
@@ -9104,7 +9184,8 @@ fn p50_map_release_gate_requires_runtime_and_accepts_ok_reports() {
         audit.to_string_lossy().to_string(),
         "--require-passed".to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     fs::write(
         &runtime,
         "{\n  \"schema\": \"hoi4skill.map_runtime_gate.v1\",\n  \"ok\": true,\n  \"status\": \"map_runtime_gate_ready\"\n}\n",
@@ -9274,7 +9355,7 @@ fn p23_history_scenario_plan_blocks_unverified_leader_and_state() {
         "王明".to_string(),
         "--require-passed".to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err().to_string();
     fs::remove_dir_all(&root).unwrap();
 
     assert!(err.contains("requested state is not verified"));
@@ -9412,7 +9493,8 @@ fn p23_history_scenario_apply_requires_execute_and_final_check() {
         mod_root.to_string_lossy().to_string(),
         "--require-passed".to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     assert!(!mod_root.join(".hoi4skill").exists());
     fs::remove_dir_all(&root).unwrap();
 
@@ -9597,7 +9679,8 @@ fn p27_history_transaction_blocks_missing_components() {
         "王明".to_string(),
         "--require-passed".to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     fs::remove_dir_all(&root).unwrap();
 
     assert!(err.contains("state_history component missing verified state"));
@@ -9661,7 +9744,8 @@ fn p28_ambiguity_gate_requires_user_answers_for_icons_flags_and_aliases() {
         "--output".to_string(),
         report.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     assert!(err.contains("Flag placeholder"));
     assert!(err.contains("中华人民共和国领导人"));
 
@@ -9719,7 +9803,8 @@ fn p28_ambiguity_answer_blocks_missing_question_id() {
         answers.to_string_lossy().to_string(),
         "--require-passed".to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     fs::remove_dir_all(&root).unwrap();
 
     assert!(err.contains("leader_prc"));
@@ -9920,7 +10005,8 @@ fn p29_parent_compat_blocks_unknown_custom_unit_class() {
         "创建刀斧少女师".to_string(),
         "--require-passed".to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     fs::remove_dir_all(&root).unwrap();
 
     assert!(err.contains("unknown class"));
@@ -10350,7 +10436,8 @@ fn p23_oob_relocation_blocks_unindexed_regiments_before_write() {
         "fake_tank=16".to_string(),
         "--require-passed".to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     let oob =
         read_utf8_lossy(&mod_root.join("history").join("units").join("PRC_1936.txt")).unwrap();
     fs::remove_dir_all(&root).unwrap();

@@ -1,7 +1,7 @@
 use super::*;
 mod reports;
 
-pub(crate) fn cmd_plan_large_mod(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_plan_large_mod(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let source = large_mod_source_text(&map)?;
     let name = value(&map, "name")
@@ -15,11 +15,14 @@ pub(crate) fn cmd_plan_large_mod(args: &[String]) -> Result<(), String> {
     write_or_print(&blueprint.to_yaml(), value(&map, "output"))
 }
 
-pub(crate) fn cmd_adopt_large_mod(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_adopt_large_mod(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let mod_root = normalize_path(&require_value(&map, "mod-root")?)?;
     if !mod_root.is_dir() {
-        return Err(format!("mod root does not exist: {}", mod_root.display()));
+        return Err(EngineError::Analysis(format!(
+            "mod root does not exist: {}",
+            mod_root.display()
+        )));
     }
     let force = map.flags.contains("force");
     let max_countries = value(&map, "max-countries")
@@ -125,7 +128,7 @@ pub(crate) fn cmd_adopt_large_mod(args: &[String]) -> Result<(), String> {
     write_or_print(&report, Some(&output))
 }
 
-pub(crate) fn cmd_init_large_mod(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_init_large_mod(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let blueprint_path = normalize_path(&require_value(&map, "blueprint")?)?;
     let output = normalize_path(&require_value(&map, "output")?)?;
@@ -183,7 +186,7 @@ pub(crate) fn cmd_init_large_mod(args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
-pub(crate) fn cmd_split_work_packages(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_split_work_packages(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let blueprint_path = normalize_path(&require_value(&map, "blueprint")?)?;
     let blueprint = read_large_mod_blueprint(&blueprint_path)?;
@@ -227,12 +230,12 @@ pub(crate) fn cmd_split_work_packages(args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
-pub(crate) fn cmd_generate_work_package(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_generate_work_package(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     if !map.flags.contains("dry-run") {
-        return Err(
+        return Err(EngineError::Analysis(
             "generate-work-package is dry-run only in this version; pass --dry-run".to_string(),
-        );
+        ));
     }
     let package_id = require_value(&map, "package")?;
     let mod_root = if let Some(root) = value(&map, "mod-root") {
@@ -261,7 +264,7 @@ pub(crate) fn cmd_generate_work_package(args: &[String]) -> Result<(), String> {
     write_or_print(&json, value(&map, "output"))
 }
 
-pub(crate) fn cmd_run_work_package(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_run_work_package(args: &[String]) -> EngineResult<()> {
     let mut map = parse_args(args);
     let require_game_root = map.flags.contains("execute") || map.flags.contains("auto-game-root");
     ensure_large_mod_game_root_value(&mut map, require_game_root, "run-work-package")?;
@@ -331,14 +334,14 @@ pub(crate) fn cmd_run_work_package(args: &[String]) -> Result<(), String> {
         fs::write(&execution_path, &execution.report)
             .map_err(|e| format!("write {}: {e}", execution_path.display()))?;
         if !execution.ok && !map.flags.contains("allow-failure") {
-            return Err(format!(
+            return Err(EngineError::Analysis(format!(
                 "work package run failed; repair bundle: {}",
                 execution
                     .repair_bundle
                     .as_ref()
                     .map(|path| path.display().to_string())
                     .unwrap_or_else(|| "not generated".to_string())
-            ));
+            )));
         }
     }
 
@@ -350,7 +353,7 @@ pub(crate) fn cmd_run_work_package(args: &[String]) -> Result<(), String> {
     }
 }
 
-pub(crate) fn cmd_run_work_packages(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_run_work_packages(args: &[String]) -> EngineResult<()> {
     let mut map = parse_args(args);
     let execute = map.flags.contains("execute");
     let require_game_root = execute || map.flags.contains("auto-game-root");
@@ -362,7 +365,9 @@ pub(crate) fn cmd_run_work_packages(args: &[String]) -> Result<(), String> {
     if let Some(package) = value(&map, "package") {
         packages.retain(|candidate| candidate.id == package);
         if packages.is_empty() {
-            return Err(format!("unknown package `{package}`"));
+            return Err(EngineError::Analysis(format!(
+                "unknown package `{package}`"
+            )));
         }
     }
     packages.sort_by(|left, right| {
@@ -460,7 +465,7 @@ pub(crate) fn cmd_run_work_packages(args: &[String]) -> Result<(), String> {
                     &state,
                     "failed",
                     Some(&command),
-                    Some(&err),
+                    Some(&report_message(&err)),
                     &mod_root,
                 ));
                 if !map.flags.contains("continue-on-error") && !map.flags.contains("allow-failure")
@@ -478,10 +483,10 @@ pub(crate) fn cmd_run_work_packages(args: &[String]) -> Result<(), String> {
                         &entries,
                     );
                     write_run_work_packages_manifest(&map, &mod_root, &json)?;
-                    return Err(format!(
+                    return Err(EngineError::Analysis(format!(
                         "run-work-packages stopped after package `{}` failed: {err}",
                         package.id
-                    ));
+                    )));
                 }
             }
         }
@@ -505,9 +510,9 @@ pub(super) fn ensure_large_mod_game_root_value(
     map: &mut ArgMap,
     required: bool,
     command: &str,
-) -> Result<Option<PathBuf>, String> {
+) -> EngineResult<Option<PathBuf>> {
     if let Some(path) = value(map, "game-root") {
-        return normalize_path(path).map(Some).map_err(String::from);
+        return normalize_path(path).map(Some);
     }
     if let Some(path) = value(map, "hoi4-path") {
         let root = normalize_path(path)?;
@@ -532,7 +537,7 @@ pub(super) fn insert_argmap_value(map: &mut ArgMap, key: &str, value: String) {
         .push(value);
 }
 
-pub(crate) fn cmd_ingest_work_package_request(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_ingest_work_package_request(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let package_id = require_value(&map, "package")?;
     let mod_root = normalize_path(&require_value(&map, "mod-root")?)?;
@@ -596,7 +601,7 @@ pub(crate) fn cmd_ingest_work_package_request(args: &[String]) -> Result<(), Str
     write_or_print(&report, Some(&output))
 }
 
-pub(crate) fn cmd_author_work_package(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_author_work_package(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let package_id = require_value(&map, "package")?;
     let mod_root = normalize_path(&require_value(&map, "mod-root")?)?;
@@ -671,7 +676,7 @@ pub(crate) fn cmd_author_work_package(args: &[String]) -> Result<(), String> {
     cmd_run_work_package(&run_args)?;
 
     let execution_text = if execute && execution_report.is_file() {
-        read_utf8_lossy(&execution_report).unwrap_or_default()
+        try_read_utf8_lossy(&execution_report).unwrap_or_default()
     } else {
         String::new()
     };
@@ -707,15 +712,15 @@ pub(crate) fn cmd_author_work_package(args: &[String]) -> Result<(), String> {
         });
     write_or_print(&manifest, Some(&output))?;
     if status == "failed_repair_ready" && !map.flags.contains("allow-failure") {
-        return Err(format!(
+        return Err(EngineError::Analysis(format!(
             "author-work-package failed; repair bundle: {}",
             repair_bundle.unwrap_or_else(|| "<missing>".to_string())
-        ));
+        )));
     }
     Ok(())
 }
 
-pub(crate) fn cmd_large_mod_request_template(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_large_mod_request_template(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let mod_root = normalize_path(&require_value(&map, "mod-root")?)?;
     let blueprint_path = large_mod_blueprint_path_from_args(&map, Some(&mod_root))?;
@@ -737,7 +742,9 @@ pub(crate) fn cmd_large_mod_request_template(args: &[String]) -> Result<(), Stri
         });
     }
     if packages.is_empty() {
-        return Err("large-mod-request-template selected no packages".to_string());
+        return Err(EngineError::Analysis(
+            "large-mod-request-template selected no packages".to_string(),
+        ));
     }
     let markdown = large_mod_request_template_markdown(
         &blueprint,
@@ -758,7 +765,7 @@ pub(crate) fn cmd_large_mod_request_template(args: &[String]) -> Result<(), Stri
     write_or_print(&markdown, Some(&output))
 }
 
-pub(crate) fn cmd_large_mod_authoring_gate(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_large_mod_authoring_gate(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let mod_root = normalize_path(&require_value(&map, "mod-root")?)?;
     let blueprint_path = large_mod_blueprint_path_from_args(&map, Some(&mod_root))?;
@@ -777,7 +784,7 @@ pub(crate) fn cmd_large_mod_authoring_gate(args: &[String]) -> Result<(), String
     write_or_print(&json, Some(&output))
 }
 
-pub(crate) fn cmd_large_mod_authoring_bootstrap(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_large_mod_authoring_bootstrap(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let mod_root = normalize_path(&require_value(&map, "mod-root")?)?;
     let blueprint_path = large_mod_blueprint_path_from_args(&map, Some(&mod_root))?;
@@ -797,7 +804,9 @@ pub(crate) fn cmd_large_mod_authoring_bootstrap(args: &[String]) -> Result<(), S
         all_packages.clone()
     };
     if packages.is_empty() {
-        return Err("large-mod-authoring-bootstrap selected no packages".to_string());
+        return Err(EngineError::Analysis(
+            "large-mod-authoring-bootstrap selected no packages".to_string(),
+        ));
     }
     let hoi4skill_dir = mod_root.join(".hoi4skill");
     fs::create_dir_all(&hoi4skill_dir)
@@ -850,7 +859,7 @@ pub(crate) fn cmd_large_mod_authoring_bootstrap(args: &[String]) -> Result<(), S
     write_or_print(&manifest, Some(&output))
 }
 
-pub(crate) fn cmd_large_mod_author_queue_refresh(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_large_mod_author_queue_refresh(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let mod_root = normalize_path(&require_value(&map, "mod-root")?)?;
     let blueprint_path = large_mod_blueprint_path_from_args(&map, Some(&mod_root))?;
@@ -870,7 +879,7 @@ pub(crate) fn cmd_large_mod_author_queue_refresh(args: &[String]) -> Result<(), 
     write_or_print(&json, Some(&output))
 }
 
-pub(crate) fn cmd_author_work_packages(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_author_work_packages(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let mod_root = normalize_path(&require_value(&map, "mod-root")?)?;
     let game_root = author_work_packages_game_root(&map)?;
@@ -879,11 +888,11 @@ pub(crate) fn cmd_author_work_packages(args: &[String]) -> Result<(), String> {
     let packages = split_large_mod_work_packages(&blueprint);
     let (request_path, request_source, generated_request_file, auto_dispatched) =
         author_work_packages_request_path_from_args(&map, &mod_root, &packages)?;
-    let requests = parse_author_work_packages_requests(&read_utf8_lossy(&request_path)?)?;
+    let requests = parse_author_work_packages_requests(&try_read_utf8_lossy(&request_path)?)?;
     if requests.is_empty() {
         return Err(
-            "no filled package requests found; provide --text <request> or keep `## package_id` sections and replace TODO lines with user content"
-                .to_string(),
+            EngineError::Analysis("no filled package requests found; provide --text <request> or keep `## package_id` sections and replace TODO lines with user content"
+                .to_string()),
         );
     }
     let valid_packages = packages
@@ -953,7 +962,7 @@ pub(crate) fn cmd_author_work_packages(args: &[String]) -> Result<(), String> {
         let result = cmd_author_work_package(&author_args);
         let (status, repair_bundle) = match result {
             Ok(()) => {
-                let text = read_utf8_lossy(&output).unwrap_or_default();
+                let text = try_read_utf8_lossy(&output).unwrap_or_default();
                 let status =
                     json_string_field(&text, "status").unwrap_or_else(|| "unknown".to_string());
                 let repair_bundle = json_string_field(&text, "repair_bundle");
@@ -966,7 +975,7 @@ pub(crate) fn cmd_author_work_packages(args: &[String]) -> Result<(), String> {
                     "command_failed".into(),
                     output,
                     None,
-                    Some(err),
+                    Some(err.into()),
                 ));
                 if map.flags.contains("stop-on-failure") {
                     break;
@@ -1079,20 +1088,20 @@ pub(crate) fn cmd_author_work_packages(args: &[String]) -> Result<(), String> {
         .unwrap_or_else(|| project_author_queue.display().to_string());
     write_or_print(&manifest, Some(&output))?;
     if failed_count > 0 && !map.flags.contains("allow-failure") {
-        return Err(format!(
+        return Err(EngineError::Analysis(format!(
             "author-work-packages finished with {failed_count} package(s) needing repair"
-        ));
+        )));
     }
     Ok(())
 }
 
-pub(super) fn author_work_packages_game_root(map: &ArgMap) -> Result<Option<PathBuf>, String> {
+pub(super) fn author_work_packages_game_root(map: &ArgMap) -> EngineResult<Option<PathBuf>> {
     if let Some(path) = value(map, "game-root").or_else(|| value(map, "hoi4-path")) {
-        return normalize_path(path).map(Some).map_err(String::from);
+        return normalize_path(path).map(Some);
     }
     if map.flags.contains("execute") || map.flags.contains("auto-game-root") {
         return detect_selected_hoi4_path(&[]).map(Some).ok_or_else(|| {
-            "author-work-packages execution requires --game-root <Hearts of Iron IV>; detect-hoi4-path found no valid selected path".to_string()
+            EngineError::Analysis("author-work-packages execution requires --game-root <Hearts of Iron IV>; detect-hoi4-path found no valid selected path".to_string())
         });
     }
     Ok(None)
@@ -1102,24 +1111,26 @@ pub(super) fn author_work_packages_request_path_from_args(
     map: &ArgMap,
     mod_root: &Path,
     packages: &[WorkPackage],
-) -> Result<(PathBuf, &'static str, Option<String>, bool), String> {
+) -> EngineResult<(PathBuf, &'static str, Option<String>, bool)> {
     if value(map, "input-dir").is_some()
         || repeated_values(map, "input").len() > 1
         || repeated_values(map, "request-file").len() > 1
     {
         let (sources, ignored_sources) = author_work_packages_collect_source_inputs(map)?;
         if sources.is_empty() {
-            return Err("author-work-packages found no supported files in --input-dir".to_string());
+            return Err(EngineError::Analysis(
+                "author-work-packages found no supported files in --input-dir".to_string(),
+            ));
         }
         if map.flags.contains("strict-input-sources") && !ignored_sources.is_empty() {
-            return Err(format!(
+            return Err(EngineError::Analysis(format!(
                 "author-work-packages --strict-input-sources found unsupported files: {}",
                 ignored_sources
                     .iter()
                     .map(|path| path.display().to_string())
                     .collect::<Vec<_>>()
                     .join(", ")
-            ));
+            )));
         }
         let package_override = value(map, "package");
         let mut source_entries = Vec::new();
@@ -1164,7 +1175,9 @@ pub(super) fn author_work_packages_request_path_from_args(
             ));
         }
         if merged.is_empty() {
-            return Err("author-work-packages input sources contain no readable text".to_string());
+            return Err(EngineError::Analysis(
+                "author-work-packages input sources contain no readable text".to_string(),
+            ));
         }
         let markdown = author_work_packages_requests_markdown(
             merged
@@ -1266,10 +1279,10 @@ pub(super) fn author_work_packages_request_path_from_args(
         return Ok((input_path, "input_file", None, false));
     }
     let Some(text) = value(map, "text").or_else(|| value(map, "request")) else {
-        return Err(
+        return Err(EngineError::Analysis(
             "author-work-packages requires --input <package_requests.md> or --text <user request>"
                 .to_string(),
-        );
+        ));
     };
     let package_override = value(map, "package");
     let markdown =
@@ -1292,7 +1305,7 @@ pub(super) fn author_work_packages_request_path_from_args(
 
 pub(super) fn author_work_packages_collect_source_inputs(
     map: &ArgMap,
-) -> Result<(Vec<PathBuf>, Vec<PathBuf>), String> {
+) -> EngineResult<(Vec<PathBuf>, Vec<PathBuf>)> {
     let mut sources = BTreeSet::new();
     let mut ignored = BTreeSet::new();
     for input in repeated_values(map, "input")
@@ -1309,18 +1322,18 @@ pub(super) fn author_work_packages_collect_source_inputs(
     Ok((sources.into_iter().collect(), ignored.into_iter().collect()))
 }
 
-pub(crate) fn cmd_apply_work_package_repair(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_apply_work_package_repair(args: &[String]) -> EngineResult<()> {
     let mut map = parse_args(args);
     let repair_bundle_path = normalize_path(&require_value(&map, "repair-bundle")?)?;
     let repair_text_path = normalize_path(&require_value(&map, "input")?)?;
-    let repair_bundle_text = read_utf8_lossy(&repair_bundle_path)?;
+    let repair_bundle_text = try_read_utf8_lossy(&repair_bundle_path)?;
     if json_string_field(&repair_bundle_text, "schema").as_deref()
         != Some("hoi4skill.ai_repair_bundle.v1")
     {
-        return Err(format!(
+        return Err(EngineError::Analysis(format!(
             "{} is not a hoi4skill.ai_repair_bundle.v1 file",
             repair_bundle_path.display()
-        ));
+        )));
     }
     let mod_root = value(&map, "mod-root")
         .map(normalize_path)
@@ -1349,12 +1362,12 @@ pub(crate) fn cmd_apply_work_package_repair(args: &[String]) -> Result<(), Strin
                 .join("work_package_runs")
                 .join(&package_id)
         });
-    let repair_text = read_utf8_lossy(&repair_text_path)?;
+    let repair_text = try_read_utf8_lossy(&repair_text_path)?;
     let patches = parse_work_package_repair_input_patches(&repair_text)?;
     if patches.is_empty() {
-        return Err(
+        return Err(EngineError::Analysis(
             "repair input contains no `hoi4skill-input:<kind>` fenced blocks to apply".to_string(),
-        );
+        ));
     }
     let input_dir = output_dir.join("inputs");
     fs::create_dir_all(&input_dir).map_err(|e| format!("create {}: {e}", input_dir.display()))?;
@@ -1407,7 +1420,7 @@ pub(crate) fn cmd_apply_work_package_repair(args: &[String]) -> Result<(), Strin
         cmd_run_work_package(&run_args)?;
         let execution_report_path = output_dir.join("execution_report.json");
         if execution_report_path.is_file() {
-            let execution_text = read_utf8_lossy(&execution_report_path).unwrap_or_default();
+            let execution_text = try_read_utf8_lossy(&execution_report_path).unwrap_or_default();
             if execution_text.contains("\"ok\": true") {
                 execution_status = "ok".to_string();
             } else if execution_text.contains("\"ok\": false") {
@@ -1443,15 +1456,15 @@ pub(crate) fn cmd_apply_work_package_repair(args: &[String]) -> Result<(), Strin
         });
     write_or_print(&report, Some(&output))?;
     if execution_status == "failed_repair_ready" && !map.flags.contains("allow-failure") {
-        return Err(format!(
+        return Err(EngineError::Analysis(format!(
             "apply-work-package-repair rerun failed; repair bundle: {}",
             execution_repair_bundle.unwrap_or_else(|| "<missing>".to_string())
-        ));
+        )));
     }
     Ok(())
 }
 
-pub(crate) fn cmd_large_mod_apply_repair_queue(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_large_mod_apply_repair_queue(args: &[String]) -> EngineResult<()> {
     let mut map = parse_args(args);
     let execute = map.flags.contains("execute");
     let require_game_root = execute || map.flags.contains("auto-game-root");
@@ -1463,7 +1476,9 @@ pub(crate) fn cmd_large_mod_apply_repair_queue(args: &[String]) -> Result<(), St
     if let Some(package_id) = value(&map, "package") {
         packages.retain(|package| package.id == package_id);
         if packages.is_empty() {
-            return Err(format!("unknown package `{package_id}`"));
+            return Err(EngineError::Analysis(format!(
+                "unknown package `{package_id}`"
+            )));
         }
     }
     let input_dir = value(&map, "input-dir")
@@ -1512,7 +1527,7 @@ pub(crate) fn cmd_large_mod_apply_repair_queue(args: &[String]) -> Result<(), St
             ));
             continue;
         }
-        let repair_bundle_text = read_utf8_lossy(&repair_bundle)?;
+        let repair_bundle_text = try_read_utf8_lossy(&repair_bundle)?;
         let retrieval_status = status_json_string_field(&repair_bundle_text, "retrieval_status")
             .unwrap_or_else(|| "missing".to_string());
         if !allow_unverified_context && retrieval_status != "ok" {
@@ -1575,7 +1590,7 @@ pub(crate) fn cmd_large_mod_apply_repair_queue(args: &[String]) -> Result<(), St
         let result = cmd_apply_work_package_repair(&apply_args);
         let apply_status = if repair_apply.exists() {
             status_json_string_field(
-                &read_utf8_lossy(&repair_apply).unwrap_or_default(),
+                &try_read_utf8_lossy(&repair_apply).unwrap_or_default(),
                 "status",
             )
             .unwrap_or_else(|| "unknown".to_string())
@@ -1623,7 +1638,7 @@ pub(crate) fn cmd_large_mod_apply_repair_queue(args: &[String]) -> Result<(), St
                     &repair_apply,
                     &retrieval_status,
                     execute,
-                    Some(&err),
+                    Some(&report_message(&err)),
                 ));
                 if !map.flags.contains("continue-on-error") && !allow_failure {
                     break;
@@ -1695,17 +1710,19 @@ pub(crate) fn cmd_large_mod_apply_repair_queue(args: &[String]) -> Result<(), St
         });
     write_or_print(&report, Some(&output))?;
     if map.flags.contains("require-all-applied") && status != "applied" {
-        return Err(format!("large-mod-apply-repair-queue status={status}"));
+        return Err(EngineError::Analysis(format!(
+            "large-mod-apply-repair-queue status={status}"
+        )));
     }
     if error_count > 0 && !allow_failure {
-        return Err(format!(
+        return Err(EngineError::Analysis(format!(
             "large-mod-apply-repair-queue encountered {error_count} apply errors"
-        ));
+        )));
     }
     Ok(())
 }
 
-pub(crate) fn cmd_work_package_start_brief(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_work_package_start_brief(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let package_id = require_value(&map, "package")?;
     let mod_root = if let Some(root) = value(&map, "mod-root") {
@@ -1740,7 +1757,7 @@ pub(crate) fn cmd_work_package_start_brief(args: &[String]) -> Result<(), String
     write_or_print(&markdown, value(&map, "output"))
 }
 
-pub(crate) fn cmd_work_package_start_briefs(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_work_package_start_briefs(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let mod_root = if let Some(root) = value(&map, "mod-root") {
         Some(normalize_path(root)?)
@@ -1752,7 +1769,9 @@ pub(crate) fn cmd_work_package_start_briefs(args: &[String]) -> Result<(), Strin
     } else if let Some(root) = mod_root.as_deref() {
         root.join(".hoi4skill").join("start_briefs")
     } else {
-        return Err("missing --output-dir when --mod-root is not provided".to_string());
+        return Err(EngineError::Analysis(
+            "missing --output-dir when --mod-root is not provided".to_string(),
+        ));
     };
     let blueprint_path = large_mod_blueprint_path_from_args(&map, mod_root.as_deref())?;
     let blueprint = read_large_mod_blueprint(&blueprint_path)?;
@@ -1768,7 +1787,7 @@ pub(crate) fn cmd_work_package_start_briefs(args: &[String]) -> Result<(), Strin
     write_or_print(&manifest, value(&map, "output"))
 }
 
-pub(crate) fn cmd_work_package_authoring_pack(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_work_package_authoring_pack(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let package_id = require_value(&map, "package")?;
     let mod_root = if let Some(root) = value(&map, "mod-root") {
@@ -1783,7 +1802,9 @@ pub(crate) fn cmd_work_package_authoring_pack(args: &[String]) -> Result<(), Str
             .join("authoring")
             .join(package_id.as_str())
     } else {
-        return Err("missing --output-dir when --mod-root is not provided".to_string());
+        return Err(EngineError::Analysis(
+            "missing --output-dir when --mod-root is not provided".to_string(),
+        ));
     };
     let blueprint_path = large_mod_blueprint_path_from_args(&map, mod_root.as_deref())?;
     let blueprint = read_large_mod_blueprint(&blueprint_path)?;
@@ -1813,7 +1834,7 @@ pub(crate) fn cmd_work_package_authoring_pack(args: &[String]) -> Result<(), Str
     write_or_print(&manifest, value(&map, "output"))
 }
 
-pub(crate) fn cmd_work_package_claim(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_work_package_claim(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let package_id = require_value(&map, "package")?;
     let assignee = require_value(&map, "assignee")?;
@@ -1829,7 +1850,9 @@ pub(crate) fn cmd_work_package_claim(args: &[String]) -> Result<(), String> {
             .join("claims")
             .join(format!("claim_{package_id}.json"))
     } else {
-        return Err("missing --output when --mod-root is not provided".to_string());
+        return Err(EngineError::Analysis(
+            "missing --output when --mod-root is not provided".to_string(),
+        ));
     };
     let blueprint_path = large_mod_blueprint_path_from_args(&map, mod_root.as_deref())?;
     let blueprint = read_large_mod_blueprint(&blueprint_path)?;
@@ -1859,16 +1882,16 @@ pub(crate) fn cmd_work_package_claim(args: &[String]) -> Result<(), String> {
     );
     let start_state = work_package_start_state(package, &packages, mod_root.as_deref());
     if start_state.state == "blocked_by_dependencies" && !map.flags.contains("allow-blocked") {
-        return Err(format!(
+        return Err(EngineError::Analysis(format!(
             "package `{package_id}` is blocked by dependencies: {}; pass --allow-blocked to record a blocked claim",
             start_state.blocked_by.join(", ")
-        ));
+        )));
     }
     if output.exists() && !map.flags.contains("force") {
-        return Err(format!(
+        return Err(EngineError::Analysis(format!(
             "claim already exists at {}; pass --force to replace it",
             output.display()
-        ));
+        )));
     }
     if let Some(parent) = output.parent() {
         fs::create_dir_all(parent).map_err(|e| format!("create {}: {e}", parent.display()))?;
@@ -1878,12 +1901,14 @@ pub(crate) fn cmd_work_package_claim(args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
-pub(crate) fn cmd_work_package_release_claim(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_work_package_release_claim(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let package_id = require_value(&map, "package")?;
     let reason = require_value(&map, "reason")?;
     if reason.trim().is_empty() {
-        return Err("missing non-empty --reason".to_string());
+        return Err(EngineError::Analysis(
+            "missing non-empty --reason".to_string(),
+        ));
     }
     let released_by = value(&map, "released-by")
         .map(str::to_string)
@@ -1898,7 +1923,9 @@ pub(crate) fn cmd_work_package_release_claim(args: &[String]) -> Result<(), Stri
     } else if let Some(root) = mod_root.as_deref() {
         root.join(".hoi4skill").join("claims")
     } else {
-        return Err("missing --claims-dir when --mod-root is not provided".to_string());
+        return Err(EngineError::Analysis(
+            "missing --claims-dir when --mod-root is not provided".to_string(),
+        ));
     };
     let claim_path = if let Some(claim_path) = value(&map, "claim") {
         normalize_path(claim_path)?
@@ -1906,7 +1933,10 @@ pub(crate) fn cmd_work_package_release_claim(args: &[String]) -> Result<(), Stri
         claims_dir.join(format!("claim_{package_id}.json"))
     };
     if !claim_path.exists() {
-        return Err(format!("no active claim found at {}", claim_path.display()));
+        return Err(EngineError::Analysis(format!(
+            "no active claim found at {}",
+            claim_path.display()
+        )));
     }
 
     let blueprint_path = large_mod_blueprint_path_from_args(&map, mod_root.as_deref())?;
@@ -1927,20 +1957,20 @@ pub(crate) fn cmd_work_package_release_claim(args: &[String]) -> Result<(), Stri
             )
         })?;
 
-    let claim_text = read_utf8_lossy(&claim_path)?;
+    let claim_text = try_read_utf8_lossy(&claim_path)?;
     let claim = serde_json::from_str::<reports::Claim>(&claim_text).ok();
     let Some(claim) = claim.filter(|claim| claim.schema == "hoi4skill.work_package_claim.v1")
     else {
-        return Err(format!(
+        return Err(EngineError::Analysis(format!(
             "{} is not a hoi4skill work package claim",
             claim_path.display()
-        ));
+        )));
     };
     if claim.package.as_ref().map(|item| item.id.as_str()) != Some(package_id.as_str()) {
-        return Err(format!(
+        return Err(EngineError::Analysis(format!(
             "{} does not belong to package `{package_id}`",
             claim_path.display()
-        ));
+        )));
     }
     let output = if let Some(output) = value(&map, "output") {
         normalize_path(output)?
@@ -1952,7 +1982,9 @@ pub(crate) fn cmd_work_package_release_claim(args: &[String]) -> Result<(), Stri
         claims_dir.join(format!("release_{package_id}.json"))
     };
     if output == claim_path {
-        return Err("release output must not be the active claim path".to_string());
+        return Err(EngineError::Analysis(
+            "release output must not be the active claim path".to_string(),
+        ));
     }
     let release = work_package_claim_release_json(
         &blueprint,
@@ -1966,10 +1998,10 @@ pub(crate) fn cmd_work_package_release_claim(args: &[String]) -> Result<(), Stri
         &reason,
     );
     if output.exists() && !map.flags.contains("force") {
-        return Err(format!(
+        return Err(EngineError::Analysis(format!(
             "release record already exists at {}; pass --force to replace it",
             output.display()
-        ));
+        )));
     }
     if let Some(parent) = output.parent() {
         fs::create_dir_all(parent).map_err(|e| format!("create {}: {e}", parent.display()))?;
@@ -1980,7 +2012,7 @@ pub(crate) fn cmd_work_package_release_claim(args: &[String]) -> Result<(), Stri
     Ok(())
 }
 
-pub(crate) fn cmd_work_package_claims(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_work_package_claims(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let mod_root = if let Some(root) = value(&map, "mod-root") {
         Some(normalize_path(root)?)
@@ -1992,7 +2024,9 @@ pub(crate) fn cmd_work_package_claims(args: &[String]) -> Result<(), String> {
     } else if let Some(root) = mod_root.as_deref() {
         root.join(".hoi4skill").join("claims")
     } else {
-        return Err("missing --claims-dir when --mod-root is not provided".to_string());
+        return Err(EngineError::Analysis(
+            "missing --claims-dir when --mod-root is not provided".to_string(),
+        ));
     };
     let blueprint_path = large_mod_blueprint_path_from_args(&map, mod_root.as_deref())?;
     let blueprint = read_large_mod_blueprint(&blueprint_path)?;
@@ -2007,7 +2041,7 @@ pub(crate) fn cmd_work_package_claims(args: &[String]) -> Result<(), String> {
     write_or_print(&json, value(&map, "output"))
 }
 
-pub(crate) fn cmd_work_package_dispatch_board(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_work_package_dispatch_board(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let mod_root = if let Some(root) = value(&map, "mod-root") {
         Some(normalize_path(root)?)
@@ -2019,7 +2053,9 @@ pub(crate) fn cmd_work_package_dispatch_board(args: &[String]) -> Result<(), Str
     } else if let Some(root) = mod_root.as_deref() {
         root.join(".hoi4skill").join("claims")
     } else {
-        return Err("missing --claims-dir when --mod-root is not provided".to_string());
+        return Err(EngineError::Analysis(
+            "missing --claims-dir when --mod-root is not provided".to_string(),
+        ));
     };
     let blueprint_path = large_mod_blueprint_path_from_args(&map, mod_root.as_deref())?;
     let blueprint = read_large_mod_blueprint(&blueprint_path)?;
@@ -2034,7 +2070,7 @@ pub(crate) fn cmd_work_package_dispatch_board(args: &[String]) -> Result<(), Str
     write_or_print(&markdown, value(&map, "output"))
 }
 
-pub(crate) fn cmd_asset_pack_plan(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_asset_pack_plan(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let package_id = require_value(&map, "package")?;
     let mod_root = if let Some(root) = value(&map, "mod-root") {
@@ -2064,7 +2100,7 @@ pub(crate) fn cmd_asset_pack_plan(args: &[String]) -> Result<(), String> {
     write_or_print(&markdown, value(&map, "output"))
 }
 
-pub(crate) fn cmd_work_package_status(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_work_package_status(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let mod_root = if let Some(root) = value(&map, "mod-root") {
         Some(normalize_path(root)?)
@@ -2078,7 +2114,7 @@ pub(crate) fn cmd_work_package_status(args: &[String]) -> Result<(), String> {
     if let Some(filter) = package_filter {
         packages.retain(|package| package.id == filter);
         if packages.is_empty() {
-            return Err(format!(
+            return Err(EngineError::Analysis(format!(
                 "unknown package `{}`; available packages: {}",
                 filter,
                 split_large_mod_work_packages(&blueprint)
@@ -2086,7 +2122,7 @@ pub(crate) fn cmd_work_package_status(args: &[String]) -> Result<(), String> {
                     .map(|package| package.id.as_str())
                     .collect::<Vec<_>>()
                     .join(", ")
-            ));
+            )));
         }
     }
     let reports = command_reports(mod_root.as_deref(), &map, LargeModReportScope::Status)?;
@@ -2100,7 +2136,7 @@ pub(crate) fn cmd_work_package_status(args: &[String]) -> Result<(), String> {
     write_or_print(&json, value(&map, "output"))
 }
 
-pub(crate) fn cmd_check_work_package_boundary(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_check_work_package_boundary(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let package_id = require_value(&map, "package")?;
     let mod_root = if let Some(root) = value(&map, "mod-root") {
@@ -2140,15 +2176,15 @@ pub(crate) fn cmd_check_work_package_boundary(args: &[String]) -> Result<(), Str
             || map.flags.contains("gate")
             || map.flags.contains("strict-gate"))
     {
-        return Err(format!(
+        return Err(EngineError::Analysis(format!(
             "work-package boundary gate failed: {} changed file(s) outside package `{}`",
             report.violation_count, package.id
-        ));
+        )));
     }
     Ok(())
 }
 
-pub(crate) fn cmd_large_mod_ci_plan(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_large_mod_ci_plan(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let mod_root = if let Some(root) = value(&map, "mod-root") {
         Some(normalize_path(root)?)
@@ -2162,7 +2198,7 @@ pub(crate) fn cmd_large_mod_ci_plan(args: &[String]) -> Result<(), String> {
     if let Some(filter) = package_filter {
         packages.retain(|package| package.id == filter);
         if packages.is_empty() {
-            return Err(format!(
+            return Err(EngineError::Analysis(format!(
                 "unknown package `{}`; available packages: {}",
                 filter,
                 split_large_mod_work_packages(&blueprint)
@@ -2170,7 +2206,7 @@ pub(crate) fn cmd_large_mod_ci_plan(args: &[String]) -> Result<(), String> {
                     .map(|package| package.id.as_str())
                     .collect::<Vec<_>>()
                     .join(", ")
-            ));
+            )));
         }
     }
     let json = large_mod_ci_plan_json(
@@ -2184,7 +2220,7 @@ pub(crate) fn cmd_large_mod_ci_plan(args: &[String]) -> Result<(), String> {
     write_or_print(&json, value(&map, "output"))
 }
 
-pub(crate) fn cmd_large_mod_release_gate(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_large_mod_release_gate(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let mod_root = if let Some(root) = value(&map, "mod-root") {
         Some(normalize_path(root)?)
@@ -2205,7 +2241,7 @@ pub(crate) fn cmd_large_mod_release_gate(args: &[String]) -> Result<(), String> 
     write_or_print(&json, value(&map, "output"))
 }
 
-pub(crate) fn cmd_large_mod_dispatch_gate(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_large_mod_dispatch_gate(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let mod_root = if let Some(root) = value(&map, "mod-root") {
         Some(normalize_path(root)?)
@@ -2217,7 +2253,9 @@ pub(crate) fn cmd_large_mod_dispatch_gate(args: &[String]) -> Result<(), String>
     } else if let Some(root) = mod_root.as_deref() {
         root.join(".hoi4skill").join("claims")
     } else {
-        return Err("missing --claims-dir when --mod-root is not provided".to_string());
+        return Err(EngineError::Analysis(
+            "missing --claims-dir when --mod-root is not provided".to_string(),
+        ));
     };
     let blueprint_path = large_mod_blueprint_path_from_args(&map, mod_root.as_deref())?;
     let blueprint = read_large_mod_blueprint(&blueprint_path)?;
@@ -2233,7 +2271,7 @@ pub(crate) fn cmd_large_mod_dispatch_gate(args: &[String]) -> Result<(), String>
     write_or_print(&json, value(&map, "output"))
 }
 
-pub(crate) fn cmd_identify_work_packages(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_identify_work_packages(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let mod_root = if let Some(root) = value(&map, "mod-root") {
         Some(normalize_path(root)?)
@@ -2255,7 +2293,7 @@ pub(crate) fn cmd_identify_work_packages(args: &[String]) -> Result<(), String> 
     write_or_print(&json, value(&map, "output"))
 }
 
-pub(crate) fn cmd_split_changed_work_packages(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_split_changed_work_packages(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let mod_root = if let Some(root) = value(&map, "mod-root") {
         Some(normalize_path(root)?)
@@ -2267,7 +2305,9 @@ pub(crate) fn cmd_split_changed_work_packages(args: &[String]) -> Result<(), Str
     } else if let Some(root) = mod_root.as_deref() {
         root.join(".hoi4skill")
     } else {
-        return Err("missing --output-dir when --mod-root is not provided".to_string());
+        return Err(EngineError::Analysis(
+            "missing --output-dir when --mod-root is not provided".to_string(),
+        ));
     };
     let blueprint_path = large_mod_blueprint_path_from_args(&map, mod_root.as_deref())?;
     let blueprint = read_large_mod_blueprint(&blueprint_path)?;
@@ -2285,7 +2325,7 @@ pub(crate) fn cmd_split_changed_work_packages(args: &[String]) -> Result<(), Str
     write_or_print(&json, value(&map, "output"))
 }
 
-pub(crate) fn cmd_work_package_readiness(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_work_package_readiness(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let mod_root = if let Some(root) = value(&map, "mod-root") {
         Some(normalize_path(root)?)
@@ -2299,7 +2339,7 @@ pub(crate) fn cmd_work_package_readiness(args: &[String]) -> Result<(), String> 
     if let Some(filter) = package_filter {
         packages.retain(|package| package.id == filter);
         if packages.is_empty() {
-            return Err(format!(
+            return Err(EngineError::Analysis(format!(
                 "unknown package `{}`; available packages: {}",
                 filter,
                 split_large_mod_work_packages(&blueprint)
@@ -2307,7 +2347,7 @@ pub(crate) fn cmd_work_package_readiness(args: &[String]) -> Result<(), String> 
                     .map(|package| package.id.as_str())
                     .collect::<Vec<_>>()
                     .join(", ")
-            ));
+            )));
         }
     }
     let json =
@@ -2315,7 +2355,7 @@ pub(crate) fn cmd_work_package_readiness(args: &[String]) -> Result<(), String> 
     write_or_print(&json, value(&map, "output"))
 }
 
-pub(crate) fn cmd_work_package_handoff(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_work_package_handoff(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let package_id = require_value(&map, "package")?;
     let mod_root = if let Some(root) = value(&map, "mod-root") {
@@ -2345,7 +2385,7 @@ pub(crate) fn cmd_work_package_handoff(args: &[String]) -> Result<(), String> {
     write_or_print(&markdown, value(&map, "output"))
 }
 
-pub(crate) fn cmd_work_package_review_checklist(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_work_package_review_checklist(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let package_id = require_value(&map, "package")?;
     let mod_root = if let Some(root) = value(&map, "mod-root") {
@@ -2388,7 +2428,7 @@ pub(crate) fn cmd_work_package_review_checklist(args: &[String]) -> Result<(), S
     write_or_print(&markdown, value(&map, "output"))
 }
 
-pub(crate) fn cmd_work_package_merge_gate(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_work_package_merge_gate(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let package_id = require_value(&map, "package")?;
     let mod_root = if let Some(root) = value(&map, "mod-root") {
@@ -2431,7 +2471,7 @@ pub(crate) fn cmd_work_package_merge_gate(args: &[String]) -> Result<(), String>
     write_or_print(&json, value(&map, "output"))
 }
 
-pub(crate) fn cmd_work_package_merge_gates(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_work_package_merge_gates(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let mod_root = if let Some(root) = value(&map, "mod-root") {
         Some(normalize_path(root)?)
@@ -2450,7 +2490,9 @@ pub(crate) fn cmd_work_package_merge_gates(args: &[String]) -> Result<(), String
     } else if let Some(root) = mod_root.as_deref() {
         root.join(".hoi4skill").join("merge_gates")
     } else {
-        return Err("missing --output-dir when --mod-root is not provided".to_string());
+        return Err(EngineError::Analysis(
+            "missing --output-dir when --mod-root is not provided".to_string(),
+        ));
     };
     let blueprint_path = large_mod_blueprint_path_from_args(&map, mod_root.as_deref())?;
     let blueprint = read_large_mod_blueprint(&blueprint_path)?;
@@ -2466,7 +2508,7 @@ pub(crate) fn cmd_work_package_merge_gates(args: &[String]) -> Result<(), String
     write_or_print(&manifest, value(&map, "output"))
 }
 
-pub(crate) fn cmd_work_package_playtest_report(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_work_package_playtest_report(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let package_id = require_value(&map, "package")?;
     let result = normalize_playtest_result(&require_value(&map, "result")?)?;
@@ -2497,7 +2539,9 @@ pub(crate) fn cmd_work_package_playtest_report(args: &[String]) -> Result<(), St
         .map(str::to_string)
         .collect::<Vec<_>>();
     if result == "passed" && !findings.is_empty() {
-        return Err("--finding requires --result needs_review".to_string());
+        return Err(EngineError::Analysis(
+            "--finding requires --result needs_review".to_string(),
+        ));
     }
     let json = work_package_playtest_report_json(
         &blueprint,
@@ -2519,7 +2563,7 @@ pub(crate) fn cmd_work_package_playtest_report(args: &[String]) -> Result<(), St
     write_or_print(&json, output.as_deref())
 }
 
-pub(crate) fn cmd_large_mod_merge_gate(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_large_mod_merge_gate(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let mod_root = if let Some(root) = value(&map, "mod-root") {
         Some(normalize_path(root)?)
@@ -2546,7 +2590,7 @@ pub(crate) fn cmd_large_mod_merge_gate(args: &[String]) -> Result<(), String> {
     write_or_print(&json, value(&map, "output"))
 }
 
-pub(crate) fn cmd_large_mod_review_queue(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_large_mod_review_queue(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let mod_root = if let Some(root) = value(&map, "mod-root") {
         Some(normalize_path(root)?)
@@ -2573,7 +2617,7 @@ pub(crate) fn cmd_large_mod_review_queue(args: &[String]) -> Result<(), String> 
     write_or_print(&json, value(&map, "output"))
 }
 
-pub(crate) fn cmd_large_mod_dashboard(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_large_mod_dashboard(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let mod_root = if let Some(root) = value(&map, "mod-root") {
         Some(normalize_path(root)?)
@@ -2594,7 +2638,7 @@ pub(crate) fn cmd_large_mod_dashboard(args: &[String]) -> Result<(), String> {
     write_or_print(&markdown, value(&map, "output"))
 }
 
-pub(crate) fn cmd_large_mod_run_summary(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_large_mod_run_summary(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let mod_root = normalize_path(&require_value(&map, "mod-root")?)?;
     let blueprint_path = large_mod_blueprint_path_from_args(&map, Some(&mod_root))?;
@@ -2613,7 +2657,7 @@ pub(crate) fn cmd_large_mod_run_summary(args: &[String]) -> Result<(), String> {
     write_or_print(&json, Some(&output))
 }
 
-pub(crate) fn cmd_large_mod_input_repair_queue(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_large_mod_input_repair_queue(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let mod_root = normalize_path(&require_value(&map, "mod-root")?)?;
     let blueprint_path = large_mod_blueprint_path_from_args(&map, Some(&mod_root))?;
@@ -2633,7 +2677,7 @@ pub(crate) fn cmd_large_mod_input_repair_queue(args: &[String]) -> Result<(), St
     write_or_print(&json, Some(&output))
 }
 
-pub(crate) fn cmd_large_mod_repair_cycle(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_large_mod_repair_cycle(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let mod_root = normalize_path(&require_value(&map, "mod-root")?)?;
     let blueprint_path = large_mod_blueprint_path_from_args(&map, Some(&mod_root))?;
@@ -2673,7 +2717,7 @@ pub(crate) fn cmd_large_mod_repair_cycle(args: &[String]) -> Result<(), String> 
     write_or_print(&json, Some(&output))
 }
 
-pub(crate) fn cmd_large_mod_context_evidence_brief(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_large_mod_context_evidence_brief(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let mod_root = normalize_path(&require_value(&map, "mod-root")?)?;
     let blueprint_path = large_mod_blueprint_path_from_args(&map, Some(&mod_root))?;
@@ -2697,7 +2741,7 @@ pub(crate) fn cmd_large_mod_context_evidence_brief(args: &[String]) -> Result<()
     write_or_print(&markdown, Some(&output))
 }
 
-pub(crate) fn cmd_large_mod_context_evidence_answers(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_large_mod_context_evidence_answers(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let mod_root = normalize_path(&require_value(&map, "mod-root")?)?;
     let blueprint_path = large_mod_blueprint_path_from_args(&map, Some(&mod_root))?;
@@ -2718,7 +2762,7 @@ pub(crate) fn cmd_large_mod_context_evidence_answers(args: &[String]) -> Result<
     write_or_print(&manifest, Some(&output))
 }
 
-pub(crate) fn cmd_large_mod_context_evidence_verify(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_large_mod_context_evidence_verify(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let mod_root = normalize_path(&require_value(&map, "mod-root")?)?;
     let game_root = normalize_path(&require_value(&map, "game-root")?)?;
@@ -2742,7 +2786,7 @@ pub(crate) fn cmd_large_mod_context_evidence_verify(args: &[String]) -> Result<(
     write_or_print(&json, Some(&output))
 }
 
-pub(crate) fn cmd_large_mod_next_actions(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_large_mod_next_actions(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let mod_root = if let Some(root) = value(&map, "mod-root") {
         Some(normalize_path(root)?)
@@ -2763,7 +2807,7 @@ pub(crate) fn cmd_large_mod_next_actions(args: &[String]) -> Result<(), String> 
     write_or_print(&json, value(&map, "output"))
 }
 
-pub(crate) fn cmd_large_mod_production_snapshot(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_large_mod_production_snapshot(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let mod_root = if let Some(root) = value(&map, "mod-root") {
         Some(normalize_path(root)?)
@@ -2793,7 +2837,7 @@ pub(crate) fn cmd_large_mod_production_snapshot(args: &[String]) -> Result<(), S
     write_or_print(&json, value(&map, "output"))
 }
 
-pub(crate) fn cmd_large_mod_production_brief(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_large_mod_production_brief(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let mod_root = if let Some(root) = value(&map, "mod-root") {
         Some(normalize_path(root)?)
@@ -2823,7 +2867,7 @@ pub(crate) fn cmd_large_mod_production_brief(args: &[String]) -> Result<(), Stri
     write_or_print(&markdown, value(&map, "output"))
 }
 
-pub(crate) fn cmd_large_mod_production_gate(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_large_mod_production_gate(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let mod_root = normalize_path(&require_value(&map, "mod-root")?)?;
     let blueprint_path = large_mod_blueprint_path_from_args(&map, Some(&mod_root))?;
@@ -2843,17 +2887,21 @@ pub(crate) fn cmd_large_mod_production_gate(args: &[String]) -> Result<(), Strin
     if map.flags.contains("require-semiauto-ready")
         && !status_json_bool_field_has_value(&json, "semiauto_ready", true)
     {
-        return Err("large-mod-production-gate blocked: semiauto_ready=false".to_string());
+        return Err(EngineError::Analysis(
+            "large-mod-production-gate blocked: semiauto_ready=false".to_string(),
+        ));
     }
     if map.flags.contains("require-release-ready")
         && !status_json_bool_field_has_value(&json, "release_ready", true)
     {
-        return Err("large-mod-production-gate blocked: release_ready=false".to_string());
+        return Err(EngineError::Analysis(
+            "large-mod-production-gate blocked: release_ready=false".to_string(),
+        ));
     }
     Ok(())
 }
 
-pub(crate) fn cmd_large_mod_semi_auto_gate(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_large_mod_semi_auto_gate(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let mod_root = normalize_path(&require_value(&map, "mod-root")?)?;
     let blueprint_path = large_mod_blueprint_path_from_args(&map, Some(&mod_root))?;
@@ -2875,12 +2923,14 @@ pub(crate) fn cmd_large_mod_semi_auto_gate(args: &[String]) -> Result<(), String
         write_or_print(&report.markdown, Some(markdown_output))?;
     }
     if map.flags.contains("require-ready") && !report.semiauto_ready {
-        return Err("large-mod-semi-auto-gate blocked: semiauto_ready=false".to_string());
+        return Err(EngineError::Analysis(
+            "large-mod-semi-auto-gate blocked: semiauto_ready=false".to_string(),
+        ));
     }
     Ok(())
 }
 
-pub(crate) fn cmd_large_mod_author_workflow(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_large_mod_author_workflow(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let mod_root = normalize_path(&require_value(&map, "mod-root")?)?;
     let output = value(&map, "output")
@@ -2938,20 +2988,24 @@ pub(crate) fn cmd_large_mod_author_workflow(args: &[String]) -> Result<(), Strin
         &author_output,
         &gate_output,
         &gate_markdown,
-        author_result.as_ref().err().map(String::as_str),
-        gate_result.as_ref().err().map(String::as_str),
+        stage_error(&author_result).as_deref(),
+        stage_error(&gate_result).as_deref(),
     );
     write_or_print(&report, Some(&output.display().to_string()))?;
     if author_result.is_err() && !map.flags.contains("allow-failure") {
-        return Err("large-mod-author-workflow finished with authoring failures".to_string());
+        return Err(EngineError::Analysis(
+            "large-mod-author-workflow finished with authoring failures".to_string(),
+        ));
     }
     if gate_result.is_err() && map.flags.contains("require-ready") {
-        return Err("large-mod-author-workflow blocked: semi-auto gate is not ready".to_string());
+        return Err(EngineError::Analysis(
+            "large-mod-author-workflow blocked: semi-auto gate is not ready".to_string(),
+        ));
     }
     Ok(())
 }
 
-pub(crate) fn cmd_large_mod_production_workflow(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_large_mod_production_workflow(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let mod_root = normalize_path(&require_value(&map, "mod-root")?)?;
     let game_root = if value(&map, "game-root")
@@ -3040,10 +3094,10 @@ pub(crate) fn cmd_large_mod_production_workflow(args: &[String]) -> Result<(), S
         }
         cmd_large_mod_production_evidence_refresh(&evidence_args)
     } else {
-        Err(
+        Err(EngineError::Analysis(
             "large-mod-production-workflow cannot run evidence refresh without game-root"
                 .to_string(),
-        )
+        ))
     };
 
     let mut gate_args = vec![
@@ -3068,27 +3122,33 @@ pub(crate) fn cmd_large_mod_production_workflow(args: &[String]) -> Result<(), S
         &evidence_output,
         &gate_output,
         &changed_files,
-        run_result.as_ref().err().map(String::as_str),
-        evidence_result.as_ref().err().map(String::as_str),
-        gate_result.as_ref().err().map(String::as_str),
+        stage_error(&run_result).as_deref(),
+        stage_error(&evidence_result).as_deref(),
+        stage_error(&gate_result).as_deref(),
     );
     write_or_print(&report, Some(&output.display().to_string()))?;
     if run_result.is_err() && !map.flags.contains("allow-failure") {
-        return Err("large-mod-production-workflow finished with run failures".to_string());
+        return Err(EngineError::Analysis(
+            "large-mod-production-workflow finished with run failures".to_string(),
+        ));
     }
     if evidence_result.is_err() && map.flags.contains("require-evidence-ready") {
-        return Err("large-mod-production-workflow blocked: evidence refresh failed".to_string());
+        return Err(EngineError::Analysis(
+            "large-mod-production-workflow blocked: evidence refresh failed".to_string(),
+        ));
     }
     if gate_result.is_err()
         && (map.flags.contains("require-release-ready")
             || map.flags.contains("require-semiauto-ready"))
     {
-        return Err("large-mod-production-workflow blocked: production gate failed".to_string());
+        return Err(EngineError::Analysis(
+            "large-mod-production-workflow blocked: production gate failed".to_string(),
+        ));
     }
     Ok(())
 }
 
-pub(crate) fn cmd_large_mod_repair_workflow(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_large_mod_repair_workflow(args: &[String]) -> EngineResult<()> {
     let mut map = parse_args(args);
     let execute = map.flags.contains("execute");
     let require_game_root = execute || map.flags.contains("auto-game-root");
@@ -3234,21 +3294,23 @@ pub(crate) fn cmd_large_mod_repair_workflow(args: &[String]) -> Result<(), Strin
         &apply_output,
         &repair_cycle_output,
         &production_output,
-        repair_queue_result.as_ref().err().map(String::as_str),
-        apply_result.as_ref().err().map(String::as_str),
-        repair_cycle_result.as_ref().err().map(String::as_str),
-        production_result.as_ref().err().map(String::as_str),
+        stage_error(&repair_queue_result).as_deref(),
+        stage_error(&apply_result).as_deref(),
+        stage_error(&repair_cycle_result).as_deref(),
+        stage_error(&production_result).as_deref(),
     );
     write_or_print(&report, Some(&output.display().to_string()))?;
     if map.flags.contains("require-repair-workflow-ok")
         && !status_json_bool_field_has_value(&report, "ok", true)
     {
-        return Err("large-mod-repair-workflow blocked: ok=false".to_string());
+        return Err(EngineError::Analysis(
+            "large-mod-repair-workflow blocked: ok=false".to_string(),
+        ));
     }
     Ok(())
 }
 
-pub(crate) fn cmd_large_mod_build_workflow(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_large_mod_build_workflow(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let mod_root = normalize_path(&require_value(&map, "mod-root")?)?;
     let output = workflow_output_path(&map, &mod_root, "output", "large_mod_build_workflow.json")?;
@@ -3428,9 +3490,9 @@ pub(crate) fn cmd_large_mod_build_workflow(args: &[String]) -> Result<(), String
         &repair_output,
         &production_output,
         &acceptance_output,
-        author_result.as_ref().err().map(String::as_str),
-        repair_result.as_ref().err().map(String::as_str),
-        acceptance_result.as_ref().err().map(String::as_str),
+        stage_error(&author_result).as_deref(),
+        stage_error(&repair_result).as_deref(),
+        stage_error(&acceptance_result).as_deref(),
         map.flags.contains("skip-repair"),
     );
     write_or_print(&report, Some(&output.display().to_string()))?;
@@ -3438,12 +3500,14 @@ pub(crate) fn cmd_large_mod_build_workflow(args: &[String]) -> Result<(), String
         && !status_json_bool_field_has_value(&report, "semiauto_ready", true)
         && !status_json_bool_field_has_value(&report, "release_ready", true)
     {
-        return Err("large-mod-build-workflow blocked: not semiauto/release ready".to_string());
+        return Err(EngineError::Analysis(
+            "large-mod-build-workflow blocked: not semiauto/release ready".to_string(),
+        ));
     }
     Ok(())
 }
 
-pub(crate) fn cmd_large_mod_build_acceptance(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_large_mod_build_acceptance(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let mod_root = normalize_path(&require_value(&map, "mod-root")?)?;
     let build_report = workflow_output_path(
@@ -3524,7 +3588,9 @@ pub(crate) fn cmd_large_mod_build_acceptance(args: &[String]) -> Result<(), Stri
     if map.flags.contains("fail-on-blockers")
         && !status_json_bool_field_has_value(&json, "ok", true)
     {
-        return Err("large-mod-build-acceptance blocked: ok=false".to_string());
+        return Err(EngineError::Analysis(
+            "large-mod-build-acceptance blocked: ok=false".to_string(),
+        ));
     }
     Ok(())
 }
@@ -3578,7 +3644,7 @@ pub(super) fn write_large_mod_build_workflow_skipped_stage(
     output: &Path,
     schema: &str,
     reason: &str,
-) -> Result<(), String> {
+) -> EngineResult<()> {
     let json = json::report_json(&reports::SkippedStage {
         schema,
         status: "skipped",
@@ -3594,7 +3660,7 @@ pub(super) fn write_large_mod_production_workflow_skipped_evidence(
     changed_output: &Path,
     evidence_output: &Path,
     changed_count: usize,
-) -> Result<(), String> {
+) -> EngineResult<()> {
     let json = json::report_json(&reports::LargeModProductionEvidenceRefresh {
         schema: "hoi4skill.large_mod_production_evidence_refresh.v1",
         status: "skipped",
@@ -3640,7 +3706,7 @@ pub(super) fn write_large_mod_build_acceptance_repair_pack(
     output_dir: &Path,
     acceptance_json: &str,
     map: &ArgMap,
-) -> Result<(), String> {
+) -> EngineResult<()> {
     fs::create_dir_all(output_dir).map_err(|e| format!("create {}: {e}", output_dir.display()))?;
     let blockers = status_json_string_array_values(acceptance_json, "blockers");
     let queries = large_mod_build_acceptance_repair_queries(acceptance_json);
@@ -3704,10 +3770,10 @@ pub(super) fn write_large_mod_build_acceptance_repair_pack(
         &retrieved.status,
     );
     fs::write(&manifest_path, manifest)
-        .map_err(|e| format!("write {}: {e}", manifest_path.display()))
+        .map_err(|e| EngineError::Analysis(format!("write {}: {e}", manifest_path.display())))
 }
 
-pub(crate) fn cmd_large_mod_production_evidence_refresh(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_large_mod_production_evidence_refresh(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let mod_root = normalize_path(&require_value(&map, "mod-root")?)?;
     let blueprint_path = large_mod_blueprint_path_from_args(&map, Some(&mod_root))?;
@@ -3732,7 +3798,7 @@ pub(crate) fn cmd_large_mod_production_evidence_refresh(args: &[String]) -> Resu
     write_or_print(&json, Some(&output))
 }
 
-pub(crate) fn cmd_author_intent_workflow(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_author_intent_workflow(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let mod_root = normalize_path(&require_value(&map, "mod-root")?)?;
     let game_root = author_intent_workflow_game_root(&map)?;
@@ -3826,7 +3892,7 @@ pub(crate) fn cmd_author_intent_workflow(args: &[String]) -> Result<(), String> 
             ),
         }
     };
-    let author_result = author_run.result.map_err(String::from);
+    let author_result = author_run.result;
 
     let mut changed_files = author_run.changed_files;
     if author_result.is_ok() {
@@ -3857,12 +3923,12 @@ pub(crate) fn cmd_author_intent_workflow(args: &[String]) -> Result<(), String> 
         }
         cmd_large_mod_production_evidence_refresh(&evidence_args)
     } else if author_result.is_ok() {
-        Err("author-intent workflow produced no changed files; evidence refresh cannot prove the write".to_string())
+        Err(EngineError::Analysis("author-intent workflow produced no changed files; evidence refresh cannot prove the write".to_string()))
     } else {
-        Err(
+        Err(EngineError::Analysis(
             "author-intent workflow skipped evidence refresh because author-intent failed"
                 .to_string(),
-        )
+        ))
     };
     let repair_context_result = run_author_intent_workflow_repair_context_if_needed(
         &map,
@@ -3872,7 +3938,7 @@ pub(crate) fn cmd_author_intent_workflow(args: &[String]) -> Result<(), String> 
         &changed_files,
         request_text_source.as_deref(),
         &evidence_output,
-        evidence_result.as_ref().err().map(String::as_str),
+        stage_error(&evidence_result).as_deref(),
         &repair_context_output,
         &repair_context_markdown,
     );
@@ -3885,7 +3951,7 @@ pub(crate) fn cmd_author_intent_workflow(args: &[String]) -> Result<(), String> 
         &changed_files,
         request_text_source.as_deref(),
         &evidence_output,
-        evidence_result.as_ref().err().map(String::as_str),
+        stage_error(&evidence_result).as_deref(),
         &repair_context_output,
         &repair_context_markdown,
         &repair_bundle_output,
@@ -3897,7 +3963,7 @@ pub(crate) fn cmd_author_intent_workflow(args: &[String]) -> Result<(), String> 
         &game_root,
         request_text_source.as_deref(),
         &author_output,
-        author_result.as_ref().err().map(String::as_str),
+        stage_error(&author_result).as_deref(),
         &retrieved_context_output,
         &retrieved_context_markdown,
     );
@@ -3916,12 +3982,12 @@ pub(crate) fn cmd_author_intent_workflow(args: &[String]) -> Result<(), String> 
         &retrieved_context_output,
         &retrieved_context_markdown,
         &changed_files,
-        baseline_result.as_ref().err().map(String::as_str),
-        author_result.as_ref().err().map(String::as_str),
-        evidence_result.as_ref().err().map(String::as_str),
-        repair_context_result.as_ref().err().map(String::as_str),
-        repair_bundle_result.as_ref().err().map(String::as_str),
-        retrieved_context_result.as_ref().err().map(String::as_str),
+        stage_error(&baseline_result).as_deref(),
+        stage_error(&author_result).as_deref(),
+        stage_error(&evidence_result).as_deref(),
+        stage_error(&repair_context_result).as_deref(),
+        stage_error(&repair_bundle_result).as_deref(),
+        stage_error(&retrieved_context_result).as_deref(),
     );
     write_or_print(&report, Some(&output.display().to_string()))?;
 
@@ -3933,20 +3999,22 @@ pub(crate) fn cmd_author_intent_workflow(args: &[String]) -> Result<(), String> 
     ) {
         Ok(())
     } else {
-        Err(format!("author-intent workflow blocked: {status}"))
+        Err(EngineError::Analysis(format!(
+            "author-intent workflow blocked: {status}"
+        )))
     }
 }
 
-pub(super) fn author_intent_workflow_game_root(map: &ArgMap) -> Result<PathBuf, String> {
+pub(super) fn author_intent_workflow_game_root(map: &ArgMap) -> EngineResult<PathBuf> {
     if let Some(path) = value(map, "game-root").or_else(|| value(map, "hoi4-path")) {
-        return normalize_path(path).map_err(String::from);
+        return normalize_path(path);
     }
     detect_selected_hoi4_path(&[]).ok_or_else(|| {
-        "author-intent-workflow requires --game-root <Hearts of Iron IV> because detect-hoi4-path found no valid selected path".to_string()
+        EngineError::Analysis("author-intent-workflow requires --game-root <Hearts of Iron IV> because detect-hoi4-path found no valid selected path".to_string())
     })
 }
 
-pub(crate) fn cmd_large_mod_package_context_refresh(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_large_mod_package_context_refresh(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let mod_root = normalize_path(&require_value(&map, "mod-root")?)?;
     let blueprint_path = large_mod_blueprint_path_from_args(&map, Some(&mod_root))?;
@@ -3971,7 +4039,7 @@ pub(crate) fn cmd_large_mod_package_context_refresh(args: &[String]) -> Result<(
     write_or_print(&json, Some(&output))
 }
 
-pub(crate) fn cmd_large_mod_ai_context_contract(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_large_mod_ai_context_contract(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let mod_root = normalize_path(&require_value(&map, "mod-root")?)?;
     let blueprint_path = large_mod_blueprint_path_from_args(&map, Some(&mod_root))?;
@@ -3996,7 +4064,7 @@ pub(crate) fn cmd_large_mod_ai_context_contract(args: &[String]) -> Result<(), S
     write_or_print(&json, Some(&output))
 }
 
-pub(crate) fn cmd_large_mod_fix_queue(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_large_mod_fix_queue(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let mod_root = if let Some(root) = value(&map, "mod-root") {
         Some(normalize_path(root)?)
@@ -4017,7 +4085,7 @@ pub(crate) fn cmd_large_mod_fix_queue(args: &[String]) -> Result<(), String> {
     write_or_print(&json, value(&map, "output"))
 }
 
-pub(crate) fn cmd_large_mod_regression_plan(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_large_mod_regression_plan(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let mod_root = if let Some(root) = value(&map, "mod-root") {
         Some(normalize_path(root)?)
@@ -4038,7 +4106,7 @@ pub(crate) fn cmd_large_mod_regression_plan(args: &[String]) -> Result<(), Strin
     write_or_print(&json, value(&map, "output"))
 }
 
-pub(crate) fn cmd_large_mod_regression_gate(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_large_mod_regression_gate(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let mod_root = if let Some(root) = value(&map, "mod-root") {
         Some(normalize_path(root)?)
@@ -4067,7 +4135,7 @@ pub(crate) fn cmd_large_mod_regression_gate(args: &[String]) -> Result<(), Strin
     write_or_print(&json, value(&map, "output"))
 }
 
-pub(crate) fn cmd_large_mod_regression_brief(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_large_mod_regression_brief(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let mod_root = if let Some(root) = value(&map, "mod-root") {
         Some(normalize_path(root)?)
@@ -4096,7 +4164,7 @@ pub(crate) fn cmd_large_mod_regression_brief(args: &[String]) -> Result<(), Stri
     write_or_print(&markdown, value(&map, "output"))
 }
 
-pub(crate) fn cmd_large_mod_risk_register(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_large_mod_risk_register(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let mod_root = if let Some(root) = value(&map, "mod-root") {
         Some(normalize_path(root)?)
@@ -4125,7 +4193,7 @@ pub(crate) fn cmd_large_mod_risk_register(args: &[String]) -> Result<(), String>
     write_or_print(&json, value(&map, "output"))
 }
 
-pub(crate) fn cmd_large_mod_ownership_map(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_large_mod_ownership_map(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let mod_root = if let Some(root) = value(&map, "mod-root") {
         Some(normalize_path(root)?)
@@ -4140,7 +4208,7 @@ pub(crate) fn cmd_large_mod_ownership_map(args: &[String]) -> Result<(), String>
     write_or_print(&json, value(&map, "output"))
 }
 
-pub(crate) fn cmd_large_mod_dependency_graph(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_large_mod_dependency_graph(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let mod_root = if let Some(root) = value(&map, "mod-root") {
         Some(normalize_path(root)?)
@@ -4159,7 +4227,7 @@ pub(crate) fn cmd_large_mod_dependency_graph(args: &[String]) -> Result<(), Stri
     write_or_print(&json, value(&map, "output"))
 }
 
-pub(crate) fn cmd_large_mod_milestone_plan(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_large_mod_milestone_plan(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let mod_root = if let Some(root) = value(&map, "mod-root") {
         Some(normalize_path(root)?)
@@ -4174,7 +4242,7 @@ pub(crate) fn cmd_large_mod_milestone_plan(args: &[String]) -> Result<(), String
     write_or_print(&json, value(&map, "output"))
 }
 
-pub(crate) fn cmd_large_mod_execution_queue(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_large_mod_execution_queue(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let mod_root = if let Some(root) = value(&map, "mod-root") {
         Some(normalize_path(root)?)
@@ -4189,7 +4257,7 @@ pub(crate) fn cmd_large_mod_execution_queue(args: &[String]) -> Result<(), Strin
     write_or_print(&json, value(&map, "output"))
 }
 
-pub(crate) fn cmd_large_mod_evidence_pack(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_large_mod_evidence_pack(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let mod_root = if let Some(root) = value(&map, "mod-root") {
         Some(normalize_path(root)?)
@@ -4210,7 +4278,7 @@ pub(crate) fn cmd_large_mod_evidence_pack(args: &[String]) -> Result<(), String>
     write_or_print(&json, value(&map, "output"))
 }
 
-pub(crate) fn cmd_large_mod_review_brief(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_large_mod_review_brief(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let mod_root = if let Some(root) = value(&map, "mod-root") {
         Some(normalize_path(root)?)
@@ -4231,7 +4299,7 @@ pub(crate) fn cmd_large_mod_review_brief(args: &[String]) -> Result<(), String> 
     write_or_print(&markdown, value(&map, "output"))
 }
 
-pub(crate) fn cmd_large_mod_release_bundle(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_large_mod_release_bundle(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let mod_root = if let Some(root) = value(&map, "mod-root") {
         Some(normalize_path(root)?)
@@ -4252,7 +4320,7 @@ pub(crate) fn cmd_large_mod_release_bundle(args: &[String]) -> Result<(), String
     write_or_print(&json, value(&map, "output"))
 }
 
-pub(crate) fn cmd_large_mod_release_brief(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_large_mod_release_brief(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let mod_root = if let Some(root) = value(&map, "mod-root") {
         Some(normalize_path(root)?)
@@ -4273,7 +4341,7 @@ pub(crate) fn cmd_large_mod_release_brief(args: &[String]) -> Result<(), String>
     write_or_print(&markdown, value(&map, "output"))
 }
 
-pub(crate) fn cmd_large_mod_release_notes(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_large_mod_release_notes(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let mod_root = if let Some(root) = value(&map, "mod-root") {
         Some(normalize_path(root)?)
@@ -4294,7 +4362,7 @@ pub(crate) fn cmd_large_mod_release_notes(args: &[String]) -> Result<(), String>
     write_or_print(&markdown, value(&map, "output"))
 }
 
-pub(crate) fn cmd_large_mod_playtest_plan(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_large_mod_playtest_plan(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let mod_root = if let Some(root) = value(&map, "mod-root") {
         Some(normalize_path(root)?)
@@ -4309,7 +4377,7 @@ pub(crate) fn cmd_large_mod_playtest_plan(args: &[String]) -> Result<(), String>
     write_or_print(&json, value(&map, "output"))
 }
 
-pub(crate) fn cmd_large_mod_playtest_gate(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_large_mod_playtest_gate(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let mod_root = if let Some(root) = value(&map, "mod-root") {
         Some(normalize_path(root)?)
@@ -4330,7 +4398,7 @@ pub(crate) fn cmd_large_mod_playtest_gate(args: &[String]) -> Result<(), String>
     write_or_print(&json, value(&map, "output"))
 }
 
-pub(crate) fn cmd_large_mod_playtest_brief(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_large_mod_playtest_brief(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let mod_root = if let Some(root) = value(&map, "mod-root") {
         Some(normalize_path(root)?)
@@ -4351,7 +4419,7 @@ pub(crate) fn cmd_large_mod_playtest_brief(args: &[String]) -> Result<(), String
     write_or_print(&markdown, value(&map, "output"))
 }
 
-pub(crate) fn cmd_large_mod_capability_audit(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_large_mod_capability_audit(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let mod_root = normalize_path(&require_value(&map, "mod-root")?)?;
     let blueprint_path = large_mod_blueprint_path_from_args(&map, Some(&mod_root))?;
@@ -4363,10 +4431,10 @@ pub(crate) fn cmd_large_mod_capability_audit(args: &[String]) -> Result<(), Stri
         .filter(|package| selected_package.map(|id| id == package.id).unwrap_or(true))
         .collect::<Vec<_>>();
     if selected.is_empty() {
-        return Err(format!(
+        return Err(EngineError::Analysis(format!(
             "unknown work package `{}`",
             selected_package.unwrap_or("<missing>")
-        ));
+        )));
     }
     let json = large_mod_capability_audit_json(
         &blueprint,
@@ -4388,7 +4456,7 @@ pub(crate) fn cmd_large_mod_capability_audit(args: &[String]) -> Result<(), Stri
     write_or_print(&json, Some(&output))
 }
 
-pub(crate) fn cmd_large_mod_content_audit(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_large_mod_content_audit(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let mod_root = normalize_path(&require_value(&map, "mod-root")?)?;
     let blueprint_path = large_mod_blueprint_path_from_args(&map, Some(&mod_root))?;
@@ -4400,10 +4468,10 @@ pub(crate) fn cmd_large_mod_content_audit(args: &[String]) -> Result<(), String>
         .filter(|package| selected_package.map(|id| id == package.id).unwrap_or(true))
         .collect::<Vec<_>>();
     if selected.is_empty() {
-        return Err(format!(
+        return Err(EngineError::Analysis(format!(
             "unknown work package `{}`",
             selected_package.unwrap_or("<missing>")
-        ));
+        )));
     }
     let json = large_mod_content_audit_json(&blueprint, &selected, &blueprint_path, &mod_root)?;
     let output = value(&map, "output")
@@ -4418,7 +4486,7 @@ pub(crate) fn cmd_large_mod_content_audit(args: &[String]) -> Result<(), String>
     write_or_print(&json, Some(&output))
 }
 
-pub(crate) fn cmd_large_mod_ai_output_insurance(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_large_mod_ai_output_insurance(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let mod_root = normalize_path(&require_value(&map, "mod-root")?)?;
     let source = large_mod_source_text(&map)?;
@@ -4483,7 +4551,7 @@ pub(super) fn cmd_generic_ai_output_insurance(
     map: &ArgMap,
     mod_root: &Path,
     source: &str,
-) -> Result<(), String> {
+) -> EngineResult<()> {
     let game_root = value(map, "game-root")
         .map(normalize_path)
         .transpose()?
@@ -4508,14 +4576,14 @@ pub(super) fn cmd_generic_ai_output_insurance(
     }
     write_or_print(&json, value(map, "output"))?;
     if map.flags.contains("require-passed") && !ok {
-        return Err(
+        return Err(EngineError::Analysis(
             "AI output insurance found unknown symbols or scope/container errors".to_string(),
-        );
+        ));
     }
     Ok(())
 }
 
-pub(crate) fn cmd_large_mod_country_dry_run(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_large_mod_country_dry_run(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let mod_root = normalize_path(&require_value(&map, "mod-root")?)?;
     let package_id = require_value(&map, "package")?;
@@ -4527,10 +4595,10 @@ pub(crate) fn cmd_large_mod_country_dry_run(args: &[String]) -> Result<(), Strin
         .find(|package| package.id == package_id)
         .ok_or_else(|| format!("unknown work package `{package_id}`"))?;
     if package.kind != "country" {
-        return Err(format!(
+        return Err(EngineError::Analysis(format!(
             "large-mod-country-dry-run requires a country package, got `{}` ({})",
             package.id, package.kind
-        ));
+        )));
     }
     let output_dir = value(&map, "output-dir")
         .map(normalize_path)
@@ -4626,7 +4694,7 @@ pub(crate) fn cmd_large_mod_country_dry_run(args: &[String]) -> Result<(), Strin
     write_or_print(&report, Some(&output))
 }
 
-pub(crate) fn cmd_large_mod_sample_acceptance(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_large_mod_sample_acceptance(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let mod_root = normalize_path(&require_value(&map, "mod-root")?)?;
     let package_id = require_value(&map, "package")?;
@@ -4638,10 +4706,10 @@ pub(crate) fn cmd_large_mod_sample_acceptance(args: &[String]) -> Result<(), Str
         .find(|package| package.id == package_id)
         .ok_or_else(|| format!("unknown work package `{package_id}`"))?;
     if package.kind != "country" {
-        return Err(format!(
+        return Err(EngineError::Analysis(format!(
             "large-mod-sample-acceptance requires a country package, got `{}` ({})",
             package.id, package.kind
-        ));
+        )));
     }
     let output_dir = value(&map, "output-dir")
         .map(normalize_path)
@@ -4677,7 +4745,9 @@ pub(crate) fn cmd_large_mod_sample_acceptance(args: &[String]) -> Result<(), Str
     let mut execution_error = None;
     if map.flags.contains("execute") {
         let Some(game_root) = value(&map, "game-root") else {
-            return Err("large-mod-sample-acceptance --execute requires --game-root".to_string());
+            return Err(EngineError::Analysis(
+                "large-mod-sample-acceptance --execute requires --game-root".to_string(),
+            ));
         };
         let mut run_args = vec![
             "--mod-root".to_string(),
@@ -4701,7 +4771,7 @@ pub(crate) fn cmd_large_mod_sample_acceptance(args: &[String]) -> Result<(), Str
             run_args.push(style_mod.to_string());
         }
         if let Err(err) = cmd_run_work_package(&run_args) {
-            execution_error = Some(err);
+            execution_error = Some(String::from(err));
         }
     }
     let content_audit_path = mod_root
@@ -4725,7 +4795,7 @@ pub(crate) fn cmd_large_mod_sample_acceptance(args: &[String]) -> Result<(), Str
     } else {
         top_status_from_optional_report(&execution_report)?
     };
-    let content_text = read_utf8_lossy(&content_audit_path)?;
+    let content_text = try_read_utf8_lossy(&content_audit_path)?;
     let content_ready = status_json_bool_field_has_value(&content_text, "content_ready", true);
     let content_family_matrix = large_mod_sample_content_family_matrix_json(&content_text);
     let six_content_families_ok = large_mod_sample_content_families_ok(&content_text);
@@ -4762,12 +4832,14 @@ pub(crate) fn cmd_large_mod_sample_acceptance(args: &[String]) -> Result<(), Str
         && six_content_families_ok
         && execution_error.is_none();
     if map.flags.contains("require-accepted") && !accepted_by_sample {
-        return Err("large-mod-sample-acceptance did not accept the selected package".to_string());
+        return Err(EngineError::Analysis(
+            "large-mod-sample-acceptance did not accept the selected package".to_string(),
+        ));
     }
     Ok(())
 }
 
-pub(crate) fn cmd_large_mod_batch_acceptance(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_large_mod_batch_acceptance(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let mod_root = normalize_path(&require_value(&map, "mod-root")?)?;
     let blueprint_path = large_mod_blueprint_path_from_args(&map, Some(&mod_root))?;
@@ -4779,7 +4851,9 @@ pub(crate) fn cmd_large_mod_batch_acceptance(args: &[String]) -> Result<(), Stri
     if let Some(package_id) = value(&map, "package") {
         packages.retain(|package| package.id == package_id);
         if packages.is_empty() {
-            return Err(format!("unknown country package `{package_id}`"));
+            return Err(EngineError::Analysis(format!(
+                "unknown country package `{package_id}`"
+            )));
         }
     }
     packages.sort_by(|left, right| left.id.cmp(&right.id));
@@ -4788,13 +4862,17 @@ pub(crate) fn cmd_large_mod_batch_acceptance(args: &[String]) -> Result<(), Stri
         packages.truncate(max_packages);
     }
     if packages.is_empty() {
-        return Err("large-mod-batch-acceptance found no country packages".to_string());
+        return Err(EngineError::Analysis(
+            "large-mod-batch-acceptance found no country packages".to_string(),
+        ));
     }
     let check_written = map.flags.contains("check-written")
         || map.flags.contains("accept-written")
         || map.flags.contains("written-content");
     if map.flags.contains("execute") && value(&map, "game-root").is_none() {
-        return Err("large-mod-batch-acceptance --execute requires --game-root".to_string());
+        return Err(EngineError::Analysis(
+            "large-mod-batch-acceptance --execute requires --game-root".to_string(),
+        ));
     }
 
     let report_dir = value(&map, "report-dir")
@@ -4845,12 +4923,14 @@ pub(crate) fn cmd_large_mod_batch_acceptance(args: &[String]) -> Result<(), Stri
             sample_args.push(style_mod.to_string());
         }
 
-        let execution_error = cmd_large_mod_sample_acceptance(&sample_args).err();
+        let execution_error = cmd_large_mod_sample_acceptance(&sample_args)
+            .err()
+            .map(String::from);
         if execution_error.is_some() {
             execution_error_count += 1;
         }
         let report_text = if report_path.exists() {
-            read_utf8_lossy(&report_path).unwrap_or_default()
+            try_read_utf8_lossy(&report_path).unwrap_or_default()
         } else {
             String::new()
         };
@@ -4935,12 +5015,14 @@ pub(crate) fn cmd_large_mod_batch_acceptance(args: &[String]) -> Result<(), Stri
         });
     write_or_print(&report, Some(&output))?;
     if map.flags.contains("require-accepted") && status != "accepted" {
-        return Err("large-mod-batch-acceptance did not accept every selected package".to_string());
+        return Err(EngineError::Analysis(
+            "large-mod-batch-acceptance did not accept every selected package".to_string(),
+        ));
     }
     Ok(())
 }
 
-pub(crate) fn cmd_large_mod_capability_smoke(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_large_mod_capability_smoke(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let output_dir = value(&map, "output-dir")
         .map(normalize_path)
@@ -4993,7 +5075,7 @@ pub(crate) fn cmd_large_mod_capability_smoke(args: &[String]) -> Result<(), Stri
             "CSM".to_string(),
             "--output".to_string(),
             blueprint.display().to_string(),
-        ]).map_err(hoi4skill_core::EngineError::from),
+        ]),
     ));
     steps.push(large_mod_capability_smoke_step_json(
         "init_large_mod",
@@ -5003,8 +5085,7 @@ pub(crate) fn cmd_large_mod_capability_smoke(args: &[String]) -> Result<(), Stri
             blueprint.display().to_string(),
             "--output".to_string(),
             mod_root.display().to_string(),
-        ])
-        .map_err(hoi4skill_core::EngineError::from),
+        ]),
     ));
 
     let docx = input_dir.join("01_focus_spirits.docx");
@@ -5013,8 +5094,7 @@ pub(crate) fn cmd_large_mod_capability_smoke(args: &[String]) -> Result<(), Stri
     steps.push(large_mod_capability_smoke_step_json(
         "write_word_excel_text_inputs",
         &input_dir,
-        write_large_mod_capability_smoke_inputs(&docx, &xlsx, &text)
-            .map_err(hoi4skill_core::EngineError::from),
+        write_large_mod_capability_smoke_inputs(&docx, &xlsx, &text),
     ));
 
     let mut author_args = vec![
@@ -5038,7 +5118,7 @@ pub(crate) fn cmd_large_mod_capability_smoke(args: &[String]) -> Result<(), Stri
     steps.push(large_mod_capability_smoke_step_json(
         "author_workflow",
         &author_report,
-        cmd_large_mod_author_workflow(&author_args).map_err(hoi4skill_core::EngineError::from),
+        cmd_large_mod_author_workflow(&author_args),
     ));
 
     let hoi4skill_dir = mod_root.join(".hoi4skill");
@@ -5084,11 +5164,11 @@ pub(crate) fn cmd_large_mod_capability_smoke(args: &[String]) -> Result<(), Stri
     steps.push(large_mod_capability_smoke_step_json(
         "build_acceptance",
         &acceptance_report,
-        cmd_large_mod_build_acceptance(&acceptance_args).map_err(hoi4skill_core::EngineError::from),
+        cmd_large_mod_build_acceptance(&acceptance_args),
     ));
 
-    let acceptance_text = read_utf8_lossy(&acceptance_report).ok();
-    let sources_text = read_utf8_lossy(&sources_report).ok();
+    let acceptance_text = try_read_utf8_lossy(&acceptance_report).ok();
+    let sources_text = try_read_utf8_lossy(&sources_report).ok();
     let accepted = acceptance_text
         .as_deref()
         .is_some_and(|text| status_json_bool_field_has_value(text, "ok", true));
@@ -5147,12 +5227,14 @@ pub(crate) fn cmd_large_mod_capability_smoke(args: &[String]) -> Result<(), Stri
         });
     write_or_print(&report, Some(&output))?;
     if map.flags.contains("require-passed") && !smoke_passed {
-        return Err("large-mod-capability-smoke did not pass".to_string());
+        return Err(EngineError::Analysis(
+            "large-mod-capability-smoke did not pass".to_string(),
+        ));
     }
     Ok(())
 }
 
-pub(crate) fn cmd_large_mod_real_readiness_smoke(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_large_mod_real_readiness_smoke(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let output_dir = value(&map, "output-dir")
         .map(normalize_path)
@@ -5171,8 +5253,10 @@ pub(crate) fn cmd_large_mod_real_readiness_smoke(args: &[String]) -> Result<(), 
         .or_else(|| value(&map, "mod-root"))
         .or_else(|| value(&map, "real-mod-root"))
         .or_else(|| value(&map, "target"))
-        .ok_or_else(|| "missing --target-mod-root for real readiness smoke".to_string())
-        .and_then(|path| normalize_path(path).map_err(String::from))?;
+        .ok_or_else(|| {
+            EngineError::Analysis("missing --target-mod-root for real readiness smoke".to_string())
+        })
+        .and_then(normalize_path)?;
     let explicit_game_root = value(&map, "game-root")
         .or_else(|| value(&map, "hoi4-path"))
         .map(normalize_path)
@@ -5187,7 +5271,10 @@ pub(crate) fn cmd_large_mod_real_readiness_smoke(args: &[String]) -> Result<(), 
         })?
     };
     if !game_root.is_dir() {
-        return Err(format!("game root does not exist: {}", game_root.display()));
+        return Err(EngineError::Analysis(format!(
+            "game root does not exist: {}",
+            game_root.display()
+        )));
     }
 
     let capability_dir = output_dir.join("capability");
@@ -5210,7 +5297,7 @@ pub(crate) fn cmd_large_mod_real_readiness_smoke(args: &[String]) -> Result<(), 
         capability_args.push("--require-mdard-target-profile".to_string());
     }
     let capability_result = cmd_large_mod_capability_smoke(&capability_args);
-    let capability_text = read_utf8_lossy(&capability_report).unwrap_or_default();
+    let capability_text = try_read_utf8_lossy(&capability_report).unwrap_or_default();
     let capability_smoke_passed =
         status_json_bool_field_has_value(&capability_text, "smoke_passed", true);
     let target_profile_ready =
@@ -5227,9 +5314,11 @@ pub(crate) fn cmd_large_mod_real_readiness_smoke(args: &[String]) -> Result<(), 
             validation_report.display().to_string(),
         ])
     } else {
-        Err("capability smoke failed before final validation".to_string())
+        Err(EngineError::Analysis(
+            "capability smoke failed before final validation".to_string(),
+        ))
     };
-    let validation_text = read_utf8_lossy(&validation_report).unwrap_or_default();
+    let validation_text = try_read_utf8_lossy(&validation_report).unwrap_or_default();
     let final_validation_ok = validation_result.is_ok()
         && status_json_bool_field_has_value(&validation_text, "ok", true)
         && status_json_bool_field_has_value(&validation_text, "strict_code_index", true);
@@ -5248,8 +5337,8 @@ pub(crate) fn cmd_large_mod_real_readiness_smoke(args: &[String]) -> Result<(), 
         capability_smoke_passed,
         target_profile_ready,
         final_validation_ok,
-        capability_result.as_ref().err().map(String::as_str),
-        validation_result.as_ref().err().map(String::as_str),
+        stage_error(&capability_result).as_deref(),
+        stage_error(&validation_result).as_deref(),
     );
     let output = value(&map, "output")
         .map(str::to_string)
@@ -5269,18 +5358,20 @@ pub(crate) fn cmd_large_mod_real_readiness_smoke(args: &[String]) -> Result<(), 
             capability_smoke_passed,
             target_profile_ready,
             final_validation_ok,
-            capability_result.as_ref().err().map(String::as_str),
-            validation_result.as_ref().err().map(String::as_str),
+            stage_error(&capability_result).as_deref(),
+            stage_error(&validation_result).as_deref(),
         );
         write_or_print(&markdown, Some(markdown_output))?;
     }
     if map.flags.contains("require-passed") && !ok {
-        return Err("large-mod-real-readiness-smoke did not pass".to_string());
+        return Err(EngineError::Analysis(
+            "large-mod-real-readiness-smoke did not pass".to_string(),
+        ));
     }
     Ok(())
 }
 
-pub(crate) fn cmd_large_mod_user_request_smoke(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_large_mod_user_request_smoke(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let output_dir = value(&map, "output-dir")
         .map(normalize_path)
@@ -5298,8 +5389,10 @@ pub(crate) fn cmd_large_mod_user_request_smoke(args: &[String]) -> Result<(), St
     let target_mod_root = value(&map, "target-mod-root")
         .or_else(|| value(&map, "real-mod-root"))
         .or_else(|| value(&map, "target"))
-        .ok_or_else(|| "missing --target-mod-root for user request smoke".to_string())
-        .and_then(|path| normalize_path(path).map_err(String::from))?;
+        .ok_or_else(|| {
+            EngineError::Analysis("missing --target-mod-root for user request smoke".to_string())
+        })
+        .and_then(normalize_path)?;
     let explicit_game_root = value(&map, "game-root")
         .or_else(|| value(&map, "hoi4-path"))
         .map(normalize_path)
@@ -5312,7 +5405,10 @@ pub(crate) fn cmd_large_mod_user_request_smoke(args: &[String]) -> Result<(), St
                 .to_string()
         })?;
     if !game_root.is_dir() {
-        return Err(format!("game root does not exist: {}", game_root.display()));
+        return Err(EngineError::Analysis(format!(
+            "game root does not exist: {}",
+            game_root.display()
+        )));
     }
 
     let target_profile = large_mod_capability_smoke_target_profile(Some(&target_mod_root));
@@ -5366,8 +5462,7 @@ pub(crate) fn cmd_large_mod_user_request_smoke(args: &[String]) -> Result<(), St
             "--final-check".to_string(),
             "--output".to_string(),
             focus_report.display().to_string(),
-        ])
-        .map_err(hoi4skill_core::EngineError::from),
+        ]),
     ));
     let event_report = reports_dir.join("apply_events.json");
     steps.push(large_mod_capability_smoke_step_json(
@@ -5387,8 +5482,7 @@ pub(crate) fn cmd_large_mod_user_request_smoke(args: &[String]) -> Result<(), St
             "--final-check".to_string(),
             "--output".to_string(),
             event_report.display().to_string(),
-        ])
-        .map_err(hoi4skill_core::EngineError::from),
+        ]),
     ));
     let feature_report = reports_dir.join("apply_features.json");
     steps.push(large_mod_capability_smoke_step_json(
@@ -5408,8 +5502,7 @@ pub(crate) fn cmd_large_mod_user_request_smoke(args: &[String]) -> Result<(), St
             "--final-check".to_string(),
             "--output".to_string(),
             feature_report.display().to_string(),
-        ])
-        .map_err(hoi4skill_core::EngineError::from),
+        ]),
     ));
     let dynamic_report = reports_dir.join("dynamic_modifier_change.json");
     steps.push(large_mod_capability_smoke_step_json(
@@ -5430,8 +5523,7 @@ pub(crate) fn cmd_large_mod_user_request_smoke(args: &[String]) -> Result<(), St
             "--final-check".to_string(),
             "--output".to_string(),
             dynamic_report.display().to_string(),
-        ])
-        .map_err(hoi4skill_core::EngineError::from),
+        ]),
     ));
     let text_alignment_report = reports_dir.join("text_alignment.json");
     steps.push(large_mod_capability_smoke_step_json(
@@ -5456,8 +5548,7 @@ pub(crate) fn cmd_large_mod_user_request_smoke(args: &[String]) -> Result<(), St
             "中国制造".to_string(),
             "--output".to_string(),
             text_alignment_report.display().to_string(),
-        ])
-        .map_err(hoi4skill_core::EngineError::from),
+        ]),
     ));
     let validation_report = reports_dir.join("validation_strict_code_index.json");
     steps.push(large_mod_capability_smoke_step_json(
@@ -5472,18 +5563,17 @@ pub(crate) fn cmd_large_mod_user_request_smoke(args: &[String]) -> Result<(), St
             request_text.clone(),
             "--output".to_string(),
             validation_report.display().to_string(),
-        ])
-        .map_err(hoi4skill_core::EngineError::from),
+        ]),
     ));
 
     let generated_profile = large_mod_capability_smoke_target_profile(Some(&mod_root));
-    let final_validation_ok = read_utf8_lossy(&validation_report)
+    let final_validation_ok = try_read_utf8_lossy(&validation_report)
         .ok()
         .is_some_and(|text| {
             status_json_bool_field_has_value(&text, "ok", true)
                 && status_json_bool_field_has_value(&text, "strict_code_index", true)
         });
-    let text_alignment_ok = read_utf8_lossy(&text_alignment_report)
+    let text_alignment_ok = try_read_utf8_lossy(&text_alignment_report)
         .ok()
         .is_some_and(|text| status_json_bool_field_has_value(&text, "ok", true));
     let ok = target_profile.ready()
@@ -5522,12 +5612,14 @@ pub(crate) fn cmd_large_mod_user_request_smoke(args: &[String]) -> Result<(), St
         });
     write_or_print(&report, Some(&output))?;
     if map.flags.contains("require-passed") && !ok {
-        return Err("large-mod-user-request-smoke did not pass".to_string());
+        return Err(EngineError::Analysis(
+            "large-mod-user-request-smoke did not pass".to_string(),
+        ));
     }
     Ok(())
 }
 
-pub(crate) fn cmd_large_mod_completion_audit(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_large_mod_completion_audit(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let output_dir = value(&map, "output-dir")
         .map(normalize_path)
@@ -5545,8 +5637,10 @@ pub(crate) fn cmd_large_mod_completion_audit(args: &[String]) -> Result<(), Stri
     let target_mod_root = value(&map, "target-mod-root")
         .or_else(|| value(&map, "real-mod-root"))
         .or_else(|| value(&map, "target"))
-        .ok_or_else(|| "missing --target-mod-root for completion audit".to_string())
-        .and_then(|path| normalize_path(path).map_err(String::from))?;
+        .ok_or_else(|| {
+            EngineError::Analysis("missing --target-mod-root for completion audit".to_string())
+        })
+        .and_then(normalize_path)?;
     let explicit_game_root = value(&map, "game-root")
         .or_else(|| value(&map, "hoi4-path"))
         .map(normalize_path)
@@ -5559,7 +5653,10 @@ pub(crate) fn cmd_large_mod_completion_audit(args: &[String]) -> Result<(), Stri
                 .to_string()
         })?;
     if !game_root.is_dir() {
-        return Err(format!("game root does not exist: {}", game_root.display()));
+        return Err(EngineError::Analysis(format!(
+            "game root does not exist: {}",
+            game_root.display()
+        )));
     }
     let request_text = require_value(&map, "text")?;
     let tag = require_value(&map, "tag")?;
@@ -5626,10 +5723,10 @@ pub(crate) fn cmd_large_mod_completion_audit(args: &[String]) -> Result<(), Stri
     };
 
     let capability_report = real_dir.join("capability_smoke.json");
-    let capability_text = read_utf8_lossy(&capability_report).unwrap_or_default();
-    let real_text = read_utf8_lossy(&real_report).unwrap_or_default();
-    let user_text = read_utf8_lossy(&user_report).unwrap_or_default();
-    let phase_text = read_utf8_lossy(&phase_report).unwrap_or_default();
+    let capability_text = try_read_utf8_lossy(&capability_report).unwrap_or_default();
+    let real_text = try_read_utf8_lossy(&real_report).unwrap_or_default();
+    let user_text = try_read_utf8_lossy(&user_report).unwrap_or_default();
+    let phase_text = try_read_utf8_lossy(&phase_report).unwrap_or_default();
     let audit = LargeModCompletionAuditEvidence {
         word_input: status_json_bool_field_has_value(&capability_text, "has_word_input", true),
         excel_input: status_json_bool_field_has_value(&capability_text, "has_excel_input", true),
@@ -5707,9 +5804,9 @@ pub(crate) fn cmd_large_mod_completion_audit(args: &[String]) -> Result<(), Stri
         &user_report,
         &phase_report,
         &audit,
-        real_result.as_ref().err().map(String::as_str),
-        user_result.as_ref().err().map(String::as_str),
-        phase_result.as_ref().err().map(String::as_str),
+        stage_error(&real_result).as_deref(),
+        stage_error(&user_result).as_deref(),
+        stage_error(&phase_result).as_deref(),
     );
     let output = value(&map, "output")
         .map(str::to_string)
@@ -5721,7 +5818,9 @@ pub(crate) fn cmd_large_mod_completion_audit(args: &[String]) -> Result<(), Stri
         });
     write_or_print(&report, Some(&output))?;
     if map.flags.contains("require-passed") && !ok {
-        return Err("large-mod-completion-audit did not pass".to_string());
+        return Err(EngineError::Analysis(
+            "large-mod-completion-audit did not pass".to_string(),
+        ));
     }
     Ok(())
 }

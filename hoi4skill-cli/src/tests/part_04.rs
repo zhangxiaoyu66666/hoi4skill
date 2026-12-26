@@ -79,7 +79,8 @@ fn gui_runtime_smoke_executor_can_require_screenshot_delta() {
         "--output".to_string(),
         output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     let blocked = read_utf8_lossy(&output).unwrap();
     assert_eq!(err, "gui-runtime-smoke-executor did not pass");
     assert!(blocked.contains("\"status\": \"blocked_screenshot_delta\""));
@@ -237,7 +238,8 @@ fn gui_runtime_smoke_executor_blocks_inconsistent_session_target() {
         "--output".to_string(),
         output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     let report = read_utf8_lossy(&output).unwrap();
     fs::remove_dir_all(&root).unwrap();
 
@@ -291,7 +293,8 @@ fn gui_runtime_smoke_executor_requires_target_for_click_chain() {
         "--output".to_string(),
         output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     let report = read_utf8_lossy(&output).unwrap();
     fs::remove_dir_all(&root).unwrap();
 
@@ -357,7 +360,8 @@ fn gui_runtime_smoke_executor_waits_for_required_window_and_blocks() {
         "--output".to_string(),
         output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     let report = read_utf8_lossy(&output).unwrap();
     fs::remove_dir_all(&root).unwrap();
 
@@ -393,7 +397,8 @@ fn gui_runtime_window_probe_uses_window_list_and_blocks_missing_window() {
         "--output".to_string(),
         blocked_output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     let blocked = read_utf8_lossy(&blocked_output).unwrap();
     assert_eq!(err, "gui-runtime-window-probe did not pass");
     assert!(blocked.contains("\"schema\": \"hoi4skill.gui_runtime_window_probe.v1\""));
@@ -441,7 +446,8 @@ fn gui_runtime_window_capture_plan_requires_window_runner_and_screenshot_target(
         "--output".to_string(),
         blocked_output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     let blocked = read_utf8_lossy(&blocked_output).unwrap();
     assert_eq!(err, "gui-runtime-window-capture-plan did not pass");
     assert!(blocked.contains("\"schema\": \"hoi4skill.gui_runtime_window_capture_plan.v1\""));
@@ -520,7 +526,8 @@ fn gui_runtime_screenshot_requires_window_probe_when_requested() {
         "--output".to_string(),
         blocked_output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     let blocked = read_utf8_lossy(&blocked_output).unwrap();
     assert_eq!(err, "gui-runtime-screenshot did not pass");
     assert!(blocked.contains("\"window_probe_ready\": false"));
@@ -932,7 +939,8 @@ fn gui_runtime_one_shot_gate_blocks_without_runtime_reports() {
         "--require-playable".to_string(),
         "--require-passed".to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
 
     let report = read_utf8_lossy(&output).unwrap();
     let repair_context =
@@ -1051,7 +1059,8 @@ fn gui_runtime_one_shot_gate_accepts_ready_runtime_and_playability_reports() {
         "--output".to_string(),
         blocked_timeline_output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     let blocked_timeline = read_utf8_lossy(&blocked_timeline_output).unwrap();
     assert_eq!(err, "gui-runtime-one-shot-gate did not pass");
     assert!(blocked_timeline.contains("\"require_timeline\": true"));
@@ -1153,7 +1162,8 @@ fn gui_runtime_one_shot_gate_requires_text_fit_matrix_when_requested() {
         "--require-text-fit-matrix".to_string(),
         "--require-passed".to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     let blocked = read_utf8_lossy(&output).unwrap();
     assert_eq!(err, "gui-runtime-one-shot-gate did not pass");
     assert!(blocked.contains("\"status\": \"missing_runtime_text_fit_matrix\""));
@@ -1230,7 +1240,8 @@ fn gui_runtime_one_shot_gate_requires_open_plan_when_requested() {
         "--require-open-plan".to_string(),
         "--require-passed".to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     let blocked = read_utf8_lossy(&output).unwrap();
     assert_eq!(err, "gui-runtime-one-shot-gate did not pass");
     assert!(blocked.contains("\"require_open_plan\": true"));
@@ -1253,7 +1264,8 @@ fn gui_runtime_one_shot_gate_requires_open_plan_when_requested() {
         "--require-open-plan".to_string(),
         "--require-passed".to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     let blocked_mount = read_utf8_lossy(&output).unwrap();
     assert_eq!(err, "gui-runtime-one-shot-gate did not pass");
     assert!(blocked_mount.contains("\"open_plan_ready\": true"));
@@ -1397,7 +1409,8 @@ fn gui_delivery_report_requires_playable_runtime_evidence_when_requested() {
         "--output".to_string(),
         output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
 
     let report = read_utf8_lossy(&output).unwrap();
     fs::remove_dir_all(&root).unwrap();
@@ -1441,7 +1454,8 @@ fn gui_delivery_report_blocks_generated_code_when_static_goal_gate_fails() {
         "--output".to_string(),
         output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     let report = read_utf8_lossy(&output).unwrap();
     fs::remove_dir_all(&root).unwrap();
 
@@ -1489,7 +1503,8 @@ fn gui_delivery_report_blocks_generated_code_without_output_plan_audit() {
         "--output".to_string(),
         output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     let report = read_utf8_lossy(&output).unwrap();
     fs::remove_dir_all(&root).unwrap();
 
@@ -1541,7 +1556,8 @@ fn gui_delivery_report_requires_runtime_open_plan_for_playable_delivery_when_req
         "--output".to_string(),
         output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     let blocked = read_utf8_lossy(&output).unwrap();
     assert_eq!(err, "gui-delivery-report did not pass");
     assert!(blocked.contains("\"require_open_plan\": true"));
@@ -1615,7 +1631,8 @@ fn gui_delivery_report_requires_text_fit_matrix_for_playable_delivery_when_reque
         "--output".to_string(),
         output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     let blocked = read_utf8_lossy(&output).unwrap();
     assert_eq!(err, "gui-delivery-report did not pass");
     assert!(blocked.contains("\"require_text_fit_matrix\": true"));
@@ -1793,7 +1810,8 @@ fn gui_repair_loop_blocks_when_ai_context_contract_is_missing() {
         workflow_dir.to_string_lossy().to_string(),
         "--require-passed".to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
 
     let report = read_utf8_lossy(&output).unwrap();
     fs::remove_dir_all(&root).unwrap();
@@ -1851,7 +1869,8 @@ fn gui_game_smoke_report_requires_runtime_evidence_and_feeds_playability_gate() 
         "--output".to_string(),
         gate_output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     assert_eq!(err, "gui-playability-gate did not pass");
 
     let err = cmd_gui_game_smoke_report(&[
@@ -1876,7 +1895,8 @@ fn gui_game_smoke_report_requires_runtime_evidence_and_feeds_playability_gate() 
         "--output".to_string(),
         blocked_game_smoke.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     let blocked = read_utf8_lossy(&blocked_game_smoke).unwrap();
     assert_eq!(err, "gui-game-smoke-report did not pass");
     assert!(blocked.contains("\"launch_plan_passed\": false"));
@@ -2496,7 +2516,8 @@ fn gui_request_workflow_blocks_unknown_decision_category_with_candidate() {
         "--output".to_string(),
         output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
 
     let report = read_utf8_lossy(&output).unwrap();
     let ai_contract = read_utf8_lossy(&output_dir.join("gui_ai_context_contract.json")).unwrap();
@@ -2610,7 +2631,8 @@ fn gui_request_workflow_blocks_unknown_parent_token_from_request_text() {
         "--output".to_string(),
         output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
 
     let report = read_utf8_lossy(&output).unwrap();
     fs::remove_dir_all(&root).unwrap();
@@ -2704,7 +2726,8 @@ fn gui_request_workflow_blocks_unknown_map_window_from_request_text() {
         "--output".to_string(),
         output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
 
     let report = read_utf8_lossy(&output).unwrap();
     fs::remove_dir_all(&root).unwrap();
@@ -2826,7 +2849,8 @@ fn gui_output_audit_blocks_apply_and_open_plan_mismatch() {
         "--output".to_string(),
         blocked_output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     let blocked = read_utf8_lossy(&blocked_output).unwrap();
     assert_eq!(err, "gui-output-audit did not pass");
     assert!(blocked.contains("\"plan_audit_requested\": true"));
@@ -2967,7 +2991,8 @@ fn gui_output_audit_requires_parent_style_token_reuse_when_style_package_is_prov
         "--output".to_string(),
         blocked_output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     let blocked = read_utf8_lossy(&blocked_output).unwrap();
     assert_eq!(err, "gui-output-audit did not pass");
     assert!(blocked.contains("\"style_audit_requested\": true"));
@@ -3083,7 +3108,8 @@ fn gui_output_audit_blocks_parent_style_structure_mismatch_even_when_tokens_matc
         "--output".to_string(),
         blocked_output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     let blocked = read_utf8_lossy(&blocked_output).unwrap();
     assert_eq!(err, "gui-output-audit did not pass");
     assert!(blocked.contains("\"style_token_reuse_ready\": true"));
@@ -3192,7 +3218,8 @@ fn gui_output_audit_blocks_parent_style_component_mismatch_even_when_tokens_matc
         "--output".to_string(),
         blocked_output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     let blocked = read_utf8_lossy(&blocked_output).unwrap();
     assert_eq!(err, "gui-output-audit did not pass");
     assert!(blocked.contains("\"style_token_reuse_ready\": true"));
@@ -3269,7 +3296,8 @@ fn gui_output_audit_blocks_missing_button_and_localisation() {
         "--output".to_string(),
         output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
 
     let report = read_utf8_lossy(&output).unwrap();
     fs::remove_dir_all(&root).unwrap();
@@ -3326,7 +3354,8 @@ fn gui_output_audit_blocks_interface_window_without_scripted_gui_registration() 
         "--output".to_string(),
         output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     let report = read_utf8_lossy(&output).unwrap();
     fs::remove_dir_all(&root).unwrap();
 
@@ -3379,7 +3408,8 @@ fn gui_output_audit_strict_code_index_blocks_unknown_sprite_ref() {
         "--output".to_string(),
         output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
 
     let report = read_utf8_lossy(&output).unwrap();
     fs::remove_dir_all(&root).unwrap();
@@ -3436,7 +3466,8 @@ fn gui_output_audit_blocks_unsupported_interface_control_type() {
         "--output".to_string(),
         output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
 
     let report = read_utf8_lossy(&output).unwrap();
     fs::remove_dir_all(&root).unwrap();
@@ -3487,7 +3518,8 @@ fn gui_output_audit_blocks_static_layout_issues() {
         "--output".to_string(),
         output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
 
     let report = read_utf8_lossy(&output).unwrap();
     fs::remove_dir_all(&root).unwrap();
@@ -3804,7 +3836,8 @@ fn gui_mount_audit_blocks_unknown_parent_token_and_accepts_style_evidence() {
         "--output".to_string(),
         output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     let blocked = read_utf8_lossy(&output).unwrap();
     assert_eq!(err, "gui-mount-audit did not pass");
     assert!(blocked.contains("\"schema\": \"hoi4skill.gui_mount_audit.v1\""));
@@ -3869,7 +3902,8 @@ fn gui_mount_audit_requires_decision_attached_gui_to_be_mounted() {
         "--output".to_string(),
         output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     let blocked = read_utf8_lossy(&output).unwrap();
     assert_eq!(err, "gui-mount-audit did not pass");
     assert!(blocked.contains("decision_attached_scripted_gui_unmounted:decision_gui"));
@@ -4183,7 +4217,8 @@ localisation_languages:
         "--output".to_string(),
         output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     let json = read_utf8_lossy(&output).unwrap();
     fs::remove_dir_all(&root).unwrap();
 
@@ -5034,7 +5069,8 @@ fn apply_work_package_repair_only_updates_inputs_and_can_rerun() {
         "--input".to_string(),
         bad_repair_input.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     assert!(bad.contains("unsupported repair input kind"));
 }
 
@@ -5268,7 +5304,8 @@ fn large_mod_apply_repair_queue_batches_ai_input_repairs_safely() {
             .to_string_lossy()
             .to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     assert!(err.contains("status=needs_context_evidence"));
 }
 
@@ -5562,7 +5599,8 @@ fn work_package_success_evidence_blocks_missing_sample_acceptance_content() {
         &mut steps,
         &map,
     )
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
 
     assert!(err.contains("large-mod-sample-acceptance did not accept"));
     let sample_acceptance =
@@ -5822,6 +5860,7 @@ fn check_work_package_boundary_reports_out_of_scope_changed_files() {
     assert!(gate.is_err());
     assert!(gate
         .unwrap_err()
+        .to_string()
         .contains("work-package boundary gate failed"));
     let gate_json = read_utf8_lossy(&gate_output).unwrap();
     assert!(gate_json.contains("\"ok\": false"));

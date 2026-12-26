@@ -1,7 +1,7 @@
 use crate::*;
 mod reports;
 
-pub(crate) fn cmd_focus_ideation_plan(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_focus_ideation_plan(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let text = require_value(&map, "text")?;
     let prefix = value(&map, "prefix").unwrap_or("idea");
@@ -31,7 +31,7 @@ pub(crate) fn cmd_focus_ideation_plan(args: &[String]) -> Result<(), String> {
     write_or_print(&json, value(&map, "output"))
 }
 
-pub(crate) fn cmd_export_mod(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_export_mod(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let root = ideation_mod_root(&map)?;
     let output_dir = value(&map, "output-dir")
@@ -42,7 +42,7 @@ pub(crate) fn cmd_export_mod(args: &[String]) -> Result<(), String> {
     let overwrite = map.flags.contains("overwrite");
     let descriptor = root.join("descriptor.mod");
     let descriptor_text = if descriptor.exists() {
-        Some(read_utf8_lossy(&descriptor)?)
+        Some(try_read_utf8_lossy(&descriptor)?)
     } else {
         None
     };
@@ -203,12 +203,12 @@ pub(crate) fn cmd_export_mod(args: &[String]) -> Result<(), String> {
     }) + "\n";
     write_or_print(&json, value(&map, "output"))?;
     if map.flags.contains("require-passed") && !ok {
-        return Err(blockers.join("; "));
+        return Err(EngineError::Analysis(blockers.join("; ")));
     }
     Ok(())
 }
 
-pub(crate) fn cmd_state_batch_plan(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_state_batch_plan(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let index = value(&map, "game-root")
         .map(normalize_path)
@@ -220,7 +220,7 @@ pub(crate) fn cmd_state_batch_plan(args: &[String]) -> Result<(), String> {
         .map(str::to_string)
         .collect::<Vec<_>>();
     if states.is_empty() {
-        return Err("missing --state".to_string());
+        return Err(EngineError::Analysis("missing --state".to_string()));
     }
     let owner = value(&map, "owner");
     let controller = value(&map, "controller");
@@ -290,15 +290,15 @@ pub(crate) fn cmd_state_batch_plan(args: &[String]) -> Result<(), String> {
     }) + "\n";
     write_or_print(&json, value(&map, "output"))?;
     if map.flags.contains("require-passed") && !ok {
-        return Err(blockers.join("; "));
+        return Err(EngineError::Analysis(blockers.join("; ")));
     }
     Ok(())
 }
 
-pub(crate) fn cmd_state_batch_apply(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_state_batch_apply(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let input = normalize_path(&require_value(&map, "input")?)?;
-    let plan = read_utf8_lossy(&input)?;
+    let plan = try_read_utf8_lossy(&input)?;
     let execute = map.flags.contains("execute");
     let json = json::report_json(&reports::StateBatchApply {
         schema: "hoi4skill.state_batch_apply.v1",
@@ -317,7 +317,7 @@ pub(crate) fn cmd_state_batch_apply(args: &[String]) -> Result<(), String> {
     write_or_print(&json, value(&map, "output"))
 }
 
-pub(crate) fn cmd_console_command_help(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_console_command_help(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let text = require_value(&map, "text")?;
     let command = if text.contains("所有科技") || text.to_ascii_lowercase().contains("all tech")
@@ -341,7 +341,7 @@ pub(crate) fn cmd_console_command_help(args: &[String]) -> Result<(), String> {
     write_or_print(&json, value(&map, "output"))
 }
 
-pub(crate) fn cmd_gameplay_guide(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_gameplay_guide(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let text = value(&map, "text").unwrap_or("requested route");
     let route = value(&map, "route").unwrap_or("default");
@@ -362,7 +362,7 @@ pub(crate) fn cmd_gameplay_guide(args: &[String]) -> Result<(), String> {
     write_or_print(&json, value(&map, "output"))
 }
 
-fn ideation_mod_root(map: &ArgMap) -> Result<PathBuf, String> {
+fn ideation_mod_root(map: &ArgMap) -> EngineResult<PathBuf> {
     let input = map
         .positionals
         .first()

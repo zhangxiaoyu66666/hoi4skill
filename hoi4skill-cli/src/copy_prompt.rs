@@ -1,6 +1,6 @@
 use crate::*;
 
-pub(crate) fn cmd_focus_copy_prompt(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_focus_copy_prompt(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let options = focus_prompt_options(&map)?;
     let mut roots = map
@@ -12,7 +12,9 @@ pub(crate) fn cmd_focus_copy_prompt(args: &[String]) -> Result<(), String> {
         roots.push(normalize_path(root)?);
     }
     if roots.is_empty() {
-        return Err("missing mod root; pass one or more mod paths".to_string());
+        return Err(EngineError::Analysis(
+            "missing mod root; pass one or more mod paths".to_string(),
+        ));
     }
 
     let mut entries = Vec::new();
@@ -23,7 +25,7 @@ pub(crate) fn cmd_focus_copy_prompt(args: &[String]) -> Result<(), String> {
     write_or_print(&markdown, value(&map, "output"))
 }
 
-pub(crate) fn cmd_idea_copy_prompt(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_idea_copy_prompt(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let options = focus_prompt_options(&map)?;
     let mut roots = map
@@ -35,7 +37,9 @@ pub(crate) fn cmd_idea_copy_prompt(args: &[String]) -> Result<(), String> {
         roots.push(normalize_path(root)?);
     }
     if roots.is_empty() {
-        return Err("missing mod root; pass one or more mod paths".to_string());
+        return Err(EngineError::Analysis(
+            "missing mod root; pass one or more mod paths".to_string(),
+        ));
     }
 
     let mut resolved_roots = Vec::new();
@@ -50,7 +54,7 @@ pub(crate) fn cmd_idea_copy_prompt(args: &[String]) -> Result<(), String> {
     write_or_print(&markdown, value(&map, "output"))
 }
 
-pub(crate) fn cmd_event_copy_prompt(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_event_copy_prompt(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let options = focus_prompt_options(&map)?;
     let language = value(&map, "language").unwrap_or("all");
@@ -68,7 +72,9 @@ pub(crate) fn cmd_event_copy_prompt(args: &[String]) -> Result<(), String> {
         roots.push(normalize_path(root)?);
     }
     if roots.is_empty() {
-        return Err("missing mod root; pass one or more mod paths".to_string());
+        return Err(EngineError::Analysis(
+            "missing mod root; pass one or more mod paths".to_string(),
+        ));
     }
 
     let mut resolved_roots = Vec::new();
@@ -86,7 +92,7 @@ pub(crate) fn cmd_event_copy_prompt(args: &[String]) -> Result<(), String> {
     write_or_print(&markdown, value(&map, "output"))
 }
 
-pub(crate) fn cmd_event_style_profile(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_event_style_profile(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let language = value(&map, "language").unwrap_or("all");
     validate_copy_prompt_language(language)?;
@@ -96,9 +102,9 @@ pub(crate) fn cmd_event_style_profile(args: &[String]) -> Result<(), String> {
     validate_event_copy_prompt_template(template)?;
     let format = value(&map, "format").unwrap_or("markdown");
     if !matches!(format, "markdown" | "md" | "json") {
-        return Err(format!(
+        return Err(EngineError::Analysis(format!(
             "unsupported event-style-profile format `{format}`; expected markdown or json"
-        ));
+        )));
     }
     let mut roots = map
         .positionals
@@ -109,7 +115,9 @@ pub(crate) fn cmd_event_style_profile(args: &[String]) -> Result<(), String> {
         roots.push(normalize_path(root)?);
     }
     if roots.is_empty() {
-        return Err("missing mod root; pass one or more mod paths".to_string());
+        return Err(EngineError::Analysis(
+            "missing mod root; pass one or more mod paths".to_string(),
+        ));
     }
 
     let mut resolved_roots = Vec::new();
@@ -126,7 +134,7 @@ pub(crate) fn cmd_event_style_profile(args: &[String]) -> Result<(), String> {
     write_or_print(&output, value(&map, "output"))
 }
 
-pub(crate) fn cmd_work_package_style_context(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_work_package_style_context(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let language = value(&map, "language").unwrap_or("all");
     validate_copy_prompt_language(language)?;
@@ -146,7 +154,9 @@ pub(crate) fn cmd_work_package_style_context(args: &[String]) -> Result<(), Stri
         roots.push(normalize_path(root)?);
     }
     if roots.is_empty() {
-        return Err("missing style mod root; pass one or more paths or --style-mod".to_string());
+        return Err(EngineError::Analysis(
+            "missing style mod root; pass one or more paths or --style-mod".to_string(),
+        ));
     }
 
     let mut resolved_roots = Vec::new();
@@ -174,11 +184,15 @@ pub(crate) fn cmd_work_package_style_context(args: &[String]) -> Result<(), Stri
     write_or_print(&markdown, value(&map, "output"))
 }
 
-fn focus_prompt_options(map: &ArgMap) -> Result<FocusCopyPromptOptions, String> {
+fn focus_prompt_options(map: &ArgMap) -> EngineResult<FocusCopyPromptOptions> {
     let style = match value(map, "style").unwrap_or("full") {
         "full" => FocusCopyPromptStyle::Full,
         "compact" => FocusCopyPromptStyle::Compact,
-        other => return Err(format!("unsupported focus-copy-prompt style: {other}")),
+        other => {
+            return Err(EngineError::Analysis(format!(
+                "unsupported focus-copy-prompt style: {other}"
+            )))
+        }
     };
     Ok(FocusCopyPromptOptions {
         title_examples: parse_usize_option(map, "title-examples", 16)?,
@@ -187,10 +201,10 @@ fn focus_prompt_options(map: &ArgMap) -> Result<FocusCopyPromptOptions, String> 
     })
 }
 
-pub(crate) fn cmd_parse_focus_copy_cards(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_parse_focus_copy_cards(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let input = require_value(&map, "input")?;
-    let text = read_utf8_lossy(&normalize_path(&input)?)?;
+    let text = try_read_utf8_lossy(&normalize_path(&input)?)?;
     let cards = parse_focus_copy_cards(&text);
     let markdown = render_focus_copy_card_prompts(&cards);
     write_or_print(&markdown, value(&map, "output"))

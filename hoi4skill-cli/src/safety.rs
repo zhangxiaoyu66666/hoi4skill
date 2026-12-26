@@ -1,7 +1,7 @@
 use crate::*;
 mod reports;
 
-pub(crate) fn cmd_symbol_registration_audit(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_symbol_registration_audit(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let kind = require_value(&map, "kind")?;
     let symbols = requested_symbols(&map)?;
@@ -15,14 +15,14 @@ pub(crate) fn cmd_symbol_registration_audit(args: &[String]) -> Result<(), Strin
     let json = render_symbol_registration_audit_json(&kind, &rows, missing_count);
     write_or_print(&json, value(&map, "output"))?;
     if map.flags.contains("require-passed") && missing_count > 0 {
-        return Err(format!(
+        return Err(EngineError::Analysis(format!(
             "{missing_count} unregistered {kind} symbol(s); fix typos or register the symbols before writing HOI4 code"
-        ));
+        )));
     }
     Ok(())
 }
 
-pub(crate) fn cmd_condition_plan(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_condition_plan(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let conditions = repeated_values(&map, "condition")
         .into_iter()
@@ -30,7 +30,9 @@ pub(crate) fn cmd_condition_plan(args: &[String]) -> Result<(), String> {
         .chain(value(&map, "trigger").map(str::to_string))
         .collect::<Vec<_>>();
     if conditions.is_empty() {
-        return Err("missing --condition or --trigger".to_string());
+        return Err(EngineError::Analysis(
+            "missing --condition or --trigger".to_string(),
+        ));
     }
     let index = safety_game_index(&map)?;
     let rows = conditions
@@ -41,12 +43,14 @@ pub(crate) fn cmd_condition_plan(args: &[String]) -> Result<(), String> {
     let json = render_condition_plan_json(&rows, missing_count, value(&map, "context"));
     write_or_print(&json, value(&map, "output"))?;
     if map.flags.contains("require-passed") && missing_count > 0 {
-        return Err("one or more preconditions are not registered HOI4 triggers".to_string());
+        return Err(EngineError::Analysis(
+            "one or more preconditions are not registered HOI4 triggers".to_string(),
+        ));
     }
     Ok(())
 }
 
-pub(crate) fn cmd_modifier_scope_catalog(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_modifier_scope_catalog(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let index = safety_game_index(&map)?;
     let max_items = parse_usize_option(&map, "max-items", 400)?;
@@ -76,7 +80,7 @@ pub(crate) fn cmd_modifier_scope_catalog(args: &[String]) -> Result<(), String> 
     write_or_print(&json, value(&map, "output"))
 }
 
-pub(crate) fn cmd_scope_compat_audit(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_scope_compat_audit(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let modifier = require_value(&map, "modifier")?;
     let container = require_value(&map, "container")?;
@@ -110,20 +114,20 @@ pub(crate) fn cmd_scope_compat_audit(args: &[String]) -> Result<(), String> {
     }) + "\n";
     write_or_print(&json, value(&map, "output"))?;
     if map.flags.contains("require-passed") && !ok {
-        return Err(blockers.join("; "));
+        return Err(EngineError::Analysis(blockers.join("; ")));
     }
     Ok(())
 }
 
-pub(crate) fn cmd_iterator_effect_plan(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_iterator_effect_plan(args: &[String]) -> EngineResult<()> {
     render_iterator_gate(args, "hoi4skill.iterator_effect_plan.v1")
 }
 
-pub(crate) fn cmd_iterator_scope_audit(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_iterator_scope_audit(args: &[String]) -> EngineResult<()> {
     render_iterator_gate(args, "hoi4skill.iterator_scope_audit.v1")
 }
 
-pub(crate) fn cmd_weak_ai_regression_suite(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_weak_ai_regression_suite(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let game_root = value(&map, "game-root").map(normalize_path).transpose()?;
     let mod_root = value(&map, "mod-root").map(normalize_path).transpose()?;
@@ -171,12 +175,12 @@ pub(crate) fn cmd_weak_ai_regression_suite(args: &[String]) -> Result<(), String
     }) + "\n";
     write_or_print(&report, value(&map, "output"))?;
     if map.flags.contains("require-passed") && !ok {
-        return Err(blockers.join("; "));
+        return Err(EngineError::Analysis(blockers.join("; ")));
     }
     Ok(())
 }
 
-pub(crate) fn cmd_semantic_repair_search(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_semantic_repair_search(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let query = value(&map, "query")
         .or_else(|| value(&map, "text"))
@@ -232,12 +236,12 @@ pub(crate) fn cmd_semantic_repair_search(args: &[String]) -> Result<(), String> 
     }) + "\n";
     write_or_print(&report, value(&map, "output"))?;
     if map.flags.contains("require-passed") && !ok {
-        return Err(blockers.join("; "));
+        return Err(EngineError::Analysis(blockers.join("; ")));
     }
     Ok(())
 }
 
-fn render_iterator_gate(args: &[String], schema: &str) -> Result<(), String> {
+fn render_iterator_gate(args: &[String], schema: &str) -> EngineResult<()> {
     let map = parse_args(args);
     let iterator = require_value(&map, "iterator")?;
     let condition = require_value(&map, "condition")?;
@@ -283,12 +287,12 @@ fn render_iterator_gate(args: &[String], schema: &str) -> Result<(), String> {
     }) + "\n";
     write_or_print(&json, value(&map, "output"))?;
     if map.flags.contains("require-passed") && !ok {
-        return Err(blockers.join("; "));
+        return Err(EngineError::Analysis(blockers.join("; ")));
     }
     Ok(())
 }
 
-fn requested_symbols(map: &ArgMap) -> Result<Vec<String>, String> {
+fn requested_symbols(map: &ArgMap) -> EngineResult<Vec<String>> {
     let mut symbols = repeated_values(map, "symbol")
         .into_iter()
         .map(str::to_string)
@@ -299,14 +303,14 @@ fn requested_symbols(map: &ArgMap) -> Result<Vec<String>, String> {
         }
     }
     if symbols.is_empty() {
-        return Err("missing --symbol".to_string());
+        return Err(EngineError::Analysis("missing --symbol".to_string()));
     }
     Ok(symbols)
 }
 
-fn safety_game_index(map: &ArgMap) -> Result<GameIndex, String> {
+fn safety_game_index(map: &ArgMap) -> EngineResult<GameIndex> {
     let game_root = normalize_path(&require_value(map, "game-root")?)?;
     let mod_root = value(map, "mod-root").map(normalize_path).transpose()?;
     let mod_paths = dependency_mod_roots_for_optional_edited_mod(map, mod_root.as_deref(), true)?;
-    build_game_index_with_mod_paths(&game_root, &mod_paths).map_err(String::from)
+    build_game_index_with_mod_paths(&game_root, &mod_paths)
 }

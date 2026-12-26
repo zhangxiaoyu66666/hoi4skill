@@ -1,10 +1,13 @@
 use super::*;
 
-pub(crate) fn cmd_gui_runtime_visual_matrix(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_gui_runtime_visual_matrix(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let mod_root = normalize_path(&require_value(&map, "mod-root")?)?;
     if !mod_root.is_dir() {
-        return Err(format!("mod root does not exist: {}", mod_root.display()));
+        return Err(EngineError::Analysis(format!(
+            "mod root does not exist: {}",
+            mod_root.display()
+        )));
     }
     let visual_reports = repeated_values(&map, "visual-smoke")
         .into_iter()
@@ -62,16 +65,21 @@ pub(crate) fn cmd_gui_runtime_visual_matrix(args: &[String]) -> Result<(), Strin
     let ready = status_json_top_level_bool_field_has_value(&report, "visual_matrix_ready", true);
     write_or_print(&report, value(&map, "output"))?;
     if map.flags.contains("require-passed") && !ready {
-        return Err("gui-runtime-visual-matrix did not pass".to_string());
+        return Err(EngineError::Analysis(
+            "gui-runtime-visual-matrix did not pass".to_string(),
+        ));
     }
     Ok(())
 }
 
-pub(crate) fn cmd_gui_runtime_text_fit_matrix(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_gui_runtime_text_fit_matrix(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let mod_root = normalize_path(&require_value(&map, "mod-root")?)?;
     if !mod_root.is_dir() {
-        return Err(format!("mod root does not exist: {}", mod_root.display()));
+        return Err(EngineError::Analysis(format!(
+            "mod root does not exist: {}",
+            mod_root.display()
+        )));
     }
     let visual_reports = repeated_values(&map, "visual-smoke")
         .into_iter()
@@ -112,16 +120,21 @@ pub(crate) fn cmd_gui_runtime_text_fit_matrix(args: &[String]) -> Result<(), Str
     let ready = status_json_top_level_bool_field_has_value(&report, "text_fit_matrix_ready", true);
     write_or_print(&report, value(&map, "output"))?;
     if map.flags.contains("require-passed") && !ready {
-        return Err("gui-runtime-text-fit-matrix did not pass".to_string());
+        return Err(EngineError::Analysis(
+            "gui-runtime-text-fit-matrix did not pass".to_string(),
+        ));
     }
     Ok(())
 }
 
-pub(crate) fn cmd_gui_game_smoke_plan(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_gui_game_smoke_plan(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let mod_root = normalize_path(&require_value(&map, "mod-root")?)?;
     if !mod_root.is_dir() {
-        return Err(format!("mod root does not exist: {}", mod_root.display()));
+        return Err(EngineError::Analysis(format!(
+            "mod root does not exist: {}",
+            mod_root.display()
+        )));
     }
     let game_root = value(&map, "game-root")
         .or_else(|| value(&map, "hoi4-path"))
@@ -129,10 +142,13 @@ pub(crate) fn cmd_gui_game_smoke_plan(args: &[String]) -> Result<(), String> {
         .transpose()?
         .ok_or_else(|| "gui-game-smoke-plan requires --game-root <HOI4 root>".to_string())?;
     if !game_root.is_dir() {
-        return Err(format!("game root does not exist: {}", game_root.display()));
+        return Err(EngineError::Analysis(format!(
+            "game root does not exist: {}",
+            game_root.display()
+        )));
     }
     let apply_report = normalize_path(&require_value(&map, "apply-report")?)?;
-    let apply_text = read_utf8_lossy(&apply_report)?;
+    let apply_text = try_read_utf8_lossy(&apply_report)?;
     let code_passed = status_json_top_level_bool_field_has_value(&apply_text, "ok", true)
         && status_json_top_level_bool_field_has_value(&apply_text, "final_check_ok", true)
         && status_json_bool_field_has_value(&apply_text, "strict_validation_ok", true);
@@ -154,16 +170,21 @@ pub(crate) fn cmd_gui_game_smoke_plan(args: &[String]) -> Result<(), String> {
     let exe_exists = game_root.join("hoi4.exe").is_file();
     write_or_print(&report, value(&map, "output"))?;
     if map.flags.contains("require-passed") && !(code_passed && exe_exists) {
-        return Err("gui-game-smoke-plan did not pass".to_string());
+        return Err(EngineError::Analysis(
+            "gui-game-smoke-plan did not pass".to_string(),
+        ));
     }
     Ok(())
 }
 
-pub(crate) fn cmd_gui_runtime_launch_plan(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_gui_runtime_launch_plan(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let mod_root = normalize_path(&require_value(&map, "mod-root")?)?;
     if !mod_root.is_dir() {
-        return Err(format!("mod root does not exist: {}", mod_root.display()));
+        return Err(EngineError::Analysis(format!(
+            "mod root does not exist: {}",
+            mod_root.display()
+        )));
     }
     let game_root = value(&map, "game-root")
         .or_else(|| value(&map, "hoi4-path"))
@@ -171,7 +192,10 @@ pub(crate) fn cmd_gui_runtime_launch_plan(args: &[String]) -> Result<(), String>
         .transpose()?
         .ok_or_else(|| "gui-runtime-launch-plan requires --game-root <HOI4 root>".to_string())?;
     if !game_root.is_dir() {
-        return Err(format!("game root does not exist: {}", game_root.display()));
+        return Err(EngineError::Analysis(format!(
+            "game root does not exist: {}",
+            game_root.display()
+        )));
     }
     let apply_report = value(&map, "apply-report")
         .map(normalize_path)
@@ -183,16 +207,21 @@ pub(crate) fn cmd_gui_runtime_launch_plan(args: &[String]) -> Result<(), String>
         status_json_top_level_bool_field_has_value(&report, "launch_plan_ready", true);
     write_or_print(&report, value(&map, "output"))?;
     if map.flags.contains("require-passed") && !launch_plan_ready {
-        return Err("gui-runtime-launch-plan did not pass".to_string());
+        return Err(EngineError::Analysis(
+            "gui-runtime-launch-plan did not pass".to_string(),
+        ));
     }
     Ok(())
 }
 
-pub(crate) fn cmd_gui_runtime_open_plan(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_gui_runtime_open_plan(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let mod_root = normalize_path(&require_value(&map, "mod-root")?)?;
     if !mod_root.is_dir() {
-        return Err(format!("mod root does not exist: {}", mod_root.display()));
+        return Err(EngineError::Analysis(format!(
+            "mod root does not exist: {}",
+            mod_root.display()
+        )));
     }
     let apply_report = value(&map, "apply-report")
         .map(normalize_path)
@@ -203,17 +232,20 @@ pub(crate) fn cmd_gui_runtime_open_plan(args: &[String]) -> Result<(), String> {
         .transpose()?;
     if let Some(game_root) = &game_root {
         if !game_root.is_dir() {
-            return Err(format!("game root does not exist: {}", game_root.display()));
+            return Err(EngineError::Analysis(format!(
+                "game root does not exist: {}",
+                game_root.display()
+            )));
         }
     }
     let strict_code_index = map.flags.contains("strict-code-index")
         || map.flags.contains("require-code-index")
         || game_root.is_some();
     if strict_code_index && game_root.is_none() {
-        return Err(
+        return Err(EngineError::Analysis(
             "gui-runtime-open-plan --strict-code-index requires --game-root <HOI4 root>"
                 .to_string(),
-        );
+        ));
     }
     let code_index = if let Some(game_root) = &game_root {
         let mut code_index_roots =
@@ -285,16 +317,21 @@ pub(crate) fn cmd_gui_runtime_open_plan(args: &[String]) -> Result<(), String> {
         status_json_top_level_bool_field_has_value(&report, "open_plan_ready", true);
     write_or_print(&report, value(&map, "output"))?;
     if map.flags.contains("require-passed") && !open_plan_ready {
-        return Err("gui-runtime-open-plan did not pass".to_string());
+        return Err(EngineError::Analysis(
+            "gui-runtime-open-plan did not pass".to_string(),
+        ));
     }
     Ok(())
 }
 
-pub(crate) fn cmd_gui_runtime_session_plan(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_gui_runtime_session_plan(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let mod_root = normalize_path(&require_value(&map, "mod-root")?)?;
     if !mod_root.is_dir() {
-        return Err(format!("mod root does not exist: {}", mod_root.display()));
+        return Err(EngineError::Analysis(format!(
+            "mod root does not exist: {}",
+            mod_root.display()
+        )));
     }
     let game_root = value(&map, "game-root")
         .or_else(|| value(&map, "hoi4-path"))
@@ -302,7 +339,10 @@ pub(crate) fn cmd_gui_runtime_session_plan(args: &[String]) -> Result<(), String
         .transpose()?;
     if let Some(game_root) = &game_root {
         if !game_root.is_dir() {
-            return Err(format!("game root does not exist: {}", game_root.display()));
+            return Err(EngineError::Analysis(format!(
+                "game root does not exist: {}",
+                game_root.display()
+            )));
         }
     }
     let apply_report = value(&map, "apply-report")
@@ -375,16 +415,21 @@ pub(crate) fn cmd_gui_runtime_session_plan(args: &[String]) -> Result<(), String
     let ready = status_json_top_level_bool_field_has_value(&report, "session_plan_ready", true);
     write_or_print(&report, value(&map, "output"))?;
     if map.flags.contains("require-passed") && !ready {
-        return Err("gui-runtime-session-plan did not pass".to_string());
+        return Err(EngineError::Analysis(
+            "gui-runtime-session-plan did not pass".to_string(),
+        ));
     }
     Ok(())
 }
 
-pub(crate) fn cmd_gui_runtime_runner(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_gui_runtime_runner(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let mod_root = normalize_path(&require_value(&map, "mod-root")?)?;
     if !mod_root.is_dir() {
-        return Err(format!("mod root does not exist: {}", mod_root.display()));
+        return Err(EngineError::Analysis(format!(
+            "mod root does not exist: {}",
+            mod_root.display()
+        )));
     }
     let game_root = value(&map, "game-root")
         .or_else(|| value(&map, "hoi4-path"))
@@ -392,7 +437,10 @@ pub(crate) fn cmd_gui_runtime_runner(args: &[String]) -> Result<(), String> {
         .transpose()?
         .ok_or_else(|| "gui-runtime-runner requires --game-root <HOI4 root>".to_string())?;
     if !game_root.is_dir() {
-        return Err(format!("game root does not exist: {}", game_root.display()));
+        return Err(EngineError::Analysis(format!(
+            "game root does not exist: {}",
+            game_root.display()
+        )));
     }
     let runtime_session_plan = value(&map, "runtime-session-plan")
         .or_else(|| value(&map, "session-plan"))
@@ -464,16 +512,21 @@ pub(crate) fn cmd_gui_runtime_runner(args: &[String]) -> Result<(), String> {
     let runner_ready = status_json_top_level_bool_field_has_value(&report, "runner_ready", true);
     write_or_print(&report, value(&map, "output"))?;
     if map.flags.contains("require-passed") && !runner_ready {
-        return Err("gui-runtime-runner did not pass".to_string());
+        return Err(EngineError::Analysis(
+            "gui-runtime-runner did not pass".to_string(),
+        ));
     }
     Ok(())
 }
 
-pub(crate) fn cmd_gui_runtime_smoke_executor(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_gui_runtime_smoke_executor(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let mod_root = normalize_path(&require_value(&map, "mod-root")?)?;
     if !mod_root.is_dir() {
-        return Err(format!("mod root does not exist: {}", mod_root.display()));
+        return Err(EngineError::Analysis(format!(
+            "mod root does not exist: {}",
+            mod_root.display()
+        )));
     }
     let game_root = value(&map, "game-root")
         .or_else(|| value(&map, "hoi4-path"))
@@ -481,7 +534,10 @@ pub(crate) fn cmd_gui_runtime_smoke_executor(args: &[String]) -> Result<(), Stri
         .transpose()?
         .ok_or_else(|| "gui-runtime-smoke-executor requires --game-root <HOI4 root>".to_string())?;
     if !game_root.is_dir() {
-        return Err(format!("game root does not exist: {}", game_root.display()));
+        return Err(EngineError::Analysis(format!(
+            "game root does not exist: {}",
+            game_root.display()
+        )));
     }
     let apply_report = normalize_path(&require_value(&map, "apply-report")?)?;
     let runtime_launch_plan = value(&map, "runtime-launch-plan")
@@ -744,11 +800,11 @@ pub(crate) fn cmd_gui_runtime_smoke_executor(args: &[String]) -> Result<(), Stri
     }
     let screenshot_result = cmd_gui_runtime_screenshot(&screenshot_args);
 
-    let mut layout_result: Result<(), String> = Ok(());
-    let mut click_plan_result: Result<(), String> = Ok(());
-    let mut click_probe_result: Result<(), String> = Ok(());
-    let mut state_probe_result: Result<(), String> = Ok(());
-    let mut evidence_bundle_result: Result<(), String> = Ok(());
+    let mut layout_result: EngineResult<()> = Ok(());
+    let mut click_plan_result: EngineResult<()> = Ok(());
+    let mut click_probe_result: EngineResult<()> = Ok(());
+    let mut state_probe_result: EngineResult<()> = Ok(());
+    let mut evidence_bundle_result: EngineResult<()> = Ok(());
     if click_chain_requested {
         let mut layout_args = vec![
             "--mod-root".to_string(),
@@ -917,26 +973,26 @@ pub(crate) fn cmd_gui_runtime_smoke_executor(args: &[String]) -> Result<(), Stri
         window_name,
         target_widget,
         &runner_report,
-        runner_result.as_ref().err().map(String::as_str),
+        stage_error(&runner_result).as_deref(),
         &window_probe_report,
-        window_result.as_ref().err().map(String::as_str),
+        stage_error(&window_result).as_deref(),
         window_attempts,
         wait_window,
         wait_timeout_ms,
         &log_probe_report,
-        log_result.as_ref().err().map(String::as_str),
+        stage_error(&log_result).as_deref(),
         &screenshot_report,
-        screenshot_result.as_ref().err().map(String::as_str),
+        stage_error(&screenshot_result).as_deref(),
         &layout_probe_report,
-        layout_result.as_ref().err().map(String::as_str),
+        stage_error(&layout_result).as_deref(),
         &click_plan_report,
-        click_plan_result.as_ref().err().map(String::as_str),
+        stage_error(&click_plan_result).as_deref(),
         &click_probe_report,
-        click_probe_result.as_ref().err().map(String::as_str),
+        stage_error(&click_probe_result).as_deref(),
         &state_probe_report,
-        state_probe_result.as_ref().err().map(String::as_str),
+        stage_error(&state_probe_result).as_deref(),
         &evidence_bundle_report,
-        evidence_bundle_result.as_ref().err().map(String::as_str),
+        stage_error(&evidence_bundle_result).as_deref(),
         execute,
         capture,
         require_open_plan,
@@ -953,19 +1009,24 @@ pub(crate) fn cmd_gui_runtime_smoke_executor(args: &[String]) -> Result<(), Stri
         status_json_top_level_bool_field_has_value(&report, "executor_ready", true);
     write_or_print(&report, value(&map, "output"))?;
     if map.flags.contains("require-passed") && !executor_ready {
-        return Err("gui-runtime-smoke-executor did not pass".to_string());
+        return Err(EngineError::Analysis(
+            "gui-runtime-smoke-executor did not pass".to_string(),
+        ));
     }
     Ok(())
 }
 
-pub(crate) fn cmd_gui_game_smoke_report(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_gui_game_smoke_report(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let mod_root = normalize_path(&require_value(&map, "mod-root")?)?;
     if !mod_root.is_dir() {
-        return Err(format!("mod root does not exist: {}", mod_root.display()));
+        return Err(EngineError::Analysis(format!(
+            "mod root does not exist: {}",
+            mod_root.display()
+        )));
     }
     let apply_report = normalize_path(&require_value(&map, "apply-report")?)?;
-    let apply_text = read_utf8_lossy(&apply_report)?;
+    let apply_text = try_read_utf8_lossy(&apply_report)?;
     let visual_report = value(&map, "gui-visual-smoke")
         .or_else(|| value(&map, "visual-smoke"))
         .or_else(|| value(&map, "visual-report"))
@@ -999,20 +1060,20 @@ pub(crate) fn cmd_gui_game_smoke_report(args: &[String]) -> Result<(), String> {
     let window_name = value(&map, "window-name").or_else(|| value(&map, "window"));
     let visual_text = visual_report
         .as_ref()
-        .map(|path| read_utf8_lossy(path))
+        .map(|path| try_read_utf8_lossy(path))
         .transpose()?;
     let error_text = error_report
         .as_ref()
-        .map(|path| read_utf8_lossy(path))
+        .map(|path| try_read_utf8_lossy(path))
         .transpose()?;
     let launch_plan_text = runtime_launch_plan
         .as_ref()
-        .map(|path| read_utf8_lossy(path))
+        .map(|path| try_read_utf8_lossy(path))
         .transpose()?;
     let log_text = evidence_log
         .as_ref()
         .filter(|path| path.exists())
-        .and_then(|path| read_utf8_lossy(path).ok())
+        .and_then(|path| try_read_utf8_lossy(path).ok())
         .unwrap_or_default();
     let code_passed = status_json_top_level_bool_field_has_value(&apply_text, "ok", true)
         && status_json_top_level_bool_field_has_value(&apply_text, "final_check_ok", true)
@@ -1102,16 +1163,21 @@ pub(crate) fn cmd_gui_game_smoke_report(args: &[String]) -> Result<(), String> {
     );
     write_or_print(&report, value(&map, "output"))?;
     if map.flags.contains("require-passed") && !game_smoke_passed {
-        return Err("gui-game-smoke-report did not pass".to_string());
+        return Err(EngineError::Analysis(
+            "gui-game-smoke-report did not pass".to_string(),
+        ));
     }
     Ok(())
 }
 
-pub(crate) fn cmd_gui_runtime_window_probe(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_gui_runtime_window_probe(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let mod_root = normalize_path(&require_value(&map, "mod-root")?)?;
     if !mod_root.is_dir() {
-        return Err(format!("mod root does not exist: {}", mod_root.display()));
+        return Err(EngineError::Analysis(format!(
+            "mod root does not exist: {}",
+            mod_root.display()
+        )));
     }
     let window_name = value(&map, "window-name").or_else(|| value(&map, "window"));
     let process_name = value(&map, "process-name")
@@ -1126,7 +1192,7 @@ pub(crate) fn cmd_gui_runtime_window_probe(args: &[String]) -> Result<(), String
     let candidates_text = if let Some(path) = &window_list {
         source = path.display().to_string();
         probe_error = None;
-        read_utf8_lossy(path)?
+        try_read_utf8_lossy(path)?
     } else {
         source = "windows_process_probe".to_string();
         match probe_windows_process_list_json(process_name, window_name) {
@@ -1135,7 +1201,7 @@ pub(crate) fn cmd_gui_runtime_window_probe(args: &[String]) -> Result<(), String
                 text
             }
             Err(error) => {
-                probe_error = Some(error);
+                probe_error = Some(String::from(error));
                 String::new()
             }
         }
@@ -1153,16 +1219,21 @@ pub(crate) fn cmd_gui_runtime_window_probe(args: &[String]) -> Result<(), String
     let ready = status_json_top_level_bool_field_has_value(&report, "window_probe_ready", true);
     write_or_print(&report, value(&map, "output"))?;
     if map.flags.contains("require-passed") && !ready {
-        return Err("gui-runtime-window-probe did not pass".to_string());
+        return Err(EngineError::Analysis(
+            "gui-runtime-window-probe did not pass".to_string(),
+        ));
     }
     Ok(())
 }
 
-pub(crate) fn cmd_gui_runtime_window_capture_plan(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_gui_runtime_window_capture_plan(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let mod_root = normalize_path(&require_value(&map, "mod-root")?)?;
     if !mod_root.is_dir() {
-        return Err(format!("mod root does not exist: {}", mod_root.display()));
+        return Err(EngineError::Analysis(format!(
+            "mod root does not exist: {}",
+            mod_root.display()
+        )));
     }
     let runner_report = value(&map, "runtime-runner")
         .or_else(|| value(&map, "runner-report"))
@@ -1205,16 +1276,21 @@ pub(crate) fn cmd_gui_runtime_window_capture_plan(args: &[String]) -> Result<(),
     let ready = status_json_top_level_bool_field_has_value(&report, "capture_plan_ready", true);
     write_or_print(&report, value(&map, "output"))?;
     if map.flags.contains("require-passed") && !ready {
-        return Err("gui-runtime-window-capture-plan did not pass".to_string());
+        return Err(EngineError::Analysis(
+            "gui-runtime-window-capture-plan did not pass".to_string(),
+        ));
     }
     Ok(())
 }
 
-pub(crate) fn cmd_gui_runtime_log_probe(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_gui_runtime_log_probe(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let mod_root = normalize_path(&require_value(&map, "mod-root")?)?;
     if !mod_root.is_dir() {
-        return Err(format!("mod root does not exist: {}", mod_root.display()));
+        return Err(EngineError::Analysis(format!(
+            "mod root does not exist: {}",
+            mod_root.display()
+        )));
     }
     let error_log = value(&map, "error-log")
         .or_else(|| value(&map, "input"))
@@ -1241,16 +1317,21 @@ pub(crate) fn cmd_gui_runtime_log_probe(args: &[String]) -> Result<(), String> {
         status_json_top_level_bool_field_has_value(&report, "log_probe_ready", true);
     write_or_print(&report, value(&map, "output"))?;
     if map.flags.contains("require-passed") && !log_probe_ready {
-        return Err("gui-runtime-log-probe did not pass".to_string());
+        return Err(EngineError::Analysis(
+            "gui-runtime-log-probe did not pass".to_string(),
+        ));
     }
     Ok(())
 }
 
-pub(crate) fn cmd_gui_runtime_screenshot(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_gui_runtime_screenshot(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let mod_root = normalize_path(&require_value(&map, "mod-root")?)?;
     if !mod_root.is_dir() {
-        return Err(format!("mod root does not exist: {}", mod_root.display()));
+        return Err(EngineError::Analysis(format!(
+            "mod root does not exist: {}",
+            mod_root.display()
+        )));
     }
     let screenshot = value(&map, "screenshot")
         .or_else(|| value(&map, "screenshot-output"))
@@ -1299,26 +1380,26 @@ pub(crate) fn cmd_gui_runtime_screenshot(args: &[String]) -> Result<(), String> 
         .or_else(|| value(&map, "min-byte-len"))
         .map(|raw| {
             raw.parse::<u64>()
-                .map_err(|_| format!("invalid --min-bytes `{raw}`"))
+                .map_err(|_| EngineError::Analysis(format!("invalid --min-bytes `{raw}`")))
         })
         .unwrap_or(Ok(64))?;
     let min_width = value(&map, "min-width")
         .map(|raw| {
             raw.parse::<u32>()
-                .map_err(|_| format!("invalid --min-width `{raw}`"))
+                .map_err(|_| EngineError::Analysis(format!("invalid --min-width `{raw}`")))
         })
         .unwrap_or(Ok(1))?;
     let min_height = value(&map, "min-height")
         .map(|raw| {
             raw.parse::<u32>()
-                .map_err(|_| format!("invalid --min-height `{raw}`"))
+                .map_err(|_| EngineError::Analysis(format!("invalid --min-height `{raw}`")))
         })
         .unwrap_or(Ok(1))?;
     let report = gui_runtime_screenshot_report_json(
         &mod_root,
         &screenshot,
         capture,
-        capture_error,
+        capture_error.map(String::from),
         capture_mode,
         window_probe.as_deref(),
         &window_probe_text,
@@ -1333,16 +1414,21 @@ pub(crate) fn cmd_gui_runtime_screenshot(args: &[String]) -> Result<(), String> 
         status_json_top_level_bool_field_has_value(&report, "screenshot_ready", true);
     write_or_print(&report, value(&map, "output"))?;
     if map.flags.contains("require-passed") && !screenshot_ready {
-        return Err("gui-runtime-screenshot did not pass".to_string());
+        return Err(EngineError::Analysis(
+            "gui-runtime-screenshot did not pass".to_string(),
+        ));
     }
     Ok(())
 }
 
-pub(crate) fn cmd_gui_runtime_visual_probe(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_gui_runtime_visual_probe(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let mod_root = normalize_path(&require_value(&map, "mod-root")?)?;
     if !mod_root.is_dir() {
-        return Err(format!("mod root does not exist: {}", mod_root.display()));
+        return Err(EngineError::Analysis(format!(
+            "mod root does not exist: {}",
+            mod_root.display()
+        )));
     }
     let apply_report = value(&map, "apply-report")
         .map(normalize_path)
@@ -1367,7 +1453,7 @@ pub(crate) fn cmd_gui_runtime_visual_probe(args: &[String]) -> Result<(), String
         .or_else(|| {
             apply_report
                 .as_ref()
-                .and_then(|path| read_utf8_lossy(path).ok())
+                .and_then(|path| try_read_utf8_lossy(path).ok())
                 .and_then(|text| status_json_string_field(&text, "window_name"))
         });
     let mut expected_widgets: Vec<String> = repeated_values(&map, "expected-widget")
@@ -1398,16 +1484,21 @@ pub(crate) fn cmd_gui_runtime_visual_probe(args: &[String]) -> Result<(), String
         status_json_top_level_bool_field_has_value(&report, "visual_probe_ready", true);
     write_or_print(&report, value(&map, "output"))?;
     if map.flags.contains("require-passed") && !visual_probe_ready {
-        return Err("gui-runtime-visual-probe did not pass".to_string());
+        return Err(EngineError::Analysis(
+            "gui-runtime-visual-probe did not pass".to_string(),
+        ));
     }
     Ok(())
 }
 
-pub(crate) fn cmd_gui_runtime_style_match(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_gui_runtime_style_match(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let mod_root = normalize_path(&require_value(&map, "mod-root")?)?;
     if !mod_root.is_dir() {
-        return Err(format!("mod root does not exist: {}", mod_root.display()));
+        return Err(EngineError::Analysis(format!(
+            "mod root does not exist: {}",
+            mod_root.display()
+        )));
     }
     let style_template_package = value(&map, "style-template-package")
         .or_else(|| value(&map, "gui-style-template-package"))
@@ -1495,16 +1586,21 @@ pub(crate) fn cmd_gui_runtime_style_match(args: &[String]) -> Result<(), String>
         status_json_top_level_bool_field_has_value(&report, "style_match_ready", true);
     write_or_print(&report, value(&map, "output"))?;
     if map.flags.contains("require-passed") && !style_match_ready {
-        return Err("gui-runtime-style-match did not pass".to_string());
+        return Err(EngineError::Analysis(
+            "gui-runtime-style-match did not pass".to_string(),
+        ));
     }
     Ok(())
 }
 
-pub(crate) fn cmd_gui_runtime_layout_probe(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_gui_runtime_layout_probe(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let mod_root = normalize_path(&require_value(&map, "mod-root")?)?;
     if !mod_root.is_dir() {
-        return Err(format!("mod root does not exist: {}", mod_root.display()));
+        return Err(EngineError::Analysis(format!(
+            "mod root does not exist: {}",
+            mod_root.display()
+        )));
     }
     let window_name = value(&map, "window-name")
         .or_else(|| value(&map, "window"))
@@ -1532,16 +1628,21 @@ pub(crate) fn cmd_gui_runtime_layout_probe(args: &[String]) -> Result<(), String
         status_json_top_level_bool_field_has_value(&report, "layout_probe_ready", true);
     write_or_print(&report, value(&map, "output"))?;
     if map.flags.contains("require-passed") && !layout_probe_ready {
-        return Err("gui-runtime-layout-probe did not pass".to_string());
+        return Err(EngineError::Analysis(
+            "gui-runtime-layout-probe did not pass".to_string(),
+        ));
     }
     Ok(())
 }
 
-pub(crate) fn cmd_gui_runtime_click_plan(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_gui_runtime_click_plan(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let mod_root = normalize_path(&require_value(&map, "mod-root")?)?;
     if !mod_root.is_dir() {
-        return Err(format!("mod root does not exist: {}", mod_root.display()));
+        return Err(EngineError::Analysis(format!(
+            "mod root does not exist: {}",
+            mod_root.display()
+        )));
     }
     let layout_probe = value(&map, "layout-probe")
         .or_else(|| value(&map, "gui-runtime-layout-probe"))
@@ -1589,16 +1690,21 @@ pub(crate) fn cmd_gui_runtime_click_plan(args: &[String]) -> Result<(), String> 
         status_json_top_level_bool_field_has_value(&report, "click_plan_ready", true);
     write_or_print(&report, value(&map, "output"))?;
     if map.flags.contains("require-passed") && !click_plan_ready {
-        return Err("gui-runtime-click-plan did not pass".to_string());
+        return Err(EngineError::Analysis(
+            "gui-runtime-click-plan did not pass".to_string(),
+        ));
     }
     Ok(())
 }
 
-pub(crate) fn cmd_gui_runtime_pixel_probe(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_gui_runtime_pixel_probe(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let mod_root = normalize_path(&require_value(&map, "mod-root")?)?;
     if !mod_root.is_dir() {
-        return Err(format!("mod root does not exist: {}", mod_root.display()));
+        return Err(EngineError::Analysis(format!(
+            "mod root does not exist: {}",
+            mod_root.display()
+        )));
     }
     let screenshot = value(&map, "screenshot")
         .or_else(|| value(&map, "image"))
@@ -1633,16 +1739,21 @@ pub(crate) fn cmd_gui_runtime_pixel_probe(args: &[String]) -> Result<(), String>
         status_json_top_level_bool_field_has_value(&report, "pixel_probe_ready", true);
     write_or_print(&report, value(&map, "output"))?;
     if map.flags.contains("require-passed") && !pixel_probe_ready {
-        return Err("gui-runtime-pixel-probe did not pass".to_string());
+        return Err(EngineError::Analysis(
+            "gui-runtime-pixel-probe did not pass".to_string(),
+        ));
     }
     Ok(())
 }
 
-pub(crate) fn cmd_gui_runtime_click_probe(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_gui_runtime_click_probe(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let mod_root = normalize_path(&require_value(&map, "mod-root")?)?;
     if !mod_root.is_dir() {
-        return Err(format!("mod root does not exist: {}", mod_root.display()));
+        return Err(EngineError::Analysis(format!(
+            "mod root does not exist: {}",
+            mod_root.display()
+        )));
     }
     let target_widget = value(&map, "target-widget")
         .or_else(|| value(&map, "clicked-widget"))
@@ -1683,16 +1794,21 @@ pub(crate) fn cmd_gui_runtime_click_probe(args: &[String]) -> Result<(), String>
         status_json_top_level_bool_field_has_value(&report, "click_probe_ready", true);
     write_or_print(&report, value(&map, "output"))?;
     if map.flags.contains("require-passed") && !click_probe_ready {
-        return Err("gui-runtime-click-probe did not pass".to_string());
+        return Err(EngineError::Analysis(
+            "gui-runtime-click-probe did not pass".to_string(),
+        ));
     }
     Ok(())
 }
 
-pub(crate) fn cmd_gui_runtime_state_probe(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_gui_runtime_state_probe(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let mod_root = normalize_path(&require_value(&map, "mod-root")?)?;
     if !mod_root.is_dir() {
-        return Err(format!("mod root does not exist: {}", mod_root.display()));
+        return Err(EngineError::Analysis(format!(
+            "mod root does not exist: {}",
+            mod_root.display()
+        )));
     }
     let runtime_session_plan = value(&map, "runtime-session-plan")
         .or_else(|| value(&map, "session-plan"))
@@ -1753,16 +1869,21 @@ pub(crate) fn cmd_gui_runtime_state_probe(args: &[String]) -> Result<(), String>
         status_json_top_level_bool_field_has_value(&report, "state_probe_ready", true);
     write_or_print(&report, value(&map, "output"))?;
     if map.flags.contains("require-passed") && !state_probe_ready {
-        return Err("gui-runtime-state-probe did not pass".to_string());
+        return Err(EngineError::Analysis(
+            "gui-runtime-state-probe did not pass".to_string(),
+        ));
     }
     Ok(())
 }
 
-pub(crate) fn cmd_gui_runtime_evidence_bundle(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_gui_runtime_evidence_bundle(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let mod_root = normalize_path(&require_value(&map, "mod-root")?)?;
     if !mod_root.is_dir() {
-        return Err(format!("mod root does not exist: {}", mod_root.display()));
+        return Err(EngineError::Analysis(format!(
+            "mod root does not exist: {}",
+            mod_root.display()
+        )));
     }
     let runtime_session_plan = value(&map, "runtime-session-plan")
         .or_else(|| value(&map, "session-plan"))
@@ -1850,25 +1971,30 @@ pub(crate) fn cmd_gui_runtime_evidence_bundle(args: &[String]) -> Result<(), Str
     let bundle_ready = status_json_top_level_bool_field_has_value(&report, "bundle_ready", true);
     write_or_print(&report, value(&map, "output"))?;
     if map.flags.contains("require-passed") && !bundle_ready {
-        return Err("gui-runtime-evidence-bundle did not pass".to_string());
+        return Err(EngineError::Analysis(
+            "gui-runtime-evidence-bundle did not pass".to_string(),
+        ));
     }
     Ok(())
 }
 
-pub(crate) fn cmd_gui_runtime_evidence_manifest(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_gui_runtime_evidence_manifest(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let mod_root = normalize_path(&require_value(&map, "mod-root")?)?;
     if !mod_root.is_dir() {
-        return Err(format!("mod root does not exist: {}", mod_root.display()));
+        return Err(EngineError::Analysis(format!(
+            "mod root does not exist: {}",
+            mod_root.display()
+        )));
     }
     let output_dir = value(&map, "output-dir")
         .map(normalize_path)
         .transpose()?
         .unwrap_or_else(|| mod_root.join(".hoi4skill").join("gui_runtime_evidence"));
-    let path_for = |keys: &[&str], default_name: &str| -> Result<PathBuf, String> {
+    let path_for = |keys: &[&str], default_name: &str| -> EngineResult<PathBuf> {
         for key in keys {
             if let Some(raw) = value(&map, key) {
-                return normalize_path(raw).map_err(String::from);
+                return normalize_path(raw);
             }
         }
         Ok(output_dir.join(default_name))
@@ -1932,16 +2058,21 @@ pub(crate) fn cmd_gui_runtime_evidence_manifest(args: &[String]) -> Result<(), S
     let manifest_ready =
         status_json_top_level_bool_field_has_value(&report, "runtime_manifest_ready", true);
     if map.flags.contains("require-passed") && !manifest_ready {
-        return Err("gui-runtime-evidence-manifest did not pass".to_string());
+        return Err(EngineError::Analysis(
+            "gui-runtime-evidence-manifest did not pass".to_string(),
+        ));
     }
     Ok(())
 }
 
-pub(crate) fn cmd_gui_runtime_evidence_contract(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_gui_runtime_evidence_contract(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let mod_root = normalize_path(&require_value(&map, "mod-root")?)?;
     if !mod_root.is_dir() {
-        return Err(format!("mod root does not exist: {}", mod_root.display()));
+        return Err(EngineError::Analysis(format!(
+            "mod root does not exist: {}",
+            mod_root.display()
+        )));
     }
     let apply_report = value(&map, "apply-report")
         .map(normalize_path)
@@ -2099,25 +2230,30 @@ pub(crate) fn cmd_gui_runtime_evidence_contract(args: &[String]) -> Result<(), S
         status_json_top_level_bool_field_has_value(&report, "runtime_evidence_ready", true);
     write_or_print(&report, value(&map, "output"))?;
     if map.flags.contains("require-passed") && !evidence_ready {
-        return Err("gui-runtime-evidence-contract did not pass".to_string());
+        return Err(EngineError::Analysis(
+            "gui-runtime-evidence-contract did not pass".to_string(),
+        ));
     }
     Ok(())
 }
 
-pub(crate) fn cmd_gui_runtime_evidence_timeline(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_gui_runtime_evidence_timeline(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let mod_root = normalize_path(&require_value(&map, "mod-root")?)?;
     if !mod_root.is_dir() {
-        return Err(format!("mod root does not exist: {}", mod_root.display()));
+        return Err(EngineError::Analysis(format!(
+            "mod root does not exist: {}",
+            mod_root.display()
+        )));
     }
     let output_dir = value(&map, "output-dir")
         .map(normalize_path)
         .transpose()?
         .unwrap_or_else(|| mod_root.join(".hoi4skill").join("gui_runtime_evidence"));
-    let path_for = |keys: &[&str], default_name: &str| -> Result<PathBuf, String> {
+    let path_for = |keys: &[&str], default_name: &str| -> EngineResult<PathBuf> {
         for key in keys {
             if let Some(raw) = value(&map, key) {
-                return normalize_path(raw).map_err(String::from);
+                return normalize_path(raw);
             }
         }
         Ok(output_dir.join(default_name))
@@ -2257,16 +2393,21 @@ pub(crate) fn cmd_gui_runtime_evidence_timeline(args: &[String]) -> Result<(), S
         status_json_top_level_bool_field_has_value(&report, "timeline_ready", true);
     write_or_print(&report, value(&map, "output"))?;
     if map.flags.contains("require-passed") && !timeline_ready {
-        return Err("gui-runtime-evidence-timeline did not pass".to_string());
+        return Err(EngineError::Analysis(
+            "gui-runtime-evidence-timeline did not pass".to_string(),
+        ));
     }
     Ok(())
 }
 
-pub(crate) fn cmd_gui_runtime_evidence_collect(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_gui_runtime_evidence_collect(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let mod_root = normalize_path(&require_value(&map, "mod-root")?)?;
     if !mod_root.is_dir() {
-        return Err(format!("mod root does not exist: {}", mod_root.display()));
+        return Err(EngineError::Analysis(format!(
+            "mod root does not exist: {}",
+            mod_root.display()
+        )));
     }
     let game_root = value(&map, "game-root")
         .or_else(|| value(&map, "hoi4-path"))
@@ -2276,7 +2417,10 @@ pub(crate) fn cmd_gui_runtime_evidence_collect(args: &[String]) -> Result<(), St
             "gui-runtime-evidence-collect requires --game-root <HOI4 root>".to_string()
         })?;
     if !game_root.is_dir() {
-        return Err(format!("game root does not exist: {}", game_root.display()));
+        return Err(EngineError::Analysis(format!(
+            "game root does not exist: {}",
+            game_root.display()
+        )));
     }
     let apply_report = normalize_path(&require_value(&map, "apply-report")?)?;
     let runtime_launch_plan = normalize_path(
@@ -2480,7 +2624,7 @@ pub(crate) fn cmd_gui_runtime_evidence_collect(args: &[String]) -> Result<(), St
         steps.push(gui_runtime_collect_step_json(
             "gui_runtime_open_plan",
             &runtime_open_plan,
-            open_plan_result.as_ref().err().map(String::as_str),
+            stage_error(&open_plan_result).as_deref(),
         ));
     } else {
         steps.push(gui_runtime_collect_step_json(
@@ -2549,7 +2693,7 @@ pub(crate) fn cmd_gui_runtime_evidence_collect(args: &[String]) -> Result<(), St
     steps.push(gui_runtime_collect_step_json(
         "gui_runtime_session_plan",
         &session_plan_report,
-        session_plan_result.as_ref().err().map(String::as_str),
+        stage_error(&session_plan_result).as_deref(),
     ));
 
     if auto_runtime_smoke_executor {
@@ -2654,7 +2798,7 @@ pub(crate) fn cmd_gui_runtime_evidence_collect(args: &[String]) -> Result<(), St
         steps.push(gui_runtime_collect_step_json(
             "gui_runtime_smoke_executor",
             &runtime_smoke_executor_report,
-            smoke_executor_result.as_ref().err().map(String::as_str),
+            stage_error(&smoke_executor_result).as_deref(),
         ));
     }
 
@@ -2681,7 +2825,7 @@ pub(crate) fn cmd_gui_runtime_evidence_collect(args: &[String]) -> Result<(), St
     steps.push(gui_runtime_collect_step_json(
         "gui_runtime_log_probe",
         &log_probe_report,
-        log_probe_result.as_ref().err().map(String::as_str),
+        stage_error(&log_probe_result).as_deref(),
     ));
 
     let mut window_probe_args = vec![
@@ -2712,7 +2856,7 @@ pub(crate) fn cmd_gui_runtime_evidence_collect(args: &[String]) -> Result<(), St
     steps.push(gui_runtime_collect_step_json(
         "gui_runtime_window_probe",
         &window_probe_report,
-        window_probe_result.as_ref().err().map(String::as_str),
+        stage_error(&window_probe_result).as_deref(),
     ));
 
     let mut capture_plan_args = vec![
@@ -2744,7 +2888,7 @@ pub(crate) fn cmd_gui_runtime_evidence_collect(args: &[String]) -> Result<(), St
     steps.push(gui_runtime_collect_step_json(
         "gui_runtime_window_capture_plan",
         &capture_plan_report,
-        capture_plan_result.as_ref().err().map(String::as_str),
+        stage_error(&capture_plan_result).as_deref(),
     ));
 
     let mut screenshot_args = vec![
@@ -2789,7 +2933,7 @@ pub(crate) fn cmd_gui_runtime_evidence_collect(args: &[String]) -> Result<(), St
     steps.push(gui_runtime_collect_step_json(
         "gui_runtime_screenshot",
         &screenshot_report,
-        screenshot_result.as_ref().err().map(String::as_str),
+        stage_error(&screenshot_result).as_deref(),
     ));
 
     let mut layout_probe_args = vec![
@@ -2808,7 +2952,7 @@ pub(crate) fn cmd_gui_runtime_evidence_collect(args: &[String]) -> Result<(), St
     steps.push(gui_runtime_collect_step_json(
         "gui_runtime_layout_probe",
         &layout_probe_report,
-        layout_probe_result.as_ref().err().map(String::as_str),
+        stage_error(&layout_probe_result).as_deref(),
     ));
 
     let mut click_plan_args = vec![
@@ -2837,7 +2981,7 @@ pub(crate) fn cmd_gui_runtime_evidence_collect(args: &[String]) -> Result<(), St
     steps.push(gui_runtime_collect_step_json(
         "gui_runtime_click_plan",
         &click_plan_report,
-        click_plan_result.as_ref().err().map(String::as_str),
+        stage_error(&click_plan_result).as_deref(),
     ));
 
     let mut visual_probe_args = vec![
@@ -2866,7 +3010,7 @@ pub(crate) fn cmd_gui_runtime_evidence_collect(args: &[String]) -> Result<(), St
     steps.push(gui_runtime_collect_step_json(
         "gui_runtime_visual_probe",
         &visual_probe_report,
-        visual_probe_result.as_ref().err().map(String::as_str),
+        stage_error(&visual_probe_result).as_deref(),
     ));
 
     let pixel_probe_args = vec![
@@ -2885,7 +3029,7 @@ pub(crate) fn cmd_gui_runtime_evidence_collect(args: &[String]) -> Result<(), St
     steps.push(gui_runtime_collect_step_json(
         "gui_runtime_pixel_probe",
         &pixel_probe_report,
-        pixel_probe_result.as_ref().err().map(String::as_str),
+        stage_error(&pixel_probe_result).as_deref(),
     ));
 
     let style_match_result = if let Some(style_template_package) = style_template_package.as_ref() {
@@ -2938,7 +3082,9 @@ pub(crate) fn cmd_gui_runtime_evidence_collect(args: &[String]) -> Result<(), St
         );
         fs::write(&style_match_report, report)
             .map_err(|e| format!("write {}: {e}", style_match_report.display()))?;
-        Err("gui-runtime-style-match did not pass".to_string())
+        Err(EngineError::Analysis(
+            "gui-runtime-style-match did not pass".to_string(),
+        ))
     } else {
         Ok(())
     };
@@ -2946,7 +3092,7 @@ pub(crate) fn cmd_gui_runtime_evidence_collect(args: &[String]) -> Result<(), St
         steps.push(gui_runtime_collect_step_json(
             "gui_runtime_style_match",
             &style_match_report,
-            style_match_result.as_ref().err().map(String::as_str),
+            stage_error(&style_match_result).as_deref(),
         ));
     }
 
@@ -2977,7 +3123,7 @@ pub(crate) fn cmd_gui_runtime_evidence_collect(args: &[String]) -> Result<(), St
     steps.push(gui_runtime_collect_step_json(
         "gui_runtime_click_probe",
         &click_probe_report,
-        click_probe_result.as_ref().err().map(String::as_str),
+        stage_error(&click_probe_result).as_deref(),
     ));
 
     let mut state_probe_args = vec![
@@ -3010,7 +3156,7 @@ pub(crate) fn cmd_gui_runtime_evidence_collect(args: &[String]) -> Result<(), St
     steps.push(gui_runtime_collect_step_json(
         "gui_runtime_state_probe",
         &state_probe_report,
-        state_probe_result.as_ref().err().map(String::as_str),
+        stage_error(&state_probe_result).as_deref(),
     ));
 
     let mut error_args = vec![
@@ -3033,7 +3179,7 @@ pub(crate) fn cmd_gui_runtime_evidence_collect(args: &[String]) -> Result<(), St
     steps.push(gui_runtime_collect_step_json(
         "gui_error_regression",
         &error_report,
-        error_result.as_ref().err().map(String::as_str),
+        stage_error(&error_result).as_deref(),
     ));
 
     let mut visual_args = vec![
@@ -3076,7 +3222,7 @@ pub(crate) fn cmd_gui_runtime_evidence_collect(args: &[String]) -> Result<(), St
     steps.push(gui_runtime_collect_step_json(
         "gui_visual_smoke",
         &visual_report,
-        visual_result.as_ref().err().map(String::as_str),
+        stage_error(&visual_result).as_deref(),
     ));
 
     let mut game_args = vec![
@@ -3122,7 +3268,7 @@ pub(crate) fn cmd_gui_runtime_evidence_collect(args: &[String]) -> Result<(), St
     steps.push(gui_runtime_collect_step_json(
         "gui_game_smoke",
         &game_smoke_report,
-        game_result.as_ref().err().map(String::as_str),
+        stage_error(&game_result).as_deref(),
     ));
 
     let mut visual_matrix_args = vec![
@@ -3168,7 +3314,7 @@ pub(crate) fn cmd_gui_runtime_evidence_collect(args: &[String]) -> Result<(), St
         steps.push(gui_runtime_collect_step_json(
             "gui_runtime_visual_matrix",
             &visual_matrix_report,
-            visual_matrix_result.as_ref().err().map(String::as_str),
+            stage_error(&visual_matrix_result).as_deref(),
         ));
     }
 
@@ -3200,7 +3346,7 @@ pub(crate) fn cmd_gui_runtime_evidence_collect(args: &[String]) -> Result<(), St
         steps.push(gui_runtime_collect_step_json(
             "gui_runtime_text_fit_matrix",
             &text_fit_matrix_report,
-            text_fit_matrix_result.as_ref().err().map(String::as_str),
+            stage_error(&text_fit_matrix_result).as_deref(),
         ));
     }
 
@@ -3284,7 +3430,7 @@ pub(crate) fn cmd_gui_runtime_evidence_collect(args: &[String]) -> Result<(), St
     steps.push(gui_runtime_collect_step_json(
         "gui_runtime_evidence_contract",
         &contract_report,
-        contract_result.as_ref().err().map(String::as_str),
+        stage_error(&contract_result).as_deref(),
     ));
 
     let mut evidence_bundle_args = vec![
@@ -3337,7 +3483,7 @@ pub(crate) fn cmd_gui_runtime_evidence_collect(args: &[String]) -> Result<(), St
     steps.push(gui_runtime_collect_step_json(
         "gui_runtime_evidence_bundle",
         &evidence_bundle_report,
-        evidence_bundle_result.as_ref().err().map(String::as_str),
+        stage_error(&evidence_bundle_result).as_deref(),
     ));
 
     let mut gate_args = vec![
@@ -3367,7 +3513,7 @@ pub(crate) fn cmd_gui_runtime_evidence_collect(args: &[String]) -> Result<(), St
     steps.push(gui_runtime_collect_step_json(
         "gui_playability_gate",
         &playability_report,
-        gate_result.as_ref().err().map(String::as_str),
+        stage_error(&gate_result).as_deref(),
     ));
     let mut timeline_args = vec![
         "--mod-root".to_string(),
@@ -3428,18 +3574,18 @@ pub(crate) fn cmd_gui_runtime_evidence_collect(args: &[String]) -> Result<(), St
     steps.push(gui_runtime_collect_step_json(
         "gui_runtime_evidence_timeline",
         &timeline_report,
-        timeline_result.as_ref().err().map(String::as_str),
+        stage_error(&timeline_result).as_deref(),
     ));
 
-    let contract_text = read_utf8_lossy(&contract_report).unwrap_or_default();
-    let evidence_bundle_text = read_utf8_lossy(&evidence_bundle_report).unwrap_or_default();
-    let style_match_text = read_utf8_lossy(&style_match_report).unwrap_or_default();
-    let visual_matrix_text = read_utf8_lossy(&visual_matrix_report).unwrap_or_default();
-    let text_fit_matrix_text = read_utf8_lossy(&text_fit_matrix_report).unwrap_or_default();
+    let contract_text = try_read_utf8_lossy(&contract_report).unwrap_or_default();
+    let evidence_bundle_text = try_read_utf8_lossy(&evidence_bundle_report).unwrap_or_default();
+    let style_match_text = try_read_utf8_lossy(&style_match_report).unwrap_or_default();
+    let visual_matrix_text = try_read_utf8_lossy(&visual_matrix_report).unwrap_or_default();
+    let text_fit_matrix_text = try_read_utf8_lossy(&text_fit_matrix_report).unwrap_or_default();
     let runtime_smoke_executor_text =
         read_optional_existing_report(Some(&runtime_smoke_executor_report)).unwrap_or_default();
-    let gate_text = read_utf8_lossy(&playability_report).unwrap_or_default();
-    let timeline_text = read_utf8_lossy(&timeline_report).unwrap_or_default();
+    let gate_text = try_read_utf8_lossy(&playability_report).unwrap_or_default();
+    let timeline_text = try_read_utf8_lossy(&timeline_report).unwrap_or_default();
     let runtime_evidence_ready =
         status_json_top_level_bool_field_has_value(&contract_text, "runtime_evidence_ready", true);
     let evidence_bundle_ready =
@@ -3589,16 +3735,21 @@ pub(crate) fn cmd_gui_runtime_evidence_collect(args: &[String]) -> Result<(), St
         println!("{report}");
     }
     if map.flags.contains("require-passed") && !ok {
-        return Err("gui-runtime-evidence-collect did not pass".to_string());
+        return Err(EngineError::Analysis(
+            "gui-runtime-evidence-collect did not pass".to_string(),
+        ));
     }
     Ok(())
 }
 
-pub(crate) fn cmd_gui_runtime_one_shot_gate(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_gui_runtime_one_shot_gate(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let mod_root = normalize_path(&require_value(&map, "mod-root")?)?;
     if !mod_root.is_dir() {
-        return Err(format!("mod root does not exist: {}", mod_root.display()));
+        return Err(EngineError::Analysis(format!(
+            "mod root does not exist: {}",
+            mod_root.display()
+        )));
     }
     let output_dir = value(&map, "output-dir")
         .map(normalize_path)
@@ -3725,12 +3876,14 @@ pub(crate) fn cmd_gui_runtime_one_shot_gate(args: &[String]) -> Result<(), Strin
         write_or_print(&report, Some(&output.display().to_string()))?;
     }
     if map.flags.contains("require-passed") && !ok {
-        return Err("gui-runtime-one-shot-gate did not pass".to_string());
+        return Err(EngineError::Analysis(
+            "gui-runtime-one-shot-gate did not pass".to_string(),
+        ));
     }
     Ok(())
 }
 
-pub(crate) fn cmd_gui_delivery_report(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_gui_delivery_report(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let workflow_dir = value(&map, "workflow-dir")
         .or_else(|| value(&map, "output-dir"))
@@ -3745,8 +3898,8 @@ pub(crate) fn cmd_gui_delivery_report(args: &[String]) -> Result<(), String> {
         dir.join("gui_one_shot_gate.json")
     } else {
         return Err(
-            "gui-delivery-report requires --workflow-dir <dir> or --one-shot <gui_one_shot_gate.json>"
-                .to_string(),
+            EngineError::Analysis("gui-delivery-report requires --workflow-dir <dir> or --one-shot <gui_one_shot_gate.json>"
+                .to_string()),
         );
     };
     let workflow_dir = workflow_dir.unwrap_or_else(|| {
@@ -3820,19 +3973,24 @@ pub(crate) fn cmd_gui_delivery_report(args: &[String]) -> Result<(), String> {
             .map_err(|e| format!("write {}: {e}", markdown.display()))?;
     }
     if map.flags.contains("require-passed") && !delivery_ready {
-        return Err("gui-delivery-report did not pass".to_string());
+        return Err(EngineError::Analysis(
+            "gui-delivery-report did not pass".to_string(),
+        ));
     }
     Ok(())
 }
 
-pub(crate) fn cmd_gui_playability_gate(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_gui_playability_gate(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let mod_root = normalize_path(&require_value(&map, "mod-root")?)?;
     if !mod_root.is_dir() {
-        return Err(format!("mod root does not exist: {}", mod_root.display()));
+        return Err(EngineError::Analysis(format!(
+            "mod root does not exist: {}",
+            mod_root.display()
+        )));
     }
     let apply_report = normalize_path(&require_value(&map, "apply-report")?)?;
-    let apply_text = read_utf8_lossy(&apply_report)?;
+    let apply_text = try_read_utf8_lossy(&apply_report)?;
     let error_report = value(&map, "gui-error-regression")
         .or_else(|| value(&map, "error-regression-report"))
         .or_else(|| value(&map, "error-report"))
@@ -3861,23 +4019,23 @@ pub(crate) fn cmd_gui_playability_gate(args: &[String]) -> Result<(), String> {
         .transpose()?;
     let error_text = error_report
         .as_ref()
-        .map(|path| read_utf8_lossy(path))
+        .map(|path| try_read_utf8_lossy(path))
         .transpose()?;
     let visual_text = visual_report
         .as_ref()
-        .map(|path| read_utf8_lossy(path))
+        .map(|path| try_read_utf8_lossy(path))
         .transpose()?;
     let game_smoke_text = game_smoke_report
         .as_ref()
-        .map(|path| read_utf8_lossy(path))
+        .map(|path| try_read_utf8_lossy(path))
         .transpose()?;
     let runtime_evidence_bundle_text = runtime_evidence_bundle
         .as_ref()
-        .map(|path| read_utf8_lossy(path))
+        .map(|path| try_read_utf8_lossy(path))
         .transpose()?;
     let text_fit_matrix_text = text_fit_matrix
         .as_ref()
-        .map(|path| read_utf8_lossy(path))
+        .map(|path| try_read_utf8_lossy(path))
         .transpose()?;
     let code_passed = status_json_top_level_bool_field_has_value(&apply_text, "ok", true)
         && status_json_top_level_bool_field_has_value(&apply_text, "final_check_ok", true)
@@ -3950,12 +4108,14 @@ pub(crate) fn cmd_gui_playability_gate(args: &[String]) -> Result<(), String> {
     );
     write_or_print(&report, value(&map, "output"))?;
     if map.flags.contains("require-passed") && !playable_ready {
-        return Err("gui-playability-gate did not pass".to_string());
+        return Err(EngineError::Analysis(
+            "gui-playability-gate did not pass".to_string(),
+        ));
     }
     Ok(())
 }
 
-pub(crate) fn cmd_gui_goal_gate(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_gui_goal_gate(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let workflow_report = if let Some(path) = value(&map, "workflow-report")
         .or_else(|| value(&map, "input"))
@@ -3966,8 +4126,8 @@ pub(crate) fn cmd_gui_goal_gate(args: &[String]) -> Result<(), String> {
         normalize_path(dir)?.join("gui_request_workflow.json")
     } else {
         return Err(
-            "gui-goal-gate requires --workflow-report <gui_request_workflow.json> or --workflow-dir <dir>"
-                .to_string(),
+            EngineError::Analysis("gui-goal-gate requires --workflow-report <gui_request_workflow.json> or --workflow-dir <dir>"
+                .to_string()),
         );
     };
     let workflow_dir =
@@ -3986,12 +4146,14 @@ pub(crate) fn cmd_gui_goal_gate(args: &[String]) -> Result<(), String> {
         gui_goal_gate_report_for_workflow(&workflow_report, &workflow_dir, require_generated)?;
     write_or_print(&report, value(&map, "output"))?;
     if map.flags.contains("require-passed") && !ok {
-        return Err("gui-goal-gate did not pass".to_string());
+        return Err(EngineError::Analysis(
+            "gui-goal-gate did not pass".to_string(),
+        ));
     }
     Ok(())
 }
 
-pub(crate) fn cmd_gui_blocked_context_gate(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_gui_blocked_context_gate(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let workflow_report = if let Some(path) = value(&map, "workflow-report")
         .or_else(|| value(&map, "input"))
@@ -4002,8 +4164,8 @@ pub(crate) fn cmd_gui_blocked_context_gate(args: &[String]) -> Result<(), String
         normalize_path(dir)?.join("gui_request_workflow.json")
     } else {
         return Err(
-            "gui-blocked-context-gate requires --workflow-report <gui_request_workflow.json> or --workflow-dir <dir>"
-                .to_string(),
+            EngineError::Analysis("gui-blocked-context-gate requires --workflow-report <gui_request_workflow.json> or --workflow-dir <dir>"
+                .to_string()),
         );
     };
     let workflow_dir =
@@ -4019,12 +4181,14 @@ pub(crate) fn cmd_gui_blocked_context_gate(args: &[String]) -> Result<(), String
         gui_blocked_context_gate_report_for_workflow(&workflow_report, &workflow_dir)?;
     write_or_print(&report, value(&map, "output"))?;
     if map.flags.contains("require-passed") && !ok {
-        return Err("gui-blocked-context-gate did not pass".to_string());
+        return Err(EngineError::Analysis(
+            "gui-blocked-context-gate did not pass".to_string(),
+        ));
     }
     Ok(())
 }
 
-pub(crate) fn cmd_gui_unknown_blockers_gate(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_gui_unknown_blockers_gate(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let workflow_report = if let Some(path) = value(&map, "workflow-report")
         .or_else(|| value(&map, "workflow"))
@@ -4070,12 +4234,14 @@ pub(crate) fn cmd_gui_unknown_blockers_gate(args: &[String]) -> Result<(), Strin
     let ready = status_json_top_level_bool_field_has_value(&report, "unknown_blockers_ready", true);
     write_or_print(&report, value(&map, "output"))?;
     if map.flags.contains("require-passed") && !ready {
-        return Err("gui-unknown-blockers-gate did not pass".to_string());
+        return Err(EngineError::Analysis(
+            "gui-unknown-blockers-gate did not pass".to_string(),
+        ));
     }
     Ok(())
 }
 
-pub(crate) fn cmd_gui_repair_loop(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_gui_repair_loop(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let (workflow_report, workflow_dir) = gui_repair_loop_workflow_paths(&map)?;
     let output = if let Some(path) = value(&map, "output") {
@@ -4137,12 +4303,14 @@ pub(crate) fn cmd_gui_repair_loop(args: &[String]) -> Result<(), String> {
     if (map.flags.contains("require-passed") || map.flags.contains("require-repair"))
         && !repair_context_ready
     {
-        return Err("gui-repair-loop did not produce a safe repair context".to_string());
+        return Err(EngineError::Analysis(
+            "gui-repair-loop did not produce a safe repair context".to_string(),
+        ));
     }
     Ok(())
 }
 
-pub(crate) fn cmd_gui_syntax_safety_gate(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_gui_syntax_safety_gate(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let (report, ok) = if let Some(path) = value(&map, "workflow-report")
         .or_else(|| value(&map, "workflow"))
@@ -4163,12 +4331,14 @@ pub(crate) fn cmd_gui_syntax_safety_gate(args: &[String]) -> Result<(), String> 
     };
     write_or_print(&report, value(&map, "output"))?;
     if map.flags.contains("require-passed") && !ok {
-        return Err("gui-syntax-safety-gate did not pass".to_string());
+        return Err(EngineError::Analysis(
+            "gui-syntax-safety-gate did not pass".to_string(),
+        ));
     }
     Ok(())
 }
 
-pub(crate) fn cmd_gui_resource_resolution_gate(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_gui_resource_resolution_gate(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let workflow_report = if let Some(path) = value(&map, "workflow-report")
         .or_else(|| value(&map, "workflow"))
@@ -4179,8 +4349,8 @@ pub(crate) fn cmd_gui_resource_resolution_gate(args: &[String]) -> Result<(), St
         normalize_path(dir)?.join("gui_request_workflow.json")
     } else {
         return Err(
-            "gui-resource-resolution-gate requires --workflow-report <gui_request_workflow.json> or --workflow-dir <dir>"
-                .to_string(),
+            EngineError::Analysis("gui-resource-resolution-gate requires --workflow-report <gui_request_workflow.json> or --workflow-dir <dir>"
+                .to_string()),
         );
     };
     let workflow_dir =
@@ -4196,12 +4366,14 @@ pub(crate) fn cmd_gui_resource_resolution_gate(args: &[String]) -> Result<(), St
         gui_resource_resolution_gate_report_for_workflow(&workflow_report, &workflow_dir)?;
     write_or_print(&report, value(&map, "output"))?;
     if map.flags.contains("require-passed") && !ok {
-        return Err("gui-resource-resolution-gate did not pass".to_string());
+        return Err(EngineError::Analysis(
+            "gui-resource-resolution-gate did not pass".to_string(),
+        ));
     }
     Ok(())
 }
 
-pub(crate) fn cmd_gui_text_alignment_gate(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_gui_text_alignment_gate(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let (report, ok) = if let Some(path) = value(&map, "apply-report")
         .or_else(|| value(&map, "apply"))
@@ -4227,18 +4399,20 @@ pub(crate) fn cmd_gui_text_alignment_gate(args: &[String]) -> Result<(), String>
         )?
     } else {
         return Err(
-            "gui-text-alignment-gate requires --workflow-report/--workflow-dir or --apply-report <apply_gui_intent.json>"
-                .to_string(),
+            EngineError::Analysis("gui-text-alignment-gate requires --workflow-report/--workflow-dir or --apply-report <apply_gui_intent.json>"
+                .to_string()),
         );
     };
     write_or_print(&report, value(&map, "output"))?;
     if map.flags.contains("require-passed") && !ok {
-        return Err("gui-text-alignment-gate did not pass".to_string());
+        return Err(EngineError::Analysis(
+            "gui-text-alignment-gate did not pass".to_string(),
+        ));
     }
     Ok(())
 }
 
-pub(super) fn gui_repair_loop_workflow_paths(map: &ArgMap) -> Result<(PathBuf, PathBuf), String> {
+pub(super) fn gui_repair_loop_workflow_paths(map: &ArgMap) -> EngineResult<(PathBuf, PathBuf)> {
     let workflow_report = if let Some(path) = value(map, "workflow-report")
         .or_else(|| value(map, "workflow"))
         .or_else(|| value(map, "input"))
@@ -4249,8 +4423,8 @@ pub(super) fn gui_repair_loop_workflow_paths(map: &ArgMap) -> Result<(PathBuf, P
         normalize_path(dir)?.join("gui_request_workflow.json")
     } else {
         return Err(
-            "gui-repair-loop requires --workflow-report <gui_request_workflow.json> or --workflow-dir <dir>"
-                .to_string(),
+            EngineError::Analysis("gui-repair-loop requires --workflow-report <gui_request_workflow.json> or --workflow-dir <dir>"
+                .to_string()),
         );
     };
     let workflow_dir =
@@ -4270,7 +4444,7 @@ pub(super) fn gui_repair_loop_optional_report(
     workflow_dir: &Path,
     keys: &[&str],
     default_name: &str,
-) -> Result<Option<PathBuf>, String> {
+) -> EngineResult<Option<PathBuf>> {
     for key in keys {
         if let Some(path) = value(map, key) {
             return Ok(Some(normalize_path(path)?));
@@ -4280,14 +4454,14 @@ pub(super) fn gui_repair_loop_optional_report(
     Ok(default.is_file().then_some(default))
 }
 
-pub(super) fn gui_command_changed_files(map: &ArgMap) -> Result<Vec<String>, String> {
+pub(super) fn gui_command_changed_files(map: &ArgMap) -> EngineResult<Vec<String>> {
     let mut changed = repeated_values(map, "changed")
         .into_iter()
         .map(|value| value.replace('\\', "/"))
         .collect::<Vec<_>>();
     if let Some(path) = value(map, "changed-file").or_else(|| value(map, "changed-list")) {
         let changed_file = normalize_path(path)?;
-        let text = read_utf8_lossy(&changed_file)?;
+        let text = try_read_utf8_lossy(&changed_file)?;
         changed.extend(
             text.lines()
                 .map(str::trim)
@@ -4303,7 +4477,7 @@ pub(super) fn gui_command_changed_files(map: &ArgMap) -> Result<Vec<String>, Str
 pub(super) fn apply_gui_intent_style_roots(
     map: &ArgMap,
     mod_root: &Path,
-) -> Result<Vec<PathBuf>, String> {
+) -> EngineResult<Vec<PathBuf>> {
     let mut style_roots = repeated_values(map, "style-mod")
         .into_iter()
         .map(normalize_path)
@@ -4316,14 +4490,16 @@ pub(super) fn apply_gui_intent_style_roots(
     Ok(style_roots)
 }
 
-pub(super) fn gui_request_workflow_text(map: &ArgMap) -> Result<String, String> {
+pub(super) fn gui_request_workflow_text(map: &ArgMap) -> EngineResult<String> {
     if let Some(text) = value(map, "text").or_else(|| value(map, "request")) {
         return Ok(text.to_string());
     }
     if let Some(input) = value(map, "input") {
-        return read_utf8_lossy(&normalize_path(input)?);
+        return try_read_utf8_lossy(&normalize_path(input)?);
     }
-    Err("gui-request-workflow requires --text <GUI request> or --input <file>".to_string())
+    Err(EngineError::Analysis(
+        "gui-request-workflow requires --text <GUI request> or --input <file>".to_string(),
+    ))
 }
 
 pub(super) fn compile_gui_request_to_intent(

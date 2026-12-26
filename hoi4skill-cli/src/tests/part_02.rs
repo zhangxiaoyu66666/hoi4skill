@@ -222,13 +222,15 @@ fn p24_unit_taxonomy_blocks_unknown_parent_mod_units_before_oob_writing() {
         "创建尸鬼师，三尸鬼".to_string(),
         "--require-passed".to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     let audit_err = cmd_unit_taxonomy_audit(&[
         "--taxonomy".to_string(),
         taxonomy.to_string_lossy().to_string(),
         "--require-passed".to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
 
     let taxonomy_json = read_utf8_lossy(&taxonomy).unwrap();
     fs::remove_dir_all(&root).unwrap();
@@ -351,7 +353,8 @@ fn p25_division_template_blocks_unknown_unit_classes() {
         "尸鬼师，三尸鬼".to_string(),
         "--require-passed".to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     fs::remove_dir_all(&root).unwrap();
 
     assert!(err.contains("cannot write unknown unit classes"));
@@ -517,7 +520,8 @@ fn p26_air_oob_plan_blocks_missing_base_evidence() {
         "100".to_string(),
         "--require-passed".to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     fs::remove_dir_all(&root).unwrap();
 
     assert!(err.contains("air_base"));
@@ -620,7 +624,8 @@ fn p13_mio_tech_equipment_and_modifier_family_scope_gates_work() {
         "state_resource_oil".to_string(),
         "--require-passed".to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     let bad_equipment_scope = cmd_equipment_scope_audit(&[
         "--game-root".to_string(),
         game_root.to_string_lossy().to_string(),
@@ -630,7 +635,8 @@ fn p13_mio_tech_equipment_and_modifier_family_scope_gates_work() {
         "national_spirit".to_string(),
         "--require-passed".to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     let bad_tech_effect = cmd_tech_scope_audit(&[
         "--game-root".to_string(),
         game_root.to_string_lossy().to_string(),
@@ -640,7 +646,8 @@ fn p13_mio_tech_equipment_and_modifier_family_scope_gates_work() {
         "add_ideas".to_string(),
         "--require-passed".to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
 
     let mio_json = read_utf8_lossy(&mio).unwrap();
     let tech_json = read_utf8_lossy(&tech).unwrap();
@@ -728,7 +735,8 @@ fn p14_parent_mod_override_and_freshness_audits_work() {
         "--output".to_string(),
         stale.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
 
     let diff_json = read_utf8_lossy(&diff).unwrap();
     let risk_json = read_utf8_lossy(&risk).unwrap();
@@ -818,7 +826,8 @@ fn p15_runtime_error_regression_and_playable_gate_work() {
         "--output".to_string(),
         regression.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     cmd_playable_smoke_plan(&[
         "--mod-root".to_string(),
         mod_root.to_string_lossy().to_string(),
@@ -1078,7 +1087,8 @@ fn p7_politics_party_and_cosmetic_batch_plans_validate_indexed_evidence() {
         "missing_ideology".to_string(),
         "--require-passed".to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
 
     let politics_json = read_utf8_lossy(&politics).unwrap();
     let party_json = read_utf8_lossy(&party).unwrap();
@@ -1198,7 +1208,8 @@ fn p8_character_portrait_and_scope_plans_validate_indexed_evidence() {
         "invented_trait".to_string(),
         "--require-passed".to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     let bad_scope = cmd_character_scope_audit(&[
         "--character".to_string(),
         "CHI_advisor".to_string(),
@@ -1208,7 +1219,8 @@ fn p8_character_portrait_and_scope_plans_validate_indexed_evidence() {
         "create_country_leader".to_string(),
         "--require-passed".to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
 
     let character_json = read_utf8_lossy(&character).unwrap();
     let template_json = read_utf8_lossy(&template).unwrap();
@@ -1352,7 +1364,8 @@ fn p9_cosmetic_flag_name_and_formation_plans_validate_evidence() {
         "PRC".to_string(),
         "--require-passed".to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
 
     let transition_json = read_utf8_lossy(&transition).unwrap();
     let flag_json = read_utf8_lossy(&flag).unwrap();
@@ -1426,7 +1439,8 @@ fn p9_flag_image_import_writes_complete_tga_triplet() {
         "--execute".to_string(),
         "--require-passed".to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     fs::remove_dir_all(&root).unwrap();
 
     assert_eq!((normal_probe.width, normal_probe.height), (82, 52));
@@ -1625,7 +1639,8 @@ fn large_mod_sample_acceptance_prepares_six_lane_acceptance_harness() {
         output.to_string_lossy().to_string(),
         "--require-accepted".to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     let report = read_utf8_lossy(&output).unwrap();
     let run_dir = mod_root
         .join(".hoi4skill")
@@ -1698,7 +1713,8 @@ fn large_mod_sample_acceptance_execute_requires_game_root() {
         "country_rus".to_string(),
         "--execute".to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     fs::remove_dir_all(&root).unwrap();
 
     assert!(err.contains("--execute requires --game-root"));
@@ -1806,7 +1822,8 @@ fn run_work_package_execute_blocks_unresolved_localisation_placeholders() {
         "--execute".to_string(),
         "--allow-blocked".to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     let execution_report = read_utf8_lossy(&output_dir.join("execution_report.json")).unwrap();
     let placeholder_plan =
         read_utf8_lossy(&output_dir.join("execution").join("placeholder_plan.json")).unwrap();
@@ -2329,7 +2346,8 @@ fn large_mod_content_audit_detects_written_six_content_families() {
         "--output".to_string(),
         batch_missing_dynamic.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     let batch_missing_dynamic_report = read_utf8_lossy(&batch_missing_dynamic).unwrap();
     assert!(batch_err.contains("did not accept every selected package"));
     assert!(batch_missing_dynamic_report.contains("\"status\": \"needs_content\""));
@@ -3444,7 +3462,8 @@ fn lane_isolation_audit_blocks_dynamic_modifier_pollution_inside_event_block() {
         "事件：开局会议\n中国制造 的效果 建造速度+10%\n选项A：继续".to_string(),
         "--require-passed".to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     assert!(err.contains("lane isolation audit failed"));
 }
 
@@ -4592,7 +4611,8 @@ fn large_mod_request_template_can_feed_author_work_packages() {
         "--output".to_string(),
         manifest.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     assert!(unfilled.contains("no filled package requests found"));
 
     fs::write(
@@ -7315,7 +7335,8 @@ fn author_work_packages_strict_input_sources_blocks_unsupported_files() {
         "--plan-only".to_string(),
         "--strict-input-sources".to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     fs::remove_dir_all(&root).unwrap();
 
     assert!(err.contains("--strict-input-sources"));
@@ -7559,7 +7580,8 @@ fn large_mod_build_acceptance_blocks_raw_table_leak_when_requested() {
         "--output".to_string(),
         output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     let report = read_utf8_lossy(&output).unwrap();
     fs::remove_dir_all(&root).unwrap();
 
@@ -7654,7 +7676,8 @@ fn large_mod_build_acceptance_requires_strict_validation_and_text_alignment() {
         "--output".to_string(),
         output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     let missing_report = read_utf8_lossy(&output).unwrap();
     assert!(missing_err.contains("ok=false"));
     assert!(missing_report.contains("missing_validation_report"));
@@ -7702,7 +7725,8 @@ fn large_mod_build_acceptance_requires_strict_validation_and_text_alignment() {
         "--output".to_string(),
         output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     let bad_validation_report = read_utf8_lossy(&output).unwrap();
     assert!(bad_validation_err.contains("ok=false"));
     assert!(bad_validation_report.contains("strict_code_index_missing_or_false"));
@@ -7841,7 +7865,8 @@ fn large_mod_build_acceptance_requires_large_mod_input_modes() {
         "--output".to_string(),
         output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     let blocked = read_utf8_lossy(&output).unwrap();
     assert!(err.contains("ok=false"));
     assert!(blocked.contains("missing_required_input_kinds:xlsx_excel"));
@@ -8081,7 +8106,8 @@ fn large_mod_capability_smoke_blocks_missing_target_profile_when_required() {
         "--output".to_string(),
         output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
 
     let report = read_utf8_lossy(&output).unwrap();
     fs::remove_dir_all(&root).unwrap();
@@ -8273,7 +8299,8 @@ fn large_mod_real_readiness_smoke_requires_target_root() {
         "--game-root".to_string(),
         game_root.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     fs::remove_dir_all(&root).unwrap();
 
     assert_eq!(err, "missing --target-mod-root for real readiness smoke");
@@ -8311,7 +8338,7 @@ fn large_mod_real_readiness_smoke_blocks_thin_target_profile() {
         "--output".to_string(),
         output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err().to_string();
 
     let report = read_utf8_lossy(&output).unwrap();
     fs::remove_dir_all(&root).unwrap();
@@ -8431,7 +8458,8 @@ fn large_mod_user_request_smoke_requires_target_root() {
         "--game-root".to_string(),
         game_root.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     fs::remove_dir_all(&root).unwrap();
 
     assert_eq!(err, "missing --target-mod-root for user request smoke");
@@ -8469,7 +8497,7 @@ fn large_mod_user_request_smoke_blocks_thin_target_profile() {
         "--output".to_string(),
         output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err().to_string();
 
     let report = read_utf8_lossy(&output).unwrap();
     fs::remove_dir_all(&root).unwrap();
@@ -8560,7 +8588,8 @@ fn large_mod_completion_audit_requires_target_root() {
         "--game-root".to_string(),
         game_root.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     fs::remove_dir_all(&root).unwrap();
 
     assert_eq!(err, "missing --target-mod-root for completion audit");
@@ -8598,7 +8627,7 @@ fn large_mod_completion_audit_blocks_thin_target_profile() {
         "--output".to_string(),
         output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err().to_string();
 
     let report = read_utf8_lossy(&output).unwrap();
     fs::remove_dir_all(&root).unwrap();
@@ -8686,7 +8715,8 @@ fn large_mod_gui_pattern_audit_blocks_missing_required_patterns() {
         "--output".to_string(),
         output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
 
     let report = read_utf8_lossy(&output).unwrap();
     fs::remove_dir_all(&root).unwrap();
@@ -8968,7 +8998,8 @@ fn gui_style_reuse_gate_blocks_empty_style_package_evidence() {
         "--output".to_string(),
         gate_output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     let validate_report = read_utf8_lossy(&validate_output).unwrap();
     let gate_report = read_utf8_lossy(&gate_output).unwrap();
     fs::remove_dir_all(&root).unwrap();
@@ -9005,7 +9036,8 @@ fn gui_kind_template_gate_requires_kind_specific_template_evidence() {
         "--output".to_string(),
         blocked_output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     let blocked = read_utf8_lossy(&blocked_output).unwrap();
     assert_eq!(err, "gui-kind-template-gate did not pass");
     assert!(blocked.contains("\"kind_template_ready\": false"));
@@ -9111,7 +9143,8 @@ fn gui_unknown_blockers_gate_blocks_saved_guess_code_and_accepts_questions() {
         "--output".to_string(),
         blocked_output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     let blocked = read_utf8_lossy(&blocked_output).unwrap();
     fs::remove_dir_all(&root).unwrap();
 
@@ -9197,7 +9230,8 @@ fn validate_gui_intent_blocks_invalid_structured_widget_layout_fields() {
         "--output".to_string(),
         output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
 
     let report = read_utf8_lossy(&output).unwrap();
     fs::remove_dir_all(&root).unwrap();
@@ -9252,7 +9286,8 @@ fn validate_gui_intent_blocks_raw_gui_code_and_unfilled_placeholders() {
         "--output".to_string(),
         output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
 
     let report = read_utf8_lossy(&output).unwrap();
     fs::remove_dir_all(&root).unwrap();
@@ -9292,7 +9327,8 @@ fn apply_gui_intent_blocks_unresolved_placeholders_and_unsafe_mount_before_write
         "--output".to_string(),
         output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
 
     let report = read_utf8_lossy(&output).unwrap();
     fs::remove_dir_all(&root).unwrap();
@@ -9364,7 +9400,8 @@ fn apply_gui_intent_execute_requires_final_check_before_write() {
         "--output".to_string(),
         output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
 
     let report = read_utf8_lossy(&output).unwrap();
     assert!(!target
@@ -9466,7 +9503,8 @@ fn apply_gui_intent_prewrite_blocks_untrusted_style_template_sprite_without_writ
         "--output".to_string(),
         output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
 
     let report = read_utf8_lossy(&output).unwrap();
     assert!(!target
@@ -9529,7 +9567,8 @@ fn apply_gui_intent_execute_blocks_style_template_without_token_evidence() {
         "--output".to_string(),
         output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
 
     let report = read_utf8_lossy(&output).unwrap();
     assert!(!target.join("common").exists());
@@ -9575,7 +9614,8 @@ fn apply_gui_intent_blocks_progressbar_without_style_evidence() {
         "--output".to_string(),
         output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
 
     let report = read_utf8_lossy(&output).unwrap();
     assert!(!target
@@ -9643,7 +9683,8 @@ fn apply_gui_intent_blocks_scripted_effect_id_that_looks_like_indexed_effect() {
         "--output".to_string(),
         output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
 
     let report = read_utf8_lossy(&output).unwrap();
     assert!(!target
@@ -9868,7 +9909,8 @@ fn apply_gui_intent_require_ai_context_contract_blocks_direct_write() {
         "--output".to_string(),
         output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
 
     let report = read_utf8_lossy(&output).unwrap();
     let generated = target

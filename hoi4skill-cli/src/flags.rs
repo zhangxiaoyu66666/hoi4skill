@@ -30,7 +30,7 @@ struct FlagOutput {
     written: bool,
 }
 
-pub(crate) fn cmd_flag_image_import(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_flag_image_import(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let mod_root = normalize_path(&require_value(&map, "mod-root")?)?;
     let input_raw = value(&map, "input")
@@ -76,7 +76,7 @@ pub(crate) fn cmd_flag_image_import(args: &[String]) -> Result<(), String> {
         match decode_flag_source(&input) {
             Ok(image) => Some(image),
             Err(err) => {
-                blockers.push(err);
+                blockers.push(err.into());
                 None
             }
         }
@@ -117,12 +117,12 @@ pub(crate) fn cmd_flag_image_import(args: &[String]) -> Result<(), String> {
     );
     write_or_print(&json, value(&map, "output"))?;
     if map.flags.contains("require-passed") && !ok {
-        return Err(blockers.join("; "));
+        return Err(EngineError::Analysis(blockers.join("; ")));
     }
     Ok(())
 }
 
-fn resolve_flag_import_id(map: &ArgMap) -> Result<String, String> {
+fn resolve_flag_import_id(map: &ArgMap) -> EngineResult<String> {
     if let Some(flag_id) = value(map, "flag-id") {
         return Ok(flag_id.to_string());
     }
@@ -173,7 +173,7 @@ fn flag_triplet_outputs(mod_root: &Path, flag_id: &str, written: bool) -> Vec<Fl
     ]
 }
 
-fn decode_flag_source(path: &Path) -> Result<FlagImage, String> {
+fn decode_flag_source(path: &Path) -> EngineResult<FlagImage> {
     let extension = path
         .extension()
         .and_then(OsStr::to_str)
@@ -183,14 +183,14 @@ fn decode_flag_source(path: &Path) -> Result<FlagImage, String> {
         "png" => decode_png_rgba(path),
         "jpg" | "jpeg" | "webp" => decode_common_image_rgba(path),
         "tga" => decode_tga_rgba(path),
-        other => Err(format!(
+        other => Err(EngineError::Analysis(format!(
             "unsupported flag source format `{other}` for `{}`; provide PNG, JPG, JPEG, WEBP, or uncompressed truecolor TGA",
             path.display()
-        )),
+        ))),
     }
 }
 
-fn decode_common_image_rgba(path: &Path) -> Result<FlagImage, String> {
+fn decode_common_image_rgba(path: &Path) -> EngineResult<FlagImage> {
     let reader = image::ImageReader::open(path)
         .map_err(|e| format!("open image {}: {e}", path.display()))?
         .with_guessed_format()
@@ -210,14 +210,19 @@ fn decode_common_image_rgba(path: &Path) -> Result<FlagImage, String> {
     })
 }
 
-fn decode_png_rgba(path: &Path) -> Result<FlagImage, String> {
+fn decode_png_rgba(path: &Path) -> EngineResult<FlagImage> {
     let file = fs::File::open(path).map_err(|e| format!("open PNG {}: {e}", path.display()))?;
     let mut decoder = png::Decoder::new(std::io::BufReader::new(file));
     decoder.set_transformations(png::Transformations::EXPAND | png::Transformations::STRIP_16);
     let mut reader = decoder
         .read_info()
         .map_err(|e| format!("decode PNG {}: {e}", path.display()))?;
-    let mut buffer = vec![0; reader.output_buffer_size().ok_or("PNG output too large")?];
+    let mut buffer = vec![
+        0;
+        reader
+            .output_buffer_size()
+            .ok_or_else(|| "PNG output too large".to_string())?
+    ];
     let info = reader
         .next_frame(&mut buffer)
         .map_err(|e| format!("read PNG frame {}: {e}", path.display()))?;
@@ -241,10 +246,10 @@ fn decode_png_rgba(path: &Path) -> Result<FlagImage, String> {
             }
         }
         png::ColorType::Indexed => {
-            return Err(format!(
+            return Err(EngineError::Analysis(format!(
                 "indexed PNG `{}` was not expanded by the decoder",
                 path.display()
-            ));
+            )));
         }
     }
     ensure_rgba_len(path, info.width, info.height, &rgba)?;
@@ -255,34 +260,37 @@ fn decode_png_rgba(path: &Path) -> Result<FlagImage, String> {
     })
 }
 
-fn decode_tga_rgba(path: &Path) -> Result<FlagImage, String> {
+fn decode_tga_rgba(path: &Path) -> EngineResult<FlagImage> {
     let bytes = fs::read(path).map_err(|e| format!("read TGA {}: {e}", path.display()))?;
     if bytes.len() < 18 {
-        return Err(format!(
+        return Err(EngineError::Analysis(format!(
             "TGA `{}` header is shorter than 18 bytes",
             path.display()
-        ));
+        )));
     }
     let id_len = bytes[0] as usize;
     let color_map_type = bytes[1];
     let image_type = bytes[2];
     if color_map_type != 0 || image_type != 2 {
-        return Err(format!(
+        return Err(EngineError::Analysis(format!(
             "TGA `{}` must be uncompressed truecolor image type 2",
             path.display()
-        ));
+        )));
     }
     let width = u16::from_le_bytes([bytes[12], bytes[13]]) as u32;
     let height = u16::from_le_bytes([bytes[14], bytes[15]]) as u32;
     let pixel_depth = bytes[16];
     if !matches!(pixel_depth, 24 | 32) {
-        return Err(format!(
+        return Err(EngineError::Analysis(format!(
             "TGA `{}` must be 24-bit or 32-bit, got {pixel_depth}",
             path.display()
-        ));
+        )));
     }
     if width == 0 || height == 0 {
-        return Err(format!("TGA `{}` has zero dimensions", path.display()));
+        return Err(EngineError::Analysis(format!(
+            "TGA `{}` has zero dimensions",
+            path.display()
+        )));
     }
     let bytes_per_pixel = (pixel_depth / 8) as usize;
     let pixel_start = 18usize
@@ -294,10 +302,10 @@ fn decode_tga_rgba(path: &Path) -> Result<FlagImage, String> {
         .and_then(|len| len.checked_add(pixel_start))
         .ok_or_else(|| format!("TGA `{}` dimensions overflow", path.display()))?;
     if bytes.len() < expected {
-        return Err(format!(
+        return Err(EngineError::Analysis(format!(
             "TGA `{}` pixel data is shorter than expected",
             path.display()
-        ));
+        )));
     }
     let top_origin = bytes[17] & 0x20 != 0;
     let mut rgba = vec![0u8; (width as usize) * (height as usize) * 4];
@@ -327,20 +335,23 @@ fn decode_tga_rgba(path: &Path) -> Result<FlagImage, String> {
     })
 }
 
-fn ensure_rgba_len(path: &Path, width: u32, height: u32, rgba: &[u8]) -> Result<(), String> {
+fn ensure_rgba_len(path: &Path, width: u32, height: u32, rgba: &[u8]) -> EngineResult<()> {
     let expected = (width as usize)
         .checked_mul(height as usize)
         .and_then(|pixels| pixels.checked_mul(4))
         .ok_or_else(|| format!("image `{}` dimensions overflow", path.display()))?;
     if rgba.len() != expected {
-        return Err(format!(
+        return Err(EngineError::Analysis(format!(
             "image `{}` decoded to {} RGBA bytes, expected {expected}",
             path.display(),
             rgba.len()
-        ));
+        )));
     }
     if width == 0 || height == 0 {
-        return Err(format!("image `{}` has zero dimensions", path.display()));
+        return Err(EngineError::Analysis(format!(
+            "image `{}` has zero dimensions",
+            path.display()
+        )));
     }
     Ok(())
 }
@@ -349,7 +360,7 @@ fn resize_nearest_rgba(
     image: &FlagImage,
     target_width: u32,
     target_height: u32,
-) -> Result<Vec<u8>, String> {
+) -> EngineResult<Vec<u8>> {
     ensure_rgba_len(
         Path::new("<decoded flag source>"),
         image.width,
@@ -369,23 +380,23 @@ fn resize_nearest_rgba(
     Ok(out)
 }
 
-fn write_tga_rgba(path: &Path, width: u32, height: u32, rgba: &[u8]) -> Result<(), String> {
+fn write_tga_rgba(path: &Path, width: u32, height: u32, rgba: &[u8]) -> EngineResult<()> {
     if width > u16::MAX as u32 || height > u16::MAX as u32 {
-        return Err(format!(
+        return Err(EngineError::Analysis(format!(
             "TGA `{}` dimensions exceed u16 header limits",
             path.display()
-        ));
+        )));
     }
     let expected = (width as usize)
         .checked_mul(height as usize)
         .and_then(|pixels| pixels.checked_mul(4))
         .ok_or_else(|| format!("TGA `{}` dimensions overflow", path.display()))?;
     if rgba.len() != expected {
-        return Err(format!(
+        return Err(EngineError::Analysis(format!(
             "TGA `{}` got {} RGBA bytes, expected {expected}",
             path.display(),
             rgba.len()
-        ));
+        )));
     }
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent).map_err(|e| format!("create {}: {e}", parent.display()))?;
@@ -404,7 +415,8 @@ fn write_tga_rgba(path: &Path, width: u32, height: u32, rgba: &[u8]) -> Result<(
         bytes[offset + 3] = chunk[3];
         offset += 4;
     }
-    fs::write(path, bytes).map_err(|e| format!("write {}: {e}", path.display()))
+    fs::write(path, bytes)
+        .map_err(|e| EngineError::Analysis(format!("write {}: {e}", path.display())))
 }
 
 fn flag_image_import_json(

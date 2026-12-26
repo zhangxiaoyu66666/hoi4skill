@@ -1,7 +1,7 @@
 use crate::*;
 mod reports;
 
-pub(crate) fn cmd_parent_mod_diff_plan(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_parent_mod_diff_plan(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let target = required_root_value(&map, "mod-root")?;
     let parent = required_root_value(&map, "mod-path")?;
@@ -52,12 +52,12 @@ pub(crate) fn cmd_parent_mod_diff_plan(args: &[String]) -> Result<(), String> {
     }) + "\n";
     write_or_print(&json, value(&map, "output"))?;
     if map.flags.contains("require-passed") && !ok {
-        return Err(blockers.join("; "));
+        return Err(EngineError::Analysis(blockers.join("; ")));
     }
     Ok(())
 }
 
-pub(crate) fn cmd_override_risk_audit(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_override_risk_audit(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let target = required_root_value(&map, "mod-root")?;
     let parent = required_root_value(&map, "mod-path")?;
@@ -103,7 +103,7 @@ pub(crate) fn cmd_override_risk_audit(args: &[String]) -> Result<(), String> {
     write_or_print(&json, value(&map, "output"))
 }
 
-pub(crate) fn cmd_dependency_freshness_check(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_dependency_freshness_check(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let target = required_root_value(&map, "mod-root")?;
     let game_root = value(&map, "game-root").map(normalize_path).transpose()?;
@@ -112,7 +112,7 @@ pub(crate) fn cmd_dependency_freshness_check(args: &[String]) -> Result<(), Stri
         .map(normalize_path)
         .collect::<Result<Vec<_>, _>>()?;
     if parents.is_empty() {
-        return Err("missing --mod-path".to_string());
+        return Err(EngineError::Analysis("missing --mod-path".to_string()));
     }
     let roots = game_root
         .iter()
@@ -145,10 +145,10 @@ pub(crate) fn cmd_dependency_freshness_check(args: &[String]) -> Result<(), Stri
     write_or_print(&json, value(&map, "output"))
 }
 
-pub(crate) fn cmd_stale_template_audit(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_stale_template_audit(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let knowledge = normalize_path(&require_value(&map, "knowledge")?)?;
-    let text = read_utf8_lossy(&knowledge)?;
+    let text = try_read_utf8_lossy(&knowledge)?;
     let stale_markers = [
         "\"change\": \"changed\"",
         "\"stale\": true",
@@ -171,11 +171,13 @@ pub(crate) fn cmd_stale_template_audit(args: &[String]) -> Result<(), String> {
     }) + "\n";
     write_or_print(&json, value(&map, "output"))?;
     if map.flags.contains("require-passed") && stale {
-        return Err("stale templates detected".to_string());
+        return Err(EngineError::Analysis(
+            "stale templates detected".to_string(),
+        ));
     }
     Ok(())
 }
 
-fn required_root_value(map: &ArgMap, key: &str) -> Result<PathBuf, String> {
-    normalize_path(&require_value(map, key)?).map_err(String::from)
+fn required_root_value(map: &ArgMap, key: &str) -> EngineResult<PathBuf> {
+    normalize_path(&require_value(map, key)?)
 }

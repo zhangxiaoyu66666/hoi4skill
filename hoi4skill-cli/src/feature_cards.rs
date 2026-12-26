@@ -1,6 +1,6 @@
 use crate::*;
 
-pub(crate) fn cmd_parse_feature_cards(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_parse_feature_cards(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let input = normalize_path(&require_value(&map, "input")?)?;
     let tag = value(&map, "tag").unwrap_or("TAG");
@@ -18,18 +18,18 @@ pub(crate) fn cmd_parse_feature_cards(args: &[String]) -> Result<(), String> {
         .transpose()?;
     enforce_tag_request_contract(&map, tag, game_index.as_ref())?;
     if game_index.is_none() && !dependency_mods.is_empty() {
-        return Err("--mod-path requires --game-root during feature-card parsing".to_string());
+        return Err(EngineError::Analysis(
+            "--mod-path requires --game-root during feature-card parsing".to_string(),
+        ));
     }
-    let text = read_utf8_lossy(&input)?;
+    let text = try_read_utf8_lossy(&input)?;
     let cards = parse_cards(&text, FEATURE_CARD_HEADERS);
     enforce_strict_feature_card_gate(&map, &cards, tag, prefix, game_index.as_ref())?;
-    let json = build_feature_cards_report(cards, tag, prefix, &NeverCancel)
-        .map_err(|e| e.to_string())?
-        .to_json();
+    let json = build_feature_cards_report(cards, tag, prefix, &NeverCancel)?.to_json();
     write_or_print(&json, value(&map, "output"))
 }
 
-pub(crate) fn cmd_apply_feature_cards(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_apply_feature_cards(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let input = normalize_path(&require_value(&map, "input")?)?;
     let mod_root = normalize_path(&require_value(&map, "mod-root")?)?;
@@ -44,9 +44,11 @@ pub(crate) fn cmd_apply_feature_cards(args: &[String]) -> Result<(), String> {
         .transpose()?;
     enforce_tag_request_contract(&map, tag, game_index.as_ref())?;
     if game_index.is_none() && !dependency_mods.is_empty() {
-        return Err("--mod-path requires --game-root during feature-card generation".to_string());
+        return Err(EngineError::Analysis(
+            "--mod-path requires --game-root during feature-card generation".to_string(),
+        ));
     }
-    let text = read_utf8_lossy(&input)?;
+    let text = try_read_utf8_lossy(&input)?;
     let cards = parse_cards(&text, FEATURE_CARD_HEADERS);
     enforce_strict_feature_card_gate(&map, &cards, tag, prefix, game_index.as_ref())?;
     let changed =
@@ -84,10 +86,9 @@ pub(crate) fn enforce_strict_feature_card_gate(
     tag: &str,
     prefix: &str,
     game_index: Option<&GameIndex>,
-) -> Result<(), String> {
+) -> EngineResult<()> {
     let options = validation_options_from_args(map);
     enforce_strict_feature_card_gate_with_options(options, cards, tag, prefix, game_index)
-        .map_err(String::from)
 }
 
 #[cfg(test)]
@@ -96,8 +97,8 @@ pub(crate) fn apply_feature_cards_to_mod(
     cards: &[Card],
     tag: &str,
     prefix: &str,
-) -> Result<Vec<PathBuf>, String> {
-    apply_feature_cards_to_mod_with_index(mod_root, cards, tag, prefix, None).map_err(String::from)
+) -> EngineResult<Vec<PathBuf>> {
+    apply_feature_cards_to_mod_with_index(mod_root, cards, tag, prefix, None)
 }
 
 #[cfg(test)]

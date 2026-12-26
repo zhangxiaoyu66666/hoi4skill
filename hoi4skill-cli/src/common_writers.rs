@@ -1,7 +1,7 @@
 use crate::*;
 mod reports;
 
-pub(crate) fn cmd_on_action_insert_plan(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_on_action_insert_plan(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let mod_root = normalize_path(&require_value(&map, "mod-root")?)?;
     let target_root = resolve_mod_root(&mod_root)?.root;
@@ -14,9 +14,9 @@ pub(crate) fn cmd_on_action_insert_plan(args: &[String]) -> Result<(), String> {
         event_command,
         "country_event" | "news_event" | "state_event" | "unit_event" | "operative_event"
     ) {
-        return Err(format!(
+        return Err(EngineError::Analysis(format!(
             "--event-command {event_command} is not a known HOI4 event command"
-        ));
+        )));
     }
 
     let roots = source_roots(&map, &target_root)?;
@@ -71,12 +71,12 @@ pub(crate) fn cmd_on_action_insert_plan(args: &[String]) -> Result<(), String> {
     });
     write_or_print(&json, value(&map, "output"))?;
     if map.flags.contains("require-passed") && !ok {
-        return Err(blockers.join("; "));
+        return Err(EngineError::Analysis(blockers.join("; ")));
     }
     Ok(())
 }
 
-pub(crate) fn cmd_common_writer_registry(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_common_writer_registry(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let target_root = if let Some(raw) = value(&map, "mod-root") {
         resolve_mod_root(&normalize_path(raw)?)?.root
@@ -104,12 +104,12 @@ pub(crate) fn cmd_common_writer_registry(args: &[String]) -> Result<(), String> 
     let json = common_writer_registry_json(&roots, &observed, &blockers, ok);
     write_or_print(&json, value(&map, "output"))?;
     if map.flags.contains("require-passed") && !ok {
-        return Err(blockers.join("; "));
+        return Err(EngineError::Analysis(blockers.join("; ")));
     }
     Ok(())
 }
 
-pub(crate) fn cmd_scripted_effect_plan(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_scripted_effect_plan(args: &[String]) -> EngineResult<()> {
     cmd_common_definition_plan(
         args,
         CommonSystemSpec {
@@ -123,7 +123,7 @@ pub(crate) fn cmd_scripted_effect_plan(args: &[String]) -> Result<(), String> {
     )
 }
 
-pub(crate) fn cmd_scripted_trigger_plan(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_scripted_trigger_plan(args: &[String]) -> EngineResult<()> {
     cmd_common_definition_plan(
         args,
         CommonSystemSpec {
@@ -137,7 +137,7 @@ pub(crate) fn cmd_scripted_trigger_plan(args: &[String]) -> Result<(), String> {
     )
 }
 
-pub(crate) fn cmd_scripted_localisation_plan(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_scripted_localisation_plan(args: &[String]) -> EngineResult<()> {
     cmd_common_definition_plan(
         args,
         CommonSystemSpec {
@@ -151,7 +151,7 @@ pub(crate) fn cmd_scripted_localisation_plan(args: &[String]) -> Result<(), Stri
     )
 }
 
-pub(crate) fn cmd_opinion_modifier_plan(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_opinion_modifier_plan(args: &[String]) -> EngineResult<()> {
     cmd_common_definition_plan(
         args,
         CommonSystemSpec {
@@ -166,7 +166,7 @@ pub(crate) fn cmd_opinion_modifier_plan(args: &[String]) -> Result<(), String> {
     )
 }
 
-pub(crate) fn cmd_game_rule_plan(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_game_rule_plan(args: &[String]) -> EngineResult<()> {
     cmd_common_definition_plan(
         args,
         CommonSystemSpec {
@@ -180,7 +180,7 @@ pub(crate) fn cmd_game_rule_plan(args: &[String]) -> Result<(), String> {
     )
 }
 
-pub(crate) fn cmd_bookmark_plan(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_bookmark_plan(args: &[String]) -> EngineResult<()> {
     cmd_common_definition_plan(
         args,
         CommonSystemSpec {
@@ -194,7 +194,7 @@ pub(crate) fn cmd_bookmark_plan(args: &[String]) -> Result<(), String> {
     )
 }
 
-pub(crate) fn cmd_bop_plan(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_bop_plan(args: &[String]) -> EngineResult<()> {
     cmd_common_definition_plan(
         args,
         CommonSystemSpec {
@@ -208,7 +208,7 @@ pub(crate) fn cmd_bop_plan(args: &[String]) -> Result<(), String> {
     )
 }
 
-pub(crate) fn cmd_ai_strategy_definition_plan(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_ai_strategy_definition_plan(args: &[String]) -> EngineResult<()> {
     cmd_common_definition_plan(
         args,
         CommonSystemSpec {
@@ -222,7 +222,7 @@ pub(crate) fn cmd_ai_strategy_definition_plan(args: &[String]) -> Result<(), Str
     )
 }
 
-pub(crate) fn cmd_ai_strategy_plan_file(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_ai_strategy_plan_file(args: &[String]) -> EngineResult<()> {
     cmd_common_definition_plan(
         args,
         CommonSystemSpec {
@@ -236,7 +236,7 @@ pub(crate) fn cmd_ai_strategy_plan_file(args: &[String]) -> Result<(), String> {
     )
 }
 
-pub(crate) fn cmd_character_common_plan(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_character_common_plan(args: &[String]) -> EngineResult<()> {
     cmd_common_definition_plan(
         args,
         CommonSystemSpec {
@@ -250,7 +250,7 @@ pub(crate) fn cmd_character_common_plan(args: &[String]) -> Result<(), String> {
     )
 }
 
-pub(crate) fn cmd_country_leader_common_plan(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_country_leader_common_plan(args: &[String]) -> EngineResult<()> {
     cmd_common_definition_plan(
         args,
         CommonSystemSpec {
@@ -264,7 +264,7 @@ pub(crate) fn cmd_country_leader_common_plan(args: &[String]) -> Result<(), Stri
     )
 }
 
-pub(crate) fn cmd_unit_common_plan(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_unit_common_plan(args: &[String]) -> EngineResult<()> {
     cmd_common_definition_plan(
         args,
         CommonSystemSpec {
@@ -278,7 +278,7 @@ pub(crate) fn cmd_unit_common_plan(args: &[String]) -> Result<(), String> {
     )
 }
 
-pub(crate) fn cmd_technology_common_plan(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_technology_common_plan(args: &[String]) -> EngineResult<()> {
     cmd_common_definition_plan(
         args,
         CommonSystemSpec {
@@ -292,7 +292,7 @@ pub(crate) fn cmd_technology_common_plan(args: &[String]) -> Result<(), String> 
     )
 }
 
-pub(crate) fn cmd_mio_common_plan(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_mio_common_plan(args: &[String]) -> EngineResult<()> {
     cmd_common_definition_plan(
         args,
         CommonSystemSpec {
@@ -306,7 +306,7 @@ pub(crate) fn cmd_mio_common_plan(args: &[String]) -> Result<(), String> {
     )
 }
 
-pub(crate) fn cmd_common_writer_plan(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_common_writer_plan(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let system = require_value(&map, "system")?;
     match normalize_common_writer_system(&system).as_str() {
@@ -325,16 +325,16 @@ pub(crate) fn cmd_common_writer_plan(args: &[String]) -> Result<(), String> {
         "units" => cmd_unit_common_plan(args),
         "technologies" => cmd_technology_common_plan(args),
         "military_industrial_organization" => cmd_mio_common_plan(args),
-        other => Err(format!(
+        other => Err(EngineError::Analysis(format!(
             "unsupported common writer system `{other}`; run common-writer-registry for supported systems and writer policies"
-        )),
+        ))),
     }
 }
 
-pub(crate) fn cmd_common_writer_apply(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_common_writer_apply(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let input = normalize_path(&require_value(&map, "input")?)?;
-    let text = read_utf8_lossy(&input)?;
+    let text = try_read_utf8_lossy(&input)?;
     let mut blockers = Vec::new();
     if !text.contains("\"schema\": \"hoi4skill.common_definition_plan.v1\"")
         && !text.contains("\"schema\": \"hoi4skill.on_action_insert_plan.v1\"")
@@ -397,12 +397,12 @@ pub(crate) fn cmd_common_writer_apply(args: &[String]) -> Result<(), String> {
     }) + "\n";
     write_or_print(&report, value(&map, "output"))?;
     if map.flags.contains("require-passed") && !ok {
-        return Err(blockers.join("; "));
+        return Err(EngineError::Analysis(blockers.join("; ")));
     }
     Ok(())
 }
 
-fn cmd_common_definition_plan(args: &[String], spec: CommonSystemSpec) -> Result<(), String> {
+fn cmd_common_definition_plan(args: &[String], spec: CommonSystemSpec) -> EngineResult<()> {
     let map = parse_args(args);
     let mod_root = normalize_path(&require_value(&map, "mod-root")?)?;
     let target_root = resolve_mod_root(&mod_root)?.root;
@@ -460,12 +460,12 @@ fn cmd_common_definition_plan(args: &[String], spec: CommonSystemSpec) -> Result
     });
     write_or_print(&json, value(&map, "output"))?;
     if map.flags.contains("require-passed") && !ok {
-        return Err(blockers.join("; "));
+        return Err(EngineError::Analysis(blockers.join("; ")));
     }
     Ok(())
 }
 
-fn source_roots(map: &ArgMap, target_root: &Path) -> Result<Vec<SourceRoot>, String> {
+fn source_roots(map: &ArgMap, target_root: &Path) -> EngineResult<Vec<SourceRoot>> {
     let mut roots = Vec::new();
     roots.push(SourceRoot {
         role: "target",

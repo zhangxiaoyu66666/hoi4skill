@@ -1,7 +1,7 @@
 use crate::*;
 mod reports;
 
-pub(crate) fn cmd_oob_plan(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_oob_plan(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let text = value(&map, "text").unwrap_or("");
     let tag = require_value(&map, "tag")?;
@@ -59,12 +59,12 @@ pub(crate) fn cmd_oob_plan(args: &[String]) -> Result<(), String> {
     }) + "\n";
     write_or_print(&json, value(&map, "output"))?;
     if map.flags.contains("require-passed") && !ok {
-        return Err(blockers.join("; "));
+        return Err(EngineError::Analysis(blockers.join("; ")));
     }
     Ok(())
 }
 
-pub(crate) fn cmd_oob_relocation_plan(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_oob_relocation_plan(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let text = history_plan_input_text(&map)?;
     let game_root = normalize_path(&require_value(&map, "game-root")?)?;
@@ -189,15 +189,15 @@ pub(crate) fn cmd_oob_relocation_plan(args: &[String]) -> Result<(), String> {
     });
     write_or_print(&report, value(&map, "output"))?;
     if map.flags.contains("require-passed") && !ok {
-        return Err(blockers.join("; "));
+        return Err(EngineError::Analysis(blockers.join("; ")));
     }
     Ok(())
 }
 
-pub(crate) fn cmd_oob_relocation_apply(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_oob_relocation_apply(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let input = normalize_path(&require_value(&map, "input")?)?;
-    let plan = read_utf8_lossy(&input)?;
+    let plan = try_read_utf8_lossy(&input)?;
     let mut blockers = Vec::new();
     if !map.flags.contains("execute") {
         blockers.push("oob-relocation-apply requires --execute".to_string());
@@ -294,12 +294,12 @@ pub(crate) fn cmd_oob_relocation_apply(args: &[String]) -> Result<(), String> {
     }) + "\n";
     write_or_print(&json, value(&map, "output"))?;
     if !ok {
-        return Err(blockers.join("; "));
+        return Err(EngineError::Analysis(blockers.join("; ")));
     }
     Ok(())
 }
 
-pub(crate) fn cmd_tech_equipment_plan(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_tech_equipment_plan(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let index = history_index(&map)?;
     let tag = require_value(&map, "tag")?;
@@ -348,12 +348,12 @@ pub(crate) fn cmd_tech_equipment_plan(args: &[String]) -> Result<(), String> {
     }) + "\n";
     write_or_print(&json, value(&map, "output"))?;
     if map.flags.contains("require-passed") && !ok {
-        return Err(blockers.join("; "));
+        return Err(EngineError::Analysis(blockers.join("; ")));
     }
     Ok(())
 }
 
-pub(crate) fn cmd_history_country_plan(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_history_country_plan(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let index = history_index(&map)?;
     let tag = require_value(&map, "tag")?;
@@ -400,12 +400,12 @@ pub(crate) fn cmd_history_country_plan(args: &[String]) -> Result<(), String> {
     }) + "\n";
     write_or_print(&json, value(&map, "output"))?;
     if map.flags.contains("require-passed") && !ok {
-        return Err(blockers.join("; "));
+        return Err(EngineError::Analysis(blockers.join("; ")));
     }
     Ok(())
 }
 
-fn optional_history_index(map: &ArgMap) -> Result<Option<GameIndex>, String> {
+fn optional_history_index(map: &ArgMap) -> EngineResult<Option<GameIndex>> {
     value(map, "game-root")
         .map(normalize_path)
         .transpose()?
@@ -416,7 +416,6 @@ fn optional_history_index(map: &ArgMap) -> Result<Option<GameIndex>, String> {
             build_game_index_with_mod_paths(&root, &mod_paths)
         })
         .transpose()
-        .map_err(String::from)
 }
 
 fn oob_regiment_plan(map: &ArgMap, text: &str, index: &GameIndex) -> Vec<OobRegimentSpec> {
@@ -430,6 +429,7 @@ fn oob_regiment_plan(map: &ArgMap, text: &str, index: &GameIndex) -> Vec<OobRegi
     dynamic_oob_regiment_plan(index, text)
 }
 
-fn history_index(map: &ArgMap) -> Result<GameIndex, String> {
-    optional_history_index(map)?.ok_or_else(|| "missing --game-root".to_string())
+fn history_index(map: &ArgMap) -> EngineResult<GameIndex> {
+    optional_history_index(map)?
+        .ok_or_else(|| EngineError::Analysis("missing --game-root".to_string()))
 }

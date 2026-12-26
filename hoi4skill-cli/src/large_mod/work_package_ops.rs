@@ -7,7 +7,7 @@ pub(super) fn large_mod_production_evidence_refresh_json(
     blueprint_path: &Path,
     mod_root: &Path,
     map: &ArgMap,
-) -> Result<String, String> {
+) -> EngineResult<String> {
     let hoi4skill_dir = mod_root.join(".hoi4skill");
     fs::create_dir_all(&hoi4skill_dir)
         .map_err(|e| format!("create {}: {e}", hoi4skill_dir.display()))?;
@@ -43,8 +43,7 @@ pub(super) fn large_mod_production_evidence_refresh_json(
     );
     let capability_result = capability_json.and_then(|json| {
         fs::write(&capability_path, json)
-            .map_err(|e| format!("write {}: {e}", capability_path.display()))
-            .map_err(hoi4skill_core::EngineError::from)
+            .map_err(|e| EngineError::Analysis(format!("write {}: {e}", capability_path.display())))
     });
     steps.push(ProductionEvidenceStep::new(
         "capability_audit",
@@ -62,8 +61,7 @@ pub(super) fn large_mod_production_evidence_refresh_json(
     );
     let content_result = content_json.and_then(|json| {
         fs::write(&content_path, json)
-            .map_err(|e| format!("write {}: {e}", content_path.display()))
-            .map_err(hoi4skill_core::EngineError::from)
+            .map_err(|e| EngineError::Analysis(format!("write {}: {e}", content_path.display())))
     });
     steps.push(ProductionEvidenceStep::new(
         "content_audit",
@@ -76,64 +74,66 @@ pub(super) fn large_mod_production_evidence_refresh_json(
     let ownership_json =
         large_mod_ownership_map_json(blueprint, packages, blueprint_path, Some(mod_root));
     let ownership_result = fs::write(&ownership_path, ownership_json)
-        .map_err(|e| format!("write {}: {e}", ownership_path.display()));
+        .map_err(|e| EngineError::Analysis(format!("write {}: {e}", ownership_path.display())));
     steps.push(ProductionEvidenceStep::new(
         "ownership_map",
         &ownership_path,
         "large-mod-ownership-map",
-        ownership_result.map_err(hoi4skill_core::EngineError::from),
+        ownership_result,
     ));
 
     let dependency_path = hoi4skill_dir.join("dependency_graph.json");
     let dependency_json =
         large_mod_dependency_graph_json(blueprint, packages, blueprint_path, Some(mod_root));
     let dependency_result = fs::write(&dependency_path, dependency_json)
-        .map_err(|e| format!("write {}: {e}", dependency_path.display()));
+        .map_err(|e| EngineError::Analysis(format!("write {}: {e}", dependency_path.display())));
     steps.push(ProductionEvidenceStep::new(
         "dependency_graph",
         &dependency_path,
         "large-mod-dependency-graph",
-        dependency_result.map_err(hoi4skill_core::EngineError::from),
+        dependency_result,
     ));
 
     let readiness_path = hoi4skill_dir.join("readiness.json");
     let readiness_json =
         work_package_readiness_json(blueprint, packages, blueprint_path, Some(mod_root))?;
     let readiness_result = fs::write(&readiness_path, readiness_json)
-        .map_err(|e| format!("write {}: {e}", readiness_path.display()));
+        .map_err(|e| EngineError::Analysis(format!("write {}: {e}", readiness_path.display())));
     steps.push(ProductionEvidenceStep::new(
         "readiness",
         &readiness_path,
         "work-package-readiness",
-        readiness_result.map_err(hoi4skill_core::EngineError::from),
+        readiness_result,
     ));
 
     let package_context_path = hoi4skill_dir.join("package_context_refresh.json");
     let package_context_json =
         large_mod_package_context_refresh_json(blueprint, packages, blueprint_path, mod_root, map);
     let package_context_result = package_context_json.and_then(|json| {
-        fs::write(&package_context_path, json)
-            .map_err(|e| format!("write {}: {e}", package_context_path.display()))
+        fs::write(&package_context_path, json).map_err(|e| {
+            EngineError::Analysis(format!("write {}: {e}", package_context_path.display()))
+        })
     });
     steps.push(ProductionEvidenceStep::new(
         "package_context_refresh",
         &package_context_path,
         "large-mod-package-context-refresh",
-        package_context_result.map_err(hoi4skill_core::EngineError::from),
+        package_context_result,
     ));
 
     let ai_context_contract_path = hoi4skill_dir.join("ai_context_contract.json");
     let ai_context_contract_json =
         large_mod_ai_context_contract_json(blueprint, packages, blueprint_path, mod_root, map);
     let ai_context_contract_result = ai_context_contract_json.and_then(|json| {
-        fs::write(&ai_context_contract_path, json)
-            .map_err(|e| format!("write {}: {e}", ai_context_contract_path.display()))
+        fs::write(&ai_context_contract_path, json).map_err(|e| {
+            EngineError::Analysis(format!("write {}: {e}", ai_context_contract_path.display()))
+        })
     });
     steps.push(ProductionEvidenceStep::new(
         "ai_context_contract",
         &ai_context_contract_path,
         "large-mod-ai-context-contract",
-        ai_context_contract_result.map_err(hoi4skill_core::EngineError::from),
+        ai_context_contract_result,
     ));
 
     let validation_changed_paths =
@@ -150,13 +150,14 @@ pub(super) fn large_mod_production_evidence_refresh_json(
         );
         let affected_country_packages =
             parse_json_string_array_field(&changed_scope, "affected_country_packages");
-        let changed_scope_result = fs::write(&changed_scope_path, changed_scope)
-            .map_err(|e| format!("write {}: {e}", changed_scope_path.display()));
+        let changed_scope_result = fs::write(&changed_scope_path, changed_scope).map_err(|e| {
+            EngineError::Analysis(format!("write {}: {e}", changed_scope_path.display()))
+        });
         steps.push(ProductionEvidenceStep::new(
             "changed_scope",
             &changed_scope_path,
             "identify-work-packages --changed-only-scope",
-            changed_scope_result.map_err(hoi4skill_core::EngineError::from),
+            changed_scope_result,
         ));
         for package_id in affected_country_packages {
             let sample_path = hoi4skill_dir.join(format!("sample_acceptance_{package_id}.json"));
@@ -180,8 +181,7 @@ pub(super) fn large_mod_production_evidence_refresh_json(
                 &format!("sample_acceptance_{package_id}"),
                 &sample_path,
                 "large-mod-sample-acceptance --check-written",
-                cmd_large_mod_sample_acceptance(&sample_args)
-                    .map_err(hoi4skill_core::EngineError::from),
+                cmd_large_mod_sample_acceptance(&sample_args),
             ));
         }
     }
@@ -202,7 +202,7 @@ pub(super) fn large_mod_production_evidence_refresh_json(
             } else {
                 "loc-audit --changed-only"
             },
-            cmd_loc_audit(&loc_args).map_err(hoi4skill_core::EngineError::from),
+            cmd_loc_audit(&loc_args),
         ));
 
         let gfx_path = hoi4skill_dir.join("gfx_audit.json");
@@ -220,7 +220,7 @@ pub(super) fn large_mod_production_evidence_refresh_json(
             } else {
                 "gfx-audit --changed-only"
             },
-            cmd_gfx_audit(&gfx_args).map_err(hoi4skill_core::EngineError::from),
+            cmd_gfx_audit(&gfx_args),
         ));
 
         let logic_path = hoi4skill_dir.join("logic_audit.json");
@@ -238,7 +238,7 @@ pub(super) fn large_mod_production_evidence_refresh_json(
             } else {
                 "logic-audit --changed-only"
             },
-            cmd_logic_audit(&logic_args).map_err(hoi4skill_core::EngineError::from),
+            cmd_logic_audit(&logic_args),
         ));
     }
 
@@ -269,7 +269,7 @@ pub(super) fn large_mod_production_evidence_refresh_json(
             ];
             cmd_check_text_alignment(&text_args)
         } else {
-            write_empty_text_alignment_report(mod_root, &text_alignment_path).map_err(String::from)
+            write_empty_text_alignment_report(mod_root, &text_alignment_path)
         };
         steps.push(ProductionEvidenceStep::new(
             "text_alignment",
@@ -281,7 +281,7 @@ pub(super) fn large_mod_production_evidence_refresh_json(
             } else {
                 "check-text-alignment --no-user-text-for-changed-only"
             },
-            text_result.map_err(hoi4skill_core::EngineError::from),
+            text_result,
         ));
     }
     if let Some(game_root) = value(map, "game-root") {
@@ -305,7 +305,7 @@ pub(super) fn large_mod_production_evidence_refresh_json(
                 "validation_baseline",
                 &validation_baseline_path,
                 "validation-baseline --strict-code-index",
-                cmd_validation_baseline(&baseline_args).map_err(hoi4skill_core::EngineError::from),
+                cmd_validation_baseline(&baseline_args),
             ));
         } else if !validation_baseline_path.exists() {
             steps.push(ProductionEvidenceStep::new(
@@ -336,7 +336,7 @@ pub(super) fn large_mod_production_evidence_refresh_json(
             "strict_validation_full_snapshot",
             &validation_full_path,
             "validation-baseline --strict-code-index --output validation_full.json",
-            cmd_validation_baseline(&full_args).map_err(hoi4skill_core::EngineError::from),
+            cmd_validation_baseline(&full_args),
         ));
 
         let mut validate_args = vec![
@@ -360,10 +360,10 @@ pub(super) fn large_mod_production_evidence_refresh_json(
             }
             cmd_validate(&validate_args)
         } else {
-            Err(
+            Err(EngineError::Analysis(
                 "changed-only strict validation requires a pre-change validation_baseline.json"
                     .to_string(),
-            )
+            ))
         };
         steps.push(ProductionEvidenceStep::new(
             "strict_validation",
@@ -373,7 +373,7 @@ pub(super) fn large_mod_production_evidence_refresh_json(
             } else {
                 "validate --strict-code-index --baseline validation_baseline.json --changed-only"
             },
-            validation_result.map_err(hoi4skill_core::EngineError::from),
+            validation_result,
         ));
     }
 
@@ -382,8 +382,7 @@ pub(super) fn large_mod_production_evidence_refresh_json(
         large_mod_production_gate_json(blueprint, packages, blueprint_path, mod_root);
     let production_result = production_json.and_then(|json| {
         fs::write(&production_path, json)
-            .map_err(|e| format!("write {}: {e}", production_path.display()))
-            .map_err(hoi4skill_core::EngineError::from)
+            .map_err(|e| EngineError::Analysis(format!("write {}: {e}", production_path.display())))
     });
     steps.push(ProductionEvidenceStep::new(
         "production_gate",
@@ -392,7 +391,7 @@ pub(super) fn large_mod_production_evidence_refresh_json(
         production_result,
     ));
 
-    let production_text = read_utf8_lossy(&production_path).ok();
+    let production_text = try_read_utf8_lossy(&production_path).ok();
     let semiauto_ready = production_text
         .as_deref()
         .map(|text| status_json_bool_field_has_value(text, "semiauto_ready", true))
@@ -480,26 +479,24 @@ pub(super) fn workflow_output_path(
     mod_root: &Path,
     key: &str,
     default_name: &str,
-) -> Result<PathBuf, String> {
+) -> EngineResult<PathBuf> {
     value(map, key)
         .map(normalize_path)
         .transpose()
         .map(|path| path.unwrap_or_else(|| mod_root.join(".hoi4skill").join(default_name)))
-        .map_err(String::from)
 }
 
 pub(super) fn workflow_request_text_source(
     map: &ArgMap,
     mod_root: &Path,
-) -> Result<Option<PathBuf>, String> {
+) -> EngineResult<Option<PathBuf>> {
     if value(map, "text").is_none()
         || production_refresh_has_explicit_text_alignment(map)
         || value(map, "workflow-text-source").is_some()
     {
         return value(map, "workflow-text-source")
             .map(normalize_path)
-            .transpose()
-            .map_err(String::from);
+            .transpose();
     }
     let path = mod_root
         .join(".hoi4skill")
@@ -524,7 +521,7 @@ pub(super) fn run_author_intent_workflow_authoring(
         Err(error) => {
             return AuthorIntentWorkflowRun {
                 changed_files: Vec::new(),
-                result: Err(error.into()),
+                result: Err(error),
             };
         }
     };
@@ -539,7 +536,7 @@ pub(super) fn run_author_intent_workflow_authoring(
         };
         return AuthorIntentWorkflowRun {
             changed_files,
-            result: result.map_err(hoi4skill_core::EngineError::from),
+            result,
         };
     }
 
@@ -574,7 +571,7 @@ pub(super) fn run_author_intent_workflow_authoring(
     let manifest = author_intent_workflow_author_manifest_json(&batches, &entries, &errors);
     let write_result = write_or_print(&manifest, Some(&author_output.display().to_string()));
     if let Err(error) = write_result {
-        errors.push(error);
+        errors.push(error.into());
     }
     AuthorIntentWorkflowRun {
         changed_files: changed_files.into_iter().collect(),
@@ -593,7 +590,7 @@ pub(super) fn run_author_intent_workflow_authoring(
 pub(super) fn run_author_intent_workflow_author_command(
     mut author_args: Vec<String>,
     map: &ArgMap,
-) -> Result<(), String> {
+) -> EngineResult<()> {
     if !map.flags.contains("execute") {
         author_args.push("--execute".to_string());
     }
@@ -608,7 +605,7 @@ pub(super) fn run_author_intent_workflow_batch_command(
     map: &ArgMap,
     game_root: &Path,
     batch: &AuthorIntentWorkflowBatch,
-) -> Result<(), String> {
+) -> EngineResult<()> {
     if batch.system == "localisation" {
         return run_author_intent_workflow_localisation_command(map, batch);
     }
@@ -643,7 +640,7 @@ pub(super) fn run_author_intent_workflow_event_cards_command(
     map: &ArgMap,
     game_root: &Path,
     batch: &AuthorIntentWorkflowBatch,
-) -> Result<(), String> {
+) -> EngineResult<()> {
     let mod_root = normalize_path(&require_value(map, "mod-root")?)?;
     let input_dir = batch
         .output
@@ -688,7 +685,7 @@ pub(super) fn run_author_intent_workflow_event_cards_command(
 pub(super) fn run_author_intent_workflow_localisation_command(
     map: &ArgMap,
     batch: &AuthorIntentWorkflowBatch,
-) -> Result<(), String> {
+) -> EngineResult<()> {
     let mod_root = normalize_path(&require_value(map, "mod-root")?)?;
     let game_root = normalize_path(&require_value(map, "game-root")?)?;
     let tag = value(map, "tag").unwrap_or("TAG");
@@ -732,7 +729,7 @@ pub(super) fn run_author_intent_workflow_localisation_command(
     if errors.is_empty() {
         Ok(())
     } else {
-        Err(errors.join("; "))
+        Err(EngineError::Analysis(errors.join("; ")))
     }
 }
 
@@ -760,7 +757,7 @@ pub(crate) fn run_author_intent_workflow_repair_context_if_needed(
     evidence_error: Option<&str>,
     repair_context_output: &Path,
     repair_context_markdown: &Path,
-) -> Result<(), String> {
+) -> EngineResult<()> {
     if map.flags.contains("no-repair-context") || map.flags.contains("skip-repair-context") {
         return Ok(());
     }
@@ -768,7 +765,7 @@ pub(crate) fn run_author_intent_workflow_repair_context_if_needed(
         return Ok(());
     }
     let needs_repair_context = evidence_error.is_some()
-        || read_utf8_lossy(evidence_output)
+        || try_read_utf8_lossy(evidence_output)
             .ok()
             .as_deref()
             .is_some_and(|text| {
@@ -810,7 +807,7 @@ pub(crate) fn run_author_intent_workflow_repair_bundle_if_needed(
     repair_context_markdown: &Path,
     repair_bundle_output: &Path,
     repair_bundle_dir: &Path,
-) -> Result<(), String> {
+) -> EngineResult<()> {
     if map.flags.contains("no-repair-bundle")
         || map.flags.contains("skip-repair-bundle")
         || map.flags.contains("no-repair-context")
@@ -824,7 +821,7 @@ pub(crate) fn run_author_intent_workflow_repair_bundle_if_needed(
     let needs_repair_bundle = evidence_error.is_some()
         || repair_context_output.exists()
         || repair_context_markdown.exists()
-        || read_utf8_lossy(evidence_output)
+        || try_read_utf8_lossy(evidence_output)
             .ok()
             .as_deref()
             .is_some_and(|text| {
@@ -862,8 +859,8 @@ pub(crate) fn run_author_intent_workflow_repair_bundle_if_needed(
         bundle_args.push(repair_context_markdown.display().to_string());
     } else {
         return Err(
-            "author-intent workflow cannot build repair bundle without --text, --input, or --edit-context"
-                .to_string(),
+            EngineError::Analysis("author-intent workflow cannot build repair bundle without --text, --input, or --edit-context"
+                .to_string()),
         );
     }
     if !bundle_args.iter().any(|arg| arg == "--edit-context") {
@@ -916,7 +913,7 @@ pub(super) fn run_author_intent_workflow_retrieved_context_if_needed(
     author_error: Option<&str>,
     retrieved_context_output: &Path,
     retrieved_context_markdown: &Path,
-) -> Result<(), String> {
+) -> EngineResult<()> {
     if map.flags.contains("no-repair-context") || map.flags.contains("skip-repair-context") {
         return Ok(());
     }
@@ -970,8 +967,12 @@ pub(super) fn run_author_intent_workflow_retrieved_context_if_needed(
     }
     fs::write(retrieved_context_output, context.json)
         .map_err(|e| format!("write {}: {e}", retrieved_context_output.display()))?;
-    fs::write(retrieved_context_markdown, context.markdown)
-        .map_err(|e| format!("write {}: {e}", retrieved_context_markdown.display()))
+    fs::write(retrieved_context_markdown, context.markdown).map_err(|e| {
+        EngineError::Analysis(format!(
+            "write {}: {e}",
+            retrieved_context_markdown.display()
+        ))
+    })
 }
 
 pub(super) fn author_intent_workflow_retrieval_queries(
@@ -1003,13 +1004,13 @@ pub(super) fn author_intent_workflow_retrieval_queries(
         }
     }
     if let Some(path) = request_text_source {
-        if let Ok(text) = read_utf8_lossy(path) {
+        if let Ok(text) = try_read_utf8_lossy(path) {
             for line in text.lines() {
                 push_work_package_repair_query(&mut queries, line);
             }
         }
     }
-    if let Ok(text) = read_utf8_lossy(author_output) {
+    if let Ok(text) = try_read_utf8_lossy(author_output) {
         for line in text.lines() {
             push_author_intent_workflow_backtick_queries(&mut queries, line);
             push_work_package_repair_query(&mut queries, line);
@@ -1061,7 +1062,7 @@ pub(super) fn append_text_alignment_args(map: &ArgMap, args: &mut Vec<String>) {
 pub(super) fn collect_optional_production_validation_changed_paths(
     map: &ArgMap,
     mod_root: &Path,
-) -> Result<Vec<String>, String> {
+) -> EngineResult<Vec<String>> {
     let mut changed = BTreeSet::new();
     for raw in repeated_values(map, "changed") {
         changed.insert(normalize_production_validation_changed_path(mod_root, raw)?);
@@ -1100,7 +1101,7 @@ pub(super) fn collect_optional_production_validation_changed_paths(
 pub(super) fn production_author_report_paths(
     map: &ArgMap,
     mod_root: &Path,
-) -> Result<Vec<PathBuf>, String> {
+) -> EngineResult<Vec<PathBuf>> {
     let mut paths = Vec::new();
     for raw in repeated_values(map, "author-report")
         .into_iter()
@@ -1129,17 +1130,17 @@ pub(super) fn large_mod_package_context_refresh_json(
     blueprint_path: &Path,
     mod_root: &Path,
     map: &ArgMap,
-) -> Result<String, String> {
+) -> EngineResult<String> {
     let selected_package = value(map, "package");
     let selected = packages
         .iter()
         .filter(|package| selected_package.map(|id| id == package.id).unwrap_or(true))
         .collect::<Vec<_>>();
     if selected.is_empty() {
-        return Err(format!(
+        return Err(EngineError::Analysis(format!(
             "unknown work package `{}`",
             selected_package.unwrap_or("<missing>")
-        ));
+        )));
     }
     let runs_dir = mod_root.join(".hoi4skill").join("work_package_runs");
     fs::create_dir_all(&runs_dir).map_err(|e| format!("create {}: {e}", runs_dir.display()))?;
@@ -1197,7 +1198,7 @@ pub(super) fn large_mod_ai_context_contract_json(
     blueprint_path: &Path,
     mod_root: &Path,
     map: &ArgMap,
-) -> Result<String, String> {
+) -> EngineResult<String> {
     let (package_context_ok, _item, package_context_blockers) =
         large_mod_production_gate_package_context_json(mod_root, blueprint_path, packages)?;
     let mut allowed_edit_surface = packages
@@ -1278,7 +1279,7 @@ pub(super) fn large_mod_ai_context_contract_json(
 
 pub(super) fn work_package_placeholder_preflight_input(
     input_templates: &[WorkPackageRunInputTemplate],
-) -> Result<String, String> {
+) -> EngineResult<String> {
     let mut chunks = Vec::new();
     for template in input_templates {
         if !template.path.exists() {
@@ -1296,17 +1297,19 @@ pub(super) fn work_package_placeholder_preflight_input(
     Ok(chunks.join("\n\n"))
 }
 
-pub(super) fn large_mod_request_text_from_args(map: &ArgMap) -> Result<String, String> {
+pub(super) fn large_mod_request_text_from_args(map: &ArgMap) -> EngineResult<String> {
     if let Some(text) = value(map, "text").or_else(|| value(map, "request")) {
         return Ok(text.to_string());
     }
     if let Some(input) = value(map, "input") {
         return read_text_document(&normalize_path(input)?);
     }
-    Err("ingest-work-package-request requires --text, --request, or --input".to_string())
+    Err(EngineError::Analysis(
+        "ingest-work-package-request requires --text, --request, or --input".to_string(),
+    ))
 }
 
-pub(crate) fn cmd_lane_isolation_audit(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_lane_isolation_audit(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let text = large_mod_request_text_from_args(&map)
         .map_err(|_| "lane-isolation-audit requires --text, --request, or --input".to_string())?;
@@ -1314,9 +1317,9 @@ pub(crate) fn cmd_lane_isolation_audit(args: &[String]) -> Result<(), String> {
     let ok = status_json_top_level_bool_field_has_value(&report, "ok", true);
     write_or_print(&report, value(&map, "output"))?;
     if map.flags.contains("require-passed") && !ok {
-        return Err(
+        return Err(EngineError::Analysis(
             "lane isolation audit failed; fix blockers before ingesting weak-AI output".to_string(),
-        );
+        ));
     }
     Ok(())
 }

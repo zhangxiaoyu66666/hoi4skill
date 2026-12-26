@@ -1128,7 +1128,7 @@ pub(crate) fn is_known_cli_option(key: &str) -> bool {
     KNOWN_CLI_OPTIONS.binary_search(&key).is_ok()
 }
 
-pub(crate) fn validate_known_options(args: &[String]) -> Result<(), String> {
+pub(crate) fn validate_known_options(args: &[String]) -> EngineResult<()> {
     for arg in args {
         if arg == "--" {
             break;
@@ -1142,11 +1142,11 @@ pub(crate) fn validate_known_options(args: &[String]) -> Result<(), String> {
         let key = raw.split('=').next().unwrap_or(raw);
         if !is_known_cli_option(key) {
             if let Some(suggestion) = closest_known_option(key) {
-                return Err(format!(
+                return Err(EngineError::Analysis(format!(
                     "unknown option --{key}; did you mean --{suggestion}?"
-                ));
+                )));
             }
-            return Err(format!("unknown option --{key}"));
+            return Err(EngineError::Analysis(format!("unknown option --{key}")));
         }
     }
     Ok(())
@@ -1254,18 +1254,19 @@ pub(crate) fn repeated_values<'a>(map: &'a ArgMap, key: &str) -> Vec<&'a str> {
         .unwrap_or_default()
 }
 
-pub(crate) fn parse_usize_option(map: &ArgMap, key: &str, default: usize) -> Result<usize, String> {
+pub(crate) fn parse_usize_option(map: &ArgMap, key: &str, default: usize) -> EngineResult<usize> {
     value(map, key)
         .map(|raw| {
-            raw.parse::<usize>()
-                .map_err(|_| format!("--{key} expects a non-negative integer, got {raw}"))
+            raw.parse::<usize>().map_err(|_| {
+                EngineError::Analysis(format!("--{key} expects a non-negative integer, got {raw}"))
+            })
         })
         .transpose()
         .map(|value| value.unwrap_or(default))
 }
 
-pub(crate) fn require_value(map: &ArgMap, key: &str) -> Result<String, String> {
+pub(crate) fn require_value(map: &ArgMap, key: &str) -> EngineResult<String> {
     value(map, key)
         .map(|s| s.to_string())
-        .ok_or_else(|| format!("missing --{key}"))
+        .ok_or_else(|| EngineError::Analysis(format!("missing --{key}")))
 }

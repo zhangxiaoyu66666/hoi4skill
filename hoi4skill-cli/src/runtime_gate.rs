@@ -1,10 +1,10 @@
 use crate::*;
 mod reports;
 
-pub(crate) fn cmd_runtime_error_baseline(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_runtime_error_baseline(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let error_log = normalize_path(&require_value(&map, "error-log")?)?;
-    let text = read_utf8_lossy(&error_log)?;
+    let text = try_read_utf8_lossy(&error_log)?;
     let raw = runtime_error_baseline(&text);
     let json = json::report_json(&reports::RuntimeErrorBaseline {
         schema: "hoi4skill.runtime_error_baseline.v1",
@@ -19,14 +19,14 @@ pub(crate) fn cmd_runtime_error_baseline(args: &[String]) -> Result<(), String> 
     write_or_print(&json, value(&map, "output"))
 }
 
-pub(crate) fn cmd_runtime_error_regression(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_runtime_error_regression(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let error_log = normalize_path(&require_value(&map, "error-log")?)?;
     let baseline = normalize_path(&require_value(&map, "baseline")?)?;
     let mod_root = value(&map, "mod-root").map(normalize_path).transpose()?;
     let changed_files = runtime_changed_files(&map)?;
-    let text = read_utf8_lossy(&error_log)?;
-    let baseline_text = read_utf8_lossy(&baseline)?;
+    let text = try_read_utf8_lossy(&error_log)?;
+    let baseline_text = try_read_utf8_lossy(&baseline)?;
     let baseline_raw = json_string_array_field(&baseline_text, "baseline_raw");
     let diagnostics =
         runtime_error_regression(&text, &baseline_raw, mod_root.as_deref(), &changed_files);
@@ -49,12 +49,15 @@ pub(crate) fn cmd_runtime_error_regression(args: &[String]) -> Result<(), String
     }) + "\n";
     write_or_print(&json, value(&map, "output"))?;
     if map.flags.contains("require-passed") && !ok {
-        return Err(format!("{} new runtime diagnostics", diagnostics.len()));
+        return Err(EngineError::Analysis(format!(
+            "{} new runtime diagnostics",
+            diagnostics.len()
+        )));
     }
     Ok(())
 }
 
-pub(crate) fn cmd_playable_smoke_plan(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_playable_smoke_plan(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let mod_root = normalize_path(&require_value(&map, "mod-root")?)?;
     let game_root = normalize_path(&require_value(&map, "game-root")?)?;
@@ -86,7 +89,7 @@ pub(crate) fn cmd_playable_smoke_plan(args: &[String]) -> Result<(), String> {
     write_or_print(&json, value(&map, "output"))
 }
 
-pub(crate) fn cmd_playable_acceptance_gate(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_playable_acceptance_gate(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let validation = read_optional_report_bool(
         &map,
@@ -127,12 +130,12 @@ pub(crate) fn cmd_playable_acceptance_gate(args: &[String]) -> Result<(), String
     }) + "\n";
     write_or_print(&json, value(&map, "output"))?;
     if map.flags.contains("require-passed") && !ok {
-        return Err(blockers.join("; "));
+        return Err(EngineError::Analysis(blockers.join("; ")));
     }
     Ok(())
 }
 
-pub(crate) fn cmd_runtime_evidence_gate(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_runtime_evidence_gate(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let mod_root = value(&map, "mod-root").map(normalize_path).transpose()?;
     let game_root = value(&map, "game-root").map(normalize_path).transpose()?;
@@ -257,12 +260,12 @@ pub(crate) fn cmd_runtime_evidence_gate(args: &[String]) -> Result<(), String> {
     }) + "\n";
     write_or_print(&report, value(&map, "output"))?;
     if map.flags.contains("require-passed") && !ok {
-        return Err(blockers.join("; "));
+        return Err(EngineError::Analysis(blockers.join("; ")));
     }
     Ok(())
 }
 
-pub(crate) fn cmd_runtime_release_gate(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_runtime_release_gate(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let mod_root = value(&map, "mod-root").map(normalize_path).transpose()?;
     let game_root = value(&map, "game-root").map(normalize_path).transpose()?;
@@ -391,18 +394,18 @@ pub(crate) fn cmd_runtime_release_gate(args: &[String]) -> Result<(), String> {
     }) + "\n";
     write_or_print(&report, value(&map, "output"))?;
     if map.flags.contains("require-passed") && !ok {
-        return Err(blockers.join("; "));
+        return Err(EngineError::Analysis(blockers.join("; ")));
     }
     Ok(())
 }
 
-fn runtime_changed_files(map: &ArgMap) -> Result<Vec<String>, String> {
+fn runtime_changed_files(map: &ArgMap) -> EngineResult<Vec<String>> {
     let mut out = repeated_values(map, "changed")
         .into_iter()
         .map(str::to_string)
         .collect::<Vec<_>>();
     for file in repeated_values(map, "changed-file") {
-        let text = read_utf8_lossy(&normalize_path(file)?)?;
+        let text = try_read_utf8_lossy(&normalize_path(file)?)?;
         out.extend(
             text.lines()
                 .map(str::trim)
@@ -418,10 +421,10 @@ fn runtime_changed_files(map: &ArgMap) -> Result<Vec<String>, String> {
 fn runtime_evidence_changed_files(
     map: &ArgMap,
     transaction: Option<&Path>,
-) -> Result<Vec<String>, String> {
+) -> EngineResult<Vec<String>> {
     let mut out = runtime_changed_files(map)?;
     if let Some(transaction) = transaction {
-        let text = read_utf8_lossy(transaction)?;
+        let text = try_read_utf8_lossy(transaction)?;
         out.extend(json_string_array_field(&text, "changed_files"));
     }
     out.sort();
@@ -429,33 +432,29 @@ fn runtime_evidence_changed_files(
     Ok(out)
 }
 
-fn runtime_release_phase_reports(map: &ArgMap) -> Result<Vec<String>, String> {
+fn runtime_release_phase_reports(map: &ArgMap) -> EngineResult<Vec<String>> {
     let mut reports = Vec::new();
     for key in ["phase-report", "phase", "report"] {
         for path in repeated_values(map, key) {
-            reports.push(read_utf8_lossy(&normalize_path(path)?)?);
+            reports.push(try_read_utf8_lossy(&normalize_path(path)?)?);
         }
     }
     Ok(reports)
 }
 
-fn read_optional_report_bool(
-    map: &ArgMap,
-    key: &str,
-    pass_markers: &[&str],
-) -> Result<bool, String> {
+fn read_optional_report_bool(map: &ArgMap, key: &str, pass_markers: &[&str]) -> EngineResult<bool> {
     let Some(path) = value(map, key) else {
         return Ok(false);
     };
-    let text = read_utf8_lossy(&normalize_path(path)?)?;
+    let text = try_read_utf8_lossy(&normalize_path(path)?)?;
     Ok(pass_markers
         .iter()
         .any(|marker| json_report_contains_marker(&text, marker)))
 }
 
-fn read_optional_report_text(map: &ArgMap, key: &str) -> Result<Option<String>, String> {
+fn read_optional_report_text(map: &ArgMap, key: &str) -> EngineResult<Option<String>> {
     let Some(path) = value(map, key) else {
         return Ok(None);
     };
-    Ok(Some(read_utf8_lossy(&normalize_path(path)?)?))
+    Ok(Some(try_read_utf8_lossy(&normalize_path(path)?)?))
 }

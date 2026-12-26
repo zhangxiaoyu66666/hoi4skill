@@ -1,7 +1,7 @@
 use crate::*;
 mod reports;
 
-pub(crate) fn cmd_hoi4_runtime_session_plan(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_hoi4_runtime_session_plan(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let mod_root = normalize_path(&require_value(&map, "mod-root")?)?;
     let game_root = normalize_path(&require_value(&map, "game-root")?)?;
@@ -80,15 +80,15 @@ pub(crate) fn cmd_hoi4_runtime_session_plan(args: &[String]) -> Result<(), Strin
     }) + "\n";
     write_or_print(&report, value(&map, "output"))?;
     if map.flags.contains("require-passed") && !ok {
-        return Err(blockers.join("; "));
+        return Err(EngineError::Analysis(blockers.join("; ")));
     }
     Ok(())
 }
 
-pub(crate) fn cmd_hoi4_runtime_session_runner(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_hoi4_runtime_session_runner(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let input = normalize_path(&require_value(&map, "input")?)?;
-    let plan = read_utf8_lossy(&input)?;
+    let plan = try_read_utf8_lossy(&input)?;
     let mut blockers = Vec::new();
     if !plan.contains("\"schema\": \"hoi4skill.hoi4_runtime_session_plan.v1\"") {
         blockers.push("input is not a hoi4-runtime-session-plan report".to_string());
@@ -153,7 +153,7 @@ pub(crate) fn cmd_hoi4_runtime_session_runner(args: &[String]) -> Result<(), Str
     }) + "\n";
     write_or_print(&report, value(&map, "output"))?;
     if map.flags.contains("require-passed") && !ok {
-        return Err(blockers.join("; "));
+        return Err(EngineError::Analysis(blockers.join("; ")));
     }
     Ok(())
 }

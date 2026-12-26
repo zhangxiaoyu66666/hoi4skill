@@ -906,7 +906,8 @@ fn check_code_symbol_classifies_known_hoi4_code_and_rejects_wrong_kind() {
         "--output".to_string(),
         wrong_kind_output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     cmd_check_code_symbol(&[
         "--game-root".to_string(),
         root.to_string_lossy().to_string(),
@@ -964,7 +965,8 @@ fn check_code_symbol_returns_semantic_candidates_for_bad_ai_symbol() {
         "--output".to_string(),
         output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
 
     let json = read_utf8_lossy(&output).unwrap();
     fs::remove_dir_all(&root).unwrap();
@@ -1085,7 +1087,10 @@ fn compile_intent_require_final_code_fails_on_draft_mappings() {
     fs::remove_dir_all(&root).unwrap();
 
     assert!(no_index.is_err());
-    assert!(no_index.unwrap_err().contains("produced draft-only code"));
+    assert!(no_index
+        .unwrap_err()
+        .to_string()
+        .contains("produced draft-only code"));
     assert!(no_index_json.contains("\"final_code_allowed\": false"));
     assert!(no_index_json.contains("code index was not checked"));
     assert!(loose_index.is_err());
@@ -1426,7 +1431,8 @@ fn plan_dynamic_modifier_change_blocks_missing_scripted_helper_without_idea_fall
         "--output".to_string(),
         output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
 
     let json = read_utf8_lossy(&output).unwrap();
     fs::remove_dir_all(&root).unwrap();
@@ -1872,7 +1878,7 @@ fn apply_intent_patch_plan_requires_final_check_before_write() {
         "--game-root".to_string(),
         root.join("game").display().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err().to_string();
     let idea_path = mod_root
         .join("common")
         .join("ideas")
@@ -2005,7 +2011,8 @@ fn apply_focus_intent_requires_final_check_before_write() {
         "--game-root".to_string(),
         root.join("game").display().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     let common_exists = mod_root.join("common").exists();
     fs::remove_dir_all(&root).unwrap();
 
@@ -2140,7 +2147,8 @@ fn apply_decision_intent_requires_final_check_before_write() {
         "--game-root".to_string(),
         root.join("game").display().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     let common_exists = mod_root.join("common").exists();
     fs::remove_dir_all(&root).unwrap();
 
@@ -2277,7 +2285,8 @@ fn apply_event_intent_requires_final_check_before_write() {
         "--game-root".to_string(),
         root.join("game").display().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     let events_dir_exists = mod_root.join("events").exists();
     fs::remove_dir_all(&root).unwrap();
 
@@ -2307,7 +2316,8 @@ fn compile_intent_error_reports_related_indexed_code_for_bad_ai_effect() {
         "--output".to_string(),
         output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
 
     let json = read_utf8_lossy(&output).unwrap();
     fs::remove_dir_all(&root).unwrap();
@@ -3573,7 +3583,8 @@ fn author_intent_workflow_author_failed_writes_retrieved_code_context() {
         "--output".to_string(),
         output.display().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
 
     let report = read_utf8_lossy(&output).unwrap();
     let author =
@@ -3648,7 +3659,8 @@ fn author_intent_workflow_localisation_lane_blocks_unknown_icon_before_write() {
         "--output".to_string(),
         output.display().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
 
     let report = read_utf8_lossy(&output).unwrap();
     let author =
@@ -4287,7 +4299,8 @@ fn author_intent_execute_requires_final_check_before_write() {
         "--game-root".to_string(),
         game_root.display().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     let common_exists = mod_root.join("common").exists();
     let author_intent_exists = mod_root.join(".hoi4skill").join("author_intent").exists();
     fs::remove_dir_all(&root).unwrap();
@@ -4311,7 +4324,8 @@ fn compile_intent_blocks_context_mismatched_code_kind() {
         "--output".to_string(),
         output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
 
     let json = read_utf8_lossy(&output).unwrap();
     fs::remove_dir_all(&root).unwrap();
@@ -4429,7 +4443,8 @@ fn compile_intent_blocks_keyword_effect_when_number_is_missing() {
         "--output".to_string(),
         output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
 
     let json = read_utf8_lossy(&output).unwrap();
     fs::remove_dir_all(&root).unwrap();
@@ -4501,7 +4516,8 @@ fn compile_intent_blocks_unseparated_multiple_effects() {
         "--output".to_string(),
         output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
 
     let json = read_utf8_lossy(&output).unwrap();
     fs::remove_dir_all(&root).unwrap();
@@ -4570,7 +4586,8 @@ fn strict_compile_intent_blocks_unindexed_modifier_code() {
         "--output".to_string(),
         output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
 
     let json = read_utf8_lossy(&output).unwrap();
     fs::remove_dir_all(&root).unwrap();
@@ -4600,7 +4617,8 @@ fn strict_compile_intent_blocks_missing_modifier_index_category() {
         "--output".to_string(),
         output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
 
     let json = read_utf8_lossy(&output).unwrap();
     fs::remove_dir_all(&root).unwrap();
@@ -4662,7 +4680,8 @@ fn strict_compile_intent_blocks_missing_effect_index_category() {
         "--output".to_string(),
         output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
 
     let json = read_utf8_lossy(&output).unwrap();
     fs::remove_dir_all(&root).unwrap();
@@ -4689,7 +4708,8 @@ fn strict_compile_intent_blocks_missing_trigger_index_category() {
         "--output".to_string(),
         output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
 
     let json = read_utf8_lossy(&output).unwrap();
     fs::remove_dir_all(&root).unwrap();
@@ -5752,7 +5772,8 @@ fn validate_strict_auto_writes_repair_context_with_semantic_evidence() {
         "--output".to_string(),
         validation_output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
 
     let repair_json =
         read_utf8_lossy(&root.join(".hoi4skill").join("ai_repair_context.json")).unwrap();
@@ -6511,7 +6532,8 @@ fn apply_commands_final_check_runs_post_apply_validation() {
         "kor_test".to_string(),
         "--final-check".to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     fs::remove_dir_all(&root).unwrap();
 
     assert!(err.contains("strict feature-card generation requires --game-root"));
@@ -6550,7 +6572,8 @@ fn strict_feature_card_gate_blocks_unresolved_mapping_before_write() {
         game.display().to_string(),
         "--final-check".to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     let common_exists = root.join("common").exists();
     fs::remove_dir_all(&root).unwrap();
     fs::remove_dir_all(&game).unwrap();
@@ -6892,7 +6915,8 @@ fn strict_parse_feature_cards_blocks_unindexed_semantic_modifier() {
         "--output".to_string(),
         output.display().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     let output_exists = output.exists();
     fs::remove_dir_all(&root).unwrap();
 
@@ -6934,7 +6958,8 @@ fn strict_event_card_gate_blocks_unresolved_mapping_before_write() {
         game.display().to_string(),
         "--final-check".to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     let events_exists = root.join("events").exists();
     fs::remove_dir_all(&root).unwrap();
     fs::remove_dir_all(&game).unwrap();
@@ -6966,7 +6991,8 @@ fn apply_event_cards_rejects_event_like_text_without_event_header_before_write()
         "--prefix".to_string(),
         "cpc_chain".to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     let events_exists = root.join("events").exists();
     fs::remove_dir_all(&root).unwrap();
 
@@ -7318,7 +7344,8 @@ fn strict_parse_event_cards_blocks_unindexed_semantic_trigger() {
         "--output".to_string(),
         output.display().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     let output_exists = output.exists();
     fs::remove_dir_all(&root).unwrap();
 
@@ -8573,7 +8600,8 @@ fn translate_localisation_apply_blocks_glossary_mismatch_before_any_write() {
         translated.display().to_string(),
         "--apply".to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     let target_dir = root.join("localisation").join("english");
     let target_exists = target_dir.exists();
     fs::remove_dir_all(&root).unwrap();
@@ -8627,7 +8655,8 @@ fn localisation_glossary_check_audits_existing_target_files() {
         "--output".to_string(),
         report_path.display().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     let report = read_utf8_lossy(&report_path).unwrap();
     fs::remove_dir_all(&root).unwrap();
 
@@ -8826,6 +8855,7 @@ fn localisation_token_check_compares_source_and_translation_by_key() {
     assert!(strict.is_err());
     assert!(strict
         .unwrap_err()
+        .to_string()
         .contains("localisation token check failed"));
 }
 
@@ -8860,7 +8890,8 @@ fn translate_localisation_apply_blocks_missing_control_tokens() {
             .to_string(),
         "--apply".to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     fs::remove_dir_all(&root).unwrap();
 
     assert!(err.contains("localisation token mismatch blocked translation apply"));
@@ -9149,7 +9180,8 @@ fn strict_emit_hoi4yaml_requires_game_root_before_output() {
         "--output".to_string(),
         output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
 
     assert!(err.contains("strict emit-hoi4yaml requires --game-root"));
     assert!(!output.exists());

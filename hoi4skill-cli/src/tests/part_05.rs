@@ -465,7 +465,10 @@ fn loc_sync_report_compares_two_language_key_sets() {
         "english".to_string(),
     ]);
     assert!(same.is_err());
-    assert!(same.unwrap_err().contains("must be different languages"));
+    assert!(same
+        .unwrap_err()
+        .to_string()
+        .contains("must be different languages"));
 }
 
 #[test]
@@ -845,6 +848,7 @@ news_event = {
     assert!(missing_changed.is_err());
     assert!(missing_changed
         .unwrap_err()
+        .to_string()
         .contains("--changed-only requires"));
 }
 
@@ -1735,6 +1739,7 @@ fn error_log_analyzer_filters_baseline_and_changed_files() {
     assert!(changed_without_file.is_err());
     assert!(changed_without_file
         .unwrap_err()
+        .to_string()
         .contains("--changed-only requires"));
 }
 
@@ -3256,7 +3261,7 @@ fn validate_errors_for_localisation_refs_missing_from_indexed_dependencies() {
     let json = read_utf8_lossy(&output).unwrap();
     fs::remove_dir_all(&workspace).unwrap();
 
-    assert_eq!(result.unwrap_err(), "validation failed");
+    assert_eq!(result.unwrap_err().to_string(), "validation failed");
     assert!(json.contains(
         "localisation key annex.157.a is referenced but not defined in this mod or indexed roots"
     ));
@@ -4292,7 +4297,8 @@ fn prepare_edit_context_requires_game_root_for_dependency_mod_paths() {
         "--output".to_string(),
         output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     let output_exists = output.exists();
     fs::remove_dir_all(&root).unwrap();
 
@@ -5133,7 +5139,8 @@ fn strict_generate_mod_blocks_missing_effect_index_before_content_write() {
         "ger_demo".to_string(),
         "--final-check".to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     let focus_exists = output
         .join("common")
         .join("national_focus")
@@ -5473,7 +5480,8 @@ fn register_gui_asset_blocks_without_user_approval_or_texture_file() {
         "--output".to_string(),
         output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
 
     let report = read_utf8_lossy(&output).unwrap();
     assert!(!root
@@ -5515,7 +5523,8 @@ fn register_gui_asset_blocks_unreadable_or_nontransparent_texture() {
         "--output".to_string(),
         output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
 
     let report = read_utf8_lossy(&output).unwrap();
     assert!(!root
@@ -5558,7 +5567,8 @@ fn register_gui_asset_blocks_dimension_mismatch() {
         "--output".to_string(),
         output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
 
     let report = read_utf8_lossy(&output).unwrap();
     assert!(!root
@@ -6491,7 +6501,8 @@ fn strict_parse_event_cards_rejects_event_like_text_without_event_header() {
         "--output".to_string(),
         output.display().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     let output_exists = output.exists();
     fs::remove_dir_all(&root).unwrap();
 
@@ -7881,7 +7892,8 @@ fn author_placeholder_plan_questions_unknown_icon_without_guessing() {
         "--output".to_string(),
         output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
 
     let json = read_utf8_lossy(&output).unwrap();
     fs::remove_dir_all(&root).unwrap();
@@ -7921,7 +7933,8 @@ fn author_placeholder_plan_resolves_party_flag_without_guessing_party_emblem() {
         "--output".to_string(),
         output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
 
     let json = read_utf8_lossy(&output).unwrap();
     fs::remove_dir_all(&root).unwrap();
@@ -7957,7 +7970,8 @@ fn author_placeholder_plan_classifies_country_alias_questions() {
         "--output".to_string(),
         output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
 
     let json = read_utf8_lossy(&output).unwrap();
     fs::remove_dir_all(&root).unwrap();
@@ -8554,7 +8568,8 @@ fn apply_event_cards_rejects_duplicate_event_keys_before_write() {
         "--prefix".to_string(),
         "cpc_chain".to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     let events_exists = root.join("events").exists();
     fs::remove_dir_all(&root).unwrap();
 
@@ -8572,7 +8587,9 @@ fn apply_event_cards_low_level_rejects_duplicate_event_keys() {
         &["事件"],
     );
 
-    let err = apply_event_cards_to_mod(&root, &cards, "CPC", "cpc_chain").unwrap_err();
+    let err = apply_event_cards_to_mod(&root, &cards, "CPC", "cpc_chain")
+        .unwrap_err()
+        .to_string();
     let events_exists = root.join("events").exists();
     fs::remove_dir_all(&root).unwrap();
 
@@ -8898,7 +8915,8 @@ fn strict_focus_layout_requires_game_root_before_write() {
         "sov_test".to_string(),
         "--final-check".to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     let common_exists = root.join("common").exists();
     fs::remove_dir_all(&root).unwrap();
 
@@ -8941,7 +8959,8 @@ fn strict_focus_layout_gate_blocks_unresolved_reward_before_write() {
         game.display().to_string(),
         "--final-check".to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     let common_exists = root.join("common").exists();
     fs::remove_dir_all(&root).unwrap();
     fs::remove_dir_all(&game).unwrap();
@@ -9089,7 +9108,8 @@ fn strict_parse_focus_layout_requires_game_root_before_output() {
         "--output".to_string(),
         output.display().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     let output_exists = output.exists();
     fs::remove_dir_all(&root).unwrap();
 
@@ -9138,7 +9158,8 @@ fn strict_render_focus_code_blocks_unindexed_reward_effect_before_output() {
         "--output".to_string(),
         output.display().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     let output_exists = output.exists();
     fs::remove_dir_all(&root).unwrap();
 
@@ -9217,7 +9238,8 @@ fn strict_parse_focus_excel_requires_game_root_before_output() {
         "--output".to_string(),
         output.display().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     let output_exists = output.exists();
     fs::remove_dir_all(&root).unwrap();
 
@@ -9270,7 +9292,8 @@ spriteType = { name = "GFX_goal_generic_political_pressure" texturefile = "gfx/i
         "--output".to_string(),
         output.display().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     let output_exists = output.exists();
     fs::remove_dir_all(&root).unwrap();
 
@@ -9459,7 +9482,9 @@ fn skill_install_doctor_refuses_ambiguous_automatic_deletion() {
         find_installed_skill_copies(&[root.join(".opencode/skills"), root.join(".agents/skills")])
             .unwrap();
 
-    let error = repair_installed_skill_copies(&found, None, true).unwrap_err();
+    let error = repair_installed_skill_copies(&found, None, true)
+        .unwrap_err()
+        .to_string();
     fs::remove_dir_all(&root).unwrap();
 
     assert!(error.contains("current skill directory could not be inferred"));

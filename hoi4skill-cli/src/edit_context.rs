@@ -1,15 +1,17 @@
 use crate::*;
 mod reports;
 
-pub(crate) fn cmd_prepare_edit_context(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_prepare_edit_context(args: &[String]) -> EngineResult<()> {
     cmd_prepare_edit_context_options(parse_args(args))
 }
 
-pub(crate) fn cmd_prepare_edit_context_options(map: crate::args::ArgMap) -> Result<(), String> {
+pub(crate) fn cmd_prepare_edit_context_options(map: crate::args::ArgMap) -> EngineResult<()> {
     let input = value(&map, "input").map(normalize_path).transpose()?;
     let direct_text = value(&map, "text");
     if input.is_none() && direct_text.is_none() {
-        return Err("prepare-edit-context requires --input <file> or --text <request>".to_string());
+        return Err(EngineError::Analysis(
+            "prepare-edit-context requires --input <file> or --text <request>".to_string(),
+        ));
     }
     let mod_input = normalize_path(&require_value(&map, "mod-root")?)?;
     let tag = value(&map, "tag").unwrap_or("TAG");
@@ -23,7 +25,9 @@ pub(crate) fn cmd_prepare_edit_context_options(map: crate::args::ArgMap) -> Resu
     let dependency_roots =
         dependency_mod_roots_for_edited_mod(&map, &mod_input, game_root.is_some())?;
     if game_root.is_none() && !dependency_roots.is_empty() {
-        return Err("--mod-path requires --game-root during edit-context preparation".to_string());
+        return Err(EngineError::Analysis(
+            "--mod-path requires --game-root during edit-context preparation".to_string(),
+        ));
     }
     let game_index = game_root
         .as_ref()
@@ -89,7 +93,7 @@ pub(crate) fn cmd_prepare_edit_context_options(map: crate::args::ArgMap) -> Resu
     Ok(())
 }
 
-pub(crate) fn cmd_ai_repair_prompt(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_ai_repair_prompt(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let edit_context_path = value(&map, "edit-context")
         .or_else(|| value(&map, "context"))
@@ -97,7 +101,7 @@ pub(crate) fn cmd_ai_repair_prompt(args: &[String]) -> Result<(), String> {
         .or_else(|| map.positionals.first().cloned())
         .ok_or_else(|| "ai-repair-prompt requires --edit-context <edit_context.md>".to_string())?;
     let edit_context_path = normalize_path(&edit_context_path)?;
-    let edit_context = read_utf8_lossy(&edit_context_path)?;
+    let edit_context = try_read_utf8_lossy(&edit_context_path)?;
     let repair_context =
         optional_repair_prompt_input(&map, &["repair-context", "validation-context"])?;
     let failed_patch =
@@ -118,10 +122,10 @@ pub(crate) fn cmd_ai_repair_prompt(args: &[String]) -> Result<(), String> {
     write_or_print(&prompt, value(&map, "output"))
 }
 
-pub(crate) fn cmd_repair_failed_output(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_repair_failed_output(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let input = normalize_path(&require_value(&map, "input")?)?;
-    let text = read_utf8_lossy(&input)?;
+    let text = try_read_utf8_lossy(&input)?;
     let mod_root = value(&map, "mod-root").map(normalize_path).transpose()?;
     let game_root = value(&map, "game-root").map(normalize_path).transpose()?;
     let kind = value(&map, "kind").unwrap_or("auto");
@@ -176,10 +180,10 @@ fn repair_failed_output_dependency_roots(
     map: &ArgMap,
     text: &str,
     source_kind: &str,
-) -> Result<Vec<PathBuf>, String> {
+) -> EngineResult<Vec<PathBuf>> {
     match dependency_mod_roots(map) {
         Ok(roots) => Ok(roots),
-        Err(err)
+        Err(EngineError::Analysis(err))
             if source_kind == "validation_report"
                 && err.starts_with("--auto-mod-paths")
                 && validation_report_has_embedded_context(text) =>
@@ -190,11 +194,11 @@ fn repair_failed_output_dependency_roots(
     }
 }
 
-pub(crate) fn cmd_ai_repair_bundle(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_ai_repair_bundle(args: &[String]) -> EngineResult<()> {
     cmd_ai_repair_bundle_options(parse_args(args))
 }
 
-pub(crate) fn cmd_ai_repair_bundle_options(map: crate::args::ArgMap) -> Result<(), String> {
+pub(crate) fn cmd_ai_repair_bundle_options(map: crate::args::ArgMap) -> EngineResult<()> {
     let mod_root = map
         .positionals
         .first()
@@ -236,7 +240,7 @@ pub(crate) fn cmd_ai_repair_bundle_options(map: crate::args::ArgMap) -> Result<(
     let validation_result = cmd_validate(&validate_args);
     let validation_ok = match validation_result {
         Ok(()) => true,
-        Err(err) if err == "validation failed" => false,
+        Err(EngineError::Analysis(err)) if err == "validation failed" => false,
         Err(err) => return Err(err),
     };
     let mut repair_findings = !validation_ok;
@@ -301,7 +305,9 @@ pub(crate) fn cmd_ai_repair_bundle_options(map: crate::args::ArgMap) -> Result<(
         let boundary_result = cmd_check_work_package_boundary(&boundary_args);
         match boundary_result {
             Ok(()) => {}
-            Err(err) if err.contains("work-package boundary gate failed") => {
+            Err(EngineError::Analysis(err))
+                if err.contains("work-package boundary gate failed") =>
+            {
                 repair_findings = true;
             }
             Err(err) => return Err(err),
@@ -345,7 +351,7 @@ pub(crate) fn cmd_ai_repair_bundle_options(map: crate::args::ArgMap) -> Result<(
         ];
         push_common_repair_bundle_validation_args(&mut error_log_failed_args, &map);
         cmd_repair_failed_output(&error_log_failed_args)?;
-        let error_log_text = read_utf8_lossy(&error_log_report)?;
+        let error_log_text = try_read_utf8_lossy(&error_log_report)?;
         if !json_i64_field_is_zero(&error_log_text, "diagnostics_effective") {
             repair_findings = true;
         }
@@ -367,7 +373,7 @@ pub(crate) fn cmd_ai_repair_bundle_options(map: crate::args::ArgMap) -> Result<(
         ];
         push_repair_bundle_error_log_args(&mut analyze_args, &map);
         cmd_analyze_error_log(&analyze_args)?;
-        let error_log_text = read_utf8_lossy(&error_log_report_path)?;
+        let error_log_text = try_read_utf8_lossy(&error_log_report_path)?;
         if !json_i64_field_is_zero(&error_log_text, "diagnostics_effective") {
             repair_findings = true;
         }
@@ -406,7 +412,7 @@ pub(crate) fn cmd_ai_repair_bundle_options(map: crate::args::ArgMap) -> Result<(
         ];
         push_repair_bundle_logic_audit_args(&mut logic_audit_args, &map);
         cmd_logic_audit(&logic_audit_args)?;
-        let logic_audit_text = read_utf8_lossy(&logic_audit_path)?;
+        let logic_audit_text = try_read_utf8_lossy(&logic_audit_path)?;
         if !json_i64_field_is_zero(&logic_audit_text, "issue_count") {
             repair_findings = true;
         }
@@ -442,7 +448,7 @@ pub(crate) fn cmd_ai_repair_bundle_options(map: crate::args::ArgMap) -> Result<(
         ];
         push_repair_bundle_changed_args(&mut loc_audit_args, &map);
         cmd_loc_audit(&loc_audit_args)?;
-        let loc_audit_text = read_utf8_lossy(&loc_audit_path)?;
+        let loc_audit_text = try_read_utf8_lossy(&loc_audit_path)?;
         if !loc_audit_report_is_clean(&loc_audit_text) {
             repair_findings = true;
         }
@@ -478,7 +484,7 @@ pub(crate) fn cmd_ai_repair_bundle_options(map: crate::args::ArgMap) -> Result<(
         ];
         push_repair_bundle_changed_args(&mut gfx_audit_args, &map);
         cmd_gfx_audit(&gfx_audit_args)?;
-        let gfx_audit_text = read_utf8_lossy(&gfx_audit_path)?;
+        let gfx_audit_text = try_read_utf8_lossy(&gfx_audit_path)?;
         if !gfx_audit_report_is_clean(&gfx_audit_text) {
             repair_findings = true;
         }
@@ -596,12 +602,12 @@ pub(crate) fn cmd_ai_repair_bundle_options(map: crate::args::ArgMap) -> Result<(
     write_or_print(&manifest, Some(&manifest_path.display().to_string()))
 }
 
-fn repair_bundle_game_root(map: &ArgMap) -> Result<PathBuf, String> {
+fn repair_bundle_game_root(map: &ArgMap) -> EngineResult<PathBuf> {
     if let Some(path) = value(map, "game-root").or_else(|| value(map, "hoi4-path")) {
-        return normalize_path(path).map_err(String::from);
+        return normalize_path(path);
     }
     detect_selected_hoi4_path(&[]).ok_or_else(|| {
-        "ai-repair-bundle requires --game-root <Hearts of Iron IV> because detect-hoi4-path found no valid selected path".to_string()
+        EngineError::Analysis("ai-repair-bundle requires --game-root <Hearts of Iron IV> because detect-hoi4-path found no valid selected path".to_string())
     })
 }
 
@@ -610,9 +616,9 @@ fn ensure_repair_bundle_edit_context(
     mod_root: &Path,
     game_root: &Path,
     output_dir: &Path,
-) -> Result<PathBuf, String> {
+) -> EngineResult<PathBuf> {
     if let Some(existing) = value(map, "edit-context").or_else(|| value(map, "context")) {
-        return normalize_path(existing).map_err(String::from);
+        return normalize_path(existing);
     }
     let input = value(map, "input")
         .or_else(|| value(map, "copy"))
@@ -704,7 +710,7 @@ fn push_common_repair_bundle_validation_args(args: &mut Vec<String>, map: &ArgMa
     }
 }
 
-fn repair_bundle_dependency_command_args(map: &ArgMap) -> Result<String, String> {
+fn repair_bundle_dependency_command_args(map: &ArgMap) -> EngineResult<String> {
     Ok(dependency_command_args_from_roots(&dependency_mod_roots(
         map,
     )?))
@@ -756,7 +762,7 @@ fn push_repair_bundle_changed_args(args: &mut Vec<String>, map: &ArgMap) {
     }
 }
 
-fn combine_failed_output_packs(paths: &[PathBuf], output: &Path) -> Result<(), String> {
+fn combine_failed_output_packs(paths: &[PathBuf], output: &Path) -> EngineResult<()> {
     let mut out = String::new();
     out.push_str("# HOI4 Combined Failed Output Pack\n\n");
     out.push_str("- schema: `hoi4skill.combined_failed_output_pack.v1`\n");
@@ -768,7 +774,7 @@ fn combine_failed_output_packs(paths: &[PathBuf], output: &Path) -> Result<(), S
     out.push_str("\n## Packs\n\n");
     for (idx, path) in paths.iter().enumerate() {
         out.push_str(&format!("### {}. `{}`\n\n", idx + 1, path.display()));
-        let text = read_utf8_lossy(path)?;
+        let text = try_read_utf8_lossy(path)?;
         out.push_str(&markdown_fence("markdown", &text));
     }
     write_or_print(&out, Some(&output.display().to_string()))
@@ -777,11 +783,11 @@ fn combine_failed_output_packs(paths: &[PathBuf], output: &Path) -> Result<(), S
 fn optional_repair_prompt_input(
     map: &ArgMap,
     keys: &[&str],
-) -> Result<Option<(PathBuf, String)>, String> {
+) -> EngineResult<Option<(PathBuf, String)>> {
     for key in keys {
         if let Some(path) = value(map, key) {
             let path = normalize_path(path)?;
-            let text = read_utf8_lossy(&path)?;
+            let text = try_read_utf8_lossy(&path)?;
             return Ok(Some((path, text)));
         }
     }
@@ -805,7 +811,7 @@ pub(crate) fn prepare_edit_context_markdown(
     max_sprites: usize,
     max_context_files: usize,
     code_libraries: Option<&[PathBuf]>,
-) -> Result<String, String> {
+) -> EngineResult<String> {
     let workflow_input = workflow_input_from_path(input, sheet, tag, prefix)?;
     prepare_edit_context_markdown_from_workflow_input(
         &input.display().to_string(),
@@ -825,5 +831,4 @@ pub(crate) fn prepare_edit_context_markdown(
         code_libraries,
         true,
     )
-    .map_err(String::from)
 }

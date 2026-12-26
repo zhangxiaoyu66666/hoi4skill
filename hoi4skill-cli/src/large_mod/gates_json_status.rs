@@ -10,7 +10,7 @@ pub(super) fn work_package_run_json(
     output_dir: &Path,
     input_templates: &[WorkPackageRunInputTemplate],
     map: &ArgMap,
-) -> Result<String, String> {
+) -> EngineResult<String> {
     let root = mod_root.display().to_string();
     let package_token = package_token(package);
     let tag = package_tag(package);
@@ -134,7 +134,7 @@ pub(super) fn execute_work_package_run(
     output_dir: &Path,
     input_templates: &[WorkPackageRunInputTemplate],
     map: &ArgMap,
-) -> Result<WorkPackageRunExecution, String> {
+) -> EngineResult<WorkPackageRunExecution> {
     let mut steps = Vec::new();
     let game_root = value(map, "game-root").map(str::to_string);
     let start_state = work_package_start_state(package, packages, Some(mod_root));
@@ -239,7 +239,7 @@ pub(super) fn execute_work_package_run(
                     name: "style_context".to_string(),
                     command: command_text,
                     status: "failed".to_string(),
-                    error: Some(err.clone()),
+                    error: Some(err.to_string()),
                 });
                 return finish_failed_work_package_run(
                     blueprint,
@@ -248,7 +248,7 @@ pub(super) fn execute_work_package_run(
                     output_dir,
                     Some(game_root),
                     &steps,
-                    &err,
+                    &report_message(&err),
                     map,
                 );
             }
@@ -274,7 +274,7 @@ pub(super) fn execute_work_package_run(
                 "--output".to_string(),
                 report_dir.join("author_intent.json").display().to_string(),
             ],
-            cmd_author_intent as fn(&[String]) -> Result<(), String>,
+            cmd_author_intent as fn(&[String]) -> EngineResult<()>,
         ),
         (
             "compile_intent",
@@ -295,7 +295,7 @@ pub(super) fn execute_work_package_run(
                 "--output".to_string(),
                 report_dir.join("compile_intent.json").display().to_string(),
             ],
-            cmd_compile_intent as fn(&[String]) -> Result<(), String>,
+            cmd_compile_intent as fn(&[String]) -> EngineResult<()>,
         ),
         (
             "apply_focus_layout",
@@ -318,7 +318,7 @@ pub(super) fn execute_work_package_run(
                     .display()
                     .to_string(),
             ],
-            cmd_apply_focus_layout as fn(&[String]) -> Result<(), String>,
+            cmd_apply_focus_layout as fn(&[String]) -> EngineResult<()>,
         ),
         (
             "apply_event_cards",
@@ -341,7 +341,7 @@ pub(super) fn execute_work_package_run(
                     .display()
                     .to_string(),
             ],
-            cmd_apply_event_cards as fn(&[String]) -> Result<(), String>,
+            cmd_apply_event_cards as fn(&[String]) -> EngineResult<()>,
         ),
         (
             "apply_feature_cards",
@@ -364,7 +364,7 @@ pub(super) fn execute_work_package_run(
                     .display()
                     .to_string(),
             ],
-            cmd_apply_feature_cards as fn(&[String]) -> Result<(), String>,
+            cmd_apply_feature_cards as fn(&[String]) -> EngineResult<()>,
         ),
         (
             "dynamic_modifier_change",
@@ -391,7 +391,7 @@ pub(super) fn execute_work_package_run(
                     .display()
                     .to_string(),
             ],
-            cmd_plan_dynamic_modifier_change as fn(&[String]) -> Result<(), String>,
+            cmd_plan_dynamic_modifier_change as fn(&[String]) -> EngineResult<()>,
         ),
     ];
     if map.flags.contains("apply-localisation") {
@@ -417,7 +417,7 @@ pub(super) fn execute_work_package_run(
                     .display()
                     .to_string(),
             ],
-            cmd_translate_localisation as fn(&[String]) -> Result<(), String>,
+            cmd_translate_localisation as fn(&[String]) -> EngineResult<()>,
         ));
     }
     for (_, _, args, _) in &mut writer_steps {
@@ -461,7 +461,7 @@ pub(super) fn execute_work_package_run(
                         name: "placeholder_plan".to_string(),
                         command: placeholder_preflight_command,
                         status: "failed".to_string(),
-                        error: Some(err.clone()),
+                        error: Some(err.to_string()),
                     });
                     return finish_failed_work_package_run(
                         blueprint,
@@ -470,7 +470,7 @@ pub(super) fn execute_work_package_run(
                         output_dir,
                         Some(game_root),
                         &steps,
-                        &err,
+                        &report_message(&err),
                         map,
                     );
                 }
@@ -493,7 +493,7 @@ pub(super) fn execute_work_package_run(
                         name: name.to_string(),
                         command: command_text,
                         status: "needs_review".to_string(),
-                        error: Some(err),
+                        error: Some(err.to_string()),
                     });
                     continue;
                 }
@@ -502,7 +502,7 @@ pub(super) fn execute_work_package_run(
                     name: name.to_string(),
                     command: command_text,
                     status: "failed".to_string(),
-                    error: Some(err.clone()),
+                    error: Some(err.to_string()),
                 });
                 return finish_failed_work_package_run(
                     blueprint,
@@ -511,7 +511,7 @@ pub(super) fn execute_work_package_run(
                     output_dir,
                     Some(game_root),
                     &steps,
-                    &err,
+                    &report_message(&err),
                     map,
                 );
             }
@@ -580,7 +580,7 @@ pub(super) fn execute_work_package_run(
             output_dir,
             Some(game_root),
             &steps,
-            &err,
+            &report_message(&err),
             map,
         );
     }
@@ -599,7 +599,7 @@ pub(super) fn execute_work_package_run(
             output_dir,
             Some(game_root),
             &steps,
-            &err,
+            &report_message(&err),
             map,
         );
     }
@@ -634,10 +634,10 @@ pub(super) fn run_work_package_post_gates(
     output_dir: &Path,
     changed_file_path: &Path,
     steps: &mut Vec<WorkPackageRunStep>,
-) -> Result<(), String> {
+) -> EngineResult<()> {
     let post_dir = output_dir.join("post_gates");
     fs::create_dir_all(&post_dir).map_err(|e| format!("create {}: {e}", post_dir.display()))?;
-    let gates: Vec<(&str, &str, Vec<String>, fn(&[String]) -> Result<(), String>)> = vec![
+    let gates: Vec<(&str, &str, Vec<String>, fn(&[String]) -> EngineResult<()>)> = vec![
         (
             "boundary_gate",
             "check-work-package-boundary",
@@ -657,7 +657,7 @@ pub(super) fn run_work_package_post_gates(
                     .display()
                     .to_string(),
             ],
-            cmd_check_work_package_boundary as fn(&[String]) -> Result<(), String>,
+            cmd_check_work_package_boundary as fn(&[String]) -> EngineResult<()>,
         ),
         (
             "package_status",
@@ -674,7 +674,7 @@ pub(super) fn run_work_package_post_gates(
                     .display()
                     .to_string(),
             ],
-            cmd_work_package_status as fn(&[String]) -> Result<(), String>,
+            cmd_work_package_status as fn(&[String]) -> EngineResult<()>,
         ),
         (
             "package_readiness",
@@ -691,7 +691,7 @@ pub(super) fn run_work_package_post_gates(
                     .display()
                     .to_string(),
             ],
-            cmd_work_package_readiness as fn(&[String]) -> Result<(), String>,
+            cmd_work_package_readiness as fn(&[String]) -> EngineResult<()>,
         ),
         (
             "package_handoff",
@@ -708,7 +708,7 @@ pub(super) fn run_work_package_post_gates(
                     .display()
                     .to_string(),
             ],
-            cmd_work_package_handoff as fn(&[String]) -> Result<(), String>,
+            cmd_work_package_handoff as fn(&[String]) -> EngineResult<()>,
         ),
     ];
     for (name, command, args, runner) in gates {
@@ -727,7 +727,7 @@ pub(super) fn run_work_package_post_gates(
                     name: name.to_string(),
                     command: command_text,
                     status: "failed".to_string(),
-                    error: Some(err.clone()),
+                    error: Some(err.to_string()),
                 });
                 return Err(err);
             }
@@ -747,7 +747,7 @@ pub(crate) fn run_work_package_success_evidence(
     changed_file_path: &Path,
     steps: &mut Vec<WorkPackageRunStep>,
     map: &ArgMap,
-) -> Result<(), String> {
+) -> EngineResult<()> {
     let evidence_dir = output_dir.join("evidence");
     fs::create_dir_all(&evidence_dir)
         .map_err(|e| format!("create {}: {e}", evidence_dir.display()))?;
@@ -804,7 +804,7 @@ pub(crate) fn run_work_package_success_evidence(
                     name: "package_text_alignment".to_string(),
                     command: command_text,
                     status: "failed".to_string(),
-                    error: Some(err.clone()),
+                    error: Some(err.to_string()),
                 });
                 return Err(err);
             }
@@ -860,7 +860,7 @@ pub(crate) fn run_work_package_success_evidence(
                     name: "package_validation".to_string(),
                     command: command_text,
                     status: "failed".to_string(),
-                    error: Some(err.clone()),
+                    error: Some(err.to_string()),
                 });
                 return Err(err);
             }
@@ -878,7 +878,7 @@ pub(crate) fn run_work_package_success_evidence(
         });
     }
 
-    let args_and_runners: Vec<(&str, &str, Vec<String>, fn(&[String]) -> Result<(), String>)> = vec![
+    let args_and_runners: Vec<(&str, &str, Vec<String>, fn(&[String]) -> EngineResult<()>)> = vec![
         (
             "playtest_report_skeleton",
             "work-package-playtest-report",
@@ -900,7 +900,7 @@ pub(crate) fn run_work_package_success_evidence(
                 "--output".to_string(),
                 playtest_report.display().to_string(),
             ],
-            cmd_work_package_playtest_report as fn(&[String]) -> Result<(), String>,
+            cmd_work_package_playtest_report as fn(&[String]) -> EngineResult<()>,
         ),
         (
             "playtest_plan",
@@ -911,7 +911,7 @@ pub(crate) fn run_work_package_success_evidence(
                 "--output".to_string(),
                 playtest_plan.display().to_string(),
             ],
-            cmd_large_mod_playtest_plan as fn(&[String]) -> Result<(), String>,
+            cmd_large_mod_playtest_plan as fn(&[String]) -> EngineResult<()>,
         ),
         (
             "playtest_gate",
@@ -922,7 +922,7 @@ pub(crate) fn run_work_package_success_evidence(
                 "--output".to_string(),
                 playtest_gate.display().to_string(),
             ],
-            cmd_large_mod_playtest_gate as fn(&[String]) -> Result<(), String>,
+            cmd_large_mod_playtest_gate as fn(&[String]) -> EngineResult<()>,
         ),
         (
             "package_content_audit",
@@ -935,7 +935,7 @@ pub(crate) fn run_work_package_success_evidence(
                 "--output".to_string(),
                 package_content_audit.display().to_string(),
             ],
-            cmd_large_mod_content_audit as fn(&[String]) -> Result<(), String>,
+            cmd_large_mod_content_audit as fn(&[String]) -> EngineResult<()>,
         ),
         (
             "content_audit",
@@ -946,7 +946,7 @@ pub(crate) fn run_work_package_success_evidence(
                 "--output".to_string(),
                 content_audit.display().to_string(),
             ],
-            cmd_large_mod_content_audit as fn(&[String]) -> Result<(), String>,
+            cmd_large_mod_content_audit as fn(&[String]) -> EngineResult<()>,
         ),
         (
             "package_sample_acceptance",
@@ -961,7 +961,7 @@ pub(crate) fn run_work_package_success_evidence(
                 "--output".to_string(),
                 package_sample_acceptance.display().to_string(),
             ],
-            cmd_large_mod_sample_acceptance as fn(&[String]) -> Result<(), String>,
+            cmd_large_mod_sample_acceptance as fn(&[String]) -> EngineResult<()>,
         ),
         (
             "evidence_pack",
@@ -972,7 +972,7 @@ pub(crate) fn run_work_package_success_evidence(
                 "--output".to_string(),
                 evidence_pack.display().to_string(),
             ],
-            cmd_large_mod_evidence_pack as fn(&[String]) -> Result<(), String>,
+            cmd_large_mod_evidence_pack as fn(&[String]) -> EngineResult<()>,
         ),
         (
             "review_brief",
@@ -983,7 +983,7 @@ pub(crate) fn run_work_package_success_evidence(
                 "--output".to_string(),
                 review_brief.display().to_string(),
             ],
-            cmd_large_mod_review_brief as fn(&[String]) -> Result<(), String>,
+            cmd_large_mod_review_brief as fn(&[String]) -> EngineResult<()>,
         ),
         (
             "release_gate_snapshot",
@@ -994,7 +994,7 @@ pub(crate) fn run_work_package_success_evidence(
                 "--output".to_string(),
                 release_gate.display().to_string(),
             ],
-            cmd_large_mod_release_gate as fn(&[String]) -> Result<(), String>,
+            cmd_large_mod_release_gate as fn(&[String]) -> EngineResult<()>,
         ),
     ];
     for (name, command, args, runner) in args_and_runners {
@@ -1013,7 +1013,7 @@ pub(crate) fn run_work_package_success_evidence(
                     name: name.to_string(),
                     command: command_text,
                     status: "failed".to_string(),
-                    error: Some(err.clone()),
+                    error: Some(err.to_string()),
                 });
                 return Err(err);
             }
@@ -1025,7 +1025,7 @@ pub(crate) fn run_work_package_success_evidence(
         .map_err(|e| format!("write {}: {e}", summary_path.display()))?;
     if map.flags.contains("require-playtest-pass") {
         return Err(
-            "run-work-package generated a needs_review playtest skeleton; rerun after real in-game playtest evidence is attached".to_string(),
+            EngineError::Analysis("run-work-package generated a needs_review playtest skeleton; rerun after real in-game playtest evidence is attached".to_string()),
         );
     }
     Ok(())
@@ -1040,7 +1040,7 @@ pub(super) fn finish_failed_work_package_run(
     steps: &[WorkPackageRunStep],
     error: &str,
     map: &ArgMap,
-) -> Result<WorkPackageRunExecution, String> {
+) -> EngineResult<WorkPackageRunExecution> {
     let repair_bundle = write_work_package_run_repair_bundle(
         blueprint, package, mod_root, output_dir, game_root, steps, error, map,
     )?;
@@ -1071,7 +1071,7 @@ pub(super) fn write_work_package_run_repair_bundle(
     steps: &[WorkPackageRunStep],
     error: &str,
     map: &ArgMap,
-) -> Result<PathBuf, String> {
+) -> EngineResult<PathBuf> {
     let repair_dir = mod_root
         .join(".hoi4skill")
         .join(format!("repair_bundle_{}", package.id));
@@ -1096,7 +1096,7 @@ pub(super) fn write_work_package_run_repair_bundle(
         map,
     )?;
     let edit_context_path = output_dir.join("authoring").join("context.md");
-    let edit_context = read_utf8_lossy(&edit_context_path).unwrap_or_else(|_| {
+    let edit_context = try_read_utf8_lossy(&edit_context_path).unwrap_or_else(|_| {
         format!(
             "# Work Package {}\n\nNo authoring context was available.",
             package.id
@@ -1195,7 +1195,7 @@ pub(super) fn write_work_package_run_retrieved_repair_context(
     steps: &[WorkPackageRunStep],
     error: &str,
     map: &ArgMap,
-) -> Result<WorkPackageRunRetrievedRepairContext, String> {
+) -> EngineResult<WorkPackageRunRetrievedRepairContext> {
     let markdown_path = repair_dir.join("retrieved_code_context.md");
     let json_path = repair_dir.join("retrieved_code_context.json");
     let inputs = output_dir.join("inputs");
@@ -1208,7 +1208,7 @@ pub(super) fn write_work_package_run_retrieved_repair_context(
         "localisation_placeholders.txt",
     ]
     .into_iter()
-    .filter_map(|name| read_utf8_lossy(&inputs.join(name)).ok());
+    .filter_map(|name| try_read_utf8_lossy(&inputs.join(name)).ok());
     let queries =
         work_package_run_repair_queries(package, steps, error, value(map, "request"), texts);
     let context = build_work_package_run_retrieved_repair_context(
@@ -1394,14 +1394,14 @@ pub(super) fn command_reports(
 pub(super) fn collect_boundary_changed_paths(
     map: &ArgMap,
     mod_root: Option<&Path>,
-) -> Result<Vec<String>, String> {
+) -> EngineResult<Vec<String>> {
     let mut changed = repeated_values(map, "changed")
         .into_iter()
         .map(str::to_string)
         .collect::<Vec<_>>();
     if let Some(changed_file) = value(map, "changed-file") {
         let path = normalize_path(changed_file)?;
-        let text = read_utf8_lossy(&path)?;
+        let text = try_read_utf8_lossy(&path)?;
         changed.extend(
             text.lines()
                 .map(str::trim)
@@ -1425,12 +1425,14 @@ pub(super) fn collect_boundary_changed_paths(
     changed.sort();
     changed.dedup();
     if changed.is_empty() {
-        return Err("missing --changed, --changed-file, or --from-git".to_string());
+        return Err(EngineError::Analysis(
+            "missing --changed, --changed-file, or --from-git".to_string(),
+        ));
     }
     Ok(changed)
 }
 
-pub(crate) fn collect_git_changed_paths(root: &Path) -> Result<Vec<String>, String> {
+pub(crate) fn collect_git_changed_paths(root: &Path) -> EngineResult<Vec<String>> {
     let output = Command::new("git")
         .arg("-C")
         .arg(root)
@@ -1442,7 +1444,7 @@ pub(crate) fn collect_git_changed_paths(root: &Path) -> Result<Vec<String>, Stri
         .map_err(|err| format!("run git status in {}: {err}", root.display()))?;
     if !output.status.success() {
         let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
-        return Err(format!(
+        return Err(EngineError::Analysis(format!(
             "git status failed in {}{}",
             root.display(),
             if stderr.is_empty() {
@@ -1450,7 +1452,7 @@ pub(crate) fn collect_git_changed_paths(root: &Path) -> Result<Vec<String>, Stri
             } else {
                 format!(": {stderr}")
             }
-        ));
+        )));
     }
     Ok(parse_git_porcelain_z_changed_paths(&output.stdout))
 }

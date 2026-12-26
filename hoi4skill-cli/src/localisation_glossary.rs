@@ -18,18 +18,18 @@ struct GlossaryReport<'a> {
 pub(crate) fn localisation_glossary_path(
     map: &ArgMap,
     mod_root: Option<&Path>,
-) -> Result<Option<PathBuf>, String> {
+) -> EngineResult<Option<PathBuf>> {
     if let Some(raw) = value(map, "glossary") {
-        return normalize_path(raw).map(Some).map_err(String::from);
+        return normalize_path(raw).map(Some);
     }
     Ok(mod_root.map(|root| root.join(DEFAULT_LOCALISATION_GLOSSARY)))
 }
 
-pub(crate) fn cmd_localisation_glossary(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_localisation_glossary(args: &[String]) -> EngineResult<()> {
     cmd_localisation_glossary_options(parse_args(args))
 }
 
-pub(crate) fn cmd_localisation_glossary_options(map: crate::args::ArgMap) -> Result<(), String> {
+pub(crate) fn cmd_localisation_glossary_options(map: crate::args::ArgMap) -> EngineResult<()> {
     let mod_root = value(&map, "mod-root")
         .or_else(|| map.positionals.first().map(String::as_str))
         .map(normalize_path)
@@ -49,7 +49,11 @@ pub(crate) fn cmd_localisation_glossary_options(map: crate::args::ArgMap) -> Res
     match (value(&map, "source"), value(&map, "target")) {
         (Some(source), Some(target)) => set_specs.push(format!("{source}={target}")),
         (None, None) => {}
-        _ => return Err("use --source and --target together".to_string()),
+        _ => {
+            return Err(EngineError::Analysis(
+                "use --source and --target together".to_string(),
+            ))
+        }
     }
     let note = value(&map, "note").unwrap_or("").trim().to_string();
     let mut updates = BTreeMap::<String, String>::new();
@@ -60,15 +64,15 @@ pub(crate) fn cmd_localisation_glossary_options(map: crate::args::ArgMap) -> Res
         let source = source.trim().to_string();
         let target = target.trim().to_string();
         if source.is_empty() || target.is_empty() {
-            return Err(format!(
+            return Err(EngineError::Analysis(format!(
                 "invalid --set `{spec}`; source and target terms cannot be empty"
-            ));
+            )));
         }
         if let Some(previous) = updates.insert(source.clone(), target.clone()) {
             if previous != target {
-                return Err(format!(
+                return Err(EngineError::Analysis(format!(
                     "conflicting --set values for `{source}`: `{previous}` and `{target}`"
-                ));
+                )));
             }
         }
     }
@@ -144,10 +148,10 @@ pub(crate) fn cmd_localisation_glossary_options(map: crate::args::ArgMap) -> Res
         value(&map, "output").or_else(|| value(&map, "report")),
     )?;
     if !violations.is_empty() {
-        return Err(format!(
+        return Err(EngineError::Analysis(format!(
             "localisation glossary check failed: {} inconsistent translation(s); update the translations or explicitly revise the glossary",
             violations.len()
-        ));
+        )));
     }
     Ok(())
 }

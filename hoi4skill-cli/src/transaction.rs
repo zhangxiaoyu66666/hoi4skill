@@ -1,7 +1,7 @@
 use crate::*;
 mod reports;
 
-pub(crate) fn cmd_author_mod_intent(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_author_mod_intent(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let text = require_value(&map, "text")?;
     let prefix = value(&map, "prefix").unwrap_or("generated");
@@ -19,10 +19,10 @@ pub(crate) fn cmd_author_mod_intent(args: &[String]) -> Result<(), String> {
     write_or_print(&json, value(&map, "output"))
 }
 
-pub(crate) fn cmd_author_one_shot(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_author_one_shot(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     if map.flags.contains("execute") {
-        return Err("author-one-shot only writes a transaction plan; use apply-author-transaction --execute after review".to_string());
+        return Err(EngineError::Analysis("author-one-shot only writes a transaction plan; use apply-author-transaction --execute after review".to_string()));
     }
     let text = author_one_shot_text(&map)?;
     let prefix = value(&map, "prefix").unwrap_or("generated");
@@ -43,17 +43,19 @@ pub(crate) fn cmd_author_one_shot(args: &[String]) -> Result<(), String> {
     write_or_print(&json, output)
 }
 
-fn author_one_shot_text(map: &ArgMap) -> Result<String, String> {
+fn author_one_shot_text(map: &ArgMap) -> EngineResult<String> {
     if let Some(text) = value(map, "text").or_else(|| value(map, "request")) {
         return Ok(text.to_string());
     }
     if let Some(input) = value(map, "input") {
         return read_text_document(&normalize_path(input)?);
     }
-    Err("author-one-shot requires --text, --request, or --input".to_string())
+    Err(EngineError::Analysis(
+        "author-one-shot requires --text, --request, or --input".to_string(),
+    ))
 }
 
-pub(crate) fn cmd_register_content(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_register_content(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let kind = require_value(&map, "kind")?;
     let id = require_value(&map, "id")?;
@@ -63,10 +65,10 @@ pub(crate) fn cmd_register_content(args: &[String]) -> Result<(), String> {
     write_or_print(&json, content_registry_output(&map).as_deref())
 }
 
-pub(crate) fn cmd_apply_author_transaction(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_apply_author_transaction(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let input = normalize_path(&require_value(&map, "input")?)?;
-    let text = read_utf8_lossy(&input)?;
+    let text = try_read_utf8_lossy(&input)?;
     let kind = json_field(&text, "kind").unwrap_or_else(|| "unknown".to_string());
     let id = json_field(&text, "id").unwrap_or_else(|| "unknown".to_string());
     let title = json_field(&text, "title").unwrap_or_else(|| id.clone());
@@ -80,7 +82,7 @@ pub(crate) fn cmd_apply_author_transaction(args: &[String]) -> Result<(), String
     write_or_print(&json, content_registry_output(&map).as_deref())
 }
 
-pub(crate) fn cmd_mod_transaction_plan(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_mod_transaction_plan(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let mod_root = normalize_path(&require_value(&map, "mod-root")?)?;
     let game_root = value(&map, "game-root").map(normalize_path).transpose()?;
@@ -99,7 +101,9 @@ pub(crate) fn cmd_mod_transaction_plan(args: &[String]) -> Result<(), String> {
         .map(normalize_path)
         .collect::<Result<Vec<_>, _>>()?;
     if text.trim().is_empty() && child_plans.is_empty() {
-        return Err("mod-transaction-plan requires --text, --input, or --plan".to_string());
+        return Err(EngineError::Analysis(
+            "mod-transaction-plan requires --text, --input, or --plan".to_string(),
+        ));
     }
     let mut blockers = Vec::new();
     let mut questions = Vec::new();
@@ -145,7 +149,7 @@ pub(crate) fn cmd_mod_transaction_plan(args: &[String]) -> Result<(), String> {
             blockers.push(format!("child plan `{}` does not exist", plan.display()));
             continue;
         }
-        let plan_text = read_utf8_lossy(plan)?;
+        let plan_text = try_read_utf8_lossy(plan)?;
         let schema = json_field(&plan_text, "schema").unwrap_or_else(|| "unknown".to_string());
         let plan_ok =
             plan_text.contains("\"ok\": true") && !plan_text.contains("\"status\": \"blocked\"");
@@ -265,15 +269,15 @@ pub(crate) fn cmd_mod_transaction_plan(args: &[String]) -> Result<(), String> {
     }) + "\n";
     write_or_print(&report, value(&map, "output"))?;
     if map.flags.contains("require-passed") && !ok {
-        return Err(blockers.join("; "));
+        return Err(EngineError::Analysis(blockers.join("; ")));
     }
     Ok(())
 }
 
-pub(crate) fn cmd_mod_transaction_apply(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_mod_transaction_apply(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let input = normalize_path(&require_value(&map, "input")?)?;
-    let plan = read_utf8_lossy(&input)?;
+    let plan = try_read_utf8_lossy(&input)?;
     let mut blockers = Vec::new();
     if !plan.contains("\"schema\": \"hoi4skill.mod_transaction_plan.v1\"") {
         blockers.push("input is not a mod-transaction-plan report".to_string());
@@ -345,12 +349,12 @@ pub(crate) fn cmd_mod_transaction_apply(args: &[String]) -> Result<(), String> {
     }) + "\n";
     write_or_print(&report, value(&map, "output"))?;
     if map.flags.contains("require-passed") && !ok {
-        return Err(blockers.join("; "));
+        return Err(EngineError::Analysis(blockers.join("; ")));
     }
     Ok(())
 }
 
-pub(crate) fn cmd_writer_coverage_audit(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_writer_coverage_audit(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let mod_root = value(&map, "mod-root").map(normalize_path).transpose()?;
     let rows = writer_coverage_rows();
@@ -395,12 +399,12 @@ pub(crate) fn cmd_writer_coverage_audit(args: &[String]) -> Result<(), String> {
     }) + "\n";
     write_or_print(&report, value(&map, "output"))?;
     if map.flags.contains("require-passed") && !ok {
-        return Err(blockers.join("; "));
+        return Err(EngineError::Analysis(blockers.join("; ")));
     }
     Ok(())
 }
 
-pub(crate) fn cmd_code_template_recommend(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_code_template_recommend(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let kind = value(&map, "kind").unwrap_or("all");
     let templates = code_templates()
@@ -424,11 +428,13 @@ pub(crate) fn cmd_code_template_recommend(args: &[String]) -> Result<(), String>
     write_or_print(&json, value(&map, "output"))
 }
 
-pub(crate) fn cmd_assemble_code(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_assemble_code(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let kind = require_value(&map, "kind")?;
     if kind != "national_spirit" {
-        return Err("P3 assemble-code currently supports --kind national_spirit".to_string());
+        return Err(EngineError::Analysis(
+            "P3 assemble-code currently supports --kind national_spirit".to_string(),
+        ));
     }
     let id = require_value(&map, "id")?;
     let picture = value(&map, "picture").unwrap_or("generic_political_reform");
@@ -467,7 +473,7 @@ pub(crate) fn cmd_assemble_code(args: &[String]) -> Result<(), String> {
     }) + "\n";
     write_or_print(&json, value(&map, "output"))?;
     if map.flags.contains("require-passed") && !ok {
-        return Err(blockers.join("; "));
+        return Err(EngineError::Analysis(blockers.join("; ")));
     }
     Ok(())
 }
@@ -534,9 +540,9 @@ fn content_registry_output(map: &ArgMap) -> Option<String> {
     })
 }
 
-fn transaction_game_index(map: &ArgMap) -> Result<GameIndex, String> {
+fn transaction_game_index(map: &ArgMap) -> EngineResult<GameIndex> {
     let game_root = normalize_path(&require_value(map, "game-root")?)?;
     let mod_root = value(map, "mod-root").map(normalize_path).transpose()?;
     let mod_paths = dependency_mod_roots_for_optional_edited_mod(map, mod_root.as_deref(), true)?;
-    build_game_index_with_mod_paths(&game_root, &mod_paths).map_err(String::from)
+    build_game_index_with_mod_paths(&game_root, &mod_paths)
 }

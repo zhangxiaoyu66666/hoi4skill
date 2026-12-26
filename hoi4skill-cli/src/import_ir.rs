@@ -1,6 +1,6 @@
 use crate::*;
 
-pub(crate) fn cmd_import_mod_ir(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_import_mod_ir(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let input = map
         .positionals
@@ -52,7 +52,7 @@ mod import_ir_option_tests {
             output.to_string_lossy().to_string(),
         ])
         .unwrap();
-        let report = read_utf8_lossy(&output).unwrap();
+        let report = try_read_utf8_lossy(&output).unwrap();
         fs::remove_dir_all(&root).unwrap();
 
         assert!(report.contains("\"included\": false"));

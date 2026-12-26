@@ -1,6 +1,6 @@
 use crate::*;
 
-pub(crate) fn layered_scan_options_from_args(map: &ArgMap) -> Result<LayeredScanOptions, String> {
+pub(crate) fn layered_scan_options_from_args(map: &ArgMap) -> EngineResult<LayeredScanOptions> {
     Ok(LayeredScanOptions {
         replace_path_diagnostics: map.flags.contains("replace-path-diagnostics"),
         max_replaced_files: parse_usize_option(

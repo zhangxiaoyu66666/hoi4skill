@@ -1,6 +1,6 @@
 use crate::*;
 
-pub(crate) fn cmd_plan_history_edit(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_plan_history_edit(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let root = map
         .positionals
@@ -21,9 +21,9 @@ pub(crate) fn cmd_plan_history_edit(args: &[String]) -> Result<(), String> {
     write_or_print(&plan, value(&map, "output"))
 }
 
-pub(crate) fn history_plan_input_text(map: &ArgMap) -> Result<String, String> {
+pub(crate) fn history_plan_input_text(map: &ArgMap) -> EngineResult<String> {
     if let Some(input) = value(map, "input") {
-        return read_utf8_lossy(&normalize_path(input)?);
+        return try_read_utf8_lossy(&normalize_path(input)?);
     }
     Ok(value(map, "text").unwrap_or("").to_string())
 }
@@ -34,7 +34,7 @@ pub(crate) fn render_history_edit_plan(
     game_index: Option<&GameIndex>,
     map: &ArgMap,
     text: &str,
-) -> Result<String, String> {
+) -> EngineResult<String> {
     let options = HistoryEditOptions {
         state_id: option_i64(map, "state-id"),
         province_id: option_i64(map, "province-id"),
@@ -44,7 +44,7 @@ pub(crate) fn render_history_edit_plan(
         prefix: value(map, "prefix"),
         direct_history_edit: map.flags.contains("direct-history-edit"),
     };
-    plan_history_edit(root, dependency_roots, game_index, &options, text).map_err(String::from)
+    plan_history_edit(root, dependency_roots, game_index, &options, text)
 }
 
 pub(crate) fn option_i64(map: &ArgMap, key: &str) -> Option<i64> {

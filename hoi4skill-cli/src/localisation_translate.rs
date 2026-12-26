@@ -1,10 +1,10 @@
 use crate::*;
 
-pub(crate) fn cmd_translate_localisation(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_translate_localisation(args: &[String]) -> EngineResult<()> {
     cmd_translate_localisation_options(parse_args(args))
 }
 
-pub(crate) fn cmd_translate_localisation_options(map: crate::args::ArgMap) -> Result<(), String> {
+pub(crate) fn cmd_translate_localisation_options(map: crate::args::ArgMap) -> EngineResult<()> {
     let from = normalise_localisation_language(value(&map, "from").unwrap_or("english"))?;
     let to = normalise_localisation_language(value(&map, "to").unwrap_or("simp_chinese"))?;
     let format = parse_translation_format(value(&map, "format").unwrap_or("prompt"))?;
@@ -34,14 +34,14 @@ pub(crate) fn cmd_translate_localisation_options(map: crate::args::ArgMap) -> Re
     let source_roots = source_localisation_roots(&map, mod_root.as_deref(), &from)?;
     if apply {
         let Some(mod_root) = mod_root.as_deref() else {
-            return Err(
+            return Err(EngineError::Analysis(
                 "--apply requires --mod-root so translated keys can be written back".to_string(),
-            );
+            ));
         };
         if translated_inputs.is_empty() {
-            return Err(
+            return Err(EngineError::Analysis(
                 "--apply requires at least one --translated-input <file-or-dir>".to_string(),
-            );
+            ));
         }
         let translations = collect_translated_localisation_map(&translated_inputs)?;
         let source_files = collect_localisation_source_files(
@@ -128,14 +128,16 @@ pub(crate) fn source_localisation_roots(
     map: &ArgMap,
     mod_root: Option<&Path>,
     from: &str,
-) -> Result<Vec<PathBuf>, String> {
+) -> EngineResult<Vec<PathBuf>> {
     let mut roots = repeated_values(map, "input")
         .into_iter()
         .map(normalize_path)
         .collect::<Result<Vec<_>, _>>()?;
     if roots.is_empty() {
         let Some(root) = mod_root else {
-            return Err("missing --mod-root or --input".to_string());
+            return Err(EngineError::Analysis(
+                "missing --mod-root or --input".to_string(),
+            ));
         };
         roots.push(root.join("localisation").join(from));
     }

@@ -1,6 +1,6 @@
 use crate::*;
 
-pub(crate) fn cmd_build_clausewitz_library(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_build_clausewitz_library(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let game_root = normalize_path(&require_value(&map, "game-root")?)?;
     let code_mod_roots = code_mod_roots(&map)?;
@@ -30,11 +30,11 @@ pub(crate) fn cmd_build_clausewitz_library(args: &[String]) -> Result<(), String
     Ok(())
 }
 
-pub(crate) fn cmd_query_clausewitz_library(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_query_clausewitz_library(args: &[String]) -> EngineResult<()> {
     cmd_query_clausewitz_library_options(parse_args(args))
 }
 
-pub(crate) fn cmd_query_clausewitz_library_options(map: crate::args::ArgMap) -> Result<(), String> {
+pub(crate) fn cmd_query_clausewitz_library_options(map: crate::args::ArgMap) -> EngineResult<()> {
     let query = require_value(&map, "query")?;
     let library = value(&map, "library")
         .map(normalize_path)
@@ -54,7 +54,7 @@ pub(crate) fn cmd_query_clausewitz_library_options(map: crate::args::ArgMap) -> 
     )
 }
 
-pub(crate) fn code_mod_roots(map: &ArgMap) -> Result<Vec<PathBuf>, String> {
+pub(crate) fn code_mod_roots(map: &ArgMap) -> EngineResult<Vec<PathBuf>> {
     let mut roots = Vec::new();
     for raw in repeated_values(map, "code-mod-path") {
         for path in split_path_option(raw) {

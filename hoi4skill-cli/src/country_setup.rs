@@ -1,6 +1,6 @@
 use crate::*;
 
-pub(crate) fn cmd_country_setup_plan(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_country_setup_plan(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let mod_root = normalize_path(&require_value(&map, "mod-root")?)?;
     let target_root = resolve_mod_root(&mod_root)?.root;
@@ -81,15 +81,15 @@ pub(crate) fn cmd_country_setup_plan(args: &[String]) -> Result<(), String> {
     });
     write_or_print(&json, value(&map, "output"))?;
     if map.flags.contains("require-passed") && !ok {
-        return Err(blockers.join("; "));
+        return Err(EngineError::Analysis(blockers.join("; ")));
     }
     Ok(())
 }
 
-pub(crate) fn cmd_country_setup_apply(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_country_setup_apply(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let input = normalize_path(&require_value(&map, "input")?)?;
-    let plan = read_utf8_lossy(&input)?;
+    let plan = try_read_utf8_lossy(&input)?;
     let mut blockers = Vec::new();
     if !map.flags.contains("execute") {
         blockers.push("country-setup-apply requires --execute".to_string());
@@ -180,7 +180,7 @@ pub(crate) fn cmd_country_setup_apply(args: &[String]) -> Result<(), String> {
     );
     write_or_print(&report, value(&map, "output"))?;
     if (map.flags.contains("require-passed") || !blockers.is_empty()) && !ok {
-        return Err(blockers.join("; "));
+        return Err(EngineError::Analysis(blockers.join("; ")));
     }
     Ok(())
 }

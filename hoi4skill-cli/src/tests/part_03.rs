@@ -32,7 +32,8 @@ fn apply_gui_intent_blocks_icon_widget_without_indexed_sprite() {
         "--output".to_string(),
         output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
 
     let report = read_utf8_lossy(&output).unwrap();
     assert!(!target
@@ -105,7 +106,8 @@ fn apply_gui_intent_final_check_rolls_back_changed_error_log_diagnostics() {
         "--output".to_string(),
         output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
 
     let report = read_utf8_lossy(&output).unwrap();
     assert!(!target
@@ -312,7 +314,8 @@ fn apply_gui_intent_final_check_blocks_without_game_root() {
         "--output".to_string(),
         output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
 
     let report = read_utf8_lossy(&output).unwrap();
     let final_check_dir = target
@@ -383,7 +386,8 @@ fn apply_gui_intent_prewrite_final_check_preserves_existing_files_without_game_r
         "--output".to_string(),
         output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
 
     let report = read_utf8_lossy(&output).unwrap();
     let restored = read_utf8_lossy(&existing_scripted_gui).unwrap();
@@ -440,7 +444,8 @@ fn apply_gui_intent_prewrite_blocks_unknown_decision_category_without_writing() 
         "--output".to_string(),
         output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
 
     let report = read_utf8_lossy(&output).unwrap();
     assert!(!target
@@ -497,7 +502,8 @@ fn apply_gui_intent_prewrite_blocks_unknown_parent_window_token_without_writing(
         "--output".to_string(),
         output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
 
     let report = read_utf8_lossy(&output).unwrap();
     assert!(!target
@@ -561,7 +567,8 @@ fn apply_gui_intent_prewrite_blocks_unknown_map_window_without_writing() {
         "--output".to_string(),
         output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
 
     let report = read_utf8_lossy(&output).unwrap();
     assert!(!target
@@ -625,7 +632,7 @@ fn gui_request_workflow_blocks_unknown_placeholders_without_writing_intent() {
         "--output".to_string(),
         output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err().to_string();
 
     let report = read_utf8_lossy(&output).unwrap();
     let syntax_safety_gate =
@@ -694,7 +701,8 @@ fn gui_request_workflow_blocks_unknown_placeholders_without_writing_intent() {
         "--output".to_string(),
         require_generated_output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     fs::remove_dir_all(&root).unwrap();
 
     assert_eq!(err, "gui-request-workflow did not pass");
@@ -794,7 +802,8 @@ fn gui_request_workflow_blocks_compact_raw_gui_code_without_writing_intent() {
         "--output".to_string(),
         text_only_syntax_gate.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
 
     let err = cmd_gui_request_workflow(&[
         "--mod-root".to_string(),
@@ -813,7 +822,7 @@ fn gui_request_workflow_blocks_compact_raw_gui_code_without_writing_intent() {
         "--output".to_string(),
         output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err().to_string();
 
     let report = read_utf8_lossy(&output).unwrap();
     let syntax_gate = read_utf8_lossy(&output_dir.join("gui_syntax_safety_gate.json")).unwrap();
@@ -863,7 +872,8 @@ fn gui_request_workflow_blocks_progressbar_without_style_evidence() {
         "--output".to_string(),
         output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
 
     let report = read_utf8_lossy(&output).unwrap();
     let style_reuse_gate = read_utf8_lossy(&output_dir.join("gui_style_reuse_gate.json")).unwrap();
@@ -1018,7 +1028,7 @@ fn gui_request_workflow_blocks_missing_parent_component_template() {
         "--output".to_string(),
         output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err().to_string();
 
     let report = read_utf8_lossy(&output).unwrap();
     assert!(!output_dir.join("gui_intent.md").exists());
@@ -1067,7 +1077,7 @@ fn gui_request_workflow_blocks_nested_localisation_placeholder_inside_color() {
         "--output".to_string(),
         output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err().to_string();
 
     let report = read_utf8_lossy(&output).unwrap();
     assert!(!output_dir.join("gui_intent.md").exists());
@@ -1118,7 +1128,8 @@ fn gui_request_workflow_blocks_slider_with_style_evidence_until_writer_exists() 
         "--output".to_string(),
         output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
 
     let report = read_utf8_lossy(&output).unwrap();
     let related = read_utf8_lossy(&output_dir.join("gui_related_code_context.json")).unwrap();
@@ -1176,7 +1187,8 @@ fn gui_request_workflow_blocks_checkbox_without_style_evidence() {
         "--output".to_string(),
         output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
 
     let report = read_utf8_lossy(&output).unwrap();
     assert!(!output_dir.join("gui_intent.md").exists());
@@ -1299,7 +1311,8 @@ fn gui_request_workflow_blocks_listbox_without_style_evidence() {
         "--output".to_string(),
         output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
 
     let report = read_utf8_lossy(&output).unwrap();
     assert!(!output_dir.join("gui_intent.md").exists());
@@ -1537,7 +1550,8 @@ fn gui_request_workflow_blocks_editbox_without_style_evidence() {
         "--output".to_string(),
         output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
 
     let report = read_utf8_lossy(&output).unwrap();
     assert!(!output_dir.join("gui_intent.md").exists());
@@ -1667,7 +1681,8 @@ fn gui_request_workflow_blocks_overlapping_without_style_evidence() {
         "--output".to_string(),
         output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
 
     let report = read_utf8_lossy(&output).unwrap();
     assert!(!output_dir.join("gui_intent.md").exists());
@@ -1786,7 +1801,8 @@ fn gui_request_workflow_blocks_unsupported_button_effect_without_silent_refresh(
         "--output".to_string(),
         output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
 
     let report = read_utf8_lossy(&output).unwrap();
     assert!(!output_dir.join("gui_intent.md").exists());
@@ -1837,7 +1853,8 @@ fn gui_request_workflow_blocks_unknown_gui_kind_without_generic_candidates() {
         "--output".to_string(),
         output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
 
     let report = read_utf8_lossy(&output).unwrap();
     assert!(!output_dir.join("gui_intent.md").exists());
@@ -1907,7 +1924,8 @@ fn gui_request_workflow_blocks_missing_style_family_without_generic_candidates()
         "--output".to_string(),
         output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
 
     let report = read_utf8_lossy(&output).unwrap();
     let apply_report = read_utf8_lossy(&output_dir.join("apply_gui_intent.json")).unwrap();
@@ -1968,7 +1986,8 @@ fn gui_request_workflow_blocks_missing_mount_without_generic_candidates() {
         "--output".to_string(),
         output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
 
     let report = read_utf8_lossy(&output).unwrap();
     assert!(!output_dir.join("gui_intent.md").exists());
@@ -2012,7 +2031,8 @@ fn gui_request_workflow_blocks_unknown_widget_sprite_without_generic_gui_candida
         "--output".to_string(),
         output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
 
     let report = read_utf8_lossy(&output).unwrap();
     assert!(!output_dir.join("gui_intent.md").exists());
@@ -2075,7 +2095,7 @@ fn gui_request_workflow_blocks_untrusted_gui_identity_overrides_without_writing(
         "--output".to_string(),
         output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err().to_string();
 
     let report = read_utf8_lossy(&output).unwrap();
     let resource_gate =
@@ -2178,7 +2198,8 @@ fn gui_request_workflow_related_context_includes_apply_blocker_source_snippets()
         "--output".to_string(),
         output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
 
     let report = read_utf8_lossy(&output).unwrap();
     let apply_report = read_utf8_lossy(&output_dir.join("apply_gui_intent.json")).unwrap();
@@ -2239,7 +2260,8 @@ fn gui_request_workflow_blocks_unknown_icon_widget_sprite_without_intent() {
         "--output".to_string(),
         output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
 
     let report = read_utf8_lossy(&output).unwrap();
     assert!(!output_dir.join("gui_intent.md").exists());
@@ -2286,7 +2308,8 @@ fn gui_request_workflow_blocks_unknown_target_tag_without_writing_intent() {
         "--output".to_string(),
         output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
 
     let report = read_utf8_lossy(&output).unwrap();
     assert!(!output_dir.join("gui_intent.md").exists());
@@ -2928,7 +2951,7 @@ fn gui_one_shot_gate_require_playable_blocks_without_runtime_evidence() {
     args.push("--require-playable".to_string());
     args.push("--require-passed".to_string());
 
-    let err = cmd_gui_one_shot_gate(&args).unwrap_err();
+    let err = cmd_gui_one_shot_gate(&args).unwrap_err().to_string();
     let report = read_utf8_lossy(&fixture.output).unwrap();
     let delivery = read_utf8_lossy(&fixture.output_dir.join("gui_delivery_report.json")).unwrap();
     let runtime_runbook =
@@ -3160,7 +3183,8 @@ fn gui_runtime_evidence_runbook_require_passed_blocks_missing_runtime_route() {
         workflow_dir.to_string_lossy().to_string(),
         "--require-passed".to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
 
     let report = read_utf8_lossy(&workflow_dir.join("gui_runtime_evidence_runbook.json")).unwrap();
     fs::remove_dir_all(&root).unwrap();
@@ -3224,7 +3248,8 @@ fn gui_runtime_automation_pack_blocks_without_click_evidence() {
         "--script-output".to_string(),
         script.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
 
     let report = read_utf8_lossy(&output).unwrap();
     let script_text = read_utf8_lossy(&script).unwrap();
@@ -3497,7 +3522,8 @@ fn gui_runtime_evidence_manifest_blocks_missing_click_or_state_evidence() {
         output_dir.to_string_lossy().to_string(),
         "--require-passed".to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
 
     let report = read_utf8_lossy(&output_dir.join("gui_runtime_evidence_manifest.json")).unwrap();
     fs::remove_dir_all(&root).unwrap();
@@ -3701,7 +3727,7 @@ fn gui_one_shot_gate_require_generated_rejects_safe_blocked_workflow() {
         "--output".to_string(),
         output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err().to_string();
 
     let report = read_utf8_lossy(&output).unwrap();
     let goal_gate = read_utf8_lossy(&output_dir.join("gui_goal_gate.json")).unwrap();
@@ -3821,7 +3847,8 @@ fn gui_one_shot_gate_blocks_style_template_package_parent_mismatch_before_write(
         "--output".to_string(),
         output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
 
     let report = read_utf8_lossy(&output).unwrap();
     fs::remove_dir_all(&root).unwrap();
@@ -4257,7 +4284,8 @@ fn gui_objective_audit_accepts_complete_gui_gfx_and_script_bundle() {
         "--output".to_string(),
         playable_output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     let missing_playable = read_utf8_lossy(&playable_output).unwrap();
     assert_eq!(err, "gui-objective-audit did not pass");
     assert!(missing_playable.contains("\"require_playable\": true"));
@@ -4388,7 +4416,8 @@ fn gui_objective_audit_rejects_generated_gui_without_ai_context_sidecars() {
         "--output".to_string(),
         output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     let report = read_utf8_lossy(&output).unwrap();
     fs::remove_dir_all(&root).unwrap();
 
@@ -4448,7 +4477,8 @@ fn gui_objective_audit_rejects_generated_gui_without_four_required_inputs() {
         "--output".to_string(),
         output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     let report = read_utf8_lossy(&output).unwrap();
     fs::remove_dir_all(&root).unwrap();
 
@@ -4498,7 +4528,8 @@ fn gui_objective_audit_rejects_generated_gui_missing_gfx_and_script_registration
         "--output".to_string(),
         output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     let report = read_utf8_lossy(&output).unwrap();
     fs::remove_dir_all(&root).unwrap();
 
@@ -4546,7 +4577,8 @@ fn gui_objective_audit_rejects_dirty_gfx_audit_with_recommended_syntax() {
         "--output".to_string(),
         output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     let report = read_utf8_lossy(&output).unwrap();
     fs::remove_dir_all(&root).unwrap();
 
@@ -4599,7 +4631,8 @@ fn gui_objective_audit_rejects_apply_final_check_failures_even_when_goal_claims_
         "--output".to_string(),
         output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     let report = read_utf8_lossy(&output).unwrap();
     fs::remove_dir_all(&root).unwrap();
 
@@ -4681,7 +4714,8 @@ fn gui_objective_audit_rejects_generated_gui_without_runtime_open_path_and_contr
         "--output".to_string(),
         output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     let report = read_utf8_lossy(&output).unwrap();
     fs::remove_dir_all(&root).unwrap();
 
@@ -5067,7 +5101,8 @@ fn gui_request_workflow_final_check_uses_original_request_text_source() {
         "--output".to_string(),
         explicit_text_alignment_gate.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     let explicit_text_alignment_gate = read_utf8_lossy(&explicit_text_alignment_gate).unwrap();
     let text_alignment = read_utf8_lossy(
         &target
@@ -5215,7 +5250,8 @@ fn gui_error_regression_blocks_new_gui_error_log_diagnostics() {
         "--output".to_string(),
         output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     let report = read_utf8_lossy(&output).unwrap();
     fs::remove_dir_all(&root).unwrap();
 
@@ -5300,7 +5336,8 @@ fn gui_visual_smoke_requires_visual_evidence_after_code_passes() {
         "--output".to_string(),
         output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     let report = read_utf8_lossy(&output).unwrap();
     fs::remove_dir_all(&root).unwrap();
 
@@ -5349,7 +5386,8 @@ fn gui_visual_smoke_uses_top_level_apply_ok_not_nested_ok() {
         "--output".to_string(),
         output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     let report = read_utf8_lossy(&output).unwrap();
     fs::remove_dir_all(&root).unwrap();
 
@@ -5448,7 +5486,8 @@ fn gui_visual_smoke_strict_image_blocks_fake_screenshot_and_hashes_real_image() 
         "--output".to_string(),
         blocked_output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     let blocked = read_utf8_lossy(&blocked_output).unwrap();
     assert_eq!(err, "gui-visual-smoke did not pass");
     assert!(blocked.contains("\"strict_image_required\": true"));
@@ -5519,7 +5558,8 @@ fn gui_playability_gate_blocks_without_visual_smoke_report() {
         "--output".to_string(),
         output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     let report = read_utf8_lossy(&output).unwrap();
     fs::remove_dir_all(&root).unwrap();
 
@@ -5625,7 +5665,8 @@ fn gui_playability_gate_requires_runtime_text_fit_matrix_when_requested() {
         "--output".to_string(),
         blocked_output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     let blocked = read_utf8_lossy(&blocked_output).unwrap();
     assert_eq!(err, "gui-playability-gate did not pass");
     assert!(blocked.contains("\"status\": \"blocked_text_fit_matrix\""));
@@ -5697,7 +5738,8 @@ fn gui_playability_gate_can_require_game_runtime_smoke() {
         "--output".to_string(),
         blocked_output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     let blocked = read_utf8_lossy(&blocked_output).unwrap();
     assert_eq!(err, "gui-playability-gate did not pass");
     assert!(blocked.contains("\"game_smoke_required\": true"));
@@ -5725,7 +5767,8 @@ fn gui_playability_gate_can_require_game_runtime_smoke() {
         "--output".to_string(),
         blocked_output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     let weak_blocked = read_utf8_lossy(&blocked_output).unwrap();
     assert_eq!(err, "gui-playability-gate did not pass");
     assert!(weak_blocked.contains("\"game_smoke_report_passed\": true"));
@@ -5787,7 +5830,8 @@ fn gui_runtime_log_probe_checks_window_and_gui_errors() {
         "--output".to_string(),
         blocked_output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     let blocked = read_utf8_lossy(&blocked_output).unwrap();
     assert_eq!(err, "gui-runtime-log-probe did not pass");
     assert!(blocked.contains("\"schema\": \"hoi4skill.gui_runtime_log_probe.v1\""));
@@ -5835,7 +5879,8 @@ fn gui_runtime_screenshot_requires_nonempty_file() {
         "--output".to_string(),
         blocked_output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     let blocked = read_utf8_lossy(&blocked_output).unwrap();
     assert_eq!(err, "gui-runtime-screenshot did not pass");
     assert!(blocked.contains("\"schema\": \"hoi4skill.gui_runtime_screenshot.v1\""));
@@ -5865,7 +5910,8 @@ fn gui_runtime_screenshot_requires_nonempty_file() {
         "--output".to_string(),
         strict_blocked_output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     let strict_blocked = read_utf8_lossy(&strict_blocked_output).unwrap();
     assert_eq!(err, "gui-runtime-screenshot did not pass");
     assert!(strict_blocked.contains("\"strict_image_required\": true"));
@@ -5945,7 +5991,8 @@ fn gui_runtime_visual_probe_requires_targets_and_dimensions() {
         "--output".to_string(),
         blocked_output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     let blocked = read_utf8_lossy(&blocked_output).unwrap();
     assert_eq!(err, "gui-runtime-visual-probe did not pass");
     assert!(blocked.contains("\"schema\": \"hoi4skill.gui_runtime_visual_probe.v1\""));
@@ -6016,7 +6063,8 @@ fn gui_runtime_visual_matrix_requires_resolution_scale_and_hash_evidence() {
         "--output".to_string(),
         blocked_resolution_output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     let blocked_resolution = read_utf8_lossy(&blocked_resolution_output).unwrap();
     assert_eq!(err, "gui-runtime-visual-matrix did not pass");
     assert!(blocked_resolution.contains("\"visual_matrix_ready\": false"));
@@ -6047,7 +6095,8 @@ fn gui_runtime_visual_matrix_requires_resolution_scale_and_hash_evidence() {
         "--output".to_string(),
         blocked_hash_output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     let blocked_hash = read_utf8_lossy(&blocked_hash_output).unwrap();
     assert_eq!(err, "gui-runtime-visual-matrix did not pass");
     assert!(blocked_hash.contains("\"require_screenshot_hash\": true"));
@@ -6116,7 +6165,8 @@ fn gui_runtime_text_fit_matrix_blocks_overflow_and_accepts_report_matrix() {
         "--output".to_string(),
         blocked_output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     let blocked = read_utf8_lossy(&blocked_output).unwrap();
     assert_eq!(err, "gui-runtime-text-fit-matrix did not pass");
     assert!(blocked.contains("\"text_fit_matrix_ready\": false"));
@@ -6193,7 +6243,8 @@ fn gui_runtime_click_probe_requires_targeted_click_evidence() {
         "--output".to_string(),
         blocked_output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     let blocked = read_utf8_lossy(&blocked_output).unwrap();
     assert_eq!(err, "gui-runtime-click-probe did not pass");
     assert!(blocked.contains("\"schema\": \"hoi4skill.gui_runtime_click_probe.v1\""));
@@ -6216,7 +6267,8 @@ fn gui_runtime_click_probe_requires_targeted_click_evidence() {
         "--output".to_string(),
         blocked_plan_output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     let blocked_plan = read_utf8_lossy(&blocked_plan_output).unwrap();
     assert_eq!(err, "gui-runtime-click-probe did not pass");
     assert!(blocked_plan.contains("\"require_executed_click\": true"));
@@ -6281,7 +6333,8 @@ fn gui_runtime_layout_probe_extracts_widget_rectangles() {
         "--output".to_string(),
         blocked_output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     let blocked = read_utf8_lossy(&blocked_output).unwrap();
     assert_eq!(err, "gui-runtime-layout-probe did not pass");
     assert!(blocked.contains("\"schema\": \"hoi4skill.gui_runtime_layout_probe.v1\""));
@@ -6432,7 +6485,8 @@ fn gui_runtime_pixel_probe_blocks_blank_region_and_accepts_visible_pixels() {
         "--output".to_string(),
         blocked_output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     let blocked = read_utf8_lossy(&blocked_output).unwrap();
     assert_eq!(err, "gui-runtime-pixel-probe did not pass");
     assert!(blocked.contains("\"schema\": \"hoi4skill.gui_runtime_pixel_probe.v1\""));
@@ -6518,7 +6572,8 @@ fn gui_runtime_state_probe_requires_machine_state_delta() {
         "--output".to_string(),
         blocked_output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     let blocked = read_utf8_lossy(&blocked_output).unwrap();
     assert_eq!(err, "gui-runtime-state-probe did not pass");
     assert!(blocked.contains("\"schema\": \"hoi4skill.gui_runtime_state_probe.v1\""));
@@ -6641,7 +6696,8 @@ fn gui_runtime_evidence_bundle_requires_machine_change_and_accepts_state_probe()
         "--output".to_string(),
         blocked_output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     let blocked = read_utf8_lossy(&blocked_output).unwrap();
     assert_eq!(err, "gui-runtime-evidence-bundle did not pass");
     assert!(blocked.contains("\"schema\": \"hoi4skill.gui_runtime_evidence_bundle.v1\""));
@@ -6736,7 +6792,8 @@ fn gui_playability_gate_can_require_runtime_evidence_bundle() {
         "--output".to_string(),
         blocked_output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     let blocked = read_utf8_lossy(&blocked_output).unwrap();
     assert_eq!(err, "gui-playability-gate did not pass");
     assert!(blocked.contains("\"status\": \"blocked_runtime_evidence_bundle\""));
@@ -6822,7 +6879,8 @@ fn gui_runtime_evidence_contract_reports_missing_and_ready_runtime_evidence() {
         "--output".to_string(),
         blocked_output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     let blocked = read_utf8_lossy(&blocked_output).unwrap();
     assert_eq!(err, "gui-runtime-evidence-contract did not pass");
     assert!(blocked.contains("\"schema\": \"hoi4skill.gui_runtime_evidence_contract.v1\""));
@@ -6929,7 +6987,8 @@ fn gui_runtime_evidence_contract_reports_missing_and_ready_runtime_evidence() {
             .to_string_lossy()
             .to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     let blocked_strict_screenshot = read_utf8_lossy(&blocked_strict_screenshot_output).unwrap();
     assert_eq!(err, "gui-runtime-evidence-contract did not pass");
     assert!(blocked_strict_screenshot.contains("\"require_strict_screenshot\": true"));
@@ -6976,7 +7035,8 @@ fn gui_runtime_evidence_contract_reports_missing_and_ready_runtime_evidence() {
         "--output".to_string(),
         blocked_executed_click_output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     let blocked_executed_click = read_utf8_lossy(&blocked_executed_click_output).unwrap();
     assert_eq!(err, "gui-runtime-evidence-contract did not pass");
     assert!(blocked_executed_click.contains("\"require_executed_click\": true"));
@@ -7024,7 +7084,8 @@ fn gui_runtime_evidence_contract_reports_missing_and_ready_runtime_evidence() {
         "--output".to_string(),
         blocked_open_plan_output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     let blocked_open_plan = read_utf8_lossy(&blocked_open_plan_output).unwrap();
     assert_eq!(err, "gui-runtime-evidence-contract did not pass");
     assert!(blocked_open_plan.contains("\"require_open_plan\": true"));
@@ -7087,7 +7148,8 @@ fn gui_runtime_evidence_contract_reports_missing_and_ready_runtime_evidence() {
             .to_string_lossy()
             .to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     let blocked_screenshot_consistency =
         read_utf8_lossy(&blocked_screenshot_consistency_output).unwrap();
     assert_eq!(err, "gui-runtime-evidence-contract did not pass");
@@ -7229,7 +7291,8 @@ fn gui_runtime_style_match_blocks_and_accepts_parent_component_templates() {
         "--output".to_string(),
         blocked_output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     let blocked = read_utf8_lossy(&blocked_output).unwrap();
     assert_eq!(err, "gui-runtime-style-match did not pass");
     assert!(blocked.contains("\"schema\": \"hoi4skill.gui_runtime_style_match.v1\""));
@@ -7334,7 +7397,8 @@ fn gui_runtime_style_match_can_require_visual_font_and_structure_reuse() {
         "--output".to_string(),
         blocked_output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     let blocked = read_utf8_lossy(&blocked_output).unwrap();
     assert_eq!(err, "gui-runtime-style-match did not pass");
     assert!(blocked.contains("\"component_match_ready\": true"));
@@ -7462,7 +7526,8 @@ fn gui_runtime_style_match_enforces_expected_parent_style_tokens() {
         "--output".to_string(),
         blocked_output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     let blocked = read_utf8_lossy(&blocked_output).unwrap();
     assert_eq!(err, "gui-runtime-style-match did not pass");
     assert!(blocked.contains("\"component_match_ready\": true"));
@@ -7585,7 +7650,8 @@ fn gui_runtime_style_match_blocks_required_visual_template_examples() {
         "--output".to_string(),
         output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     let report = read_utf8_lossy(&output).unwrap();
     fs::remove_dir_all(&root).unwrap();
 
@@ -7658,7 +7724,8 @@ fn gui_runtime_evidence_bundle_can_require_runtime_style_match() {
         "--output".to_string(),
         blocked_output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     let blocked = read_utf8_lossy(&blocked_output).unwrap();
     assert_eq!(err, "gui-runtime-evidence-bundle did not pass");
     assert!(blocked.contains("\"require_style_match\": true"));
@@ -7839,7 +7906,8 @@ fn gui_runtime_evidence_contract_can_require_runtime_style_match() {
         "--output".to_string(),
         blocked_output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     let blocked = read_utf8_lossy(&blocked_output).unwrap();
     assert_eq!(err, "gui-runtime-evidence-contract did not pass");
     assert!(blocked.contains("\"require_style_match\": true"));
@@ -7890,7 +7958,8 @@ fn gui_runtime_evidence_contract_can_require_runtime_style_match() {
         "--output".to_string(),
         blocked_visual_matrix_output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     let blocked_visual_matrix = read_utf8_lossy(&blocked_visual_matrix_output).unwrap();
     assert_eq!(err, "gui-runtime-evidence-contract did not pass");
     assert!(blocked_visual_matrix.contains("\"require_visual_matrix\": true"));
@@ -7943,7 +8012,8 @@ fn gui_runtime_evidence_contract_can_require_runtime_style_match() {
         "--output".to_string(),
         blocked_text_fit_output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     let blocked_text_fit = read_utf8_lossy(&blocked_text_fit_output).unwrap();
     assert_eq!(err, "gui-runtime-evidence-contract did not pass");
     assert!(blocked_text_fit.contains("\"require_text_fit_matrix\": true"));
@@ -7999,7 +8069,8 @@ fn gui_runtime_evidence_contract_can_require_runtime_style_match() {
         "--output".to_string(),
         blocked_smoke_output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     let blocked_smoke = read_utf8_lossy(&blocked_smoke_output).unwrap();
     assert_eq!(err, "gui-runtime-evidence-contract did not pass");
     assert!(blocked_smoke.contains("\"require_runtime_smoke_executor\": true"));
@@ -8060,7 +8131,8 @@ fn gui_runtime_evidence_contract_can_require_runtime_style_match() {
             .to_string_lossy()
             .to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     let blocked_consistency = read_utf8_lossy(&blocked_smoke_consistency_output).unwrap();
     assert_eq!(err, "gui-runtime-evidence-contract did not pass");
     assert!(blocked_consistency.contains("\"require_smoke_consistency\": true"));
@@ -8123,7 +8195,8 @@ fn gui_runtime_evidence_contract_can_require_runtime_style_match() {
             .to_string_lossy()
             .to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     let blocked_delta = read_utf8_lossy(&blocked_screenshot_delta_output).unwrap();
     assert_eq!(err, "gui-runtime-evidence-contract did not pass");
     assert!(blocked_delta.contains("\"require_screenshot_delta\": true"));
@@ -8300,7 +8373,8 @@ fn gui_runtime_evidence_timeline_blocks_hash_mismatch_and_accepts_ready_chain() 
         "--output".to_string(),
         blocked_open_mount_output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     let blocked_open_mount = read_utf8_lossy(&blocked_open_mount_output).unwrap();
     assert_eq!(err, "gui-runtime-evidence-timeline did not pass");
     assert!(blocked_open_mount.contains("\"open_plan_ready\": true"));
@@ -8325,7 +8399,8 @@ fn gui_runtime_evidence_timeline_blocks_hash_mismatch_and_accepts_ready_chain() 
         "--output".to_string(),
         blocked_style_output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     let blocked_style = read_utf8_lossy(&blocked_style_output).unwrap();
     assert_eq!(err, "gui-runtime-evidence-timeline did not pass");
     assert!(blocked_style.contains("\"require_style_match\": true"));
@@ -8342,7 +8417,8 @@ fn gui_runtime_evidence_timeline_blocks_hash_mismatch_and_accepts_ready_chain() 
         "--output".to_string(),
         blocked_capture_output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     let blocked_capture = read_utf8_lossy(&blocked_capture_output).unwrap();
     assert_eq!(err, "gui-runtime-evidence-timeline did not pass");
     assert!(blocked_capture.contains("\"first_blocker\": \"window_capture_plan\""));
@@ -8358,7 +8434,8 @@ fn gui_runtime_evidence_timeline_blocks_hash_mismatch_and_accepts_ready_chain() 
         "--output".to_string(),
         blocked_output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     let blocked = read_utf8_lossy(&blocked_output).unwrap();
     assert_eq!(err, "gui-runtime-evidence-timeline did not pass");
     assert!(blocked.contains("\"first_blocker\": \"screenshot_hash_consistency\""));
@@ -8385,7 +8462,8 @@ fn gui_runtime_evidence_timeline_blocks_hash_mismatch_and_accepts_ready_chain() 
         "--output".to_string(),
         blocked_visual_matrix_output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     let blocked_visual_matrix = read_utf8_lossy(&blocked_visual_matrix_output).unwrap();
     assert_eq!(err, "gui-runtime-evidence-timeline did not pass");
     assert!(blocked_visual_matrix.contains("\"require_visual_matrix\": true"));
@@ -8408,7 +8486,8 @@ fn gui_runtime_evidence_timeline_blocks_hash_mismatch_and_accepts_ready_chain() 
         "--output".to_string(),
         blocked_smoke_output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     let blocked_smoke = read_utf8_lossy(&blocked_smoke_output).unwrap();
     assert_eq!(err, "gui-runtime-evidence-timeline did not pass");
     assert!(blocked_smoke.contains("\"require_runtime_smoke_executor\": true"));
@@ -8482,7 +8561,8 @@ fn gui_runtime_launch_plan_requires_exe_descriptor_and_code_gate() {
         "--output".to_string(),
         blocked_output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     let blocked = read_utf8_lossy(&blocked_output).unwrap();
     assert_eq!(err, "gui-runtime-launch-plan did not pass");
     assert!(blocked.contains("\"schema\": \"hoi4skill.gui_runtime_launch_plan.v1\""));
@@ -8550,7 +8630,8 @@ fn gui_runtime_open_plan_requires_concrete_country_window_trigger_and_token() {
         "--output".to_string(),
         blocked_output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     let blocked = read_utf8_lossy(&blocked_output).unwrap();
     assert_eq!(err, "gui-runtime-open-plan did not pass");
     assert!(blocked.contains("\"schema\": \"hoi4skill.gui_runtime_open_plan.v1\""));
@@ -8668,7 +8749,8 @@ fn gui_runtime_open_plan_strict_code_index_blocks_unindexed_runtime_path() {
         "--output".to_string(),
         blocked_output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     let blocked = read_utf8_lossy(&blocked_output).unwrap();
     assert_eq!(err, "gui-runtime-open-plan did not pass");
     assert!(blocked.contains("\"strict_code_index\": true"));
@@ -8968,7 +9050,8 @@ fn gui_runtime_open_plan_blocks_ambiguous_decision_id_route() {
         "--output".to_string(),
         output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     let report = read_utf8_lossy(&output).unwrap();
     fs::remove_dir_all(&root).unwrap();
 
@@ -9064,7 +9147,8 @@ fn gui_runtime_open_plan_blocks_unknown_explicit_decision_route_with_candidates(
         "--output".to_string(),
         output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     let blocked = read_utf8_lossy(&output).unwrap();
 
     assert_eq!(err, "gui-runtime-open-plan did not pass");
@@ -9198,7 +9282,8 @@ fn gui_runtime_open_plan_blocks_unknown_window_parent_and_map_mounts() {
         "--output".to_string(),
         output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     let blocked = read_utf8_lossy(&output).unwrap();
 
     assert_eq!(err, "gui-runtime-open-plan did not pass");
@@ -9327,7 +9412,8 @@ fn gui_runtime_open_plan_blocks_ambiguous_click_target_inference() {
         "--output".to_string(),
         output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     let report = read_utf8_lossy(&output).unwrap();
     fs::remove_dir_all(&root).unwrap();
 
@@ -9377,7 +9463,8 @@ fn gui_runtime_session_plan_blocks_without_open_route_and_questions_ai() {
         "--output".to_string(),
         output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     let report = read_utf8_lossy(&output).unwrap();
     fs::remove_dir_all(&root).unwrap();
 
@@ -9554,7 +9641,8 @@ fn gui_runtime_runner_dry_run_requires_launch_plan_readiness() {
         "--output".to_string(),
         blocked_output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     let blocked = read_utf8_lossy(&blocked_output).unwrap();
     assert_eq!(err, "gui-runtime-runner did not pass");
     assert!(blocked.contains("\"schema\": \"hoi4skill.gui_runtime_runner.v1\""));
@@ -9634,7 +9722,8 @@ fn gui_runtime_smoke_executor_blocks_without_required_screenshot() {
         "--output".to_string(),
         output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     let report = read_utf8_lossy(&output).unwrap();
     fs::remove_dir_all(&root).unwrap();
 
@@ -9889,7 +9978,8 @@ fn gui_runtime_smoke_executor_requires_open_plan_consistency() {
         "--output".to_string(),
         output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     let report = read_utf8_lossy(&output).unwrap();
 
     assert_eq!(err, "gui-runtime-smoke-executor did not pass");
@@ -9941,7 +10031,8 @@ fn gui_runtime_smoke_executor_requires_open_plan_consistency() {
         "--output".to_string(),
         output.to_string_lossy().to_string(),
     ])
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     let report = read_utf8_lossy(&output).unwrap();
 
     assert_eq!(err, "gui-runtime-smoke-executor did not pass");

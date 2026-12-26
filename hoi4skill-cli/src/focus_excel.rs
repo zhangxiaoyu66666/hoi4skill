@@ -1,10 +1,10 @@
 use crate::*;
 
-pub(crate) fn cmd_parse_focus_excel(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_parse_focus_excel(args: &[String]) -> EngineResult<()> {
     cmd_parse_focus_excel_options(parse_args(args))
 }
 
-pub(crate) fn cmd_parse_focus_excel_options(map: crate::args::ArgMap) -> Result<(), String> {
+pub(crate) fn cmd_parse_focus_excel_options(map: crate::args::ArgMap) -> EngineResult<()> {
     let input = normalize_path(&require_value(&map, "input")?)?;
     let tag = value(&map, "tag").unwrap_or("TAG");
     let prefix = value(&map, "prefix").unwrap_or("focus");
@@ -22,7 +22,9 @@ pub(crate) fn cmd_parse_focus_excel_options(map: crate::args::ArgMap) -> Result<
         .transpose()?;
     enforce_tag_request_contract(&map, tag, game_index.as_ref())?;
     if game_index.is_none() && !dependency_mods.is_empty() {
-        return Err("--mod-path requires --game-root during Excel focus parsing".to_string());
+        return Err(EngineError::Analysis(
+            "--mod-path requires --game-root during Excel focus parsing".to_string(),
+        ));
     }
     let format = value(&map, "format").unwrap_or(DEFAULT_FOCUS_EXCEL_FORMAT);
     let mut layout = read_focus_excel_layout(&input, sheet, tag, prefix)?;
@@ -38,19 +40,19 @@ pub(crate) fn cmd_parse_focus_excel_options(map: crate::args::ArgMap) -> Result<
         "json" => focus_excel_layout_json(&layout, &input, sheet, tag, prefix),
         "focus-tree" => render_focus_tree(&layout, tag),
         other => {
-            return Err(format!(
+            return Err(EngineError::Analysis(format!(
                 "unknown --format `{other}`; use focus-tree, json, or markdown"
-            ))
+            )))
         }
     };
     write_or_print(&output, value(&map, "output"))
 }
 
-pub(crate) fn cmd_apply_focus_excel(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_apply_focus_excel(args: &[String]) -> EngineResult<()> {
     cmd_apply_focus_excel_options(parse_args(args))
 }
 
-pub(crate) fn cmd_apply_focus_excel_options(map: crate::args::ArgMap) -> Result<(), String> {
+pub(crate) fn cmd_apply_focus_excel_options(map: crate::args::ArgMap) -> EngineResult<()> {
     let input = normalize_path(&require_value(&map, "input")?)?;
     let mod_root = normalize_path(&require_value(&map, "mod-root")?)?;
     let tag = value(&map, "tag").unwrap_or("TAG");
@@ -65,7 +67,9 @@ pub(crate) fn cmd_apply_focus_excel_options(map: crate::args::ArgMap) -> Result<
         .transpose()?;
     enforce_tag_request_contract(&map, tag, game_index.as_ref())?;
     if game_index.is_none() && !dependency_mods.is_empty() {
-        return Err("--mod-path requires --game-root during Excel focus application".to_string());
+        return Err(EngineError::Analysis(
+            "--mod-path requires --game-root during Excel focus application".to_string(),
+        ));
     }
     let mut layout = read_focus_excel_layout(&input, sheet, tag, prefix)?;
     if let Some(tree_id) = value(&map, "tree-id") {

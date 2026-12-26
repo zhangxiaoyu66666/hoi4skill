@@ -1,6 +1,6 @@
 use crate::*;
 
-pub(crate) fn cmd_overall_core_audit(args: &[String]) -> Result<(), String> {
+pub(crate) fn cmd_overall_core_audit(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let game_root = normalize_path(&require_value(&map, "game-root")?)?;
     let mod_root = normalize_path(&require_value(&map, "mod-root")?)?;
@@ -11,16 +11,16 @@ pub(crate) fn cmd_overall_core_audit(args: &[String]) -> Result<(), String> {
         .collect::<hoi4skill_core::EngineResult<Vec<_>>>()?;
 
     if !game_root.is_dir() {
-        return Err(format!(
+        return Err(EngineError::Analysis(format!(
             "game root is not a directory: {}",
             game_root.display()
-        ));
+        )));
     }
     if !target_root.is_dir() {
-        return Err(format!(
+        return Err(EngineError::Analysis(format!(
             "mod root is not a directory: {}",
             target_root.display()
-        ));
+        )));
     }
 
     let rows = overall_system_rows(&target_root);
@@ -55,7 +55,7 @@ pub(crate) fn cmd_overall_core_audit(args: &[String]) -> Result<(), String> {
         )?;
     }
     if map.flags.contains("require-passed") && !ok {
-        return Err(blockers.join("; "));
+        return Err(EngineError::Analysis(blockers.join("; ")));
     }
     Ok(())
 }
