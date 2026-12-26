@@ -37,7 +37,7 @@ pub(crate) fn cmd_answer_ambiguity(args: &[String]) -> EngineResult<()> {
     let answers = normalize_path(&require_value(&map, "answers")?)?;
     let report = try_read_utf8_lossy(&input)?;
     let answers_text = try_read_utf8_lossy(&answers)?;
-    if !report.contains("\"schema\": \"hoi4skill.ambiguity_report.v1\"") {
+    if json_schema_name(&report).as_deref() != Some("hoi4skill.ambiguity_report.v1") {
         return Err(EngineError::Analysis(
             "input is not an ambiguity-report JSON".to_string(),
         ));
@@ -79,10 +79,11 @@ pub(crate) fn cmd_ambiguity_gate(args: &[String]) -> EngineResult<()> {
     let input = normalize_path(&require_value(&map, "input")?)?;
     let text = try_read_utf8_lossy(&input)?;
     let mut blockers = Vec::new();
-    if !text.contains("\"schema\": \"hoi4skill.resolved_intent.v1\"") {
+    let evidence = report_status(&text);
+    if evidence.schema.as_deref() != Some("hoi4skill.resolved_intent.v1") {
         blockers.push("input is not an answer-ambiguity resolved intent".to_string());
     }
-    if !text.contains("\"ok\": true") {
+    if evidence.ok != Some(true) {
         blockers.push("resolved intent still has unanswered ambiguity questions".to_string());
     }
     let ok = blockers.is_empty();

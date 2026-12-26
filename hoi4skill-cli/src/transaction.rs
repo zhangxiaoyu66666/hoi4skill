@@ -150,9 +150,9 @@ pub(crate) fn cmd_mod_transaction_plan(args: &[String]) -> EngineResult<()> {
             continue;
         }
         let plan_text = try_read_utf8_lossy(plan)?;
-        let schema = json_field(&plan_text, "schema").unwrap_or_else(|| "unknown".to_string());
-        let plan_ok =
-            plan_text.contains("\"ok\": true") && !plan_text.contains("\"status\": \"blocked\"");
+        let evidence = report_status(&plan_text);
+        let schema = evidence.schema.unwrap_or_else(|| "unknown".to_string());
+        let plan_ok = evidence.ok == Some(true) && evidence.status.as_deref() != Some("blocked");
         let plan_changed_files = mod_transaction_json_string_array(&plan_text, "changed_files");
         let systems =
             mod_transaction_systems_from_child_plan(&schema, &plan_text, &plan_changed_files);
@@ -196,10 +196,9 @@ pub(crate) fn cmd_mod_transaction_plan(args: &[String]) -> EngineResult<()> {
     if operation_json.is_empty() {
         blockers.push("transaction has no operations".to_string());
     }
-    if operation_json
-        .iter()
-        .any(|operation| operation.contains("\"source_evidence\": \"\""))
-    {
+    if operation_json.iter().any(|operation| {
+        json_string_field(operation, "source_evidence").is_some_and(|source| source.is_empty())
+    }) {
         blockers.push("operation without source evidence is not allowed".to_string());
     }
     let changed_files = changed_files.into_iter().collect::<Vec<_>>();
@@ -279,10 +278,11 @@ pub(crate) fn cmd_mod_transaction_apply(args: &[String]) -> EngineResult<()> {
     let input = normalize_path(&require_value(&map, "input")?)?;
     let plan = try_read_utf8_lossy(&input)?;
     let mut blockers = Vec::new();
-    if !plan.contains("\"schema\": \"hoi4skill.mod_transaction_plan.v1\"") {
+    let evidence = report_status(&plan);
+    if evidence.schema.as_deref() != Some("hoi4skill.mod_transaction_plan.v1") {
         blockers.push("input is not a mod-transaction-plan report".to_string());
     }
-    if !plan.contains("\"ok\": true") {
+    if evidence.ok != Some(true) {
         blockers.push("mod transaction plan is not ok".to_string());
     }
     if !map.flags.contains("execute") {

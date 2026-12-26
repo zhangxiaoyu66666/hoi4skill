@@ -12,6 +12,7 @@ mod part_04;
 mod part_05;
 mod part_06;
 mod report_contracts;
+mod report_inputs;
 
 fn fixture_report(value: serde_json::Value) -> String {
     json::report_json(&value) + "\n"

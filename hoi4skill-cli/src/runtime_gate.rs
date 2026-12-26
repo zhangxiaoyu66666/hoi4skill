@@ -91,17 +91,11 @@ pub(crate) fn cmd_playable_smoke_plan(args: &[String]) -> EngineResult<()> {
 
 pub(crate) fn cmd_playable_acceptance_gate(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
-    let validation = read_optional_report_bool(
-        &map,
-        "validation",
-        &["\"ok\": true", "\"status\": \"passed\""],
-    )?;
-    let regression = read_optional_report_bool(
-        &map,
-        "error-regression",
-        &["\"ok\": true", "no_runtime_regression"],
-    )?;
-    let route = read_optional_report_bool(&map, "route-guide", &["\"ok\": true", "route_ready"])?;
+    let validation = read_optional_report(&map, "validation", validation_ready)?;
+    let regression = read_optional_report(&map, "error-regression", regression_ready)?;
+    let route = read_optional_report(&map, "route-guide", |text| {
+        marked_ready(text, &report_status(text), &["route_ready"])
+    })?;
     let mut blockers = Vec::new();
     if !validation {
         blockers.push("validation evidence is missing or not passing".to_string());
@@ -141,42 +135,11 @@ pub(crate) fn cmd_runtime_evidence_gate(args: &[String]) -> EngineResult<()> {
     let game_root = value(&map, "game-root").map(normalize_path).transpose()?;
     let transaction = value(&map, "transaction").map(normalize_path).transpose()?;
     let changed_files = runtime_evidence_changed_files(&map, transaction.as_deref())?;
-    let validation = read_optional_report_bool(
-        &map,
-        "validation",
-        &["\"ok\": true", "\"status\": \"passed\""],
-    )?;
-    let regression = read_optional_report_bool(
-        &map,
-        "error-regression",
-        &["\"ok\": true", "no_runtime_regression"],
-    )?;
-    let route = read_optional_report_bool(
-        &map,
-        "route-guide",
-        &[
-            "\"ok\": true",
-            "route_ready",
-            "route_guide_ready",
-            "route_plan_ready",
-        ],
-    )?;
-    let route_prewrite_only = read_optional_report_text(&map, "route-guide")?
-        .is_some_and(|text| text.contains("\"schema\": \"hoi4skill.transaction_route_plan.v1\""));
-    let map_runtime = read_optional_report_bool(
-        &map,
-        "map-runtime",
-        &["\"ok\": true", "map_runtime_gate_ready"],
-    )?;
-    let gui_runtime = read_optional_report_bool(
-        &map,
-        "gui-runtime",
-        &[
-            "\"ok\": true",
-            "\"runtime_evidence_ready\": true",
-            "\"playable_ready\": true",
-        ],
-    )?;
+    let validation = read_optional_report(&map, "validation", validation_ready)?;
+    let regression = read_optional_report(&map, "error-regression", regression_ready)?;
+    let (route, route_prewrite_only) = read_optional_report(&map, "route-guide", route_evidence)?;
+    let map_runtime = read_optional_report(&map, "map-runtime", map_ready)?;
+    let gui_runtime = read_optional_report(&map, "gui-runtime", gui_ready)?;
     let lanes = runtime_evidence_lanes(&changed_files);
     let requires_route = lanes.iter().any(|lane| {
         matches!(
@@ -269,43 +232,19 @@ pub(crate) fn cmd_runtime_release_gate(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let mod_root = value(&map, "mod-root").map(normalize_path).transpose()?;
     let game_root = value(&map, "game-root").map(normalize_path).transpose()?;
-    let validation = read_optional_report_bool(
-        &map,
-        "validation",
-        &["\"ok\": true", "\"status\": \"passed\""],
-    )?;
-    let regression = read_optional_report_bool(
-        &map,
-        "error-regression",
-        &["\"ok\": true", "no_runtime_regression"],
-    )?;
-    let runtime_evidence = read_optional_report_bool(
-        &map,
-        "runtime-evidence",
-        &[
-            "\"ok\": true",
-            "runtime_evidence_ready",
-            "prewrite_evidence_ready",
-        ],
-    )?;
-    let map_runtime = read_optional_report_bool(
-        &map,
-        "map-runtime",
-        &["\"ok\": true", "map_runtime_gate_ready"],
-    )?;
-    let gui_runtime = read_optional_report_bool(
-        &map,
-        "gui-runtime",
-        &[
-            "\"ok\": true",
-            "\"runtime_evidence_ready\": true",
-            "\"playable_ready\": true",
-        ],
-    )?;
-    let loc_audit =
-        read_optional_report_bool(&map, "loc-audit", &["\"ok\": true", "\"status\": \"ok\""])?;
-    let gfx_audit =
-        read_optional_report_bool(&map, "gfx-audit", &["\"ok\": true", "\"status\": \"ok\""])?;
+    let validation = read_optional_report(&map, "validation", validation_ready)?;
+    let regression = read_optional_report(&map, "error-regression", regression_ready)?;
+    let runtime_evidence = read_optional_report(&map, "runtime-evidence", |text| {
+        marked_ready(
+            text,
+            &report_status(text),
+            &["runtime_evidence_ready", "prewrite_evidence_ready"],
+        )
+    })?;
+    let map_runtime = read_optional_report(&map, "map-runtime", map_ready)?;
+    let gui_runtime = read_optional_report(&map, "gui-runtime", gui_ready)?;
+    let loc_audit = read_optional_report(&map, "loc-audit", audit_ready)?;
+    let gfx_audit = read_optional_report(&map, "gfx-audit", audit_ready)?;
     let required_phases = if map.flags.contains("require-p101-p108") {
         (101..=108).map(|id| format!("P{id}")).collect::<Vec<_>>()
     } else {
@@ -442,19 +381,73 @@ fn runtime_release_phase_reports(map: &ArgMap) -> EngineResult<Vec<String>> {
     Ok(reports)
 }
 
-fn read_optional_report_bool(map: &ArgMap, key: &str, pass_markers: &[&str]) -> EngineResult<bool> {
+fn read_optional_report<T: Default>(
+    map: &ArgMap,
+    key: &str,
+    check: impl FnOnce(&str) -> T,
+) -> EngineResult<T> {
     let Some(path) = value(map, key) else {
-        return Ok(false);
+        return Ok(T::default());
     };
     let text = try_read_utf8_lossy(&normalize_path(path)?)?;
-    Ok(pass_markers
-        .iter()
-        .any(|marker| json_report_contains_marker(&text, marker)))
+    Ok(check(&text))
 }
 
-fn read_optional_report_text(map: &ArgMap, key: &str) -> EngineResult<Option<String>> {
-    let Some(path) = value(map, key) else {
-        return Ok(None);
-    };
-    Ok(Some(try_read_utf8_lossy(&normalize_path(path)?)?))
+fn validation_ready(text: &str) -> bool {
+    let report = report_status(text);
+    report.ok == Some(true) || report.status.as_deref() == Some("passed")
+}
+
+fn audit_ready(text: &str) -> bool {
+    let report = report_status(text);
+    report.ok == Some(true) || report.status.as_deref() == Some("ok")
+}
+
+// Some runtime tools also emit literal markers in plain-text evidence.
+fn marked_ready(text: &str, report: &report_input::ReportStatus, markers: &[&str]) -> bool {
+    if text
+        .trim_start_matches('\u{feff}')
+        .trim_start()
+        .starts_with(['{', '['])
+    {
+        report.ok == Some(true)
+            || report
+                .status
+                .as_deref()
+                .is_some_and(|status| markers.contains(&status))
+    } else {
+        markers.iter().any(|marker| text.contains(marker))
+    }
+}
+
+fn regression_ready(text: &str) -> bool {
+    marked_ready(text, &report_status(text), &["no_runtime_regression"])
+}
+
+fn map_ready(text: &str) -> bool {
+    marked_ready(text, &report_status(text), &["map_runtime_gate_ready"])
+}
+
+fn gui_ready(text: &str) -> bool {
+    #[derive(Default, serde::Deserialize)]
+    struct GuiEvidence {
+        ok: Option<bool>,
+        runtime_evidence_ready: Option<bool>,
+        playable_ready: Option<bool>,
+    }
+    let report: GuiEvidence = report_input::fields(text);
+    report.ok == Some(true)
+        || report.runtime_evidence_ready == Some(true)
+        || report.playable_ready == Some(true)
+}
+
+fn route_evidence(text: &str) -> (bool, bool) {
+    let report = report_status(text);
+    let ready = marked_ready(
+        text,
+        &report,
+        &["route_ready", "route_guide_ready", "route_plan_ready"],
+    );
+    let prewrite = report.schema.as_deref() == Some("hoi4skill.transaction_route_plan.v1");
+    (ready, prewrite)
 }

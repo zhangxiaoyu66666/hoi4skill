@@ -57,7 +57,7 @@ pub(crate) fn cmd_transaction_route_plan(args: &[String]) -> EngineResult<()> {
             || edge.contains("event")
     });
     let mut blockers = Vec::new();
-    if !text.contains("\"schema\": \"hoi4skill.mod_transaction_plan.v1\"") {
+    if json_schema_name(&text).as_deref() != Some("hoi4skill.mod_transaction_plan.v1") {
         blockers.push("input is not a mod-transaction-plan report".to_string());
     }
     if needs_route && !has_declared_route_edge {

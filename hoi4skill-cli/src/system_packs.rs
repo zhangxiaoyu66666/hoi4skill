@@ -33,10 +33,11 @@ pub(crate) fn cmd_system_pack_apply(args: &[String]) -> EngineResult<()> {
     if !map.flags.contains("final-check") {
         blockers.push("system-pack-apply requires --final-check".to_string());
     }
-    if !plan.contains("\"schema\": \"hoi4skill.system_pack_plan.v1\"") {
+    let evidence = report_status(&plan);
+    if evidence.schema.as_deref() != Some("hoi4skill.system_pack_plan.v1") {
         blockers.push("input is not a system-pack-plan report".to_string());
     }
-    if !plan.contains("\"ok\": true") {
+    if evidence.ok != Some(true) {
         blockers.push("input plan is not ok; fix blockers before apply".to_string());
     }
     let pack_id = json_string_field(&plan, "pack").unwrap_or_default();
@@ -142,9 +143,11 @@ fn system_pack_plan(args: &[String], pack: SystemPackSpec) -> EngineResult<()> {
         .iter()
         .map(|dir| system_pack_template_evidence(dir, &source_roots))
         .collect::<hoi4skill_core::EngineResult<Vec<_>>>()?;
-    let has_parent_or_target_template = template_evidence
-        .iter()
-        .any(|row| row.contains("\"role\": \"target\"") || row.contains("\"role\": \"parent\""));
+    let has_parent_or_target_template = template_evidence.iter().any(|row| {
+        json_string_values_for_field(row, "role")
+            .iter()
+            .any(|role| matches!(role.as_str(), "target" | "parent"))
+    });
     let template_mode = if has_parent_or_target_template {
         "reuse_parent_or_target_template"
     } else {

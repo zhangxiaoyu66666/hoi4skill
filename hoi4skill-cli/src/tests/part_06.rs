@@ -3385,15 +3385,17 @@ fn author_intent_workflow_repair_context_uses_changed_only_bad_code() {
         game_root.display().to_string(),
     ]);
 
+    let changed = ["events/bad_events.txt".to_string()];
+    let decision =
+        author_repair_decision(&map, &changed, &evidence, &Ok(()), &repair_json, &repair_md);
     run_author_intent_workflow_repair_context_if_needed(
         &map,
         &mod_root,
         &game_root,
         &baseline,
-        &["events/bad_events.txt".to_string()],
+        &changed,
         None,
-        &evidence,
-        None,
+        &decision,
         &repair_json,
         &repair_md,
     )
@@ -3494,17 +3496,17 @@ fn author_intent_workflow_repair_bundle_uses_changed_only_bad_code() {
         "5".to_string(),
     ]);
 
+    let changed = ["events/bad_events.txt".to_string()];
+    let decision =
+        author_repair_decision(&map, &changed, &evidence, &Ok(()), &repair_json, &repair_md);
     run_author_intent_workflow_repair_bundle_if_needed(
         &map,
         &mod_root,
         &game_root,
         &baseline,
         &changed_output,
-        &["events/bad_events.txt".to_string()],
         None,
-        &evidence,
-        None,
-        &repair_json,
+        &decision,
         &repair_md,
         &repair_bundle,
         &repair_bundle_dir,

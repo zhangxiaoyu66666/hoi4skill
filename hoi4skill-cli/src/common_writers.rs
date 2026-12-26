@@ -336,12 +336,13 @@ pub(crate) fn cmd_common_writer_apply(args: &[String]) -> EngineResult<()> {
     let input = normalize_path(&require_value(&map, "input")?)?;
     let text = try_read_utf8_lossy(&input)?;
     let mut blockers = Vec::new();
-    if !text.contains("\"schema\": \"hoi4skill.common_definition_plan.v1\"")
-        && !text.contains("\"schema\": \"hoi4skill.on_action_insert_plan.v1\"")
+    let evidence = report_status(&text);
+    if evidence.schema.as_deref() != Some("hoi4skill.common_definition_plan.v1")
+        && evidence.schema.as_deref() != Some("hoi4skill.on_action_insert_plan.v1")
     {
         blockers.push("input is not a supported common writer plan".to_string());
     }
-    if !text.contains("\"ok\": true") {
+    if evidence.ok != Some(true) {
         blockers.push("common writer plan is not ok".to_string());
     }
     if !map.flags.contains("execute") {

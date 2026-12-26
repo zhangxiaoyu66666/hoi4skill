@@ -44,7 +44,7 @@ pub(crate) fn cmd_oob_template_resolve(args: &[String]) -> EngineResult<()> {
     let (taxonomy_source, entries) = if let Some(raw) = value(&map, "taxonomy") {
         let taxonomy_path = normalize_path(raw)?;
         let taxonomy = try_read_utf8_lossy(&taxonomy_path)?;
-        if !taxonomy.contains("\"schema\": \"hoi4skill.unit_taxonomy.v1\"") {
+        if json_schema_name(&taxonomy).as_deref() != Some("hoi4skill.unit_taxonomy.v1") {
             return Err(EngineError::Analysis(
                 "input is not a unit taxonomy report".to_string(),
             ));
@@ -159,7 +159,7 @@ pub(crate) fn cmd_unit_taxonomy_audit(args: &[String]) -> EngineResult<()> {
     let taxonomy = try_read_utf8_lossy(&taxonomy_path)?;
     let entries = parse_unit_taxonomy_entries(&taxonomy);
     let mut blockers = Vec::new();
-    if !taxonomy.contains("\"schema\": \"hoi4skill.unit_taxonomy.v1\"") {
+    if json_schema_name(&taxonomy).as_deref() != Some("hoi4skill.unit_taxonomy.v1") {
         blockers.push("input is not a unit taxonomy report".to_string());
     }
     if entries.is_empty() {
@@ -196,7 +196,7 @@ pub(crate) fn cmd_division_template_plan(args: &[String]) -> EngineResult<()> {
         .or_else(|| infer_division_template_name(&text))
         .unwrap_or_else(|| "generated_division_template".to_string());
     let mut blockers = Vec::new();
-    if !taxonomy.contains("\"schema\": \"hoi4skill.unit_taxonomy.v1\"") {
+    if json_schema_name(&taxonomy).as_deref() != Some("hoi4skill.unit_taxonomy.v1") {
         blockers.push("input is not a unit taxonomy report".to_string());
     }
     let specs = division_specs_from_text(&entries, &text);
@@ -263,10 +263,11 @@ pub(crate) fn cmd_division_template_audit(args: &[String]) -> EngineResult<()> {
     let input = normalize_path(&require_value(&map, "input")?)?;
     let plan = try_read_utf8_lossy(&input)?;
     let mut blockers = Vec::new();
-    if !plan.contains("\"schema\": \"hoi4skill.division_template_plan.v1\"") {
+    let evidence = report_status(&plan);
+    if evidence.schema.as_deref() != Some("hoi4skill.division_template_plan.v1") {
         blockers.push("input is not a division-template-plan report".to_string());
     }
-    if !plan.contains("\"ok\": true") {
+    if evidence.ok != Some(true) {
         blockers.push("division template plan is not ok".to_string());
     }
     let regiments = division_specs_from_plan_json(&plan, "regiments");
@@ -317,10 +318,11 @@ pub(crate) fn cmd_division_template_apply(args: &[String]) -> EngineResult<()> {
     if !map.flags.contains("final-check") {
         blockers.push("division-template-apply requires --final-check".to_string());
     }
-    if !plan.contains("\"schema\": \"hoi4skill.division_template_plan.v1\"") {
+    let evidence = report_status(&plan);
+    if evidence.schema.as_deref() != Some("hoi4skill.division_template_plan.v1") {
         blockers.push("input is not a division-template-plan report".to_string());
     }
-    if !plan.contains("\"ok\": true") {
+    if evidence.ok != Some(true) {
         blockers.push("division template plan is not ok".to_string());
     }
     let name = json_string_field(&plan, "division_name").unwrap_or_default();
@@ -448,12 +450,13 @@ pub(crate) fn cmd_oob_kind_apply(args: &[String]) -> EngineResult<()> {
     if !map.flags.contains("final-check") {
         blockers.push("oob-kind-apply requires --final-check".to_string());
     }
-    if !plan.contains("\"schema\": \"hoi4skill.typed_oob_plan.v1\"")
-        && !plan.contains("\"schema\": \"hoi4skill.oob_kind_classify.v1\"")
+    let evidence = report_status(&plan);
+    if evidence.schema.as_deref() != Some("hoi4skill.typed_oob_plan.v1")
+        && evidence.schema.as_deref() != Some("hoi4skill.oob_kind_classify.v1")
     {
         blockers.push("input is not an OOB kind or typed OOB plan report".to_string());
     }
-    if !plan.contains("\"ok\": true") {
+    if evidence.ok != Some(true) {
         blockers.push("input OOB plan is not ok".to_string());
     }
     let mut changed_files = Vec::new();
@@ -622,15 +625,16 @@ pub(crate) fn cmd_parent_compat_release_gate(args: &[String]) -> EngineResult<()
     let mut reports = Vec::new();
     for input in &inputs {
         let text = try_read_utf8_lossy(input)?;
-        let schema_ok = text.contains("\"schema\": \"hoi4skill.parent_oob_compat_smoke.v1\"")
-            || text.contains("\"schema\": \"hoi4skill.parent_history_compat_smoke.v1\"");
+        let evidence = report_status(&text);
+        let schema_ok = evidence.schema.as_deref() == Some("hoi4skill.parent_oob_compat_smoke.v1")
+            || evidence.schema.as_deref() == Some("hoi4skill.parent_history_compat_smoke.v1");
         if !schema_ok {
             blockers.push(format!(
                 "{} is not a P29 parent compat smoke report",
                 input.display()
             ));
         }
-        if !text.contains("\"ok\": true") {
+        if evidence.ok != Some(true) {
             blockers.push(format!(
                 "{} did not pass parent compat smoke",
                 input.display()

@@ -15,9 +15,7 @@ pub(crate) fn cmd_map_data_audit(args: &[String]) -> EngineResult<()> {
     )?;
     let report = map_data_audit_json(&roots, &layered_scan)?;
     write_or_print(&report, value(&map, "output"))?;
-    if map.flags.contains("require-passed")
-        && (report.contains("\"status\": \"blocked\"") || report.contains("\"blocking_count\": 1"))
-    {
+    if map.flags.contains("require-passed") && report_status(&report).ok == Some(false) {
         return Err(EngineError::Analysis(
             "map-data-audit has blocking items".to_string(),
         ));
@@ -49,7 +47,7 @@ pub(crate) fn cmd_map_intent_plan(args: &[String]) -> EngineResult<()> {
         game_index.as_ref(),
     )?;
     write_or_print(&report, value(&map, "output"))?;
-    if map.flags.contains("require-passed") && report.contains("\"ok\": false") {
+    if map.flags.contains("require-passed") && report_status(&report).ok == Some(false) {
         return Err(EngineError::Analysis(
             "map-intent-plan has unresolved blockers".to_string(),
         ));
@@ -101,7 +99,7 @@ pub(crate) fn cmd_province_query(args: &[String]) -> EngineResult<()> {
         &text,
     )?;
     write_or_print(&report, value(&map, "output"))?;
-    if map.flags.contains("require-passed") && report.contains("\"ok\": false") {
+    if map.flags.contains("require-passed") && report_status(&report).ok == Some(false) {
         return Err(EngineError::Analysis(
             "province-query has unresolved blockers".to_string(),
         ));
@@ -173,10 +171,11 @@ pub(crate) fn cmd_state_transaction_apply(args: &[String]) -> EngineResult<()> {
     let input = normalize_path(&require_value(&map, "input")?)?;
     let plan = try_read_utf8_lossy(&input)?;
     let mut blockers = Vec::new();
-    if !plan.contains("\"schema\": \"hoi4skill.state_transaction_plan.v1\"") {
+    let evidence = report_status(&plan);
+    if evidence.schema.as_deref() != Some("hoi4skill.state_transaction_plan.v1") {
         blockers.push("input is not a state-transaction-plan report".to_string());
     }
-    if !plan.contains("\"ok\": true") {
+    if evidence.ok != Some(true) {
         blockers.push("input plan is not ok".to_string());
     }
     if !map.flags.contains("execute") {
@@ -273,7 +272,7 @@ pub(crate) fn cmd_supply_network_plan(args: &[String]) -> EngineResult<()> {
         &map,
     )?;
     write_or_print(&report, value(&map, "output"))?;
-    if map.flags.contains("require-passed") && report.contains("\"ok\": false") {
+    if map.flags.contains("require-passed") && report_status(&report).ok == Some(false) {
         return Err(EngineError::Analysis(
             "supply-network-plan has unresolved blockers".to_string(),
         ));
@@ -286,10 +285,11 @@ pub(crate) fn cmd_supply_network_apply(args: &[String]) -> EngineResult<()> {
     let input = normalize_path(&require_value(&map, "input")?)?;
     let plan = try_read_utf8_lossy(&input)?;
     let mut blockers = Vec::new();
-    if !plan.contains("\"schema\": \"hoi4skill.supply_network_plan.v1\"") {
+    let evidence = report_status(&plan);
+    if evidence.schema.as_deref() != Some("hoi4skill.supply_network_plan.v1") {
         blockers.push("input is not a supply-network-plan report".to_string());
     }
-    if !plan.contains("\"ok\": true") {
+    if evidence.ok != Some(true) {
         blockers.push("input supply-network-plan is not ok".to_string());
     }
     if !map.flags.contains("execute") {
@@ -382,7 +382,7 @@ pub(crate) fn cmd_strategic_region_plan(args: &[String]) -> EngineResult<()> {
         &map,
     )?;
     write_or_print(&report, value(&map, "output"))?;
-    if map.flags.contains("require-passed") && report.contains("\"ok\": false") {
+    if map.flags.contains("require-passed") && report_status(&report).ok == Some(false) {
         return Err(EngineError::Analysis(
             "strategic-region-plan has unresolved blockers".to_string(),
         ));
@@ -408,7 +408,7 @@ pub(crate) fn cmd_map_topology_plan(args: &[String]) -> EngineResult<()> {
         &map,
     )?;
     write_or_print(&report, value(&map, "output"))?;
-    if map.flags.contains("require-passed") && report.contains("\"ok\": false") {
+    if map.flags.contains("require-passed") && report_status(&report).ok == Some(false) {
         return Err(EngineError::Analysis(
             "map-topology-plan has unresolved blockers".to_string(),
         ));
@@ -421,10 +421,11 @@ pub(crate) fn cmd_map_topology_gate(args: &[String]) -> EngineResult<()> {
     let input = normalize_path(&require_value(&map, "input")?)?;
     let plan = try_read_utf8_lossy(&input)?;
     let mut blockers = Vec::new();
-    if !plan.contains("\"schema\": \"hoi4skill.map_topology_plan.v1\"") {
+    let evidence = report_status(&plan);
+    if evidence.schema.as_deref() != Some("hoi4skill.map_topology_plan.v1") {
         blockers.push("input is not a map-topology-plan report".to_string());
     }
-    if !plan.contains("\"ok\": true") {
+    if evidence.ok != Some(true) {
         blockers.push("map-topology-plan is not ok".to_string());
     }
     if !map.flags.contains("manual-confirmed") {
@@ -473,7 +474,7 @@ pub(crate) fn cmd_map_override_risk_audit(args: &[String]) -> EngineResult<()> {
         value(&map, "plan").map(PathBuf::from).as_deref(),
     )?;
     write_or_print(&report, value(&map, "output"))?;
-    if map.flags.contains("require-passed") && report.contains("\"ok\": false") {
+    if map.flags.contains("require-passed") && report_status(&report).ok == Some(false) {
         return Err(EngineError::Analysis(
             "map-override-risk-audit has unresolved blockers".to_string(),
         ));
@@ -485,7 +486,7 @@ pub(crate) fn cmd_map_runtime_gate(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let report = map_runtime_gate_json(&map)?;
     write_or_print(&report, value(&map, "output"))?;
-    if map.flags.contains("require-passed") && report.contains("\"ok\": false") {
+    if map.flags.contains("require-passed") && report_status(&report).ok == Some(false) {
         return Err(EngineError::Analysis(
             "map-runtime-gate has unresolved blockers".to_string(),
         ));
@@ -502,7 +503,7 @@ pub(crate) fn cmd_map_release_gate(args: &[String]) -> EngineResult<()> {
         .collect::<Vec<_>>();
     let report = map_release_gate_json(&mod_root, &reports)?;
     write_or_print(&report, value(&map, "output"))?;
-    if map.flags.contains("require-passed") && report.contains("\"ok\": false") {
+    if map.flags.contains("require-passed") && report_status(&report).ok == Some(false) {
         return Err(EngineError::Analysis(
             "map-release-gate has unresolved blockers".to_string(),
         ));
@@ -526,8 +527,9 @@ pub(crate) fn cmd_map_transaction_gate(args: &[String]) -> EngineResult<()> {
     let mut blockers = Vec::new();
     for report in &reports {
         let text = try_read_utf8_lossy(report)?;
-        let schema = json_schema_name(&text).unwrap_or_else(|| "unknown".to_string());
-        let ok = text.contains("\"ok\": true");
+        let evidence = report_status(&text);
+        let schema = evidence.schema.unwrap_or_else(|| "unknown".to_string());
+        let ok = evidence.ok == Some(true);
         if !ok {
             blockers.push(format!("map report `{}` is not ok", report.display()));
         }
@@ -1016,7 +1018,7 @@ fn strategic_region_plan_json(
     blockers.extend(
         operations
             .iter()
-            .filter(|operation| operation.contains("\"ok\": false"))
+            .filter(|operation| report_status(operation).ok == Some(false))
             .map(|operation| {
                 if operation.contains("province_not_indexed") {
                     "strategic region operation references an unindexed province".to_string()

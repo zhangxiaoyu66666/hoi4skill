@@ -89,7 +89,7 @@ pub(crate) fn cmd_country_setup_plan(args: &[String]) -> EngineResult<()> {
 pub(crate) fn cmd_country_setup_apply(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let input = normalize_path(&require_value(&map, "input")?)?;
-    let plan = try_read_utf8_lossy(&input)?;
+    let evidence: CountrySetupInput = report_input::fields(&try_read_utf8_lossy(&input)?);
     let mut blockers = Vec::new();
     if !map.flags.contains("execute") {
         blockers.push("country-setup-apply requires --execute".to_string());
@@ -97,26 +97,25 @@ pub(crate) fn cmd_country_setup_apply(args: &[String]) -> EngineResult<()> {
     if !map.flags.contains("final-check") {
         blockers.push("country-setup-apply requires --final-check".to_string());
     }
-    if !plan.contains("\"schema\": \"hoi4skill.country_setup_plan.v1\"") {
+    if evidence.schema.as_deref() != Some("hoi4skill.country_setup_plan.v1") {
         blockers.push("input is not a country-setup-plan report".to_string());
     }
-    if !plan.contains("\"ok\": true") {
+    if evidence.ok != Some(true) {
         blockers.push("input country setup plan is not ok".to_string());
     }
-    if !plan.contains("\"create_new_tag\": true") {
+    if !evidence.create_new_tag {
         blockers.push(
             "country-setup-apply only writes explicitly authorized new TAG plans".to_string(),
         );
     }
-    if plan.contains("\"reuse_existing\": true") {
+    if evidence.reuse_existing {
         blockers.push("reuse-existing plans must not write common/country_tags, common/countries, or history/countries".to_string());
     }
-    let target_root = json_string_field(&plan, "target_root")
+    let target_root = evidence
+        .target_root
         .map(|path| normalize_path(&path))
         .transpose()?;
-    let tag = json_string_field(&plan, "tag")
-        .unwrap_or_default()
-        .to_ascii_uppercase();
+    let tag = evidence.tag.unwrap_or_default().to_ascii_uppercase();
     if target_root.is_none() {
         blockers.push("input plan is missing target_root".to_string());
     }
@@ -183,4 +182,15 @@ pub(crate) fn cmd_country_setup_apply(args: &[String]) -> EngineResult<()> {
         return Err(EngineError::Analysis(blockers.join("; ")));
     }
     Ok(())
+}
+
+#[derive(Default, serde::Deserialize)]
+#[serde(default)]
+struct CountrySetupInput {
+    schema: Option<String>,
+    ok: Option<bool>,
+    target_root: Option<String>,
+    create_new_tag: bool,
+    reuse_existing: bool,
+    tag: Option<String>,
 }

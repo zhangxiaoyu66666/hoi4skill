@@ -101,10 +101,11 @@ pub(crate) fn cmd_ai_behavior_apply(args: &[String]) -> EngineResult<()> {
     if !map.flags.contains("final-check") {
         blockers.push("ai-behavior-apply requires --final-check".to_string());
     }
-    if !audit.contains("\"schema\": \"hoi4skill.ai_behavior_audit.v1\"") {
+    let evidence = report_status(&audit);
+    if evidence.schema.as_deref() != Some("hoi4skill.ai_behavior_audit.v1") {
         blockers.push("input is not an ai-behavior-audit report".to_string());
     }
-    if !audit.contains("\"ok\": true") {
+    if evidence.ok != Some(true) {
         blockers.push("input AI behavior audit is not ok".to_string());
     }
     let mod_root = json_string_field(&audit, "mod_root")

@@ -90,10 +90,11 @@ pub(crate) fn cmd_hoi4_runtime_session_runner(args: &[String]) -> EngineResult<(
     let input = normalize_path(&require_value(&map, "input")?)?;
     let plan = try_read_utf8_lossy(&input)?;
     let mut blockers = Vec::new();
-    if !plan.contains("\"schema\": \"hoi4skill.hoi4_runtime_session_plan.v1\"") {
+    let evidence = report_status(&plan);
+    if evidence.schema.as_deref() != Some("hoi4skill.hoi4_runtime_session_plan.v1") {
         blockers.push("input is not a hoi4-runtime-session-plan report".to_string());
     }
-    if !plan.contains("\"ok\": true") {
+    if evidence.ok != Some(true) {
         blockers.push("runtime session plan is not ok".to_string());
     }
     if !map.flags.contains("manual-confirmed") {

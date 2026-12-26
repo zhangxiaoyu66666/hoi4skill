@@ -205,10 +205,11 @@ pub(crate) fn cmd_oob_relocation_apply(args: &[String]) -> EngineResult<()> {
     if !map.flags.contains("final-check") {
         blockers.push("oob-relocation-apply requires --final-check".to_string());
     }
-    if !plan.contains("\"schema\": \"hoi4skill.oob_relocation_plan.v1\"") {
+    let evidence = report_status(&plan);
+    if evidence.schema.as_deref() != Some("hoi4skill.oob_relocation_plan.v1") {
         blockers.push("input is not an oob-relocation-plan report".to_string());
     }
-    if !plan.contains("\"ok\": true") {
+    if evidence.ok != Some(true) {
         blockers.push("input plan is not ok; fix blockers before apply".to_string());
     }
     let target_root = json_string_field(&plan, "target_root")

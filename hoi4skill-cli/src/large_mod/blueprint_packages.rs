@@ -681,11 +681,12 @@ pub(crate) fn cmd_author_work_package(args: &[String]) -> EngineResult<()> {
         String::new()
     };
     let repair_bundle = json_string_field(&execution_text, "repair_bundle");
+    let execution_ok = report_status(&execution_text).ok;
     let status = if !execute {
         "planned"
-    } else if execution_text.contains("\"ok\": true") {
+    } else if execution_ok == Some(true) {
         "ok"
-    } else if execution_text.contains("\"ok\": false") {
+    } else if execution_ok == Some(false) {
         "failed_repair_ready"
     } else {
         "unknown"
@@ -1421,9 +1422,10 @@ pub(crate) fn cmd_apply_work_package_repair(args: &[String]) -> EngineResult<()>
         let execution_report_path = output_dir.join("execution_report.json");
         if execution_report_path.is_file() {
             let execution_text = try_read_utf8_lossy(&execution_report_path).unwrap_or_default();
-            if execution_text.contains("\"ok\": true") {
+            let execution_ok = report_status(&execution_text).ok;
+            if execution_ok == Some(true) {
                 execution_status = "ok".to_string();
-            } else if execution_text.contains("\"ok\": false") {
+            } else if execution_ok == Some(false) {
                 execution_status = "failed_repair_ready".to_string();
                 execution_repair_bundle = json_string_field(&execution_text, "repair_bundle");
             } else {
@@ -3930,6 +3932,14 @@ pub(crate) fn cmd_author_intent_workflow(args: &[String]) -> EngineResult<()> {
                 .to_string(),
         ))
     };
+    let repair = author_repair_decision(
+        &map,
+        &changed_files,
+        &evidence_output,
+        &evidence_result,
+        &repair_context_output,
+        &repair_context_markdown,
+    );
     let repair_context_result = run_author_intent_workflow_repair_context_if_needed(
         &map,
         &mod_root,
@@ -3937,8 +3947,7 @@ pub(crate) fn cmd_author_intent_workflow(args: &[String]) -> EngineResult<()> {
         &baseline_output,
         &changed_files,
         request_text_source.as_deref(),
-        &evidence_output,
-        stage_error(&evidence_result).as_deref(),
+        &repair,
         &repair_context_output,
         &repair_context_markdown,
     );
@@ -3948,11 +3957,8 @@ pub(crate) fn cmd_author_intent_workflow(args: &[String]) -> EngineResult<()> {
         &game_root,
         &baseline_output,
         &changed_output,
-        &changed_files,
         request_text_source.as_deref(),
-        &evidence_output,
-        stage_error(&evidence_result).as_deref(),
-        &repair_context_output,
+        &repair,
         &repair_context_markdown,
         &repair_bundle_output,
         &repair_bundle_dir,
@@ -5194,7 +5200,9 @@ pub(crate) fn cmd_large_mod_capability_smoke(args: &[String]) -> EngineResult<()
         && has_plain_text_input
         && six_lane_source_coverage
         && target_requirement_ok
-        && steps.iter().all(|step| step.contains("\"ok\": true"));
+        && steps
+            .iter()
+            .all(|step| report_status(step).ok == Some(true));
     let report = large_mod_capability_smoke_report_json(
         target_mod_root.as_deref(),
         target_mod_exists,
@@ -5580,7 +5588,9 @@ pub(crate) fn cmd_large_mod_user_request_smoke(args: &[String]) -> EngineResult<
         && generated_profile.ready()
         && final_validation_ok
         && text_alignment_ok
-        && steps.iter().all(|step| step.contains("\"ok\": true"));
+        && steps
+            .iter()
+            .all(|step| report_status(step).ok == Some(true));
     let report = large_mod_user_request_smoke_report_json(
         &output_dir,
         &mod_root,

@@ -5,6 +5,12 @@
 
 use crate::*;
 
+pub fn knowledge_evidence_is_stale(text: &str) -> bool {
+    text.contains("parent_hash_changed")
+        || json::has_value(text, "change", "changed")
+        || json::has_value(text, "stale", true)
+}
+
 pub fn stale_knowledge_changed_cache_keys(text: &str) -> Vec<String> {
     #[derive(serde::Deserialize)]
     struct Evidence {

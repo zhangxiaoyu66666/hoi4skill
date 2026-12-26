@@ -8,15 +8,8 @@ pub(crate) fn cmd_stale_plan_gate(args: &[String]) -> EngineResult<()> {
     let knowledge_text = try_read_utf8_lossy(&knowledge)?;
     let changed_files = stale_plan_json_string_array(&plan_text, "changed_files");
     let changed_cache_keys = stale_knowledge_changed_cache_keys(&knowledge_text);
-    let stale_markers = [
-        "\"change\": \"changed\"",
-        "\"stale\": true",
-        "parent_hash_changed",
-        "source_hash_mismatch",
-    ];
-    let stale_detected = stale_markers
-        .iter()
-        .any(|marker| knowledge_text.contains(marker));
+    let stale_detected = knowledge_evidence_is_stale(&knowledge_text)
+        || knowledge_text.contains("source_hash_mismatch");
     let mut blockers = Vec::new();
     if changed_files.is_empty() {
         blockers.push("plan has no changed_files evidence".to_string());

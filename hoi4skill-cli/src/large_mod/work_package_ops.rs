@@ -746,6 +746,60 @@ pub(super) fn append_author_intent_workflow_text_alignment_args(
     }
 }
 
+#[derive(Default)]
+pub(crate) struct AuthorRepair {
+    context: bool,
+    bundle: bool,
+}
+
+pub(crate) fn author_repair_decision(
+    map: &ArgMap,
+    changed_files: &[String],
+    evidence_output: &Path,
+    evidence_result: &EngineResult<()>,
+    context_output: &Path,
+    context_markdown: &Path,
+) -> AuthorRepair {
+    if changed_files.is_empty()
+        || map.flags.contains("no-repair-context")
+        || map.flags.contains("skip-repair-context")
+    {
+        return AuthorRepair::default();
+    }
+
+    let context = evidence_result.is_err()
+        || try_read_utf8_lossy(evidence_output).is_ok_and(|text| !strict_validation_passed(&text));
+    let bundle = !map.flags.contains("no-repair-bundle")
+        && !map.flags.contains("skip-repair-bundle")
+        && (context || context_output.exists() || context_markdown.exists());
+    AuthorRepair { context, bundle }
+}
+
+fn strict_validation_passed(text: &str) -> bool {
+    #[derive(Default, serde::Deserialize)]
+    struct Evidence {
+        steps: Vec<Step>,
+    }
+
+    #[derive(serde::Deserialize)]
+    struct Step {
+        id: String,
+        ok: bool,
+    }
+
+    let evidence: Evidence = report_input::fields(text);
+    let mut found = false;
+    for step in evidence.steps {
+        if step.id == "strict_validation" {
+            if !step.ok {
+                return false;
+            }
+            found = true;
+        }
+    }
+    found
+}
+
 pub(crate) fn run_author_intent_workflow_repair_context_if_needed(
     map: &ArgMap,
     mod_root: &Path,
@@ -753,26 +807,11 @@ pub(crate) fn run_author_intent_workflow_repair_context_if_needed(
     baseline_output: &Path,
     changed_files: &[String],
     request_text_source: Option<&Path>,
-    evidence_output: &Path,
-    evidence_error: Option<&str>,
+    repair: &AuthorRepair,
     repair_context_output: &Path,
     repair_context_markdown: &Path,
 ) -> EngineResult<()> {
-    if map.flags.contains("no-repair-context") || map.flags.contains("skip-repair-context") {
-        return Ok(());
-    }
-    if changed_files.is_empty() {
-        return Ok(());
-    }
-    let needs_repair_context = evidence_error.is_some()
-        || try_read_utf8_lossy(evidence_output)
-            .ok()
-            .as_deref()
-            .is_some_and(|text| {
-                text.contains("\"id\": \"strict_validation\", \"ok\": false")
-                    || !text.contains("\"id\": \"strict_validation\", \"ok\": true")
-            });
-    if !needs_repair_context {
+    if !repair.context {
         return Ok(());
     }
     let mut repair_args = vec![
@@ -799,36 +838,13 @@ pub(crate) fn run_author_intent_workflow_repair_bundle_if_needed(
     game_root: &Path,
     baseline_output: &Path,
     changed_output: &Path,
-    changed_files: &[String],
     request_text_source: Option<&Path>,
-    evidence_output: &Path,
-    evidence_error: Option<&str>,
-    repair_context_output: &Path,
+    repair: &AuthorRepair,
     repair_context_markdown: &Path,
     repair_bundle_output: &Path,
     repair_bundle_dir: &Path,
 ) -> EngineResult<()> {
-    if map.flags.contains("no-repair-bundle")
-        || map.flags.contains("skip-repair-bundle")
-        || map.flags.contains("no-repair-context")
-        || map.flags.contains("skip-repair-context")
-    {
-        return Ok(());
-    }
-    if changed_files.is_empty() {
-        return Ok(());
-    }
-    let needs_repair_bundle = evidence_error.is_some()
-        || repair_context_output.exists()
-        || repair_context_markdown.exists()
-        || try_read_utf8_lossy(evidence_output)
-            .ok()
-            .as_deref()
-            .is_some_and(|text| {
-                text.contains("\"id\": \"strict_validation\", \"ok\": false")
-                    || !text.contains("\"id\": \"strict_validation\", \"ok\": true")
-            });
-    if !needs_repair_bundle {
+    if !repair.bundle {
         return Ok(());
     }
     let mut bundle_args = vec![
@@ -1322,4 +1338,26 @@ pub(crate) fn cmd_lane_isolation_audit(args: &[String]) -> EngineResult<()> {
         ));
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn strict_validation_requires_a_passing_step_and_no_failed_attempts() {
+        let mut report = json!({
+            "steps": [{"id": "other", "ok": true}],
+            "unrelated": {"id": "strict_validation", "ok": true}
+        });
+        assert!(!strict_validation_passed(&report.to_string()));
+        report["steps"][0] = json!({"ok": true, "id": "strict_validation"});
+        assert!(strict_validation_passed(&report.to_string()));
+        report["steps"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!({"ok": false, "id": "strict_validation"}));
+        assert!(!strict_validation_passed(&report.to_string()));
+    }
 }

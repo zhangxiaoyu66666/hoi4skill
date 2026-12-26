@@ -149,12 +149,7 @@ pub(crate) fn cmd_stale_template_audit(args: &[String]) -> EngineResult<()> {
     let map = parse_args(args);
     let knowledge = normalize_path(&require_value(&map, "knowledge")?)?;
     let text = try_read_utf8_lossy(&knowledge)?;
-    let stale_markers = [
-        "\"change\": \"changed\"",
-        "\"stale\": true",
-        "parent_hash_changed",
-    ];
-    let stale = stale_markers.iter().any(|marker| text.contains(marker));
+    let stale = knowledge_evidence_is_stale(&text);
     let json = json::report_json(&reports::StaleTemplateAudit {
         schema: "hoi4skill.stale_template_audit.v1",
         ok: !stale,

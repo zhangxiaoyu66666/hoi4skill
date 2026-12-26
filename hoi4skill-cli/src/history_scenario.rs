@@ -184,10 +184,11 @@ pub(crate) fn cmd_history_scenario_apply(args: &[String]) -> EngineResult<()> {
     if !map.flags.contains("final-check") {
         blockers.push("history-scenario-apply requires --final-check".to_string());
     }
-    if !plan.contains("\"schema\": \"hoi4skill.history_scenario_plan.v1\"") {
+    let evidence = report_status(&plan);
+    if evidence.schema.as_deref() != Some("hoi4skill.history_scenario_plan.v1") {
         blockers.push("input is not a history-scenario-plan report".to_string());
     }
-    if !plan.contains("\"ok\": true") {
+    if evidence.ok != Some(true) {
         blockers.push("input plan is not ok; fix blockers before apply".to_string());
     }
 
@@ -216,7 +217,7 @@ pub(crate) fn cmd_history_scenario_apply(args: &[String]) -> EngineResult<()> {
     if oob_id.is_none() {
         blockers.push("input plan is missing verified OOB id".to_string());
     }
-    if enemy_tag.is_some() && !plan.contains("\"war_template\": \"") {
+    if enemy_tag.is_some() && json_string_field(&plan, "war_template").is_none() {
         blockers.push("input plan is missing observed war template".to_string());
     }
 
@@ -426,16 +427,10 @@ pub(crate) fn cmd_history_transaction_audit(args: &[String]) -> EngineResult<()>
     let input = normalize_path(&require_value(&map, "input")?)?;
     let plan = try_read_utf8_lossy(&input)?;
     let mut blockers = Vec::new();
-    if !plan.contains("\"schema\": \"hoi4skill.history_transaction_plan.v1\"") {
-        blockers.push("input is not a history-transaction-plan report".to_string());
-    }
-    if !plan.contains("\"ok\": true") {
-        blockers.push("history transaction plan is not ok".to_string());
-    }
+    let transaction =
+        TransactionEvidence::check(&plan, &mut blockers, "history transaction plan is not ok");
     for component in ["country_history", "state_history", "oob", "diplomacy"] {
-        if !plan.contains(&format!(
-            "\"component\": \"{component}\", \"status\": \"ready\""
-        )) {
+        if !transaction.ready(component) {
             blockers.push(format!(
                 "history transaction component `{component}` is not ready"
             ));
@@ -472,22 +467,14 @@ pub(crate) fn cmd_history_startdate_gate(args: &[String]) -> EngineResult<()> {
         .map(|path| try_read_utf8_lossy(&path).map(|text| (path, text)))
         .transpose()?;
     let mut blockers = Vec::new();
-    if !plan.contains("\"schema\": \"hoi4skill.history_transaction_plan.v1\"") {
-        blockers.push("input is not a history-transaction-plan report".to_string());
-    }
-    if !plan.contains("\"ok\": true") {
-        blockers.push("history transaction plan is not ok".to_string());
-    }
+    let transaction =
+        TransactionEvidence::check(&plan, &mut blockers, "history transaction plan is not ok");
     for component in ["country_history", "state_history", "oob"] {
-        if !plan.contains(&format!(
-            "\"component\": \"{component}\", \"status\": \"ready\""
-        )) {
+        if !transaction.ready(component) {
             blockers.push(format!("start-date component `{component}` is not ready"));
         }
     }
-    if json_string_field(&plan, "enemy_tag").is_some()
-        && !plan.contains("\"component\": \"diplomacy\", \"status\": \"ready\"")
-    {
+    if transaction.enemy_tag.is_some() && !transaction.ready("diplomacy") {
         blockers.push("diplomacy component is not ready for start-war request".to_string());
     }
     let planned_files = json_string_array_field(&plan, "planned_files");
@@ -506,13 +493,15 @@ pub(crate) fn cmd_history_startdate_gate(args: &[String]) -> EngineResult<()> {
         blockers.push("history transaction has no verified leader id".to_string());
     }
     if let Some((taxonomy_path, taxonomy)) = &taxonomy_text {
-        if !taxonomy.contains("\"schema\": \"hoi4skill.unit_taxonomy.v1\"") {
+        if json_schema_name(taxonomy).as_deref() != Some("hoi4skill.unit_taxonomy.v1") {
             blockers.push(format!(
                 "taxonomy `{}` is not a unit-taxonomy report",
                 taxonomy_path.display()
             ));
         }
-        if taxonomy.contains("\"class\": \"special_or_unknown\"")
+        if json_string_values_for_field(taxonomy, "class")
+            .iter()
+            .any(|class| class == "special_or_unknown")
             && !map.flags.contains("allow-unknown-units")
         {
             blockers.push("unit taxonomy contains special_or_unknown entries; confirm unit classes before OOB apply".to_string());
@@ -567,24 +556,16 @@ pub(crate) fn cmd_startdate_closure_plan(args: &[String]) -> EngineResult<()> {
 
     let mut blockers = Vec::new();
     let mut warnings = Vec::new();
-    if !plan.contains("\"schema\": \"hoi4skill.history_transaction_plan.v1\"") {
-        blockers.push("input is not a history-transaction-plan report".to_string());
-    }
-    if !plan.contains("\"ok\": true") {
-        blockers.push("history transaction plan is not ok".to_string());
-    }
+    let transaction =
+        TransactionEvidence::check(&plan, &mut blockers, "history transaction plan is not ok");
     for component in ["country_history", "state_history", "oob"] {
-        if !plan.contains(&format!(
-            "\"component\": \"{component}\", \"status\": \"ready\""
-        )) {
+        if !transaction.ready(component) {
             blockers.push(format!(
                 "start-date core component `{component}` is not ready"
             ));
         }
     }
-    if json_string_field(&plan, "enemy_tag").is_some()
-        && !plan.contains("\"component\": \"diplomacy\", \"status\": \"ready\"")
-    {
+    if transaction.enemy_tag.is_some() && !transaction.ready("diplomacy") {
         blockers.push("diplomacy start-war component is not ready".to_string());
     }
     if json_string_array_field(&plan, "technologies").is_empty() {
@@ -608,7 +589,7 @@ pub(crate) fn cmd_startdate_closure_plan(args: &[String]) -> EngineResult<()> {
         .any(|(_, text)| text.contains("bookmark") || text.contains("common/bookmarks"));
     let has_stockpile = report_texts.iter().any(|(_, text)| {
         text.contains("stockpile")
-            || text.contains("\"schema\": \"hoi4skill.technology_equipment_plan.v1\"")
+            || json_schema_name(text).as_deref() == Some("hoi4skill.technology_equipment_plan.v1")
             || text.contains("\"equipment\"")
     });
 
@@ -668,14 +649,10 @@ pub(crate) fn cmd_history_transaction_apply(args: &[String]) -> EngineResult<()>
     if !map.flags.contains("final-check") {
         blockers.push("history-transaction-apply requires --final-check".to_string());
     }
-    if !plan.contains("\"schema\": \"hoi4skill.history_transaction_plan.v1\"") {
-        blockers.push("input is not a history-transaction-plan report".to_string());
-    }
-    if !plan.contains("\"ok\": true") {
-        blockers.push("input transaction plan is not ok".to_string());
-    }
+    let transaction =
+        TransactionEvidence::check(&plan, &mut blockers, "input transaction plan is not ok");
     let tag = json_string_field(&plan, "tag").unwrap_or_default();
-    let enemy_tag = json_string_field(&plan, "enemy_tag");
+    let enemy_tag = transaction.enemy_tag;
     let tech_year = history_scenario_json_i64_field(&plan, "technology_year").unwrap_or(1936);
     let state_id = history_scenario_json_i64_field(&plan, "id");
     let technologies = json_string_array_field(&plan, "technologies");
@@ -753,4 +730,38 @@ pub(crate) fn cmd_history_transaction_apply(args: &[String]) -> EngineResult<()>
         return Err(EngineError::Analysis(blockers.join("; ")));
     }
     Ok(())
+}
+
+#[derive(Default, serde::Deserialize)]
+#[serde(default)]
+struct TransactionEvidence {
+    schema: Option<String>,
+    ok: Option<bool>,
+    enemy_tag: Option<String>,
+    components: Vec<ComponentEvidence>,
+}
+
+#[derive(serde::Deserialize)]
+struct ComponentEvidence {
+    component: String,
+    status: String,
+}
+
+impl TransactionEvidence {
+    fn check(plan: &str, blockers: &mut Vec<String>, failure: &str) -> Self {
+        let evidence: Self = report_input::fields(plan);
+        if evidence.schema.as_deref() != Some("hoi4skill.history_transaction_plan.v1") {
+            blockers.push("input is not a history-transaction-plan report".to_string());
+        }
+        if evidence.ok != Some(true) {
+            blockers.push(failure.to_string());
+        }
+        evidence
+    }
+
+    fn ready(&self, name: &str) -> bool {
+        self.components
+            .iter()
+            .any(|row| row.component == name && row.status == "ready")
+    }
 }
