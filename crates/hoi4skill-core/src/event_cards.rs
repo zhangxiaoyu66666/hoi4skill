@@ -1,5 +1,6 @@
 //! Event-card parsing, namespace numbering, file writes, and localisation insertion.
 
+use crate::patch::Draft;
 use crate::*;
 use std::collections::VecDeque;
 
@@ -327,6 +328,34 @@ pub fn apply_event_cards_to_mod_with_index(
     prefix: &str,
     game_index: Option<&GameIndex>,
 ) -> Result<Vec<PathBuf>, String> {
+    let mut draft = Draft::disk(mod_root);
+    plan_event_cards_in(&mut draft, mod_root, cards, tag, prefix, game_index)?;
+    draft.commit()
+}
+
+pub fn plan_event_cards(
+    source: &dyn SourceOverlay,
+    cards: &[Card],
+    tag: &str,
+    prefix: &str,
+    game_index: Option<&GameIndex>,
+    cancel: &dyn CancelProbe,
+) -> EngineResult<PatchSet> {
+    let mut draft = Draft::memory(source, cancel)?;
+    let result = plan_event_cards_in(&mut draft, Path::new(""), cards, tag, prefix, game_index);
+    cancel.check()?;
+    result?;
+    draft.finish()
+}
+
+fn plan_event_cards_in(
+    draft: &mut Draft<'_>,
+    mod_root: &Path,
+    cards: &[Card],
+    tag: &str,
+    prefix: &str,
+    game_index: Option<&GameIndex>,
+) -> Result<Vec<PathBuf>, String> {
     let source_label_errors = duplicate_event_source_label_errors(cards);
     if !source_label_errors.is_empty() {
         return Err(format!(
@@ -334,15 +363,15 @@ pub fn apply_event_cards_to_mod_with_index(
             source_label_errors.join("\n")
         ));
     }
-    let namespace_targets = scan_event_namespace_targets(mod_root)?;
-    let existing_fingerprint_ids = scan_existing_event_card_ids(mod_root)?;
-    let existing_source_ids = scan_existing_event_card_source_ids(mod_root)?;
-    let existing_event_id_types = scan_existing_event_id_types(mod_root)?;
+    let namespace_targets = scan_event_namespace_targets_in(draft, mod_root)?;
+    let existing_fingerprint_ids = scan_existing_event_card_ids_in(draft, mod_root)?;
+    let existing_source_ids = scan_existing_event_card_source_ids_in(draft, mod_root)?;
+    let existing_event_id_types = scan_existing_event_id_types_in(draft, mod_root)?;
     let existing_fingerprints = existing_fingerprint_ids
         .keys()
         .cloned()
         .collect::<BTreeSet<_>>();
-    let picture_catalog = collect_event_picture_catalog(mod_root, game_index)?;
+    let picture_catalog = collect_event_picture_catalog_in(draft, mod_root, game_index)?;
     let planned_ids = plan_event_card_ids(
         cards,
         prefix,
@@ -394,14 +423,15 @@ pub fn apply_event_cards_to_mod_with_index(
     let mut changed = Vec::new();
     for (path, append) in event_files {
         if !append.blocks.is_empty()
-            && append_event_blocks(&path, &append.namespaces, &append.blocks)?
+            && append_event_blocks_in(draft, &path, &append.namespaces, &append.blocks)?
         {
             changed.push(path);
         }
     }
     if !loc_entries.is_empty() {
-        let path = resolve_safe_localisation_path(mod_root, tag, Some(prefix), game_index);
-        if upsert_event_localisation_entries(&path, &loc_entries)? {
+        let path =
+            resolve_safe_localisation_path_in(draft, mod_root, tag, Some(prefix), game_index);
+        if merge_localisation_entries(draft, &path, &loc_entries, true)? {
             changed.push(path);
         }
     }
@@ -409,18 +439,19 @@ pub fn apply_event_cards_to_mod_with_index(
     Ok(changed)
 }
 
-pub fn collect_event_picture_catalog(
+pub(crate) fn collect_event_picture_catalog_in(
+    draft: &mut Draft<'_>,
     mod_root: &Path,
     game_index: Option<&GameIndex>,
 ) -> Result<BTreeSet<String>, String> {
     let mut pictures = BTreeSet::new();
     let interface_root = mod_root.join("interface");
-    if interface_root.exists() {
-        for file in collect_files(&interface_root)? {
+    if draft.exists(&interface_root) {
+        for file in draft.list(&interface_root)? {
             if file.extension().and_then(OsStr::to_str).unwrap_or("") != "gfx" {
                 continue;
             }
-            collect_event_pictures(&read_utf8_lossy(&file)?, &mut pictures);
+            collect_event_pictures(&draft.text(&file)?, &mut pictures);
         }
     }
     if let Some(index) = game_index {
@@ -503,16 +534,24 @@ pub struct EventBlockWrite {
 pub fn scan_event_namespace_targets(
     mod_root: &Path,
 ) -> Result<BTreeMap<String, EventNamespaceTarget>, String> {
+    let mut draft = Draft::disk(mod_root);
+    scan_event_namespace_targets_in(&mut draft, mod_root)
+}
+
+pub(crate) fn scan_event_namespace_targets_in(
+    draft: &mut Draft<'_>,
+    mod_root: &Path,
+) -> Result<BTreeMap<String, EventNamespaceTarget>, String> {
     let mut targets = BTreeMap::new();
     let events_root = mod_root.join("events");
-    if !events_root.exists() {
+    if !draft.exists(&events_root) {
         return Ok(targets);
     }
-    for file in collect_files(&events_root)? {
+    for file in draft.list(&events_root)? {
         if file.extension().and_then(OsStr::to_str).unwrap_or("") != "txt" {
             continue;
         }
-        let text = read_utf8_lossy(&file)?;
+        let text = draft.text(&file)?;
         for line in text.lines() {
             if let Some(namespace) = assignment_value(line.trim(), "add_namespace") {
                 targets
@@ -550,16 +589,24 @@ pub fn scan_event_namespace_targets(
 }
 
 pub fn scan_existing_event_card_ids(mod_root: &Path) -> Result<BTreeMap<String, String>, String> {
+    let mut draft = Draft::disk(mod_root);
+    scan_existing_event_card_ids_in(&mut draft, mod_root)
+}
+
+pub(crate) fn scan_existing_event_card_ids_in(
+    draft: &mut Draft<'_>,
+    mod_root: &Path,
+) -> Result<BTreeMap<String, String>, String> {
     let mut ids = BTreeMap::new();
     let events_root = mod_root.join("events");
-    if !events_root.exists() {
+    if !draft.exists(&events_root) {
         return Ok(ids);
     }
-    for file in collect_files(&events_root)? {
+    for file in draft.list(&events_root)? {
         if file.extension().and_then(OsStr::to_str).unwrap_or("") != "txt" {
             continue;
         }
-        let text = read_utf8_lossy(&file)?;
+        let text = draft.text(&file)?;
         let mut pending_fingerprint: Option<String> = None;
         for line in text.lines() {
             let trimmed = line.trim();
@@ -583,16 +630,24 @@ pub fn scan_existing_event_card_ids(mod_root: &Path) -> Result<BTreeMap<String, 
 pub fn scan_existing_event_card_source_ids(
     mod_root: &Path,
 ) -> Result<BTreeMap<String, String>, String> {
+    let mut draft = Draft::disk(mod_root);
+    scan_existing_event_card_source_ids_in(&mut draft, mod_root)
+}
+
+pub(crate) fn scan_existing_event_card_source_ids_in(
+    draft: &mut Draft<'_>,
+    mod_root: &Path,
+) -> Result<BTreeMap<String, String>, String> {
     let mut ids = BTreeMap::new();
     let events_root = mod_root.join("events");
-    if !events_root.exists() {
+    if !draft.exists(&events_root) {
         return Ok(ids);
     }
-    for file in collect_files(&events_root)? {
+    for file in draft.list(&events_root)? {
         if file.extension().and_then(OsStr::to_str).unwrap_or("") != "txt" {
             continue;
         }
-        let text = read_utf8_lossy(&file)?;
+        let text = draft.text(&file)?;
         let mut pending_source: Option<String> = None;
         for line in text.lines() {
             let trimmed = line.trim();
@@ -614,16 +669,24 @@ pub fn scan_existing_event_card_source_ids(
 }
 
 pub fn scan_existing_event_id_types(mod_root: &Path) -> Result<BTreeMap<String, String>, String> {
+    let mut draft = Draft::disk(mod_root);
+    scan_existing_event_id_types_in(&mut draft, mod_root)
+}
+
+pub(crate) fn scan_existing_event_id_types_in(
+    draft: &mut Draft<'_>,
+    mod_root: &Path,
+) -> Result<BTreeMap<String, String>, String> {
     let mut ids = BTreeMap::new();
     let events_root = mod_root.join("events");
-    if !events_root.exists() {
+    if !draft.exists(&events_root) {
         return Ok(ids);
     }
-    for file in collect_files(&events_root)? {
+    for file in draft.list(&events_root)? {
         if file.extension().and_then(OsStr::to_str).unwrap_or("") != "txt" {
             continue;
         }
-        let text = read_utf8_lossy(&file)?;
+        let text = draft.text(&file)?;
         for kind in ["country_event", "news_event", "state_event"] {
             for block in blocks_named(&text, kind) {
                 if let Some(id) = block_assignment(&block, "id") {
@@ -2786,16 +2849,14 @@ pub fn event_description_text(card: &Card) -> Option<String> {
         .find_map(|key| card.fields.get(*key).cloned())
 }
 
-pub fn append_event_blocks(
+pub(crate) fn append_event_blocks_in(
+    draft: &mut Draft<'_>,
     path: &Path,
     namespaces: &BTreeSet<String>,
     blocks: &[EventBlockWrite],
 ) -> Result<bool, String> {
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent).map_err(|e| format!("create {}: {e}", parent.display()))?;
-    }
-    let mut text = if path.exists() {
-        read_utf8_lossy(path)?
+    let mut text = if draft.exists(path) {
+        draft.text(path)?
     } else {
         "# Generated events by hoi4skill\n".to_string()
     };
@@ -2830,8 +2891,8 @@ pub fn append_event_blocks(
         text.push_str(&block.block);
         changed = true;
     }
-    if changed || !path.exists() {
-        fs::write(path, text).map_err(|e| format!("write {}: {e}", path.display()))?;
+    if changed || !draft.exists(path) {
+        draft.write(path, text)?;
         Ok(true)
     } else {
         Ok(false)
@@ -2953,53 +3014,6 @@ pub fn event_id_exists_in_text(text: &str, event_id: &str) -> bool {
     event_blocks(text)
         .into_iter()
         .any(|block| block_assignment(&block, "id").as_deref() == Some(event_id))
-}
-
-pub fn upsert_event_localisation_entries(
-    path: &Path,
-    entries: &BTreeMap<String, String>,
-) -> Result<bool, String> {
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent).map_err(|e| format!("create {}: {e}", parent.display()))?;
-    }
-    let header = localisation_language_header_for_path(path);
-    let mut text = if path.exists() {
-        let bytes = fs::read(path).map_err(|e| format!("read {}: {e}", path.display()))?;
-        String::from_utf8_lossy(&bytes)
-            .trim_start_matches('\u{feff}')
-            .to_string()
-    } else {
-        format!("{header}\n")
-    };
-    if !text
-        .lines()
-        .any(|line| line.trim_start_matches('\u{feff}').trim() == header)
-    {
-        text = format!("{header}\n{text}");
-    }
-
-    let mut changed = false;
-    for (key, value) in entries {
-        let line = format!("  {key}:0 \"{}\"\n", localisation_value(value));
-        if let Some(replaced) = replace_event_localisation_line(&mut text, key, &line) {
-            if replaced {
-                changed = true;
-            }
-            continue;
-        }
-        if !text.ends_with('\n') {
-            text.push('\n');
-        }
-        text.push_str(&line);
-        changed = true;
-    }
-    if changed || !path.exists() {
-        fs::write(path, format!("\u{feff}{text}"))
-            .map_err(|e| format!("write {}: {e}", path.display()))?;
-        Ok(true)
-    } else {
-        Ok(false)
-    }
 }
 
 pub fn replace_event_localisation_line(text: &mut String, key: &str, line: &str) -> Option<bool> {

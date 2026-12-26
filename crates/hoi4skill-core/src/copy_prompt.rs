@@ -1,5 +1,6 @@
 //! Prompt builders that learn focus and national-spirit copywriting style from local mods.
 
+use crate::patch::Draft;
 use crate::*;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -323,12 +324,20 @@ pub fn is_national_spirit_category(category: &str) -> bool {
 }
 
 pub fn collect_focus_localisation_map(root: &Path) -> Result<BTreeMap<String, String>, String> {
+    let mut draft = Draft::disk(root);
+    collect_focus_localisation_map_in(&mut draft, root)
+}
+
+pub(crate) fn collect_focus_localisation_map_in(
+    draft: &mut Draft<'_>,
+    root: &Path,
+) -> Result<BTreeMap<String, String>, String> {
     let mut map = BTreeMap::new();
     let loc_root = root.join("localisation");
-    if !loc_root.exists() {
+    if !draft.exists(&loc_root) {
         return Ok(map);
     }
-    for file in collect_files(&loc_root)? {
+    for file in draft.list(&loc_root)? {
         let norm = slash_path(&file);
         let ext = file
             .extension()
@@ -338,7 +347,7 @@ pub fn collect_focus_localisation_map(root: &Path) -> Result<BTreeMap<String, St
         if !matches!(ext.as_str(), "yml" | "yaml") || !norm.ends_with("simp_chinese.yml") {
             continue;
         }
-        let text = read_utf8_lossy(&file)?;
+        let text = draft.text(&file)?;
         collect_localisation_map(&text, &mut map);
     }
     Ok(map)

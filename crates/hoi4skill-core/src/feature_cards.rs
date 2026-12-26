@@ -1,5 +1,6 @@
 //! Decision, idea, technology, GUI, and scripted-helper card parsing and application.
 
+use crate::patch::Draft;
 use crate::*;
 
 pub struct FeatureCardsReport {
@@ -387,9 +388,37 @@ pub fn apply_feature_cards_to_mod_with_index(
     prefix: &str,
     game_index: Option<&GameIndex>,
 ) -> Result<Vec<PathBuf>, String> {
-    let decision_targets = scan_decision_category_targets(mod_root)?;
-    let idea_targets = scan_idea_file_targets(mod_root)?;
-    let icon_catalog = collect_feature_icon_catalog(mod_root, game_index)?;
+    let mut draft = Draft::disk(mod_root);
+    plan_feature_cards_in(&mut draft, mod_root, cards, tag, prefix, game_index)?;
+    draft.commit()
+}
+
+pub fn plan_feature_cards(
+    source: &dyn SourceOverlay,
+    cards: &[Card],
+    tag: &str,
+    prefix: &str,
+    game_index: Option<&GameIndex>,
+    cancel: &dyn CancelProbe,
+) -> EngineResult<PatchSet> {
+    let mut draft = Draft::memory(source, cancel)?;
+    let result = plan_feature_cards_in(&mut draft, Path::new(""), cards, tag, prefix, game_index);
+    cancel.check()?;
+    result?;
+    draft.finish()
+}
+
+fn plan_feature_cards_in(
+    draft: &mut Draft<'_>,
+    mod_root: &Path,
+    cards: &[Card],
+    tag: &str,
+    prefix: &str,
+    game_index: Option<&GameIndex>,
+) -> Result<Vec<PathBuf>, String> {
+    let decision_targets = scan_decision_category_targets_in(draft, mod_root)?;
+    let idea_targets = scan_idea_file_targets_in(draft, mod_root)?;
+    let icon_catalog = collect_feature_icon_catalog_in(draft, mod_root, game_index)?;
     let mut categories: BTreeMap<String, GeneratedDecisionCategory> = BTreeMap::new();
     let mut decision_blocks: Vec<(String, String)> = Vec::new();
     let mut existing_decision_appends: BTreeMap<PathBuf, BTreeMap<String, Vec<(String, String)>>> =
@@ -577,12 +606,12 @@ pub fn apply_feature_cards_to_mod_with_index(
 
     let mut changed = Vec::new();
     for (path, appends) in existing_decision_appends {
-        if append_decisions_to_existing_categories(&path, &appends)? {
+        if append_decisions_to_existing_categories_in(draft, &path, &appends)? {
             changed.push(path);
         }
     }
     for (path, appends) in existing_idea_appends {
-        if append_ideas_to_existing_country_wrapper(&path, &appends)? {
+        if append_ideas_to_existing_country_wrapper_in(draft, &path, &appends)? {
             changed.push(path);
         }
     }
@@ -606,7 +635,8 @@ pub fn apply_feature_cards_to_mod_with_index(
             .join("decisions")
             .join("categories")
             .join(format!("{prefix}_categories.txt"));
-        if append_unique_blocks(
+        if append_unique_blocks_in(
+            draft,
             &path,
             "# Generated decision categories by hoi4skill\n",
             &blocks,
@@ -619,7 +649,8 @@ pub fn apply_feature_cards_to_mod_with_index(
             .join("common")
             .join("decisions")
             .join(format!("{prefix}_decisions.txt"));
-        if append_unique_blocks(
+        if append_unique_blocks_in(
+            draft,
             &path,
             "# Generated decisions by hoi4skill\n",
             &decision_blocks,
@@ -632,7 +663,12 @@ pub fn apply_feature_cards_to_mod_with_index(
             .join("common")
             .join("ideas")
             .join(format!("{prefix}_ideas.txt"));
-        if append_unique_blocks(&path, "# Generated ideas by hoi4skill\n", &idea_blocks)? {
+        if append_unique_blocks_in(
+            draft,
+            &path,
+            "# Generated ideas by hoi4skill\n",
+            &idea_blocks,
+        )? {
             changed.push(path);
         }
     }
@@ -641,7 +677,8 @@ pub fn apply_feature_cards_to_mod_with_index(
             .join("common")
             .join("technologies")
             .join(format!("{prefix}_technologies.txt"));
-        if append_blocks_to_named_wrapper(
+        if append_blocks_to_named_wrapper_in(
+            draft,
             &path,
             "technologies",
             "# Generated technologies by hoi4skill\n",
@@ -655,7 +692,8 @@ pub fn apply_feature_cards_to_mod_with_index(
             .join("common")
             .join("scripted_guis")
             .join(format!("{prefix}_scripted_guis.txt"));
-        if append_blocks_to_named_wrapper(
+        if append_blocks_to_named_wrapper_in(
+            draft,
             &path,
             "scripted_gui",
             "# Generated scripted GUI hooks by hoi4skill\n",
@@ -666,7 +704,8 @@ pub fn apply_feature_cards_to_mod_with_index(
     }
     if !interface_gui_blocks.is_empty() {
         let path = mod_root.join("interface").join(format!("{prefix}.gui"));
-        if append_blocks_to_named_wrapper(
+        if append_blocks_to_named_wrapper_in(
+            draft,
             &path,
             "guiTypes",
             "# Generated GUI windows by hoi4skill\n",
@@ -680,7 +719,8 @@ pub fn apply_feature_cards_to_mod_with_index(
             .join("common")
             .join("scripted_effects")
             .join(format!("{prefix}_scripted_effects.txt"));
-        if append_unique_blocks(
+        if append_unique_blocks_in(
+            draft,
             &path,
             "# Generated scripted effects by hoi4skill\n",
             &scripted_effect_blocks,
@@ -693,7 +733,8 @@ pub fn apply_feature_cards_to_mod_with_index(
             .join("common")
             .join("scripted_triggers")
             .join(format!("{prefix}_scripted_triggers.txt"));
-        if append_unique_blocks(
+        if append_unique_blocks_in(
+            draft,
             &path,
             "# Generated scripted triggers by hoi4skill\n",
             &scripted_trigger_blocks,
@@ -706,7 +747,8 @@ pub fn apply_feature_cards_to_mod_with_index(
             .join("common")
             .join("scripted_effects")
             .join(format!("{prefix}_state_effects.txt"));
-        if append_unique_blocks(
+        if append_unique_blocks_in(
+            draft,
             &path,
             "# Generated state-scoped effects by hoi4skill\n",
             &state_effect_blocks,
@@ -715,8 +757,9 @@ pub fn apply_feature_cards_to_mod_with_index(
         }
     }
     if !loc_entries.is_empty() {
-        let path = resolve_safe_localisation_path(mod_root, tag, Some(prefix), game_index);
-        if append_localisation_entries(&path, &loc_entries)? {
+        let path =
+            resolve_safe_localisation_path_in(draft, mod_root, tag, Some(prefix), game_index);
+        if append_localisation_entries_in(draft, &path, &loc_entries)? {
             changed.push(path);
         }
     }
@@ -813,20 +856,23 @@ pub struct DecisionCategoryDefinition {
     pub scripted_gui: bool,
 }
 
-pub fn scan_decision_category_targets(root: &Path) -> Result<Vec<DecisionCategoryTarget>, String> {
-    let localisation = collect_focus_localisation_map(root)?;
-    let definitions = scan_decision_category_definitions(root, &localisation)?;
+pub(crate) fn scan_decision_category_targets_in(
+    draft: &mut Draft<'_>,
+    root: &Path,
+) -> Result<Vec<DecisionCategoryTarget>, String> {
+    let localisation = collect_focus_localisation_map_in(draft, root)?;
+    let definitions = scan_decision_category_definitions_in(draft, root, &localisation)?;
     let mut targets = Vec::new();
     let decisions_root = root.join("common").join("decisions");
-    if !decisions_root.exists() {
+    if !draft.exists(&decisions_root) {
         return Ok(targets);
     }
-    for file in collect_files(&decisions_root)? {
+    for file in draft.list(&decisions_root)? {
         let norm = slash_path(&file);
         if !norm.ends_with(".txt") || norm.contains("/common/decisions/categories/") {
             continue;
         }
-        let text = read_utf8_lossy(&file)?;
+        let text = draft.text(&file)?;
         for (id, range) in direct_block_ranges(&text) {
             let definition =
                 definitions
@@ -850,20 +896,21 @@ pub fn scan_decision_category_targets(root: &Path) -> Result<Vec<DecisionCategor
     Ok(targets)
 }
 
-pub fn scan_decision_category_definitions(
+pub(crate) fn scan_decision_category_definitions_in(
+    draft: &mut Draft<'_>,
     root: &Path,
     localisation: &BTreeMap<String, String>,
 ) -> Result<BTreeMap<String, DecisionCategoryDefinition>, String> {
     let mut definitions = BTreeMap::new();
     let categories_root = root.join("common").join("decisions").join("categories");
-    if !categories_root.exists() {
+    if !draft.exists(&categories_root) {
         return Ok(definitions);
     }
-    for file in collect_files(&categories_root)? {
+    for file in draft.list(&categories_root)? {
         if file.extension().and_then(OsStr::to_str).unwrap_or("") != "txt" {
             continue;
         }
-        let text = read_utf8_lossy(&file)?;
+        let text = draft.text(&file)?;
         for (id, range) in direct_block_ranges(&text) {
             definitions.insert(
                 id.clone(),
@@ -1110,18 +1157,19 @@ pub struct FeatureIconCatalog {
     pub decision_category_pictures: BTreeSet<String>,
 }
 
-pub fn collect_feature_icon_catalog(
+pub(crate) fn collect_feature_icon_catalog_in(
+    draft: &mut Draft<'_>,
     mod_root: &Path,
     game_index: Option<&GameIndex>,
 ) -> Result<FeatureIconCatalog, String> {
     let mut catalog = FeatureIconCatalog::default();
     let interface_root = mod_root.join("interface");
-    if interface_root.exists() {
-        for file in collect_files(&interface_root)? {
+    if draft.exists(&interface_root) {
+        for file in draft.list(&interface_root)? {
             if file.extension().and_then(OsStr::to_str).unwrap_or("") != "gfx" {
                 continue;
             }
-            let text = read_utf8_lossy(&file)?;
+            let text = draft.text(&file)?;
             collect_idea_pictures(&text, &mut catalog.idea_pictures);
             collect_decision_icons(&text, &mut catalog.decision_icons);
             collect_decision_category_pictures(&text, &mut catalog.decision_category_pictures);
@@ -1720,13 +1768,16 @@ pub struct IdeaFileTarget {
     pub idea_count: usize,
 }
 
-pub fn scan_idea_file_targets(root: &Path) -> Result<Vec<IdeaFileTarget>, String> {
+pub(crate) fn scan_idea_file_targets_in(
+    draft: &mut Draft<'_>,
+    root: &Path,
+) -> Result<Vec<IdeaFileTarget>, String> {
     let mut targets = Vec::new();
     let ideas_root = root.join("common").join("ideas");
-    if !ideas_root.exists() {
+    if !draft.exists(&ideas_root) {
         return Ok(targets);
     }
-    for file in collect_files(&ideas_root)? {
+    for file in draft.list(&ideas_root)? {
         if file.extension().and_then(OsStr::to_str).unwrap_or("") != "txt" {
             continue;
         }
@@ -1738,7 +1789,7 @@ pub fn scan_idea_file_targets(root: &Path) -> Result<Vec<IdeaFileTarget>, String
         if is_large_shared_idea_file_name(&stem) {
             continue;
         }
-        let text = read_utf8_lossy(&file)?;
+        let text = draft.text(&file)?;
         let country_wrappers = named_block_ranges(&text, "country");
         if country_wrappers.is_empty() {
             continue;
@@ -1892,14 +1943,15 @@ pub fn materialize_state_effect(suggestion: &Suggestion) -> Option<String> {
     ))
 }
 
-pub fn append_decisions_to_existing_categories(
+pub(crate) fn append_decisions_to_existing_categories_in(
+    draft: &mut Draft<'_>,
     path: &Path,
     appends: &BTreeMap<String, Vec<(String, String)>>,
 ) -> Result<bool, String> {
     if appends.is_empty() {
         return Ok(false);
     }
-    let mut text = read_utf8_lossy(path)?;
+    let mut text = draft.text(path)?;
     let ranges = direct_block_ranges(&text);
     let mut insertions: Vec<(usize, String)> = Vec::new();
     for (category_id, blocks) in appends {
@@ -1935,18 +1987,19 @@ pub fn append_decisions_to_existing_categories(
         updated.push_str(&text[close..]);
         text = updated;
     }
-    fs::write(path, text).map_err(|e| format!("write {}: {e}", path.display()))?;
+    draft.write(path, text)?;
     Ok(true)
 }
 
-pub fn append_ideas_to_existing_country_wrapper(
+pub(crate) fn append_ideas_to_existing_country_wrapper_in(
+    draft: &mut Draft<'_>,
     path: &Path,
     appends: &[(String, String)],
 ) -> Result<bool, String> {
     if appends.is_empty() {
         return Ok(false);
     }
-    let text = read_utf8_lossy(path)?;
+    let text = draft.text(path)?;
     let Some(range) = named_block_ranges(&text, "country").into_iter().next() else {
         return Err(format!(
             "{}: country idea wrapper was not found for insertion",
@@ -1972,7 +2025,7 @@ pub fn append_ideas_to_existing_country_wrapper(
     }
     updated.push_str(&rendered);
     updated.push_str(&text[insert_at..]);
-    fs::write(path, updated).map_err(|e| format!("write {}: {e}", path.display()))?;
+    draft.write(path, updated)?;
     Ok(true)
 }
 
@@ -1997,14 +2050,24 @@ pub fn append_blocks_to_named_wrapper(
     header: &str,
     blocks: &[(String, String)],
 ) -> Result<bool, String> {
+    let mut draft = Draft::for_file(path);
+    let result = append_blocks_to_named_wrapper_in(&mut draft, path, wrapper, header, blocks)?;
+    draft.commit()?;
+    Ok(result)
+}
+
+pub(crate) fn append_blocks_to_named_wrapper_in(
+    draft: &mut Draft<'_>,
+    path: &Path,
+    wrapper: &str,
+    header: &str,
+    blocks: &[(String, String)],
+) -> Result<bool, String> {
     if blocks.is_empty() {
         return Ok(false);
     }
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent).map_err(|e| format!("create {}: {e}", parent.display()))?;
-    }
-    let mut text = if path.exists() {
-        read_utf8_lossy(path)?
+    let mut text = if draft.exists(path) {
+        draft.text(path)?
     } else {
         format!("{header}{wrapper} = {{\n}}\n")
     };
@@ -2039,7 +2102,7 @@ pub fn append_blocks_to_named_wrapper(
     }
     updated.push_str(&rendered);
     updated.push_str(&text[insert_at..]);
-    fs::write(path, updated).map_err(|e| format!("write {}: {e}", path.display()))?;
+    draft.write(path, updated)?;
     Ok(true)
 }
 
@@ -2048,11 +2111,20 @@ pub fn append_unique_blocks(
     header: &str,
     blocks: &[(String, String)],
 ) -> Result<bool, String> {
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent).map_err(|e| format!("create {}: {e}", parent.display()))?;
-    }
-    let mut text = if path.exists() {
-        read_utf8_lossy(path)?
+    let mut draft = Draft::for_file(path);
+    let result = append_unique_blocks_in(&mut draft, path, header, blocks)?;
+    draft.commit()?;
+    Ok(result)
+}
+
+pub(crate) fn append_unique_blocks_in(
+    draft: &mut Draft<'_>,
+    path: &Path,
+    header: &str,
+    blocks: &[(String, String)],
+) -> Result<bool, String> {
+    let mut text = if draft.exists(path) {
+        draft.text(path)?
     } else {
         header.to_string()
     };
@@ -2068,8 +2140,8 @@ pub fn append_unique_blocks(
         text.push_str(block);
         changed = true;
     }
-    if changed || !path.exists() {
-        fs::write(path, text).map_err(|e| format!("write {}: {e}", path.display()))?;
+    if changed || !draft.exists(path) {
+        draft.write(path, text)?;
         Ok(true)
     } else {
         Ok(false)
@@ -2080,15 +2152,29 @@ pub fn append_localisation_entries(
     path: &Path,
     entries: &BTreeMap<String, String>,
 ) -> Result<bool, String> {
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent).map_err(|e| format!("create {}: {e}", parent.display()))?;
-    }
+    let mut draft = Draft::for_file(path);
+    let result = append_localisation_entries_in(&mut draft, path, entries)?;
+    draft.commit()?;
+    Ok(result)
+}
+
+pub(crate) fn append_localisation_entries_in(
+    draft: &mut Draft<'_>,
+    path: &Path,
+    entries: &BTreeMap<String, String>,
+) -> Result<bool, String> {
+    merge_localisation_entries(draft, path, entries, false)
+}
+
+pub(crate) fn merge_localisation_entries(
+    draft: &mut Draft<'_>,
+    path: &Path,
+    entries: &BTreeMap<String, String>,
+    replace_existing: bool,
+) -> Result<bool, String> {
     let header = localisation_language_header_for_path(path);
-    let mut text = if path.exists() {
-        let bytes = fs::read(path).map_err(|e| format!("read {}: {e}", path.display()))?;
-        String::from_utf8_lossy(&bytes)
-            .trim_start_matches('\u{feff}')
-            .to_string()
+    let mut text = if draft.exists(path) {
+        draft.text(path)?
     } else {
         format!("{header}\n")
     };
@@ -2100,21 +2186,31 @@ pub fn append_localisation_entries(
     }
 
     let mut existing = BTreeSet::new();
-    collect_localisation_keys(&text, &mut existing);
+    if !replace_existing {
+        collect_localisation_keys(&text, &mut existing);
+    }
     let mut changed = false;
     for (key, value) in entries {
+        let line = format!("  {key}:0 \"{}\"\n", localisation_value(value));
         if existing.contains(key) {
             continue;
+        }
+        if replace_existing {
+            if let Some(replaced) = replace_event_localisation_line(&mut text, key, &line) {
+                if replaced {
+                    changed = true;
+                }
+                continue;
+            }
         }
         if !text.ends_with('\n') {
             text.push('\n');
         }
-        text.push_str(&format!("  {key}:0 \"{}\"\n", localisation_value(value)));
+        text.push_str(&line);
         changed = true;
     }
-    if changed || !path.exists() {
-        fs::write(path, format!("\u{feff}{text}"))
-            .map_err(|e| format!("write {}: {e}", path.display()))?;
+    if changed || !draft.exists(path) {
+        draft.write(path, format!("\u{feff}{text}"))?;
         Ok(true)
     } else {
         Ok(false)

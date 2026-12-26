@@ -11,6 +11,7 @@ cli-workflows = []
 excel = ["dep:calamine", "dep:zip"]
 
 [dependencies]
+diffy = "0.5.2"
 calamine = { version = "0.35.0", optional = true }
 zip = { workspace = true, optional = true }
 bincode = { version = "2", features = ["serde"] }

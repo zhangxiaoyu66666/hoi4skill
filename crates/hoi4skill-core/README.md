@@ -1,6 +1,6 @@
 # hoi4skill-core
 
-桌面后端可通过 Cargo 的 `path` 依赖直接调用引擎。默认只引入 `bincode`、`jomini`、`rayon`、`serde`、`serde_json` 五个直接依赖。读取 Excel 时启用 `features = ["excel"]`，由此增加 `calamine` 和 `zip`。CLI 同时开启这个特性和 `cli-workflows`。后者只负责跨文件批处理、大型 Mod 蓝图和工作包、脚手架、发布门禁及命令编排。默认与 `excel` 构建都不会编译 `large_mod`。两个特性可以独立开启。
+桌面后端可通过 Cargo 的 `path` 依赖直接调用引擎。默认只引入 `bincode`、`jomini`、`rayon`、`serde`、`serde_json`、`diffy` 六个直接依赖。读取 Excel 时启用 `features = ["excel"]`，由此增加 `calamine` 和 `zip`。CLI 同时开启这个特性和 `cli-workflows`。后者只负责跨文件批处理、大型 Mod 蓝图和工作包、脚手架、发布门禁及命令编排。默认与 `excel` 构建都不会编译 `large_mod`。两个特性可以独立开启。
 
 嵌入端使用稳定门面 `overlay`（清单与取消）、`engine`（索引、解析与知识库）、`validation`（校验与运行日志）、`ir`（结构化创作）和 `audit`（资源、本地化与逻辑）。这些入口保留根路径导出。领域类型也可从对应模块导入。仅 CLI 使用的旧式扁平导出由 `cli-workflows` 提供。宿主无需启用它。
 
@@ -40,6 +40,12 @@ assert_eq!(impact.seed_symbols.len(), 1);
 - [FsSourceOverlay] 表示一个实目录。也可以自行实现 [SourceOverlay]，例如按需读取压缩包。每次操作期间清单及其字节须保持一致。在宿主读取长数据时也应轮询 [CancelProbe]。
 - [validate_overlay] 只检查项目层，继承层提供符号和纹理。清单可以省略描述文件，提供时会检查其元数据。磁盘入口 [validate_mod] 仍检查描述文件是否缺失。文本对齐只匹配项目输出。逻辑审计和 impact 分析使用整个有效树。
 - 调用 [validate_authoring_ir_in_memory] 可直接校验 [AuthoringIr]。显式传入输出路径的旧式写入函数仍会修改磁盘。
+
+## 预览与提交
+
+用 `plan_authoring_ir`、`plan_focus_layout`、`plan_event_cards` 或 `plan_feature_cards` 从有效清单创建 [PatchSet]。`preview` 在新一代 [MemorySourceOverlay] 中应用改动、增量刷新 [IndexSnapshot] 并执行 [validate_overlay]。用 `unified_diff` 审查结果，检查 `report.errors`，再由宿主明确调用 `commit_to_disk`。`apply-ir --dry-run` 提供 `preview_diff`，不发布文件。
+
+编辑保存原始字节。提交拒绝重复路径、越界、链接和前置内容冲突。内存预览拒绝覆写继承层，落盘根目录必须由宿主指定为当前项目。写入期间应由调用方串行化同一项目的写操作。取消、写失败和 apply-ir 写后校验失败会逆序回滚，进程崩溃或断电恢复不在保证范围内。
 
 ## 任务、更新与预算
 

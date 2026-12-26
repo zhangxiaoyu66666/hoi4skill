@@ -1,5 +1,6 @@
 //! Plain-text national-focus tree layout parsing and application.
 
+use crate::patch::Draft;
 use crate::*;
 
 pub fn parse_focus_layout_json(text: &str, tag: &str, prefix: &str) -> String {
@@ -429,24 +430,54 @@ pub fn apply_focus_layout_to_mod_with_index(
     prefix: &str,
     game_index: Option<&GameIndex>,
 ) -> Result<Vec<PathBuf>, String> {
+    let mut draft = Draft::disk(mod_root);
+    plan_focus_layout_in(&mut draft, mod_root, layout, tag, prefix, game_index)?;
+    draft.commit()
+}
+
+pub fn plan_focus_layout(
+    source: &dyn SourceOverlay,
+    layout: &FocusLayout,
+    tag: &str,
+    prefix: &str,
+    game_index: Option<&GameIndex>,
+    cancel: &dyn CancelProbe,
+) -> EngineResult<PatchSet> {
+    let mut draft = Draft::memory(source, cancel)?;
+    let result = plan_focus_layout_in(&mut draft, Path::new(""), layout, tag, prefix, game_index);
+    cancel.check()?;
+    result?;
+    draft.finish()
+}
+
+fn plan_focus_layout_in(
+    draft: &mut Draft<'_>,
+    mod_root: &Path,
+    layout: &FocusLayout,
+    tag: &str,
+    prefix: &str,
+    game_index: Option<&GameIndex>,
+) -> Result<Vec<PathBuf>, String> {
     let mut layout = layout.clone();
-    assign_indexed_focus_icons(&mut layout, mod_root, game_index, tag)?;
-    let existing_target = find_country_focus_tree_target(mod_root, tag)?;
-    let localisation = collect_focus_localisation_map(mod_root)?;
+    assign_indexed_focus_icons_in(draft, &mut layout, mod_root, game_index, tag)?;
+    let existing_target = find_country_focus_tree_target_in(draft, mod_root, tag)?;
+    let localisation = collect_focus_localisation_map_in(draft, mod_root)?;
     let (focus_path, focus_changed) = if let Some(target) = existing_target {
         offset_layout_y(&mut layout, target.max_y + 1);
-        let existing_ids = focus_ids_to_avoid(mod_root, Some(&target), &layout, &localisation)?;
+        let existing_ids =
+            focus_ids_to_avoid_in(draft, mod_root, Some(&target), &layout, &localisation)?;
         dedupe_layout_focus_ids(&mut layout, &existing_ids);
-        append_focus_layout_to_existing_tree(&target, &layout, &localisation)?
+        append_focus_layout_to_existing_tree_in(draft, &target, &layout, &localisation)?
     } else {
-        let existing_ids = focus_ids_to_avoid(mod_root, None, &layout, &localisation)?;
+        let existing_ids = focus_ids_to_avoid_in(draft, mod_root, None, &layout, &localisation)?;
         dedupe_layout_focus_ids(&mut layout, &existing_ids);
         let focus_path = mod_root
             .join("common")
             .join("national_focus")
             .join(format!("{prefix}_{tag}_focus.txt"));
         let focus_block = render_focus_tree(&layout, tag);
-        let focus_changed = append_unique_blocks(
+        let focus_changed = append_unique_blocks_in(
+            draft,
             &focus_path,
             "# Generated national focus tree by hoi4skill\n",
             &[(layout.tree_id.clone(), focus_block)],
@@ -472,8 +503,9 @@ pub fn apply_focus_layout_to_mod_with_index(
             ]
         })
         .collect::<BTreeMap<_, _>>();
-    let loc_path = resolve_safe_localisation_path(mod_root, tag, Some(prefix), game_index);
-    let loc_changed = append_localisation_entries(&loc_path, &loc_entries)?;
+    let loc_path =
+        resolve_safe_localisation_path_in(draft, mod_root, tag, Some(prefix), game_index);
+    let loc_changed = append_localisation_entries_in(draft, &loc_path, &loc_entries)?;
 
     let mut changed = Vec::new();
     if focus_changed {
@@ -491,7 +523,18 @@ pub fn assign_indexed_focus_icons(
     game_index: Option<&GameIndex>,
     tag: &str,
 ) -> Result<(), String> {
-    let catalog = collect_focus_goal_icon_catalog(mod_root, game_index)?;
+    let mut draft = Draft::disk(mod_root);
+    assign_indexed_focus_icons_in(&mut draft, layout, mod_root, game_index, tag)
+}
+
+pub(crate) fn assign_indexed_focus_icons_in(
+    draft: &mut Draft<'_>,
+    layout: &mut FocusLayout,
+    mod_root: &Path,
+    game_index: Option<&GameIndex>,
+    tag: &str,
+) -> Result<(), String> {
+    let catalog = collect_focus_goal_icon_catalog_in(draft, mod_root, game_index)?;
     if catalog.is_empty() {
         return Ok(());
     }
@@ -508,27 +551,36 @@ pub fn collect_focus_goal_icon_catalog(
     mod_root: &Path,
     game_index: Option<&GameIndex>,
 ) -> Result<BTreeSet<String>, String> {
+    collect_focus_goal_icon_catalog_in(&mut Draft::disk(mod_root), mod_root, game_index)
+}
+
+pub(crate) fn collect_focus_goal_icon_catalog_in(
+    draft: &mut Draft<'_>,
+    mod_root: &Path,
+    game_index: Option<&GameIndex>,
+) -> Result<BTreeSet<String>, String> {
     let mut icons = BTreeSet::new();
-    collect_focus_goal_icons_from_interface(mod_root, &mut icons)?;
+    collect_focus_goal_icons_from_interface_in(draft, mod_root, &mut icons)?;
     if let Some(index) = game_index {
         icons.extend(index.focus_goal_sprites.iter().cloned());
     }
     Ok(icons)
 }
 
-pub fn collect_focus_goal_icons_from_interface(
+pub(crate) fn collect_focus_goal_icons_from_interface_in(
+    draft: &mut Draft<'_>,
     root: &Path,
     icons: &mut BTreeSet<String>,
 ) -> Result<(), String> {
     let interface_root = root.join("interface");
-    if !interface_root.exists() {
+    if !draft.exists(&interface_root) {
         return Ok(());
     }
-    for file in collect_files(&interface_root)? {
+    for file in draft.list(&interface_root)? {
         if file.extension().and_then(OsStr::to_str).unwrap_or("") != "gfx" {
             continue;
         }
-        let text = read_utf8_lossy(&file)?;
+        let text = draft.text(&file)?;
         collect_focus_goal_icons_from_gfx_file(&file, &text, icons);
     }
     Ok(())
@@ -598,21 +650,22 @@ pub struct NamedBlockRange {
     pub content: String,
 }
 
-pub fn find_country_focus_tree_target(
+pub(crate) fn find_country_focus_tree_target_in(
+    draft: &mut Draft<'_>,
     mod_root: &Path,
     tag: &str,
 ) -> Result<Option<FocusTreeInsertionTarget>, String> {
     let focus_root = mod_root.join("common").join("national_focus");
-    if !focus_root.exists() {
+    if !draft.exists(&focus_root) {
         return Ok(None);
     }
     let wanted = sanitize_identifier_part(tag, "TAG").to_ascii_uppercase();
     let mut best: Option<FocusTreeInsertionTarget> = None;
-    for file in collect_files(&focus_root)? {
+    for file in draft.list(&focus_root)? {
         if file.extension().and_then(OsStr::to_str).unwrap_or("") != "txt" {
             continue;
         }
-        let text = read_utf8_lossy(&file)?;
+        let text = draft.text(&file)?;
         for range in named_block_ranges(&text, "focus_tree") {
             let country_tag = focus_tree_country_tag(&range.content);
             if country_tag.as_deref() != Some(wanted.as_str()) {
@@ -639,7 +692,8 @@ pub fn find_country_focus_tree_target(
     Ok(best)
 }
 
-pub fn append_focus_layout_to_existing_tree(
+pub(crate) fn append_focus_layout_to_existing_tree_in(
+    draft: &mut Draft<'_>,
     target: &FocusTreeInsertionTarget,
     layout: &FocusLayout,
     localisation: &BTreeMap<String, String>,
@@ -650,7 +704,7 @@ pub fn append_focus_layout_to_existing_tree(
         .filter(|focus| !focus_matches_existing_title(target, focus, localisation))
         .collect::<Vec<_>>();
 
-    let text = read_utf8_lossy(&target.path)?;
+    let text = draft.text(&target.path)?;
     if target.range.close >= text.len() || target.range.end > text.len() {
         return Err(format!(
             "{}: focus tree insertion range is out of date",
@@ -673,18 +727,18 @@ pub fn append_focus_layout_to_existing_tree(
     }
     updated.push_str(&rendered);
     updated.push_str(&text[target.range.close..]);
-    fs::write(&target.path, updated)
-        .map_err(|e| format!("write {}: {e}", target.path.display()))?;
+    draft.write(&target.path, updated)?;
     Ok((target.path.clone(), true))
 }
 
-pub fn focus_ids_to_avoid(
+pub(crate) fn focus_ids_to_avoid_in(
+    draft: &mut Draft<'_>,
     mod_root: &Path,
     target: Option<&FocusTreeInsertionTarget>,
     layout: &FocusLayout,
     localisation: &BTreeMap<String, String>,
 ) -> Result<BTreeSet<String>, String> {
-    let mut ids = collect_existing_focus_ids(mod_root)?;
+    let mut ids = collect_existing_focus_ids_in(draft, mod_root)?;
     if let Some(target) = target {
         for focus in &layout.focuses {
             if focus_matches_existing_title(target, focus, localisation) {
@@ -714,17 +768,20 @@ pub fn focus_matches_existing_title(
             .is_some_and(|title| title == &focus.title)
 }
 
-pub fn collect_existing_focus_ids(mod_root: &Path) -> Result<BTreeSet<String>, String> {
+pub(crate) fn collect_existing_focus_ids_in(
+    draft: &mut Draft<'_>,
+    mod_root: &Path,
+) -> Result<BTreeSet<String>, String> {
     let focus_root = mod_root.join("common").join("national_focus");
     let mut ids = BTreeSet::new();
-    if !focus_root.exists() {
+    if !draft.exists(&focus_root) {
         return Ok(ids);
     }
-    for file in collect_files(&focus_root)? {
+    for file in draft.list(&focus_root)? {
         if file.extension().and_then(OsStr::to_str).unwrap_or("") != "txt" {
             continue;
         }
-        let text = strip_comments(&read_utf8_lossy(&file)?);
+        let text = strip_comments(&draft.text(&file)?);
         ids.extend(focus_tree_existing_ids(&text));
     }
     Ok(ids)

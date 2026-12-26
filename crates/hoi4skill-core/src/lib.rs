@@ -2,6 +2,8 @@
 #![allow(clippy::too_many_arguments, clippy::type_complexity)]
 
 mod heap;
+pub mod patch;
+pub use patch::{FileEdit, PatchSet};
 mod prelude;
 pub(crate) use prelude::*;
 pub mod author_compiler;
@@ -75,11 +77,14 @@ pub mod engine {
         author_compiler_json, author_compiler_source_kind, author_compiler_source_locator,
         plan_author_input, AuthorCompilerInput, AuthorCompilerSourceItem,
     };
+    pub use crate::event_cards::plan_event_cards;
     pub use crate::feature_cards::parse_feature_cards_overlay;
+    pub use crate::feature_cards::plan_feature_cards;
     #[cfg(feature = "excel")]
     pub use crate::focus_excel::{
         focus_excel_layout_json, parse_focus_excel, read_spreadsheet_text,
     };
+    pub use crate::focus_layout::plan_focus_layout;
     pub use crate::focus_layout::{parse_focus_layout_with_rewards, FocusLayout};
     pub use crate::game_index::{GameIndex, GameIndexProfile};
     pub use crate::import_ir::import_mod_ir_overlay;
@@ -117,6 +122,7 @@ pub mod audit {
 pub use audit::*;
 
 pub mod ir {
+    pub use crate::author_ir::plan_authoring_ir;
     pub use crate::author_ir::{
         apply_authoring_ir_to_mod, authoring_ir_schema_json, validate_authoring_ir_in_memory,
         AuthoringIr, ClausewitzStmt,

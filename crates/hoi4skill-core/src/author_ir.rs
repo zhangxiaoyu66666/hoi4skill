@@ -5,6 +5,7 @@
 //! validates every symbol, scope, and sprite against `GameIndex` and emits
 //! formatted Clausewitz `.txt` and UTF-8 BOM `.yml` localisation files.
 
+use crate::patch::Draft;
 use crate::*;
 use serde::{Deserialize, Serialize};
 
@@ -248,6 +249,8 @@ pub struct AuthoringIrApplyReport {
     pub schema: String,
     pub ok: bool,
     pub dry_run: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub preview_diff: Option<String>,
     pub mod_root: String,
     pub tag: String,
     pub prefix: String,
@@ -339,6 +342,76 @@ pub fn apply_authoring_ir_to_mod(
     dry_run: bool,
     allow_new_tag: bool,
 ) -> Result<AuthoringIrApplyReport, String> {
+    let mut draft = Draft::disk(mod_root);
+    let mut report = plan_ir_in(
+        &mut draft,
+        mod_root,
+        ir,
+        game_index,
+        options,
+        dry_run,
+        allow_new_tag,
+    )?;
+    if !report.ok {
+        report.changed_files.clear();
+        return Ok(report);
+    }
+    let patch = draft.finish().map_err(|e| e.to_string())?;
+    if dry_run {
+        report.changed_files.clear();
+        report.preview_diff = Some(patch.unified_diff().map_err(|e| e.to_string())?);
+        return Ok(report);
+    }
+    let committed = patch.commit_checked(mod_root, &NeverCancel, || {
+        let post = validate_mod_with_options(mod_root, game_index, options)?;
+        report.errors.extend(post.errors);
+        report.warnings.extend(post.warnings);
+        report.ok = report.errors.is_empty();
+        Ok(report.ok)
+    });
+    report.changed_files = committed
+        .map_err(|e| e.to_string())?
+        .iter()
+        .map(|p| slash_path(p))
+        .collect();
+    Ok(report)
+}
+
+pub fn plan_authoring_ir(
+    source: &dyn SourceOverlay,
+    ir: &AuthoringIr,
+    game_index: Option<&GameIndex>,
+    options: ValidationOptions,
+    allow_new_tag: bool,
+    cancel: &dyn CancelProbe,
+) -> EngineResult<PatchSet> {
+    let mut draft = Draft::memory(source, cancel)?;
+    let result = plan_ir_in(
+        &mut draft,
+        Path::new(""),
+        ir,
+        game_index,
+        options,
+        false,
+        allow_new_tag,
+    );
+    cancel.check()?;
+    let report = result?;
+    if !report.ok {
+        return Err(EngineError::Analysis(report.errors.join("\n")));
+    }
+    draft.finish()
+}
+
+fn plan_ir_in(
+    draft: &mut Draft<'_>,
+    mod_root: &Path,
+    ir: &AuthoringIr,
+    game_index: Option<&GameIndex>,
+    options: ValidationOptions,
+    dry_run: bool,
+    allow_new_tag: bool,
+) -> Result<AuthoringIrApplyReport, String> {
     let prefix = sanitize_identifier_part(&ir.prefix, "mod");
     let tag = sanitize_identifier_part(&ir.tag, "TAG").to_ascii_uppercase();
     let mut errors = Vec::new();
@@ -347,7 +420,7 @@ pub fn apply_authoring_ir_to_mod(
 
     validate_ir_schema(ir, &mut errors);
 
-    if !dry_run && !ir.asset_renames.is_empty() {
+    if !ir.asset_renames.is_empty() {
         let cats = BTreeSet::from([
             GfxRegistrationCategory::Focus,
             GfxRegistrationCategory::Idea,
@@ -355,13 +428,14 @@ pub fn apply_authoring_ir_to_mod(
             GfxRegistrationCategory::Decision,
         ]);
         let gfx_report =
-            register_gfx_icons_with_renames(mod_root, &prefix, &cats, &ir.asset_renames)?;
+            register_gfx_icons_with_renames_in(draft, mod_root, &prefix, &cats, &ir.asset_renames)?;
         for path in gfx_report.changed_files {
             changed_files.push(slash_path(path.strip_prefix(mod_root).unwrap_or(&path)));
         }
     }
 
-    validate_authoring_ir(
+    validate_authoring_ir_in(
+        draft,
         mod_root,
         ir,
         &tag,
@@ -373,7 +447,8 @@ pub fn apply_authoring_ir_to_mod(
     )?;
 
     let loc_path = if let Some(lang) = ir.language.as_deref().filter(|l| !l.trim().is_empty()) {
-        let base = resolve_safe_localisation_path(mod_root, &tag, Some(&prefix), game_index);
+        let base =
+            resolve_safe_localisation_path_in(draft, mod_root, &tag, Some(&prefix), game_index);
         let file_name = base
             .file_name()
             .and_then(OsStr::to_str)
@@ -382,7 +457,7 @@ pub fn apply_authoring_ir_to_mod(
             .replace("l_english", &format!("l_{lang}"));
         mod_root.join("localisation").join(lang).join(file_name)
     } else {
-        resolve_safe_localisation_path(mod_root, &tag, Some(&prefix), game_index)
+        resolve_safe_localisation_path_in(draft, mod_root, &tag, Some(&prefix), game_index)
     };
     let loc_rel = slash_path(loc_path.strip_prefix(mod_root).unwrap_or(&loc_path));
 
@@ -403,11 +478,12 @@ pub fn apply_authoring_ir_to_mod(
         .collect();
     let generated_event_ids: Vec<String> = ir.events.iter().map(|ev| ev.id.clone()).collect();
 
-    if !errors.is_empty() || dry_run {
+    if !errors.is_empty() {
         return Ok(AuthoringIrApplyReport {
             schema: "hoi4skill.authoring_ir_apply.v1".to_string(),
             ok: errors.is_empty(),
             dry_run,
+            preview_diff: None,
             mod_root: slash_path(mod_root),
             tag,
             prefix,
@@ -435,7 +511,8 @@ pub fn apply_authoring_ir_to_mod(
                 .join("common")
                 .join("national_focus")
                 .join(format!("{prefix}_{tag}_focus.txt"));
-            if append_unique_blocks(
+            if append_unique_blocks_in(
+                draft,
                 &focus_path,
                 "# Generated national focus tree by hoi4skill apply-ir\n",
                 &[(tree_id, rendered)],
@@ -463,7 +540,7 @@ pub fn apply_authoring_ir_to_mod(
             .join("common")
             .join("ideas")
             .join(format!("{prefix}_ideas.txt"));
-        if append_ideas_to_country_wrapper(&idea_path, &idea_blocks)? {
+        if append_ideas_to_country_wrapper_in(draft, &idea_path, &idea_blocks)? {
             changed_files.push(slash_path(
                 idea_path.strip_prefix(mod_root).unwrap_or(&idea_path),
             ));
@@ -498,7 +575,8 @@ pub fn apply_authoring_ir_to_mod(
                 }
             }
         }
-        if append_unique_blocks(
+        if append_unique_blocks_in(
+            draft,
             &cat_path,
             "# Generated decision categories by hoi4skill apply-ir\n",
             &cat_blocks,
@@ -508,7 +586,8 @@ pub fn apply_authoring_ir_to_mod(
             ));
         }
         if !dec_blocks.is_empty()
-            && append_unique_blocks(
+            && append_unique_blocks_in(
+                draft,
                 &dec_path,
                 "# Generated decisions by hoi4skill apply-ir\n",
                 &dec_blocks,
@@ -540,7 +619,7 @@ pub fn apply_authoring_ir_to_mod(
         for ns in &namespaces {
             header.push_str(&format!("add_namespace = {ns}\n"));
         }
-        if append_unique_blocks(&event_path, &header, &blocks)? {
+        if append_unique_blocks_in(draft, &event_path, &header, &blocks)? {
             changed_files.push(slash_path(
                 event_path.strip_prefix(mod_root).unwrap_or(&event_path),
             ));
@@ -566,7 +645,8 @@ pub fn apply_authoring_ir_to_mod(
                 )
             })
             .collect::<Vec<_>>();
-        if append_unique_blocks(
+        if append_unique_blocks_in(
+            draft,
             &path,
             "# Generated scripted effects by hoi4skill apply-ir\n",
             &blocks,
@@ -594,7 +674,8 @@ pub fn apply_authoring_ir_to_mod(
                 )
             })
             .collect::<Vec<_>>();
-        if append_unique_blocks(
+        if append_unique_blocks_in(
+            draft,
             &path,
             "# Generated scripted triggers by hoi4skill apply-ir\n",
             &blocks,
@@ -603,18 +684,15 @@ pub fn apply_authoring_ir_to_mod(
         }
     }
 
-    if !loc_entries.is_empty() && append_localisation_entries(&loc_path, &loc_entries)? {
+    if !loc_entries.is_empty() && append_localisation_entries_in(draft, &loc_path, &loc_entries)? {
         changed_files.push(loc_rel.clone());
     }
-
-    let post_report = validate_mod_with_options(mod_root, game_index, options)?;
-    errors.extend(post_report.errors);
-    warnings.extend(post_report.warnings);
 
     Ok(AuthoringIrApplyReport {
         schema: "hoi4skill.authoring_ir_apply.v1".to_string(),
         ok: errors.is_empty(),
         dry_run,
+        preview_diff: None,
         mod_root: slash_path(mod_root),
         tag,
         prefix,
@@ -638,22 +716,20 @@ fn normalize_ir_idea_id(raw: &str, preserve: bool) -> String {
     }
 }
 
-fn append_ideas_to_country_wrapper(
+pub(crate) fn append_ideas_to_country_wrapper_in(
+    draft: &mut Draft<'_>,
     path: &Path,
     blocks: &[(String, String)],
 ) -> Result<bool, String> {
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent).map_err(|e| format!("create {}: {e}", parent.display()))?;
-    }
     let inner: String = blocks.iter().map(|(_, block)| block.as_str()).collect();
-    if !path.exists() {
+    if !draft.exists(path) {
         let content = format!(
             "# Generated ideas by hoi4skill apply-ir\nideas = {{\n\tcountry = {{\n{inner}\t}}\n}}\n"
         );
-        fs::write(path, content).map_err(|e| format!("write {}: {e}", path.display()))?;
+        draft.write(path, content)?;
         return Ok(true);
     }
-    let text = read_utf8_lossy(path)?;
+    let text = draft.text(path)?;
     let mut to_add = String::new();
     for (id, block) in blocks {
         if !text.contains(&format!("{id} =")) {
@@ -672,17 +748,18 @@ fn append_ideas_to_country_wrapper(
             }
             updated.push_str(&to_add);
             updated.push_str(&text[inner_close..]);
-            fs::write(path, updated).map_err(|e| format!("write {}: {e}", path.display()))?;
+            draft.write(path, updated)?;
             return Ok(true);
         }
     }
     let updated = format!("{text}\nideas = {{\n\tcountry = {{\n{to_add}\t}}\n}}\n");
-    fs::write(path, updated).map_err(|e| format!("write {}: {e}", path.display()))?;
+    draft.write(path, updated)?;
     Ok(true)
 }
 
 #[allow(clippy::too_many_arguments)]
-fn validate_authoring_ir(
+pub(crate) fn validate_authoring_ir_in(
+    draft: &mut Draft<'_>,
     mod_root: &Path,
     ir: &AuthoringIr,
     tag: &str,
@@ -696,8 +773,7 @@ fn validate_authoring_ir(
         errors.push("strict AuthoringIr validation requires --game-root".to_string());
         return Ok(());
     }
-    let local_sprites = scan_sprites(mod_root)
-        .unwrap_or_default()
+    let local_sprites = scan_sprites_in(draft, mod_root)?
         .into_iter()
         .map(|s| s.name)
         .collect::<BTreeSet<_>>();
@@ -712,7 +788,7 @@ fn validate_authoring_ir(
         &local_sprites,
         errors,
         warnings,
-        &NeverCancel,
+        draft.cancel(),
     )
     .map_err(|e| e.to_string())
 }

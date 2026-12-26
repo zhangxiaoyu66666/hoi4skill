@@ -1,5 +1,6 @@
 //! One-sentence and mixed-card workflows that orchestrate generation and validation.
 
+use crate::patch::Draft;
 use crate::*;
 
 pub struct WorkflowInput {
@@ -267,14 +268,22 @@ pub fn target_localisation_path(root: &Path, tag: &str) -> PathBuf {
 }
 
 pub fn infer_mod_localisation_language(mod_root: &Path) -> &'static str {
+    let mut draft = Draft::disk(mod_root);
+    infer_mod_localisation_language_in(&mut draft, mod_root)
+}
+
+pub(crate) fn infer_mod_localisation_language_in(
+    draft: &mut Draft<'_>,
+    mod_root: &Path,
+) -> &'static str {
     let loc_dir = mod_root.join("localisation");
-    if loc_dir.join("simp_chinese").is_dir() || !loc_dir.is_dir() {
+    if draft.is_dir(&loc_dir.join("simp_chinese")) || !draft.is_dir(&loc_dir) {
         return "simp_chinese";
     }
     for lang in [
         "english", "japanese", "russian", "german", "french", "spanish", "braz_por", "polish",
     ] {
-        if loc_dir.join(lang).is_dir() {
+        if draft.is_dir(&loc_dir.join(lang)) {
             return lang;
         }
     }
@@ -282,8 +291,13 @@ pub fn infer_mod_localisation_language(mod_root: &Path) -> &'static str {
 }
 
 pub fn mod_declares_dependencies(mod_root: &Path) -> bool {
+    let mut draft = Draft::disk(mod_root);
+    mod_declares_dependencies_in(&mut draft, mod_root)
+}
+
+pub(crate) fn mod_declares_dependencies_in(draft: &mut Draft<'_>, mod_root: &Path) -> bool {
     let descriptor = mod_root.join("descriptor.mod");
-    let Ok(text) = read_utf8_lossy(&descriptor) else {
+    let Ok(text) = draft.text(&descriptor) else {
         return false;
     };
     !descriptor_list_values(&text, "dependencies").is_empty()
@@ -295,7 +309,18 @@ pub fn resolve_safe_localisation_path(
     prefix: Option<&str>,
     game_index: Option<&GameIndex>,
 ) -> PathBuf {
-    let lang = infer_mod_localisation_language(mod_root);
+    let mut draft = Draft::disk(mod_root);
+    resolve_safe_localisation_path_in(&mut draft, mod_root, tag, prefix, game_index)
+}
+
+pub(crate) fn resolve_safe_localisation_path_in(
+    draft: &mut Draft<'_>,
+    mod_root: &Path,
+    tag: &str,
+    prefix: Option<&str>,
+    game_index: Option<&GameIndex>,
+) -> PathBuf {
+    let lang = infer_mod_localisation_language_in(draft, mod_root);
     let tag_upper = sanitize_identifier_part(tag, "TAG").to_ascii_uppercase();
     let base_name = format!("{tag_upper}_l_{lang}.yml");
     let clean_prefix = prefix
@@ -305,42 +330,44 @@ pub fn resolve_safe_localisation_path(
 
     if let Some(ref pfx) = clean_prefix {
         let prefixed = lang_dir.join(format!("{pfx}_{base_name}"));
-        if prefixed.is_file() {
+        if draft.exists(&prefixed) {
             return prefixed;
         }
     }
 
     let direct_target = lang_dir.join(&base_name);
-    if direct_target.is_file() {
+    if draft.exists(&direct_target) {
         return direct_target;
     }
 
     let mod_root_norm = slash_path(mod_root).to_ascii_lowercase();
-    let lower_layer_has_same_file = game_index.is_some_and(|index| {
-        index.indexed_roots.iter().any(|root| {
-            let root_norm = slash_path(root).to_ascii_lowercase();
-            if root_norm == mod_root_norm {
-                return false;
-            }
-            let candidate_dir = root.join("localisation").join(lang);
-            if candidate_dir.join(&base_name).is_file() {
-                return true;
-            }
-            fs::read_dir(&candidate_dir)
-                .ok()
-                .into_iter()
-                .flatten()
-                .flatten()
-                .any(|entry| {
-                    entry
-                        .file_name()
-                        .to_str()
-                        .is_some_and(|name| name.eq_ignore_ascii_case(&base_name))
+    let lower_layer_has_same_file = draft.inherited(&direct_target)
+        || draft.is_disk()
+            && game_index.is_some_and(|index| {
+                index.indexed_roots.iter().any(|root| {
+                    let root_norm = slash_path(root).to_ascii_lowercase();
+                    if root_norm == mod_root_norm {
+                        return false;
+                    }
+                    let candidate_dir = root.join("localisation").join(lang);
+                    if candidate_dir.join(&base_name).is_file() {
+                        return true;
+                    }
+                    fs::read_dir(&candidate_dir)
+                        .ok()
+                        .into_iter()
+                        .flatten()
+                        .flatten()
+                        .any(|entry| {
+                            entry
+                                .file_name()
+                                .to_str()
+                                .is_some_and(|name| name.eq_ignore_ascii_case(&base_name))
+                        })
                 })
-        })
-    });
+            });
 
-    if mod_declares_dependencies(mod_root) || lower_layer_has_same_file {
+    if mod_declares_dependencies_in(draft, mod_root) || lower_layer_has_same_file {
         let safe_prefix = clean_prefix.unwrap_or_else(|| {
             mod_root
                 .file_name()
