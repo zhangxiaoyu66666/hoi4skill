@@ -38,11 +38,10 @@ pub fn slugify_ascii(value: &str, fallback: &str) -> String {
 
 pub fn export_runtime_release_gate_ready(path: &Path) -> EngineResult<bool> {
     let text = try_read_utf8_lossy(path)?;
-    Ok(
-        json_report_contains_marker(&text, "\"schema\": \"hoi4skill.runtime_release_gate.v1\"")
-            && json_report_contains_marker(&text, "\"ok\": true")
-            && text.contains("runtime_release_ready"),
-    )
+    Ok(json::top_field::<String>(&text, "schema").as_deref()
+        == Some("hoi4skill.runtime_release_gate.v1")
+        && json::top_field::<bool>(&text, "ok") == Some(true)
+        && json::top_field::<String>(&text, "status").as_deref() == Some("runtime_release_ready"))
 }
 
 pub fn export_descriptor_scalar_value(text: &str, key: &str) -> Option<String> {

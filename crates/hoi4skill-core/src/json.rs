@@ -92,56 +92,11 @@ pub fn json_raw_object(values: &BTreeMap<String, String>) -> String {
     report_json(&fields)
 }
 
-/// Extract nested string fields from complete JSON records, including JSONL.
-/// A quoted key inside a diagnostic or other string must not count as a field.
-pub(crate) fn string_values(text: &str, key: &str) -> Vec<String> {
-    fn visit(value: serde_json::Value, key: &str, out: &mut Vec<String>) {
-        match value {
-            serde_json::Value::Object(fields) => {
-                for (field, value) in fields {
-                    if field == key {
-                        if let serde_json::Value::String(text) = value {
-                            out.push(text);
-                            continue;
-                        }
-                    }
-                    visit(value, key, out);
-                }
-            }
-            serde_json::Value::Array(items) => {
-                for item in items {
-                    visit(item, key, out);
-                }
-            }
-            _ => {}
-        }
-    }
+mod read;
+pub(crate) use read::*;
 
-    let mut out = Vec::new();
-    let records = serde_json::Deserializer::from_str(text.trim_start_matches('\u{feff}'))
-        .into_iter::<serde_json::Value>();
-    for record in records {
-        let Ok(record) = record else { break };
-        visit(record, key, &mut out);
-    }
-    out
-}
-
-// Read just the first matching array, including nested reports, without
-// materializing every unrelated value in a large report.
 pub fn json_string_array_field(text: &str, key: &str) -> Vec<String> {
-    let field = json_str(key);
-    for (start, _) in text.match_indices(&field) {
-        let Some(rest) = text[start + field.len()..].trim_start().strip_prefix(':') else {
-            continue;
-        };
-        return serde_json::Deserializer::from_str(rest)
-            .into_iter::<Vec<String>>()
-            .next()
-            .and_then(Result::ok)
-            .unwrap_or_default();
-    }
-    Vec::new()
+    field(text, key).unwrap_or_default()
 }
 
 // Keep v1 inline separators consumed by older workflow evidence readers.

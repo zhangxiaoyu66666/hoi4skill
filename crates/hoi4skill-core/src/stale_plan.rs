@@ -6,64 +6,23 @@
 use crate::*;
 
 pub fn stale_knowledge_changed_cache_keys(text: &str) -> Vec<String> {
-    let mut out = Vec::new();
-    for object in text.split('{').skip(1) {
-        let Some(end) = object.find('}') else {
-            continue;
-        };
-        let item = &object[..end];
-        if !item.contains("\"change\": \"changed\"") && !item.contains("\"stale\": true") {
-            continue;
-        }
-        if let Some(cache_key) = stale_json_string_field(item, "cache_key") {
-            out.push(cache_key);
-        }
+    #[derive(serde::Deserialize)]
+    struct Evidence {
+        cache_key: String,
+        change: Option<String>,
+        stale: Option<bool>,
     }
-    out.sort();
-    out.dedup();
-    out
-}
-
-pub fn stale_plan_json_string_array(text: &str, key: &str) -> Vec<String> {
-    let marker = format!("\"{key}\": [");
-    let Some(start) = text.find(&marker) else {
-        return Vec::new();
-    };
-    let rest = &text[start + marker.len()..];
-    let Some(end) = rest.find(']') else {
-        return Vec::new();
-    };
-    rest[..end]
-        .split(',')
-        .filter_map(|raw| {
-            let trimmed = raw.trim().trim_matches('"');
-            (!trimmed.is_empty()).then(|| trimmed.replace("\\\"", "\"").replace("\\\\", "\\"))
-        })
+    json::fields(text, "cache_key")
+        .filter_map(|item| serde_json::from_str::<Evidence>(item.object).ok())
+        .filter(|item| item.change.as_deref() == Some("changed") || item.stale == Some(true))
+        .map(|item| item.cache_key)
+        .collect::<BTreeSet<_>>()
+        .into_iter()
         .collect()
 }
 
-fn stale_json_string_field(text: &str, key: &str) -> Option<String> {
-    let marker = format!("\"{key}\"");
-    let start = text.find(&marker)? + marker.len();
-    let rest = &text[start..];
-    let colon = rest.find(':')?;
-    let rest = rest[colon + 1..].trim_start();
-    let rest = rest.strip_prefix('"')?;
-    let mut out = String::new();
-    let mut escaped = false;
-    for ch in rest.chars() {
-        if escaped {
-            out.push(ch);
-            escaped = false;
-        } else if ch == '\\' {
-            escaped = true;
-        } else if ch == '"' {
-            return Some(out);
-        } else {
-            out.push(ch);
-        }
-    }
-    None
+pub fn stale_plan_json_string_array(text: &str, key: &str) -> Vec<String> {
+    json::nonempty_strings(text, key)
 }
 
 pub fn stale_plan_gate_json(

@@ -447,10 +447,7 @@ pub fn render_startdate_closure_plan_json(
 }
 
 pub fn startdate_report_has_kind(text: &str, kind: &str) -> bool {
-    json_string_field(text, "kind").as_deref() == Some(kind)
-        || json_string_field(text, "oob_kind").as_deref() == Some(kind)
-        || text.contains(&format!("\"kind\":\"{kind}\""))
-        || text.contains(&format!("\"oob_kind\":\"{kind}\""))
+    json::has_value(text, "kind", kind) || json::has_value(text, "oob_kind", kind)
 }
 
 fn startdate_closure_components_json(
@@ -460,20 +457,26 @@ fn startdate_closure_components_json(
     has_bookmark: bool,
     has_stockpile: bool,
 ) -> String {
+    let component_ready = |name| {
+        json::matching_object(plan, "component", name)
+            .and_then(|row| json::top_field::<String>(row, "status"))
+            .as_deref()
+            == Some("ready")
+    };
     let rows = [
         (
             "country_history",
-            plan.contains("\"component\": \"country_history\", \"status\": \"ready\""),
+            component_ready("country_history"),
             "leader, politics, technology, OOB reference, stockpile hook",
         ),
         (
             "state_history",
-            plan.contains("\"component\": \"state_history\", \"status\": \"ready\""),
+            component_ready("state_history"),
             "owner, controller, core, state start-date data",
         ),
         (
             "army_oob",
-            plan.contains("\"component\": \"oob\", \"status\": \"ready\""),
+            component_ready("oob"),
             "army deployment inside verified province set",
         ),
         ("air_oob", has_air_oob, "air wings and air base evidence"),
@@ -490,8 +493,7 @@ fn startdate_closure_components_json(
         ),
         (
             "diplomacy",
-            json_string_field(plan, "enemy_tag").is_none()
-                || plan.contains("\"component\": \"diplomacy\", \"status\": \"ready\""),
+            json_string_field(plan, "enemy_tag").is_none() || component_ready("diplomacy"),
             "war/faction/truce/diplomacy history evidence",
         ),
         (
@@ -515,38 +517,15 @@ fn startdate_closure_components_json(
 }
 
 pub fn history_scenario_json_i64_field(text: &str, key: &str) -> Option<i64> {
-    let pattern = format!("\"{key}\":");
-    let idx = text.find(&pattern)?;
-    let rest = text[idx + pattern.len()..].trim_start();
-    let mut value = String::new();
-    for ch in rest.chars() {
-        if ch.is_ascii_digit() || (value.is_empty() && ch == '-') {
-            value.push(ch);
-        } else if !value.is_empty() {
-            break;
-        } else {
-            return None;
-        }
-    }
-    value.parse::<i64>().ok()
+    json::field(text, key)
 }
 
 pub fn first_history_scenario_leader_id(plan: &str) -> Option<String> {
-    let start = plan.find("\"leader_matches\"")?;
-    let end = plan[start..]
-        .find("\"oob\"")
-        .map(|idx| start + idx)
-        .unwrap_or(plan.len());
-    json_string_field(&plan[start..end], "id")
+    json_string_field(json::fields(plan, "leader_matches").next()?.value, "id")
 }
 
 pub fn first_history_scenario_oob_id(plan: &str) -> Option<String> {
-    let start = plan.find("\"oob\"")?;
-    let end = plan[start..]
-        .find("\"war_template\"")
-        .map(|idx| start + idx)
-        .unwrap_or(plan.len());
-    json_string_field(&plan[start..end], "id")
+    json_string_field(json::fields(plan, "oob").next()?.value, "id")
 }
 
 pub fn infer_history_scenario_tag(text: &str, index: &GameIndex) -> Option<String> {

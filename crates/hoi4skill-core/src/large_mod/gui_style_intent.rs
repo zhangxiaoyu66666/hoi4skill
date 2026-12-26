@@ -84,11 +84,11 @@ pub fn gui_style_reuse_gate_report_for_package(
             .count();
     let control_evidence_count =
         status_json_string_array_values(&control_examples_text, "evidence").len();
-    let mount_contract_ready = mount_examples_text.contains("\"mount_contracts\"")
+    let mount_contract_ready = json::has_field(&mount_examples_text, "mount_contracts")
         && mount_examples_text
             .contains("parent_window_token must come from parent-mod style evidence")
         && mount_examples_text.contains("decision category must mount scripted_gui");
-    let mount_example_ready = mount_examples_text.contains("\"examples\"")
+    let mount_example_ready = json::has_field(&mount_examples_text, "examples")
         && status_json_string_field_values(&mount_examples_text, "id")
             .into_iter()
             .any(|value| !value.trim().is_empty())
@@ -121,8 +121,9 @@ pub fn gui_style_reuse_gate_report_for_package(
         status_json_string_array_values(&visual_template_text, "visual_roles").len();
     let visual_template_evidence_count =
         status_json_string_array_values(&visual_template_text, "evidence").len();
-    let visual_template_ready = visual_template_text
-        .contains("\"schema\": \"hoi4skill.gui_visual_template_examples.v1\"")
+    let visual_template_ready = top_level_json_string_field(&visual_template_text, "schema")
+        .as_deref()
+        == Some("hoi4skill.gui_visual_template_examples.v1")
         && visual_template_count > 0
         && visual_template_evidence_count > 0;
     let workflow_text = workflow_report
@@ -306,8 +307,9 @@ pub fn gui_kind_template_gate_report_json(
     let style_template_text = style_template
         .and_then(|path| try_read_utf8_lossy(path).ok())
         .unwrap_or_default();
-    let style_template_schema_ok =
-        style_template_text.contains("\"schema\": \"hoi4skill.gui_style_template.v1\"");
+    let style_template_schema_ok = top_level_json_string_field(&style_template_text, "schema")
+        .as_deref()
+        == Some("hoi4skill.gui_style_template.v1");
     let style_template_kind_ready = style_template_schema_ok
         && match normalized_kind.as_str() {
             "decision_attached" => status_json_bool_field_has_value(
@@ -342,12 +344,13 @@ pub fn gui_kind_template_gate_report_json(
         .and_then(|package| package.visual_template_examples.as_ref())
         .and_then(|path| try_read_utf8_lossy(path).ok())
         .unwrap_or_default();
-    let package_mount_contract_ready = mount_examples_text.contains("\"mount_contracts\"")
-        && mount_examples_text.contains(&format!("\"{}\"", normalized_kind));
+    let package_mount_contract_ready = json::has_field(&mount_examples_text, "mount_contracts")
+        && json::has_field(&mount_examples_text, &normalized_kind);
     let package_kind_example_ready =
         gui_kind_template_package_example_ready(&normalized_kind, &mount_examples_text);
-    let visual_template_ready = visual_template_text
-        .contains("\"schema\": \"hoi4skill.gui_visual_template_examples.v1\"")
+    let visual_template_ready = top_level_json_string_field(&visual_template_text, "schema")
+        .as_deref()
+        == Some("hoi4skill.gui_visual_template_examples.v1")
         && status_json_array_has_items(&visual_template_text, "visual_roles")
         && status_json_string_array_values(&visual_template_text, "evidence")
             .into_iter()
@@ -473,22 +476,23 @@ pub(super) fn gui_kind_template_package_example_ready(
     match gui_kind {
         "decision_attached" => {
             lower.contains("context_type=decision_category")
-                || lower.contains("\"context_type\": \"decision_category\"")
+                || json::has_value(&lower, "context_type", "decision_category")
                 || lower.contains("decision category must mount scripted_gui")
         }
         "standalone" => {
             lower.contains("context_type=player_context")
-                || lower.contains("\"context_type\": \"player_context\"")
+                || json::has_value(&lower, "context_type", "player_context")
         }
         "topbar_mount" => {
             lower.contains("parent_window_token")
                 && (lower.contains("context_type=player_context")
-                    || lower.contains("\"context_type\": \"player_context\""))
+                    || json::has_value(&lower, "context_type", "player_context"))
         }
         "map_window" => {
             lower.contains("tdr_map_gui")
                 || lower.contains("map window")
-                || lower.contains("\"map_window\"")
+                || json::has_field(&lower, "map_window")
+                || json::has_value(&lower, "kind", "map_window")
         }
         _ => false,
     }
@@ -994,32 +998,32 @@ pub(super) fn gui_objective_audit_report_json(
         .any(|path| path.contains("common/scripted_effects/"));
     let script_file_ready = scripted_gui_ready || scripted_effect_ready;
     let style_reuse_ready = status_json_bool_field_has_value(goal_text, "style_reuse_ready", true)
-        || one_shot_text.contains("\"style_reuse_ready\": true");
+        || json::has_value(one_shot_text, "style_reuse_ready", true);
     let resource_resolution_ready =
         status_json_bool_field_has_value(goal_text, "resource_resolution_ready", true)
-            || one_shot_text.contains("\"resource_resolution_ready\": true");
+            || json::has_value(one_shot_text, "resource_resolution_ready", true);
     let text_alignment_gate_ready =
         status_json_bool_field_has_value(goal_text, "text_alignment_ready", true)
-            || one_shot_text.contains("\"text_alignment_ready\": true");
+            || json::has_value(one_shot_text, "text_alignment_ready", true);
     let strict_code_index_gate_ready =
         status_json_bool_field_has_value(goal_text, "apply_final_check_ok", true)
-            || one_shot_text.contains("\"strict_code_index_ready\": true");
+            || json::has_value(one_shot_text, "strict_code_index_ready", true);
     let output_audit_gate_ready =
         status_json_bool_field_has_value(goal_text, "apply_output_audit_ok", true)
-            || one_shot_text.contains("\"gui_output_audit_ready\": true");
+            || json::has_value(one_shot_text, "gui_output_audit_ready", true);
     let gfx_file_ready =
         gfx_file_changed || generated_ready && resource_resolution_ready && output_audit_gate_ready;
     let unknown_blockers_ready =
         status_json_bool_field_has_value(goal_text, "unknown_blockers_ready", true)
-            || one_shot_text.contains("\"unknown_blockers_ready\": true");
+            || json::has_value(one_shot_text, "unknown_blockers_ready", true);
     let no_guess_write_ready =
         status_json_bool_field_has_value(goal_text, "no_guessed_code_saved_when_blocked", true)
-            || one_shot_text.contains("\"no_guessed_code_saved_when_blocked\": true")
+            || json::has_value(one_shot_text, "no_guessed_code_saved_when_blocked", true)
             || (safe_blocked && changed_files.is_empty());
     let questions_ready = status_json_array_has_items(workflow_text, "questions")
         || status_json_array_has_items(workflow_text, "asset_questions")
-        || one_shot_text.contains("\"questions\": [")
-        || one_shot_text.contains("\"asset_questions\": [");
+        || json::fields(one_shot_text, "questions").any(|item| item.value.starts_with('['))
+        || json::fields(one_shot_text, "asset_questions").any(|item| item.value.starts_with('['));
     let output_audit_path = workflow_dir.join("gui_output_audit.json");
     let output_audit_text = try_read_utf8_lossy(&output_audit_path).unwrap_or_default();
     let output_audit_recommended_syntax =
@@ -1337,8 +1341,8 @@ pub(super) fn gui_objective_audit_report_json(
         || !gfx_audit_ready && !gfx_audit_text.is_empty()
         || !recommended_syntax.is_empty();
     let playable_boundary_ready = runtime_contract_ready
-        || one_shot_text.contains("\"playability_boundary\"")
-        || goal_text.contains("\"runtime_contract_written\": true");
+        || json::has_field(one_shot_text, "playability_boundary")
+        || json::has_value(goal_text, "runtime_contract_written", true);
     let mut requirements = vec![
         (
             "structured_intent",
@@ -1834,8 +1838,8 @@ pub(super) fn gui_objective_audit_recommended_syntax(
     if gui_file_ready && !scripted_gui_ready {
         values.push("Register the window in common/scripted_guis/<id>.txt with the generated window_name and an open trigger/effect path.".to_string());
     }
-    let action_requested = workflow_text.contains("\"action_intent\"")
-        && (workflow_text.contains("\"requested\": true")
+    let action_requested = json::has_field(workflow_text, "action_intent")
+        && (json::has_value(workflow_text, "requested", true)
             || workflow_text.contains("scripted_effect")
             || workflow_text.contains("generated_click_effect"));
     if action_requested && !scripted_effect_ready {
@@ -5343,15 +5347,11 @@ pub(super) fn gui_one_shot_top_level_array_json(text: &str, key: &str) -> String
 }
 
 pub(super) fn gui_one_shot_top_level_object_json(text: &str, key: &str) -> String {
-    status_json_top_level_object_body(text, key)
-        .map(|body| {
-            if body.trim().is_empty() {
-                "{}".to_string()
-            } else {
-                format!("{{\n{}\n  }}", body)
-            }
-        })
-        .unwrap_or_else(|| "{}".to_string())
+    json::top_field::<&serde_json::value::RawValue>(text, key)
+        .map(serde_json::value::RawValue::get)
+        .filter(|value| value.starts_with('{'))
+        .unwrap_or("{}")
+        .to_owned()
 }
 
 pub(super) fn gui_one_shot_sidecars_json(output_dir: &Path) -> String {
@@ -5704,7 +5704,9 @@ pub fn read_gui_style_template_package(
         )));
     }
     let text = try_read_utf8_lossy(manifest)?;
-    if !text.contains("\"schema\": \"hoi4skill.gui_style_template_package.v1\"") {
+    if top_level_json_string_field(&text, "schema").as_deref()
+        != Some("hoi4skill.gui_style_template_package.v1")
+    {
         return Err(EngineError::Analysis(format!(
             "style-template-package has unsupported schema: {}",
             manifest.display()
@@ -5715,7 +5717,7 @@ pub fn read_gui_style_template_package(
     let control_examples = gui_style_package_field_path(parent, &text, "control_examples")?;
     let mount_examples = gui_style_package_field_path(parent, &text, "mount_examples")?;
     let resource_index = gui_style_package_field_path(parent, &text, "resource_index")?;
-    let visual_template_examples = root_json_string_field(&text, "visual_template_examples")
+    let visual_template_examples = top_level_json_string_field(&text, "visual_template_examples")
         .map(|_| gui_style_package_field_path(parent, &text, "visual_template_examples"))
         .transpose()?;
     validate_gui_style_package_file(&style_tokens, "hoi4skill.gui_style_tokens.v1")?;
@@ -5742,7 +5744,7 @@ pub(super) fn gui_style_package_field_path(
     text: &str,
     key: &str,
 ) -> EngineResult<PathBuf> {
-    let value = root_json_string_field(text, key)
+    let value = top_level_json_string_field(text, key)
         .ok_or_else(|| format!("style-template-package missing `{key}` path"))?;
     let raw = Path::new(&value);
     let path = if raw.is_absolute() {
@@ -5761,8 +5763,7 @@ pub(super) fn gui_style_package_field_path(
 
 pub(super) fn validate_gui_style_package_file(path: &Path, schema: &str) -> EngineResult<()> {
     let text = try_read_utf8_lossy(path)?;
-    let expected = format!("\"schema\": \"{schema}\"");
-    if !text.contains(&expected) {
+    if top_level_json_string_field(&text, "schema").as_deref() != Some(schema) {
         return Err(EngineError::Analysis(format!(
             "style-template-package file {} missing schema {}",
             path.display(),

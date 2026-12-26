@@ -146,63 +146,15 @@ fn writer_row(
 
 pub fn writer_systems_from_plan(text: &str) -> Vec<String> {
     let mut systems = Vec::new();
-    systems.extend(writer_json_string_values(text, "system"));
-    systems.extend(writer_json_string_values(text, "lane"));
+    systems.extend(json::string_values(text, "system"));
+    systems.extend(json::string_values(text, "lane"));
     systems.sort();
     systems.dedup();
     systems
 }
 
-fn writer_json_string_values(text: &str, key: &str) -> Vec<String> {
-    let mut values = Vec::new();
-    let mut rest = text;
-    let marker = format!("\"{key}\"");
-    while let Some(pos) = rest.find(&marker) {
-        rest = &rest[pos + marker.len()..];
-        if let Some(value) = writer_json_string_after_colon(rest) {
-            values.push(value);
-        }
-    }
-    values
-}
-
-fn writer_json_string_after_colon(text: &str) -> Option<String> {
-    let colon = text.find(':')?;
-    let mut rest = text[colon + 1..].trim_start();
-    rest = rest.strip_prefix('"')?;
-    let mut out = String::new();
-    let mut escaped = false;
-    for ch in rest.chars() {
-        if escaped {
-            out.push(ch);
-            escaped = false;
-        } else if ch == '\\' {
-            escaped = true;
-        } else if ch == '"' {
-            return Some(out);
-        } else {
-            out.push(ch);
-        }
-    }
-    None
-}
-
 pub fn writer_json_string_array(text: &str, key: &str) -> Vec<String> {
-    let marker = format!("\"{key}\": [");
-    let Some(start) = text.find(&marker) else {
-        return Vec::new();
-    };
-    let rest = &text[start + marker.len()..];
-    let Some(end) = rest.find(']') else {
-        return Vec::new();
-    };
-    rest[..end]
-        .split(',')
-        .filter_map(|raw| {
-            let trimmed = raw.trim().trim_matches('"');
-            (!trimmed.is_empty()).then(|| trimmed.replace("\\\"", "\"").replace("\\\\", "\\"))
-        })
-        .collect()
+    json::nonempty_strings(text, key)
 }
 
 pub fn writer_readiness_gate_json(

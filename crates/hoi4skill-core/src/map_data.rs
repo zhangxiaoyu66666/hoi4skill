@@ -1133,7 +1133,8 @@ pub fn map_release_gate_json(mod_root: &Path, reports: &[PathBuf]) -> EngineResu
         if schema == "hoi4skill.map_topology_gate.v1" {
             has_topology_gate = true;
         }
-        let ok = text.contains("\"ok\": true") && !text.contains("\"status\": \"blocked\"");
+        let ok = json::top_field::<bool>(&text, "ok") == Some(true)
+            && json::top_field::<String>(&text, "status").as_deref() != Some("blocked");
         if !ok {
             blockers.push(format!("report `{}` is not ok", report.display()));
         }
@@ -1181,12 +1182,7 @@ pub fn map_release_gate_json(mod_root: &Path, reports: &[PathBuf]) -> EngineResu
 }
 
 pub fn json_schema_name(text: &str) -> Option<String> {
-    let marker = "\"schema\":";
-    let start = text.find(marker)? + marker.len();
-    let rest = text[start..].trim_start();
-    let rest = rest.strip_prefix('"')?;
-    let end = rest.find('"')?;
-    Some(rest[..end].to_string())
+    json::top_field(text, "schema")
 }
 
 pub fn map_topology_required_files(roots: &[MapDataRoot]) -> Vec<NetworkFileEvidence> {
@@ -2408,21 +2404,7 @@ fn replace_clausewitz_assignment(text: &str, key: &str, new_value: &str) -> Opti
 }
 
 pub fn json_string_array_field_simple(text: &str, key: &str) -> Vec<String> {
-    let marker = format!("\"{key}\": [");
-    let Some(start) = text.find(&marker) else {
-        return Vec::new();
-    };
-    let rest = &text[start + marker.len()..];
-    let Some(end) = rest.find(']') else {
-        return Vec::new();
-    };
-    rest[..end]
-        .split(',')
-        .filter_map(|raw| {
-            let trimmed = raw.trim().trim_matches('"');
-            (!trimmed.is_empty()).then(|| trimmed.replace("\\\"", "\"").replace("\\\\", "\\"))
-        })
-        .collect()
+    json::nonempty_strings(text, key)
 }
 
 pub fn state_transaction_rollback_markdown(input: &Path, changed_files: &[String]) -> String {

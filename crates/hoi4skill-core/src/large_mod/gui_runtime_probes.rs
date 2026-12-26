@@ -665,10 +665,10 @@ pub fn gui_blocked_context_gate_report_for_workflow(
     let related_context_ready = !related_text.is_empty()
         && status_json_string_field(&related_text, "schema").as_deref()
             == Some("hoi4skill.gui_related_code_context.v1");
-    let related_candidates_ready = related_text.contains("\"candidate_evidence\"")
-        || related_text.contains("\"retrieval_status\": \"source_snippets_ready\"")
-        || related_text.contains("\"source\":")
-        || related_text.contains("\"query\":");
+    let related_candidates_ready = json::has_field(&related_text, "candidate_evidence")
+        || json::has_value(&related_text, "retrieval_status", "source_snippets_ready")
+        || json::has_field(&related_text, "source")
+        || json::has_field(&related_text, "query");
     let blocking_items_ready = status_json_array_has_items(&workflow_text, "blockers")
         || status_json_array_has_items(&workflow_text, "questions")
         || status_json_array_has_items(&workflow_text, "asset_questions")
@@ -679,10 +679,10 @@ pub fn gui_blocked_context_gate_report_for_workflow(
         || workflow_text.contains("candidate_")
         || workflow_text.contains("gui_evidence_required")
         || related_candidates_ready;
-    let recommended_code_safe = workflow_text
-        .contains("\"status\": \"blocked_no_clausewitz_candidate\"")
-        && workflow_text.contains("\"written_to_mod\": false")
-        && !workflow_text.contains("candidate_unverified_not_written");
+    let recommended_code_safe =
+        json::has_value(&workflow_text, "status", "blocked_no_clausewitz_candidate")
+            && json::has_value(&workflow_text, "written_to_mod", false)
+            && !workflow_text.contains("candidate_unverified_not_written");
     let no_guessed_code_saved =
         changed_files.is_empty() && !status_json_array_has_items(&apply_text, "changed_files");
     let blocked_context_ready = blocked_workflow
@@ -870,15 +870,15 @@ pub fn gui_unknown_blockers_gate_report_json(
             recommended_game_code_count += status_json_string_field_values(&body, "role").len();
             if body.contains("candidate")
                 || body.contains("evidence")
-                || body.contains("\"written_to_mod\": false")
+                || status_json_bool_field_has_value(&body, "written_to_mod", false)
             {
                 candidate_context_count += 1;
             }
         }
         if text.contains("candidate_")
             || text.contains("related_code_context")
-            || text.contains("\"source\":")
-            || text.contains("\"query\":")
+            || json::has_field(text, "source")
+            || json::has_field(text, "query")
             || text.contains("gui_evidence_required")
         {
             candidate_context_count += 1;
@@ -1282,10 +1282,10 @@ pub fn gui_goal_gate_report_for_workflow(
         && runtime_open_plan_written
         && runtime_contract_written;
 
-    let blocked_recommended_code_safe = workflow_text
-        .contains("\"status\": \"blocked_no_clausewitz_candidate\"")
-        && workflow_text.contains("\"written_to_mod\": false")
-        && !workflow_text.contains("candidate_unverified_not_written");
+    let blocked_recommended_code_safe =
+        json::has_value(&workflow_text, "status", "blocked_no_clausewitz_candidate")
+            && json::has_value(&workflow_text, "written_to_mod", false)
+            && !workflow_text.contains("candidate_unverified_not_written");
     let blocked_no_guessed_code_saved = apply_changed_files.is_empty()
         && !status_json_array_has_items(&apply_text, "changed_files");
     let recommended_code_safe = generated_ready || blocked_recommended_code_safe;
@@ -1770,7 +1770,7 @@ pub fn gui_repair_loop_report_json(
     let no_final_code_candidates = repair_items
         .iter()
         .all(|item| !item.contains("candidate_unverified_not_written"))
-        && !workflow_text.contains("\"status\": \"candidate_unverified_not_written\"");
+        && !json::has_value(&workflow_text, "status", "candidate_unverified_not_written");
     let repair_item_count = repair_items.len();
     let repair_context_ready = ai_contract_ready
         && related_context_ready
@@ -4475,8 +4475,11 @@ pub(super) fn gui_request_smoke_summary(apply_report: &Path) -> GuiRequestSmokeS
         .collect::<Vec<_>>();
     GuiRequestSmokeSummary {
         apply_report_exists: true,
-        apply_status: root_json_string_field(&text, "status"),
-        apply_final_code_safety_status: root_json_string_field(&text, "final_code_safety_status"),
+        apply_status: top_level_json_string_field(&text, "status"),
+        apply_final_code_safety_status: top_level_json_string_field(
+            &text,
+            "final_code_safety_status",
+        ),
         output_audit_ok: status_json_bool_field_values(&text, "output_audit_ok")
             .into_iter()
             .next(),

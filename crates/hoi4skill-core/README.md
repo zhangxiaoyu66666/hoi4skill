@@ -4,6 +4,18 @@
 
 嵌入端使用稳定门面 `overlay`（清单与取消）、`engine`（索引、解析与知识库）、`validation`（校验与运行日志）、`ir`（结构化创作）和 `audit`（资源、本地化与逻辑）。这些入口保留根路径导出。领域类型也可从对应模块导入。仅 CLI 使用的旧式扁平导出由 `cli-workflows` 提供。宿主无需启用它。
 
+## 错误与报告
+
+新调用方使用 `EngineResult<T>`，可区分取消、读取失败和分析错误。需要以字符串返回错误的宿主仍可使用下面三项原有接口。它们只在返回前转换错误，解析逻辑共用。
+
+| 调用场景 | 返回 `EngineResult` | 原接口 |
+| --- | --- | --- |
+| 读取文本 | `try_read_utf8_lossy` | `read_utf8_lossy` |
+| 读取表格（`excel`） | `try_read_spreadsheet_text` | `read_spreadsheet_text` |
+| 解析国策表格（`excel`） | `try_parse_focus_excel` | `parse_focus_excel` |
+
+v1 报告通过 Serde 序列化。组合已有子报告时，`serde_json::value::RawValue` 会校验 JSON 并保留原有字段顺序。读取时按对象关联诊断、路径和行号。普通字符串数组保留原始顺序和重复项，`parse_json_string_array_field` 仍返回去重后的集合。
+
 ## 一次请求
 
 ```rust

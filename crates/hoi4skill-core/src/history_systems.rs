@@ -9,7 +9,7 @@ pub struct OobStateProvinceSet {
     pub provinces: Vec<i64>,
 }
 
-#[derive(Clone, serde::Serialize)]
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
 pub struct OobRegimentSpec {
     pub sub_unit: String,
     pub count: i64,
@@ -521,112 +521,15 @@ fn render_oob_divisions(
 }
 
 pub fn oob_json_i64_field(text: &str, key: &str) -> Option<i64> {
-    let pattern = format!("\"{key}\":");
-    let idx = text.find(&pattern)?;
-    let rest = text[idx + pattern.len()..].trim_start();
-    let mut value = String::new();
-    for ch in rest.chars() {
-        if ch.is_ascii_digit() || (value.is_empty() && ch == '-') {
-            value.push(ch);
-        } else if !value.is_empty() {
-            break;
-        } else {
-            return None;
-        }
-    }
-    value.parse::<i64>().ok()
+    json::field(text, key)
 }
 
 pub fn oob_json_i64_array_field(text: &str, key: &str) -> Vec<i64> {
-    let pattern = format!("\"{key}\":");
-    let Some(idx) = text.find(&pattern) else {
-        return Vec::new();
-    };
-    let rest = &text[idx + pattern.len()..];
-    let Some(start) = rest.find('[') else {
-        return Vec::new();
-    };
-    let Some(end) = rest[start + 1..].find(']') else {
-        return Vec::new();
-    };
-    rest[start + 1..start + 1 + end]
-        .split(',')
-        .filter_map(|value| value.trim().parse::<i64>().ok())
-        .collect()
+    json::field(text, key).unwrap_or_default()
 }
 
 pub fn oob_regiments_from_plan_json(plan: &str) -> Vec<OobRegimentSpec> {
-    let Some(start) = plan.find("\"regiments\"") else {
-        return Vec::new();
-    };
-    let Some(end) = plan[start..].find("\"operations\"").map(|idx| start + idx) else {
-        return Vec::new();
-    };
-    let slice = &plan[start..end];
-    let sub_units = json_string_array_like_values(slice, "sub_unit");
-    let counts = oob_json_i64_values(slice, "count");
-    sub_units
-        .into_iter()
-        .zip(counts)
-        .map(|(sub_unit, count)| OobRegimentSpec { sub_unit, count })
-        .collect()
-}
-
-fn json_string_array_like_values(text: &str, key: &str) -> Vec<String> {
-    let mut out = Vec::new();
-    let pattern = format!("\"{key}\":");
-    let mut offset = 0usize;
-    while let Some(idx) = text[offset..].find(&pattern) {
-        let start = offset + idx + pattern.len();
-        if let Some((value, consumed)) = parse_oob_json_string_after_colon(&text[start..]) {
-            out.push(value);
-            offset = start + consumed;
-            continue;
-        }
-        offset = start;
-    }
-    out
-}
-
-fn parse_oob_json_string_after_colon(text: &str) -> Option<(String, usize)> {
-    let text = text.trim_start();
-    if !text.starts_with('"') {
-        return None;
-    }
-    let mut escaped = false;
-    let mut out = String::new();
-    for (idx, ch) in text[1..].char_indices() {
-        if escaped {
-            out.push(ch);
-            escaped = false;
-        } else if ch == '\\' {
-            escaped = true;
-        } else if ch == '"' {
-            return Some((out, idx + 2));
-        } else {
-            out.push(ch);
-        }
-    }
-    None
-}
-
-fn oob_json_i64_values(text: &str, key: &str) -> Vec<i64> {
-    let mut out = Vec::new();
-    let pattern = format!("\"{key}\":");
-    let mut offset = 0usize;
-    while let Some(idx) = text[offset..].find(&pattern) {
-        let start = offset + idx + pattern.len();
-        let rest = text[start..].trim_start();
-        let digits = rest
-            .chars()
-            .take_while(|ch| ch.is_ascii_digit() || *ch == '-')
-            .collect::<String>();
-        if let Ok(value) = digits.parse::<i64>() {
-            out.push(value);
-        }
-        offset = start + 1;
-    }
-    out
+    json::rows(plan, "regiments")
 }
 
 fn normalize_history_name_for_oob(value: &str) -> String {

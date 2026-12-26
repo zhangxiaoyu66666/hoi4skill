@@ -252,9 +252,9 @@ pub(super) fn large_mod_package_capability_audit_json(
     let safety_ready = run_manifest
         .as_deref()
         .map(|text| {
-            text.contains("\"model_final_code_allowed\": false")
-                && text.contains("\"requires_strict_code_index\": true")
-                && text.contains("\"requires_text_alignment\": true")
+            json::has_value(text, "model_final_code_allowed", false)
+                && json::has_value(text, "requires_strict_code_index", true)
+                && json::has_value(text, "requires_text_alignment", true)
                 && text.contains("large-mod-release-gate")
         })
         .unwrap_or(false);
@@ -361,6 +361,9 @@ pub(super) fn large_mod_capability_audit_stop_conditions() -> Vec<String> {
     ]
 }
 
+mod gate_reports;
+use gate_reports::GateReports;
+
 pub fn large_mod_production_gate_json(
     blueprint: &LargeModBlueprint,
     packages: &[WorkPackage],
@@ -368,6 +371,7 @@ pub fn large_mod_production_gate_json(
     mod_root: &Path,
 ) -> EngineResult<String> {
     let hoi4skill_dir = mod_root.join(".hoi4skill");
+    let mut reports = GateReports::default();
     let report_specs = [
         (
             "capability_audit",
@@ -486,8 +490,13 @@ pub fn large_mod_production_gate_json(
     for (id, path, expectation, command) in report_specs {
         let expectation =
             large_mod_changed_scope_report_expectation(id, expectation, changed_scope.as_ref());
-        let (ok, detail) =
-            large_mod_production_gate_report_ok(id, &path, expectation, changed_scope.as_ref())?;
+        let (ok, detail) = large_mod_production_gate_report_ok(
+            &mut reports,
+            id,
+            &path,
+            expectation,
+            changed_scope.as_ref(),
+        )?;
         if !ok {
             blockers.push(format!("{id}:{detail}"));
         }
@@ -522,22 +531,13 @@ pub fn large_mod_production_gate_json(
         });
     }
     let required_lanes = large_mod_content_family_ids();
-    let capability_text = try_read_utf8_lossy(&hoi4skill_dir.join("capability_audit.json")).ok();
-    let content_text = try_read_utf8_lossy(&hoi4skill_dir.join("content_audit.json")).ok();
-    let lane_matrix_ok = if changed_scope.is_some() {
-        true
-    } else {
-        capability_text
-            .as_deref()
-            .is_some_and(|text| large_mod_report_contains_all_families(text, &required_lanes))
-            && content_text
-                .as_deref()
-                .is_some_and(|text| large_mod_report_contains_all_families(text, &required_lanes))
-    };
+    let lane_matrix_ok = changed_scope.is_some()
+        || reports.has_required_families(&hoi4skill_dir, &required_lanes)?;
     if !lane_matrix_ok {
         blockers.push("six_content_lane_matrix:missing_or_incomplete".to_string());
     }
     let (coverage_ok, coverage_items, coverage_blockers) = large_mod_production_gate_coverage_json(
+        &mut reports,
         &hoi4skill_dir,
         scoped_expected_package_count,
         scoped_expected_country_package_count,
@@ -545,6 +545,7 @@ pub fn large_mod_production_gate_json(
     )?;
     blockers.extend(coverage_blockers);
     let (scope_ok, scope_items, scope_blockers) = large_mod_production_gate_scope_json(
+        &mut reports,
         &hoi4skill_dir,
         &root,
         &blueprint_path.display().to_string(),
@@ -1659,7 +1660,7 @@ pub fn author_intent_workflow_report(
         .and_then(|text| status_json_usize_field(text, "production_blocking_count"));
     let strict_validation_ok = evidence_text
         .as_deref()
-        .is_some_and(|text| text.contains("\"id\": \"strict_validation\", \"ok\": true"));
+        .is_some_and(|text| json_object_id_has_bool(text, "strict_validation", "ok", true));
     let semiauto_ready = evidence_text
         .as_deref()
         .is_some_and(|text| status_json_bool_field_has_value(text, "semiauto_ready", true));
@@ -1775,7 +1776,7 @@ pub fn author_intent_workflow_report(
         "retrieved_code_context_markdown" => retrieved_context_markdown.to_string_lossy(),
         "retrieved_code_context_generated" => retrieved_context_generated,
         "retrieved_code_context_status" => retrieved_context_status.as_deref(),
-        "delivery_artifacts" => json::embedded(&delivery_artifacts),
+        "delivery_artifacts" => delivery_artifacts,
         "changed_count" => changed_files.len(),
         "changed_files" => changed_files,
         "strict_validation_ok" => strict_validation_ok,
@@ -1806,7 +1807,7 @@ pub(super) fn author_intent_workflow_delivery_artifacts(
     repair_bundle_dir: &Path,
     retrieved_context_output: &Path,
     retrieved_context_markdown: &Path,
-) -> String {
+) -> Vec<json::Record> {
     let artifacts = [
         ("validation_baseline", baseline_output),
         ("author_report", author_output),
@@ -1822,18 +1823,16 @@ pub(super) fn author_intent_workflow_delivery_artifacts(
             retrieved_context_markdown,
         ),
     ];
-    let entries = artifacts
+    artifacts
         .iter()
         .map(|(name, path)| {
-            json::report_object! {
-                "name" => name,
-                "path" => path.to_string_lossy(),
-                "exists" => path.exists(),
-            }
+            json::record!({
+                "name": name,
+                "path": path.to_string_lossy(),
+                "exists": path.exists(),
+            })
         })
-        .collect::<Vec<_>>()
-        .join(", ");
-    format!("[{entries}]")
+        .collect()
 }
 
 pub fn append_changed_only_args(changed_paths: &[String], args: &mut Vec<String>) {
@@ -2484,7 +2483,8 @@ pub(super) fn large_mod_is_ingest_report(path: &Path) -> bool {
         == Some("work_package_runs")
 }
 
-pub(super) fn large_mod_production_gate_coverage_json(
+fn large_mod_production_gate_coverage_json(
+    reports: &mut GateReports,
     hoi4skill_dir: &Path,
     expected_package_count: i64,
     expected_country_package_count: i64,
@@ -2555,16 +2555,14 @@ pub(super) fn large_mod_production_gate_coverage_json(
             });
             continue;
         }
-        let text = if path.exists() {
-            Some(try_read_utf8_lossy(&path)?)
-        } else {
-            None
-        };
+        let text = reports.read(&path)?;
         if expected == 0 {
-            field_items.push(
-                "      {\"field\": \"scope\", \"ok\": true, \"actual\": 0, \"expected\": 0}"
-                    .to_string(),
-            );
+            field_items.push(json::report_object! {
+                "field" => "scope",
+                "ok" => true,
+                "actual" => 0,
+                "expected" => 0,
+            });
         } else if let Some(text) = text.as_deref() {
             for field in fields {
                 let actual = status_json_i64_field(text, field);
@@ -2699,7 +2697,8 @@ pub(super) fn large_mod_changed_scope_report_expectation<'a>(
     default_expectation
 }
 
-pub(super) fn large_mod_production_gate_scope_json(
+fn large_mod_production_gate_scope_json(
+    reports: &mut GateReports,
     hoi4skill_dir: &Path,
     expected_mod_root: &str,
     expected_blueprint: &str,
@@ -2799,11 +2798,7 @@ pub(super) fn large_mod_production_gate_scope_json(
             });
             continue;
         }
-        let text = if path.exists() {
-            Some(try_read_utf8_lossy(&path)?)
-        } else {
-            None
-        };
+        let text = reports.read(&path)?;
         let mod_root = text
             .as_deref()
             .and_then(|text| status_json_string_field(text, "mod_root"));
@@ -2960,7 +2955,8 @@ pub(super) fn large_mod_scope_value_matches(actual: &str, expected: &str) -> boo
     normalise(actual) == normalise(expected)
 }
 
-pub(super) fn large_mod_production_gate_report_ok(
+fn large_mod_production_gate_report_ok(
+    reports: &mut GateReports,
     id: &str,
     path: &Path,
     expectation: &str,
@@ -2969,10 +2965,9 @@ pub(super) fn large_mod_production_gate_report_ok(
     if expectation == "not_required" {
         return Ok((true, "not_required_for_changed_scope".to_string()));
     }
-    if !path.exists() {
+    let Some(text) = reports.read(path)? else {
         return Ok((false, "missing_report".to_string()));
-    }
-    let text = try_read_utf8_lossy(path)?;
+    };
     let ok = match expectation {
         "toolchain_ready" => status_json_bool_field_has_value(&text, "toolchain_ready", true),
         "content_ready" => status_json_bool_field_has_value(&text, "content_ready", true),
@@ -3024,7 +3019,7 @@ pub(super) fn large_mod_production_gate_report_ok(
         "gfx_clean" if changed_scope.is_some() => {
             let missing_sprites_ok =
                 status_json_i64_field(&text, "missing_sprites_count").unwrap_or(1) == 0
-                    || large_mod_adjacent_strict_validation_ok(path);
+                    || large_mod_adjacent_strict_validation_ok(reports, path);
             missing_sprites_ok
                 && status_json_i64_field(&text, "missing_textures_count").unwrap_or(0) == 0
         }
@@ -3084,21 +3079,15 @@ pub(super) fn large_mod_changed_scope_logic_hard_errors_clear(text: &str) -> boo
     .all(|field| status_json_i64_field(text, field).unwrap_or(0) == 0)
 }
 
-pub(super) fn large_mod_adjacent_strict_validation_ok(path: &Path) -> bool {
+fn large_mod_adjacent_strict_validation_ok(reports: &mut GateReports, path: &Path) -> bool {
     path.parent()
         .map(|dir| dir.join("validation.json"))
-        .and_then(|path| try_read_utf8_lossy(&path).ok())
+        .and_then(|path| reports.read(&path).ok().flatten())
         .is_some_and(|text| {
             status_json_bool_field_has_value(&text, "ok", true)
                 && status_json_bool_field_has_value(&text, "strict_code_index", true)
                 && status_json_i64_field(&text, "effective_errors").unwrap_or(0) == 0
         })
-}
-
-pub(super) fn large_mod_report_contains_all_families(text: &str, families: &[String]) -> bool {
-    families
-        .iter()
-        .all(|family| text.contains(&format!("\"{family}\"")))
 }
 
 pub(super) fn large_mod_production_gate_stop_conditions() -> Vec<String> {
@@ -3989,64 +3978,18 @@ pub(super) fn large_mod_sample_content_family_status(
     content_audit_text: &str,
     family: &str,
 ) -> Option<LargeModSampleContentFamilyStatus> {
-    let object = large_mod_content_family_object(content_audit_text, family)?;
-    let ok = status_json_bool_field_has_value(&object, "ok", true);
-    let count = status_json_i64_field(&object, "count").unwrap_or(0);
+    let object = json::matching_object(content_audit_text, "id", family)?;
+    let ok = json::top_field::<bool>(object, "ok") == Some(true);
+    let count = json::top_field::<i64>(object, "count").unwrap_or(0);
     let blocker = if ok {
         "none".to_string()
     } else {
-        status_json_string_array_values(&object, "blockers")
+        top_level_json_string_array_values(object, "blockers")
             .into_iter()
             .next()
             .unwrap_or_else(|| format!("missing_{family}_content"))
     };
     Some(LargeModSampleContentFamilyStatus { ok, count, blocker })
-}
-
-pub(super) fn large_mod_content_family_object(
-    content_audit_text: &str,
-    family: &str,
-) -> Option<String> {
-    let marker = format!("\"id\": {}", json_str(family));
-    let marker_idx = content_audit_text.find(&marker)?;
-    let object_start = content_audit_text[..marker_idx].rfind('{')?;
-    let object_end = large_mod_json_object_end(content_audit_text, object_start)?;
-    Some(content_audit_text[object_start..object_end].to_string())
-}
-
-pub(super) fn large_mod_json_object_end(text: &str, object_start: usize) -> Option<usize> {
-    let bytes = text.as_bytes();
-    if bytes.get(object_start) != Some(&b'{') {
-        return None;
-    }
-    let mut depth = 0usize;
-    let mut in_string = false;
-    let mut escaped = false;
-    for (idx, ch) in text[object_start..].char_indices() {
-        let absolute = object_start + idx;
-        if in_string {
-            if escaped {
-                escaped = false;
-            } else if ch == '\\' {
-                escaped = true;
-            } else if ch == '"' {
-                in_string = false;
-            }
-            continue;
-        }
-        match ch {
-            '"' => in_string = true,
-            '{' => depth += 1,
-            '}' => {
-                depth = depth.checked_sub(1)?;
-                if depth == 0 {
-                    return Some(absolute + ch.len_utf8());
-                }
-            }
-            _ => {}
-        }
-    }
-    None
 }
 
 pub(super) fn large_mod_sample_acceptance_stop_conditions() -> Vec<String> {
@@ -5433,7 +5376,7 @@ pub(super) fn context_evidence_package_verified_current(
     let Some(slice) = context_evidence_package_json_slice(text, package_id) else {
         return false;
     };
-    status_json_string_field(slice, "status").as_deref() == Some("verified")
+    top_level_json_string_field(slice, "status").as_deref() == Some("verified")
         && context_evidence_package_fingerprint_matches(text, package_id, answer_file)
 }
 
@@ -5445,7 +5388,7 @@ pub(super) fn context_evidence_package_fingerprint_matches(
     let Some(slice) = context_evidence_package_json_slice(text, package_id) else {
         return false;
     };
-    let Some(recorded) = status_json_string_field(slice, "answer_fingerprint") else {
+    let Some(recorded) = top_level_json_string_field(slice, "answer_fingerprint") else {
         return false;
     };
     let Ok(answer) = try_read_utf8_lossy(answer_file) else {
@@ -5458,14 +5401,7 @@ pub(super) fn context_evidence_package_json_slice<'a>(
     text: &'a str,
     package_id: &str,
 ) -> Option<&'a str> {
-    let marker = format!("\"package\": {}", json_str(package_id));
-    let start = text.find(&marker)?;
-    let rest = &text[start + marker.len()..];
-    let end = rest
-        .find("\"package\"")
-        .map(|idx| start + marker.len() + idx)
-        .unwrap_or(text.len());
-    Some(&text[start..end])
+    json::matching_object(text, "package", package_id)
 }
 
 pub(super) fn stable_text_fingerprint(text: &str) -> String {

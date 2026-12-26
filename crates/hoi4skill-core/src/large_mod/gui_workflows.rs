@@ -325,14 +325,8 @@ pub(super) fn gui_request_related_code_repair_rule(kind: &str) -> &'static str {
     }
 }
 
-pub(super) fn root_json_string_field(text: &str, key: &str) -> Option<String> {
-    let needle = format!("\"{key}\":");
-    let idx = text.find(&needle)?;
-    assignment_value_token(text.get(idx + needle.len()..)?.trim_start())
-}
-
 pub fn top_level_json_string_field(text: &str, key: &str) -> Option<String> {
-    let root = parse_status_json_value(text)?;
+    let root = json::parse_status_json_value(text)?;
     root.as_object()?.get(key)?.as_str().map(str::to_string)
 }
 

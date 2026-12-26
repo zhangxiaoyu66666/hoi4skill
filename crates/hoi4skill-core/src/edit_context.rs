@@ -200,35 +200,15 @@ pub struct FailedOutputContext {
 
 pub fn classify_failed_output_source(text: &str, kind: &str) -> EngineResult<&'static str> {
     match kind {
-        "auto" => {
-            if text.contains("\"schema\": \"hoi4skill.validation_report.v1\"")
-                || text.contains("\"schema\":\"hoi4skill.validation_report.v1\"")
-            {
-                Ok("validation_report")
-            } else if text.contains("\"schema\": \"hoi4skill.error_log_report.v1\"")
-                || text.contains("\"schema\":\"hoi4skill.error_log_report.v1\"")
-            {
-                Ok("error_log_report")
-            } else if text.contains("\"schema\": \"hoi4skill.logic_audit.v1\"")
-                || text.contains("\"schema\":\"hoi4skill.logic_audit.v1\"")
-            {
-                Ok("logic_audit_report")
-            } else if text.contains("\"schema\": \"hoi4skill.loc_audit.v1\"")
-                || text.contains("\"schema\":\"hoi4skill.loc_audit.v1\"")
-            {
-                Ok("loc_audit_report")
-            } else if text.contains("\"schema\": \"hoi4skill.gfx_audit.v1\"")
-                || text.contains("\"schema\":\"hoi4skill.gfx_audit.v1\"")
-            {
-                Ok("gfx_audit_report")
-            } else if text.contains("\"schema\": \"hoi4skill.work_package_boundary.v1\"")
-                || text.contains("\"schema\":\"hoi4skill.work_package_boundary.v1\"")
-            {
-                Ok("boundary_report")
-            } else {
-                Ok("error_log")
-            }
-        }
+        "auto" => Ok(match json_string_field(text, "schema").as_deref() {
+            Some("hoi4skill.validation_report.v1") => "validation_report",
+            Some("hoi4skill.error_log_report.v1") => "error_log_report",
+            Some("hoi4skill.logic_audit.v1") => "logic_audit_report",
+            Some("hoi4skill.loc_audit.v1") => "loc_audit_report",
+            Some("hoi4skill.gfx_audit.v1") => "gfx_audit_report",
+            Some("hoi4skill.work_package_boundary.v1") => "boundary_report",
+            _ => "error_log",
+        }),
         "validation-report" | "validation_report" | "validate" => Ok("validation_report"),
         "error-log-report" | "error_log_report" => Ok("error_log_report"),
         "logic-audit-report" | "logic_audit_report" | "logic-audit" | "logic_audit" => {
@@ -276,12 +256,10 @@ pub fn failed_output_issues(
 }
 
 fn boundary_report_failed_output_issues(text: &str, _max_items: usize) -> Vec<FailedOutputIssue> {
-    if !text.contains("\"schema\": \"hoi4skill.work_package_boundary.v1\"")
-        && !text.contains("\"schema\":\"hoi4skill.work_package_boundary.v1\"")
-    {
+    if json_string_field(text, "schema").as_deref() != Some("hoi4skill.work_package_boundary.v1") {
         return Vec::new();
     }
-    if text.contains("\"violation_count\": 0") {
+    if json::field::<i64>(text, "violation_count") == Some(0) {
         return Vec::new();
     }
     Vec::from([FailedOutputIssue {
@@ -369,38 +347,46 @@ pub fn failed_output_changed_command_args(changed_files: &[String]) -> String {
 }
 
 fn error_log_report_failed_output_issues(text: &str, max_items: usize) -> Vec<FailedOutputIssue> {
-    let raws = json_string_values_for_field(text, "raw");
-    let messages = json_string_values_for_field(text, "message");
-    let categories = json_string_values_for_field(text, "category");
-    let resolved_files = json_string_values_for_field(text, "resolved_file");
-    let files = json_string_values_for_field(text, "file");
-    let lines = json_i64_values_for_field(text, "line");
-    let suggestions = json_string_values_for_field(text, "suggestion");
-    raws.into_iter()
-        .enumerate()
+    #[derive(serde::Deserialize)]
+    struct DiagnosticRow {
+        raw: String,
+        message: Option<String>,
+        category: Option<String>,
+        resolved_file: Option<String>,
+        file: Option<String>,
+        line: Option<i64>,
+        suggestion: Option<String>,
+    }
+    json::fields(text, "raw")
+        .filter_map(|field| serde_json::from_str::<DiagnosticRow>(field.object).ok())
         .take(max_items)
-        .map(|(idx, raw)| FailedOutputIssue {
+        .map(|row| FailedOutputIssue {
             kind: "error_log_diagnostic".to_string(),
-            category: categories.get(idx).cloned(),
-            file: resolved_files
-                .get(idx)
+            category: row.category,
+            file: row
+                .resolved_file
                 .filter(|value| !value.is_empty())
-                .or_else(|| files.get(idx).filter(|value| !value.is_empty()))
-                .cloned(),
-            line: lines.get(idx).copied().flatten(),
-            suggestion: suggestions.get(idx).cloned(),
-            message: messages.get(idx).cloned().unwrap_or(raw),
+                .or_else(|| row.file.filter(|value| !value.is_empty())),
+            line: row.line,
+            suggestion: row.suggestion,
+            message: row.message.unwrap_or(row.raw),
         })
         .collect()
 }
 
 fn logic_audit_report_failed_output_issues(text: &str, max_items: usize) -> Vec<FailedOutputIssue> {
-    let details = json_string_values_for_field(text, "detail");
-    let kinds = json_string_values_for_field(text, "kind");
-    let ids = json_string_values_for_field(text, "id");
-    if details.is_empty()
-        && !text.contains("\"issue_count\": 0")
-        && text.contains("\"schema\": \"hoi4skill.logic_audit.v1\"")
+    #[derive(serde::Deserialize)]
+    struct LogicRow {
+        detail: String,
+        kind: Option<String>,
+        id: Option<String>,
+    }
+    let mut details = json::fields(text, "detail")
+        .filter_map(|field| serde_json::from_str::<LogicRow>(field.object).ok())
+        .peekable();
+    if details.peek().is_none()
+        && json::field::<i64>(text, "issue_count") != Some(0)
+        && json_string_field(text, "schema").as_deref() == Some("hoi4skill.logic_audit.v1")
     {
         return vec![FailedOutputIssue {
             kind: "logic_audit_issue".to_string(),
@@ -415,16 +401,11 @@ fn logic_audit_report_failed_output_issues(text: &str, max_items: usize) -> Vec<
         }];
     }
     details
-        .into_iter()
-        .enumerate()
         .take(max_items)
-        .map(|(idx, detail)| {
-            let kind = kinds
-                .get(idx)
-                .filter(|value| !value.is_empty())
-                .cloned()
+        .map(|row| {
+            let kind = row.kind.filter(|value| !value.is_empty())
                 .unwrap_or_else(|| "logic_audit_issue".to_string());
-            let id = ids.get(idx).filter(|value| !value.is_empty());
+            let id = row.id.filter(|value| !value.is_empty());
             let suggestion = id.map_or_else(
                 || {
                     "Repair the gameplay logic issue, rerun logic-audit, then rerun strict validation."
@@ -442,7 +423,7 @@ fn logic_audit_report_failed_output_issues(text: &str, max_items: usize) -> Vec<
                 file: None,
                 line: None,
                 suggestion: Some(suggestion),
-                message: detail,
+                message: row.detail,
             }
         })
         .collect()
@@ -1156,8 +1137,8 @@ pub fn edit_context_write_gate(
         + usize::from(scope_wants_events || !event_cards.is_empty())
         + usize::from(!dynamic_modifier_intents.is_empty())
         + usize::from(!localisation_entries.is_empty());
-    let is_submod = knowledge_json.contains("\"kind\": \"submod\"");
-    let unknown_descriptor = knowledge_json.contains("\"kind\": \"unknown_no_descriptor\"");
+    let is_submod = json::has_value(knowledge_json, "kind", "submod");
+    let unknown_descriptor = json::has_value(knowledge_json, "kind", "unknown_no_descriptor");
 
     let mut verified_evidence = Vec::new();
     if unknown_descriptor {
@@ -1306,11 +1287,11 @@ pub fn edit_context_write_gate(
         .filter(|fact| !fact.starts_with("no obvious missing high-risk facts"))
         .cloned()
         .collect::<Vec<_>>();
-    if workflow_json.contains("\"ok\": false") && !pre_existing_validation_issues {
+    if json::has_value(workflow_json, "ok", false) && !pre_existing_validation_issues {
         missing_evidence
             .push("dry-run validation is not clean; review validation errors/warnings".to_string());
     }
-    if workflow_json.contains("\"final_code_allowed\": false") {
+    if json::has_value(workflow_json, "final_code_allowed", false) {
         missing_evidence.push(
             "dry-run safety blocks final code; map every raw effect/trigger or placeholder through verified CLI output"
                 .to_string(),
@@ -1369,7 +1350,7 @@ pub fn edit_context_write_gate(
 
     let hard_blocked = unknown_descriptor
         || detected_sections == 0
-        || workflow_json.contains("\"final_code_allowed\": false");
+        || json::has_value(workflow_json, "final_code_allowed", false);
     let status = if hard_blocked {
         "BLOCKED"
     } else if missing_evidence
@@ -1414,11 +1395,12 @@ pub fn edit_context_unknown_facts(
             "character",
         ],
     );
-    let is_submod = knowledge_json.contains("\"kind\": \"submod\"");
-    let unknown_descriptor = knowledge_json.contains("\"kind\": \"unknown_no_descriptor\"");
+    let is_submod = json::has_value(knowledge_json, "kind", "submod");
+    let unknown_descriptor = json::has_value(knowledge_json, "kind", "unknown_no_descriptor");
     let no_dependency_roots = is_submod
         && dependency_roots.is_empty()
-        && knowledge_json.contains("\"dependency_mod_roots\": []");
+        && json::field::<Vec<String>>(knowledge_json, "dependency_mod_roots")
+            .is_some_and(|roots| roots.is_empty());
 
     if unknown_descriptor {
         facts.push(
@@ -1546,7 +1528,7 @@ pub fn edit_context_blocked_until_verified(
             );
         }
     }
-    if workflow_json.contains("\"validation\": {\"ran\": true, \"ok\": false")
+    if workflow_validation_failed(workflow_json)
         && !has_suppressible_existing_target_validation_issues(
             workflow_json,
             allow_existing_target_validation_suppression,
@@ -1555,7 +1537,7 @@ pub fn edit_context_blocked_until_verified(
     {
         blocked.push("Do not report success until dry-run validation errors/warnings are reviewed and resolved.".to_string());
     }
-    if workflow_json.contains("\"final_code_allowed\": false") {
+    if json::has_value(workflow_json, "final_code_allowed", false) {
         blocked.push("Do not write final Clausewitz until dry-run safety allows final code; unresolved raw effects/triggers and placeholders must be mapped first.".to_string());
     }
     if workflow_json.contains(
@@ -1594,6 +1576,16 @@ fn edit_context_workflow_json_for_markdown(
     workflow_json.to_string()
 }
 
+fn workflow_validation_failed(workflow_json: &str) -> bool {
+    #[derive(serde::Deserialize)]
+    struct Validation {
+        ran: bool,
+        ok: bool,
+    }
+    json::field::<Validation>(workflow_json, "validation")
+        .is_some_and(|validation| validation.ran && !validation.ok)
+}
+
 fn has_suppressible_existing_target_validation_issues(
     workflow_json: &str,
     allow_existing_target_validation_suppression: bool,
@@ -1601,58 +1593,21 @@ fn has_suppressible_existing_target_validation_issues(
 ) -> bool {
     allow_existing_target_validation_suppression
         && has_game_index
-        && workflow_json.contains("\"validation\": {\"ran\": true, \"ok\": false")
-        && workflow_json.contains("\"final_code_allowed\": true")
+        && workflow_validation_failed(workflow_json)
+        && json::has_value(workflow_json, "final_code_allowed", true)
 }
 
 fn replace_json_object_field(text: &str, field: &str, replacement: &str) -> Option<String> {
-    let marker = format!("\"{field}\"");
-    let marker_idx = text.find(&marker)?;
-    let after_marker = &text[marker_idx + marker.len()..];
-    let colon = after_marker.find(':')?;
-    let after_colon_idx = marker_idx + marker.len() + colon + 1;
-    let object_offset = text[after_colon_idx..].find('{')?;
-    let object_start = after_colon_idx + object_offset;
-    let object_end = matching_json_object_end(text, object_start)?;
-    let mut out = String::new();
-    out.push_str(&text[..object_start]);
-    out.push_str(replacement);
-    out.push_str(&text[object_end..]);
-    Some(out)
-}
-
-fn matching_json_object_end(text: &str, object_start: usize) -> Option<usize> {
-    let bytes = text.as_bytes();
-    if bytes.get(object_start) != Some(&b'{') {
+    let raw = json::fields(text, field).next()?.value;
+    if !raw.starts_with('{') {
         return None;
     }
-    let mut depth = 0usize;
-    let mut in_string = false;
-    let mut escaped = false;
-    for (offset, ch) in text[object_start..].char_indices() {
-        if in_string {
-            if escaped {
-                escaped = false;
-            } else if ch == '\\' {
-                escaped = true;
-            } else if ch == '"' {
-                in_string = false;
-            }
-            continue;
-        }
-        match ch {
-            '"' => in_string = true,
-            '{' => depth += 1,
-            '}' => {
-                depth = depth.saturating_sub(1);
-                if depth == 0 {
-                    return Some(object_start + offset + ch.len_utf8());
-                }
-            }
-            _ => {}
-        }
-    }
-    None
+    // RawValue borrows this exact occurrence, even when another field has
+    // identical contents. Preserve all other v1 fields and their formatting.
+    let start = (raw.as_ptr() as usize).checked_sub(text.as_ptr() as usize)?;
+    let mut output = text.to_owned();
+    output.replace_range(start..start + raw.len(), replacement);
+    Some(output)
 }
 
 pub fn edit_context_repair_insurance_json(
@@ -1733,7 +1688,7 @@ pub fn edit_context_repair_insurance_messages(
     let mut seen = BTreeSet::new();
     let mut out = Vec::new();
     let mut fields = vec![("blockers", "dry_run_safety_blocker")];
-    if !workflow_json.contains("\"final_code_allowed\": true") {
+    if !json::has_value(workflow_json, "final_code_allowed", true) {
         fields.push(("errors", "dry_run_validation_error"));
         fields.push(("warnings", "dry_run_validation_warning"));
     }
@@ -1758,13 +1713,13 @@ pub fn edit_context_repair_insurance_messages(
 }
 
 fn workflow_validation_status(workflow_json: &str) -> &'static str {
-    if workflow_json.contains("\"status\": \"errors\"") {
+    if json::has_value(workflow_json, "status", "errors") {
         "errors"
-    } else if workflow_json.contains("\"status\": \"warnings\"") {
+    } else if json::has_value(workflow_json, "status", "warnings") {
         "warnings"
-    } else if workflow_json.contains("\"status\": \"ok\"") {
+    } else if json::has_value(workflow_json, "status", "ok") {
         "ok"
-    } else if workflow_json.contains("\"ran\": false") {
+    } else if json::has_value(workflow_json, "ran", false) {
         "not_run"
     } else {
         "unknown"
@@ -1772,9 +1727,9 @@ fn workflow_validation_status(workflow_json: &str) -> &'static str {
 }
 
 fn workflow_safety_status(workflow_json: &str) -> &'static str {
-    if workflow_json.contains("\"final_code_allowed\": false") {
+    if json::has_value(workflow_json, "final_code_allowed", false) {
         "blocked"
-    } else if workflow_json.contains("\"final_code_allowed\": true") {
+    } else if json::has_value(workflow_json, "final_code_allowed", true) {
         "allows_final_code"
     } else {
         "unknown"
@@ -1800,68 +1755,20 @@ fn contains_any(text: &str, needles: &[&str]) -> bool {
 }
 
 pub fn json_string_field(json: &str, field: &str) -> Option<String> {
-    let key = format!("\"{field}\"");
-    let start = json.find(&key)? + key.len();
-    let after_colon = json[start..].find(':')? + start + 1;
-    let mut offset = after_colon;
-    offset = skip_json_whitespace(json, offset)?;
-    parse_json_string_at(json, offset).map(|(value, _)| value)
+    json::field(json, field)
 }
 
 pub fn json_string_values_for_field(json: &str, field: &str) -> Vec<String> {
-    let key = format!("\"{field}\"");
-    let mut search_from = 0;
-    let mut out = Vec::new();
-    while let Some((field_start, after_colon)) = find_json_field(json, &key, search_from) {
-        let Some(offset) = skip_json_whitespace(json, after_colon) else {
-            break;
-        };
-        if let Some((value, next)) = parse_json_string_at(json, offset) {
-            out.push(value);
-            search_from = next;
-        } else if json[offset..].starts_with("null") {
-            out.push(String::new());
-            search_from = offset + 4;
-        } else {
-            search_from = field_start + key.len();
-        }
-    }
-    out
+    json::fields(json, field)
+        .filter_map(|entry| serde_json::from_str::<Option<String>>(entry.value).ok())
+        .map(Option::unwrap_or_default)
+        .collect()
 }
 
 pub fn json_i64_values_for_field(json: &str, field: &str) -> Vec<Option<i64>> {
-    let key = format!("\"{field}\"");
-    let mut search_from = 0;
-    let mut out = Vec::new();
-    while let Some((field_start, after_colon)) = find_json_field(json, &key, search_from) {
-        let Some(mut offset) = skip_json_whitespace(json, after_colon) else {
-            break;
-        };
-        if json[offset..].starts_with("null") {
-            out.push(None);
-            search_from = offset + 4;
-            continue;
-        }
-        let number_start = offset;
-        if json[offset..].starts_with('-') {
-            offset += 1;
-        }
-        while offset < json.len()
-            && json[offset..]
-                .chars()
-                .next()
-                .is_some_and(|ch| ch.is_ascii_digit())
-        {
-            offset += json[offset..].chars().next().unwrap().len_utf8();
-        }
-        if offset > number_start {
-            out.push(json[number_start..offset].parse::<i64>().ok());
-            search_from = offset;
-        } else {
-            search_from = field_start + key.len();
-        }
-    }
-    out
+    json::fields(json, field)
+        .filter_map(|entry| serde_json::from_str::<Option<i64>>(entry.value).ok())
+        .collect()
 }
 
 pub fn json_i64_field_is_zero(json: &str, field: &str) -> bool {
@@ -1893,106 +1800,6 @@ pub fn gfx_audit_report_is_clean(json: &str) -> bool {
 }
 
 fn json_array_field_raw(json: &str, field: &str) -> Option<String> {
-    let key = format!("\"{field}\"");
-    let (_, after_colon) = find_json_field(json, &key, 0)?;
-    let mut offset = skip_json_whitespace(json, after_colon)?;
-    if !json[offset..].starts_with('[') {
-        return None;
-    }
-    let start = offset;
-    let mut depth = 0i32;
-    let mut in_quote = false;
-    let mut escape = false;
-    while offset < json.len() {
-        let ch = json[offset..].chars().next()?;
-        offset += ch.len_utf8();
-        if in_quote {
-            if ch == '"' && !escape {
-                in_quote = false;
-            }
-            if escape {
-                escape = false;
-            } else {
-                escape = ch == '\\';
-            }
-            continue;
-        }
-        if ch == '"' {
-            in_quote = true;
-            escape = false;
-            continue;
-        }
-        if ch == '[' {
-            depth += 1;
-        } else if ch == ']' {
-            depth -= 1;
-            if depth == 0 {
-                return Some(json[start..offset].to_string());
-            }
-        }
-    }
-    None
-}
-
-fn find_json_field(json: &str, key: &str, mut search_from: usize) -> Option<(usize, usize)> {
-    while let Some(relative) = json[search_from..].find(key) {
-        let field_start = search_from + relative;
-        let after_key = field_start + key.len();
-        let after_ws = skip_json_whitespace(json, after_key)?;
-        if json[after_ws..].starts_with(':') {
-            return Some((field_start, after_ws + 1));
-        }
-        search_from = after_key;
-    }
-    None
-}
-
-fn parse_json_string_at(json: &str, start: usize) -> Option<(String, usize)> {
-    if !json[start..].starts_with('"') {
-        return None;
-    }
-    let mut out = String::new();
-    let mut offset = start + 1;
-    while offset < json.len() {
-        let ch = json[offset..].chars().next()?;
-        offset += ch.len_utf8();
-        match ch {
-            '"' => return Some((out, offset)),
-            '\\' => {
-                let esc = json[offset..].chars().next()?;
-                offset += esc.len_utf8();
-                match esc {
-                    '"' => out.push('"'),
-                    '\\' => out.push('\\'),
-                    '/' => out.push('/'),
-                    'n' => out.push('\n'),
-                    'r' => out.push('\r'),
-                    't' => out.push('\t'),
-                    'b' => out.push('\u{0008}'),
-                    'f' => out.push('\u{000c}'),
-                    'u' => {
-                        let hex = json.get(offset..offset + 4)?;
-                        let code = u16::from_str_radix(hex, 16).ok()?;
-                        let decoded = char::from_u32(code as u32)?;
-                        out.push(decoded);
-                        offset += 4;
-                    }
-                    other => out.push(other),
-                }
-            }
-            other => out.push(other),
-        }
-    }
-    None
-}
-
-fn skip_json_whitespace(json: &str, mut offset: usize) -> Option<usize> {
-    while offset < json.len() {
-        let ch = json[offset..].chars().next()?;
-        if !ch.is_whitespace() {
-            break;
-        }
-        offset += ch.len_utf8();
-    }
-    Some(offset)
+    let raw = json::fields(json, field).next()?.value;
+    raw.starts_with('[').then(|| raw.to_owned())
 }

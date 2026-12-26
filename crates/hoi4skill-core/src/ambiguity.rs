@@ -386,18 +386,14 @@ fn ambiguity_candidates_json(candidates: &[AmbiguityCandidate]) -> String {
 }
 
 pub fn json_question_ids(report: &str) -> Vec<String> {
-    let mut out = Vec::new();
-    let mut rest = report;
-    while let Some(pos) = rest.find("\"id\": \"") {
-        let after = &rest[pos + "\"id\": \"".len()..];
-        let Some(end) = after.find('"') else {
-            break;
-        };
-        let tail = after[end + 1..].trim_start();
-        if tail.starts_with(", \"kind\":") {
-            out.push(after[..end].to_string());
-        }
-        rest = &after[end + 1..];
+    #[derive(serde::Deserialize)]
+    struct Question {
+        id: String,
+        #[serde(rename = "kind")]
+        _kind: String,
     }
-    out
+    json::fields(report, "id")
+        .filter_map(|field| serde_json::from_str::<Question>(field.object).ok())
+        .map(|question| question.id)
+        .collect()
 }

@@ -725,9 +725,9 @@ pub fn gui_runtime_text_fit_matrix_report_json(
     for path in text_fit_reports {
         let text = try_read_utf8_lossy(path).unwrap_or_default();
         let lower = text.to_ascii_lowercase();
-        let explicit_failed = lower.contains("\"ok\": false")
-            || lower.contains("\"text_fit_ok\": false")
-            || lower.contains("\"overflow\": true")
+        let explicit_failed = json::has_value(&lower, "ok", false)
+            || json::has_value(&lower, "text_fit_ok", false)
+            || json::has_value(&lower, "overflow", true)
             || lower.contains("text_overflow");
         let overflow_word = lower.contains("overflow") && !lower.contains("no overflow");
         let ready = !text.trim().is_empty() && !explicit_failed && !overflow_word;
@@ -1246,8 +1246,8 @@ pub(super) fn gui_request_workflow_objective_acceptance_json(
     let style_package_ready =
         gui_request_style_template_package_ready(&style_template_package.manifest);
     let style_reuse_ok = ok
-        && (apply_text.contains("\"style_source\": \"style_mod_auto_learned\"")
-            || apply_text.contains("\"style_source\": \"style_template_file\""))
+        && (json::has_value(&apply_text, "style_source", "style_mod_auto_learned")
+            || json::has_value(&apply_text, "style_source", "style_template_file"))
         && status_json_array_has_items(&apply_text, "style_evidence");
     let resource_resolution_ok = compiled
         .resource_resolution
@@ -2054,14 +2054,17 @@ pub fn gui_fast_validation_report_json(
         "baseline_errors_filtered" => 0,
         "baseline_warnings_filtered" => 0,
         "changed_files" => changed_files,
-        "error_groups" => json::embedded(&gui_fast_validation_issue_groups_json(&reporter.errors, 40)),
-        "warning_groups" => json::embedded(&gui_fast_validation_issue_groups_json(&reporter.warnings, 40)),
+        "error_groups" => gui_fast_validation_issue_groups_json(&reporter.errors, 40),
+        "warning_groups" => gui_fast_validation_issue_groups_json(&reporter.warnings, 40),
         "errors" => reporter.errors,
         "warnings" => reporter.warnings,
     })
 }
 
-pub(super) fn gui_fast_validation_issue_groups_json(items: &[String], limit: usize) -> String {
+pub(super) fn gui_fast_validation_issue_groups_json(
+    items: &[String],
+    limit: usize,
+) -> json::Record {
     let mut counts = BTreeMap::<String, usize>::new();
     for item in items {
         let key = item
@@ -2077,15 +2080,9 @@ pub(super) fn gui_fast_validation_issue_groups_json(items: &[String], limit: usi
     let entries = counts
         .into_iter()
         .take(limit)
-        .map(|(kind, count)| {
-            json::report_object! {
-                "kind" => kind,
-                "count" => count,
-            }
-        })
-        .collect::<Vec<_>>()
-        .join(",\n");
-    format!("[\n{entries}\n  ]")
+        .map(|(kind, count)| json::record!({"kind": kind, "count": count}))
+        .collect::<Vec<_>>();
+    json::multiline_rows(&entries)
 }
 
 pub fn gui_error_log_diagnostic_summaries(report_text: &str) -> Vec<String> {
@@ -6696,23 +6693,15 @@ pub(super) fn gui_mount_contracts_json() -> String {
                 "TDR_map_GUI.gui style evidence is preferred when available",
             ],
         ),
-    ]
-    .into_iter()
-    .map(|(kind, requirements)| {
-        format!(
-            "\"{}\": {{\"requirements\": {}}}",
-            kind,
-            json::report_json(
-                &requirements
-                    .into_iter()
-                    .map(str::to_string)
-                    .collect::<Vec<_>>()
-            )
-        )
+    ];
+    json::encode_report(|serializer| {
+        use serde::ser::SerializeMap;
+        let mut groups = serde::Serializer::serialize_map(serializer, Some(items.len()))?;
+        for (kind, requirements) in items {
+            groups.serialize_entry(kind, &json::record!({ "requirements": requirements }))?;
+        }
+        groups.end()
     })
-    .collect::<Vec<_>>()
-    .join(", ");
-    format!("{{{items}}}")
 }
 
 pub fn gui_style_template_package_resource_index_json(
@@ -6916,22 +6905,24 @@ pub(super) fn gui_style_tokens_json(tokens: &GuiStyleTemplateTokens) -> String {
 }
 
 pub(super) fn gui_style_examples_json(reports: &[LargeModGuiPatternProfile]) -> String {
-    let mut groups = Vec::new();
-    for kind in [
-        "decision_attached",
-        "standalone",
-        "topbar_mount",
-        "map_window",
-    ] {
-        let examples = gui_style_entries_for_kind(reports, kind)
-            .into_iter()
-            .take(8)
-            .map(scripted_gui_entry_json)
-            .collect::<Vec<_>>()
-            .join(",\n");
-        groups.push(format!("\"{kind}\": [{examples}]"));
-    }
-    format!("{{{}}}", groups.join(", "))
+    json::encode_report(|serializer| {
+        use serde::ser::SerializeMap;
+        let mut groups = serde::Serializer::serialize_map(serializer, None)?;
+        for kind in [
+            "decision_attached",
+            "standalone",
+            "topbar_mount",
+            "map_window",
+        ] {
+            let examples = gui_style_entries_for_kind(reports, kind)
+                .into_iter()
+                .take(8)
+                .map(scripted_gui_entry_json)
+                .collect::<Vec<_>>();
+            groups.serialize_entry(kind, &json::embedded_rows(&examples))?;
+        }
+        groups.end()
+    })
 }
 
 #[derive(Clone, Debug)]
@@ -7942,7 +7933,7 @@ pub fn large_mod_user_request_smoke_report_json(
         && generated_profile.ready()
         && text_alignment_ok
         && final_validation_ok
-        && steps.iter().all(|step| step.contains("\"ok\": true"));
+        && steps.iter().all(|step| json::has_value(step, "ok", true));
     let objective = [
         (
             "focus_writer",
@@ -8474,7 +8465,7 @@ pub fn large_mod_capability_smoke_report_json(
 ) -> String {
     let completed_steps = steps
         .iter()
-        .filter(|step| step.contains("\"ok\": true"))
+        .filter(|step| json::has_value(step, "ok", true))
         .count();
     let progress_percent = percentage(completed_steps, steps.len());
     let matrix = large_mod_capability_smoke_objective_matrix_json(

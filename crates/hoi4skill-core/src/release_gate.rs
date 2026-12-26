@@ -74,11 +74,18 @@ pub fn runtime_release_missing_phases(required: &[String], reports: &[String]) -
 
 fn runtime_release_phase_ready(phase: &str, reports: &[String]) -> bool {
     reports.iter().any(|text| {
-        (json_report_contains_marker(text, &format!("\"phase_filter\": \"{phase}\""))
-            || json_report_contains_marker(text, &format!("\"id\": \"{phase}\"")))
-            && (json_report_contains_marker(text, "\"ok\": true")
-                || json_report_contains_marker(text, "\"ready\": true")
-                || json_report_contains_marker(text, "\"all_selected_ready\": true"))
+        if let Some(row) = json::matching_object(text, "id", phase) {
+            if let Some(ready) = json::top_field::<bool>(row, "ready") {
+                return ready;
+            }
+            if json::top_field::<bool>(row, "ok") == Some(true) {
+                return true;
+            }
+        }
+        json::top_field::<String>(text, "phase_filter").as_deref() == Some(phase)
+            && ["ok", "ready", "all_selected_ready"]
+                .iter()
+                .any(|key| json::top_field::<bool>(text, key) == Some(true))
     })
 }
 
@@ -105,16 +112,21 @@ pub fn runtime_release_repair_commands() -> Vec<String> {
 }
 
 pub fn json_report_contains_marker(text: &str, marker: &str) -> bool {
-    if text.contains(marker) {
-        return true;
+    // Runtime checks also accept literal, non-JSON evidence markers.
+    if !marker.trim_start().starts_with('"') {
+        return text.contains(marker);
     }
-    let compact_text = text
-        .chars()
-        .filter(|ch| !ch.is_whitespace())
-        .collect::<String>();
-    let compact_marker = marker
-        .chars()
-        .filter(|ch| !ch.is_whitespace())
-        .collect::<String>();
-    compact_text.contains(&compact_marker)
+    let Some(expected) = json::parse_status_json_value(marker) else {
+        return false;
+    };
+    let Some(expected) = expected.as_object() else {
+        return text.contains(marker);
+    };
+    let Ok(report) = serde_json::from_str::<serde_json::Value>(text.trim_start_matches('\u{feff}'))
+    else {
+        return false;
+    };
+    expected
+        .iter()
+        .all(|(key, value)| report.get(key) == Some(value))
 }

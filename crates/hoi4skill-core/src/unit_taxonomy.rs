@@ -2,20 +2,30 @@
 
 use crate::*;
 
-#[derive(Clone, serde::Serialize)]
+fn unknown_unit_class() -> String {
+    "special_or_unknown".to_string()
+}
+
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
 pub struct UnitTaxonomyEntry {
     pub id: String,
+    #[serde(default = "unknown_unit_class")]
     pub class: String,
+    #[serde(default)]
     pub aliases: Vec<String>,
+    #[serde(default)]
     pub source_file: String,
+    #[serde(default)]
     pub source_kind: String,
+    #[serde(default)]
     pub evidence: Vec<String>,
 }
 
-#[derive(Clone, serde::Serialize)]
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
 pub struct DivisionUnitSpec {
     pub sub_unit: String,
     pub count: i64,
+    #[serde(default)]
     pub class: String,
 }
 
@@ -234,7 +244,7 @@ pub fn parent_oob_compat_smoke_json(report: ParentOobCompatReport<'_>) -> String
         "parent_roots" => json::embedded(&parent_roots_json(report.parent_roots)),
         "text" => report.text,
         "oob_kind" => report.kind,
-        "matched_units" => json::embedded(&unit_entries_json(report.matches)),
+        "matched_units" => report.matches,
         "related_code_snippets" => report.snippets,
         "questions" => report.questions,
         "blockers" => report.blockers,
@@ -677,8 +687,8 @@ pub fn render_division_template_plan_json(
         "taxonomy" => taxonomy_path.to_string_lossy(),
         "text" => text,
         "division_name" => name,
-        "regiments" => json::embedded(&division_specs_json(regiments)),
-        "support" => json::embedded(&division_specs_json(support)),
+        "regiments" => regiments,
+        "support" => support,
         "blockers" => blockers,
         "rules" => [
             "line_battalion and special_forces units must be written under regiments",
@@ -693,42 +703,10 @@ pub fn division_specs_json(specs: &[DivisionUnitSpec]) -> String {
 }
 
 pub fn division_specs_from_plan_json(plan: &str, key: &str) -> Vec<DivisionUnitSpec> {
-    let Some(start) = plan.find(&format!("\"{key}\"")) else {
-        return Vec::new();
-    };
-    let rest = &plan[start..];
-    let Some(array_start) = rest.find('[') else {
-        return Vec::new();
-    };
-    let Some(array_end) = rest[array_start + 1..].find(']') else {
-        return Vec::new();
-    };
-    let slice = &rest[array_start + 1..array_start + 1 + array_end];
-    let mut out = Vec::new();
-    for object in slice.split("},") {
-        let sub_unit = json_string_field(object, "sub_unit").unwrap_or_default();
-        let class = json_string_field(object, "class").unwrap_or_default();
-        let count = unit_json_i64_field(object, "count").unwrap_or(0);
-        if !sub_unit.is_empty() && count > 0 {
-            out.push(DivisionUnitSpec {
-                sub_unit,
-                count,
-                class,
-            });
-        }
-    }
-    out
-}
-
-fn unit_json_i64_field(text: &str, key: &str) -> Option<i64> {
-    let pattern = format!("\"{key}\":");
-    let idx = text.find(&pattern)?;
-    let rest = text[idx + pattern.len()..].trim_start();
-    let digits = rest
-        .chars()
-        .take_while(|ch| ch.is_ascii_digit() || *ch == '-')
-        .collect::<String>();
-    digits.parse::<i64>().ok()
+    json::rows::<DivisionUnitSpec>(plan, key)
+        .into_iter()
+        .filter(|spec| !spec.sub_unit.is_empty() && spec.count > 0)
+        .collect()
 }
 
 pub fn render_division_template_code(
@@ -896,7 +874,7 @@ pub fn render_unit_taxonomy_json(
         "game_root" => game_root.to_string_lossy(),
         "mod_root" => mod_root.map(|path| path.to_string_lossy()).as_deref(),
         "unit_count" => entries.len(),
-        "units" => json::embedded(&unit_entries_json(entries)),
+        "units" => entries,
         "blockers" => blockers,
         "rules" => [
             "sub_units must come from indexed common/units evidence",
@@ -919,7 +897,7 @@ pub fn render_unit_intent_json(
         "status" => if ok { "unit_intent_classified" } else { "needs_user_confirmation" },
         "taxonomy" => taxonomy_path.to_string_lossy(),
         "text" => text,
-        "matches" => json::embedded(&unit_entries_json(matches)),
+        "matches" => matches,
         "blockers" => blockers,
         "rule" => "AI may choose from classified indexed units only; ambiguous or unknown unit classes must be resolved by the user",
     })
@@ -930,74 +908,8 @@ pub fn unit_entries_json(entries: &[UnitTaxonomyEntry]) -> String {
 }
 
 pub fn parse_unit_taxonomy_entries(text: &str) -> Vec<UnitTaxonomyEntry> {
-    let Some(units_start) = text.find("\"units\"") else {
-        return Vec::new();
-    };
-    let Some(blockers_start) = text[units_start..]
-        .find("\"blockers\"")
-        .map(|idx| units_start + idx)
-    else {
-        return Vec::new();
-    };
-    let slice = &text[units_start..blockers_start];
-    let mut entries = Vec::new();
-    let mut offset = 0usize;
-    while let Some(id_idx) = slice[offset..].find("\"id\":") {
-        let start = offset + id_idx;
-        let end = slice[start..]
-            .find("}")
-            .map(|idx| start + idx)
-            .unwrap_or(slice.len());
-        let object = &slice[start..end];
-        let id = json_string_field(object, "id").unwrap_or_default();
-        let class =
-            json_string_field(object, "class").unwrap_or_else(|| "special_or_unknown".to_string());
-        let aliases = parse_unit_json_string_array(object, "aliases");
-        let source_file = json_string_field(object, "source_file").unwrap_or_default();
-        let source_kind = json_string_field(object, "source_kind").unwrap_or_default();
-        let evidence = parse_unit_json_string_array(object, "evidence");
-        if !id.is_empty() {
-            entries.push(UnitTaxonomyEntry {
-                id,
-                class,
-                aliases,
-                source_file,
-                source_kind,
-                evidence,
-            });
-        }
-        offset = end + 1;
-    }
-    entries
-}
-
-fn parse_unit_json_string_array(text: &str, key: &str) -> Vec<String> {
-    let pattern = format!("\"{key}\":");
-    let Some(idx) = text.find(&pattern) else {
-        return Vec::new();
-    };
-    let rest = &text[idx + pattern.len()..];
-    let Some(start) = rest.find('[') else {
-        return Vec::new();
-    };
-    let Some(end) = rest[start + 1..].find(']') else {
-        return Vec::new();
-    };
-    rest[start + 1..start + 1 + end]
-        .split(',')
-        .filter_map(|part| {
-            let value = part.trim();
-            value
-                .strip_prefix('"')
-                .and_then(|value| value.strip_suffix('"'))
-                .map(json_unescape_minimal)
-        })
+    json::rows::<UnitTaxonomyEntry>(text, "units")
+        .into_iter()
+        .filter(|entry| !entry.id.is_empty())
         .collect()
-}
-
-fn json_unescape_minimal(value: &str) -> String {
-    value
-        .replace("\\\"", "\"")
-        .replace("\\\\", "\\")
-        .replace("\\n", "\n")
 }

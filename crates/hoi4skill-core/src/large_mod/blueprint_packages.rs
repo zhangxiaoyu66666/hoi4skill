@@ -4921,21 +4921,10 @@ pub fn large_mod_completion_audit_report_json(
 }
 
 pub fn phase_ready(text: &str, phase: &str) -> bool {
-    let marker = format!("\"id\": {}", json_str(phase));
-    let Some(start) = text.find(&marker) else {
-        return false;
-    };
-    let rest = &text[start..];
-    let object = rest.split('}').next().unwrap_or(rest);
-    status_json_bool_field_has_value(object, "ready", true)
+    json_object_id_has_bool(text, phase, "ready", true)
 }
 
 pub fn json_object_id_has_bool(text: &str, id: &str, key: &str, expected: bool) -> bool {
-    let marker = format!("\"id\": {}", json_str(id));
-    let Some(start) = text.find(&marker) else {
-        return false;
-    };
-    let rest = &text[start..];
-    let object = rest.split('}').next().unwrap_or(rest);
-    status_json_bool_field_has_value(object, key, expected)
+    json::matching_object(text, "id", id).and_then(|row| json::top_field::<bool>(row, key))
+        == Some(expected)
 }

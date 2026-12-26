@@ -8347,12 +8347,17 @@ pub(super) fn read_work_package_report_status(
     path: &Path,
 ) -> EngineResult<WorkPackageReportStatus> {
     let text = try_read_utf8_lossy(path)?;
-    let schema = status_json_string_field(&text, "schema");
+    let shape_error = status_json_shape_error(&text);
+    let schema = if shape_error.is_some() {
+        malformed_report_schema(&text)
+    } else {
+        top_level_json_string_field(&text, "schema")
+    };
     let mut summary = Vec::new();
     if let Some(schema) = &schema {
         summary.push(format!("schema={schema}"));
     }
-    if let Some(shape_error) = status_json_shape_error(&text) {
+    if let Some(shape_error) = shape_error {
         summary.push(shape_error);
         return Ok(WorkPackageReportStatus {
             path: path.to_path_buf(),
@@ -8688,7 +8693,7 @@ pub(super) fn require_json_array_contains_all(
     required: &[String],
     missing: &mut Vec<String>,
 ) {
-    let values = status_json_string_array_values(text, key);
+    let values = top_level_json_string_array_values(text, key);
     for required_value in required {
         if !values.iter().any(|value| value == required_value) {
             missing.push(format!("{key}_missing={required_value}"));
@@ -8971,23 +8976,6 @@ pub fn report_json_needs_review(text: &str, summary: &mut Vec<String>) -> bool {
     needs_review
 }
 
-pub(super) fn parse_status_json_value(text: &str) -> Option<serde_json::Value> {
-    if let Ok(value) = serde_json::from_str::<serde_json::Value>(text) {
-        return Some(value);
-    }
-    let trimmed = text.trim().trim_end_matches(',');
-    if trimmed.is_empty() {
-        return None;
-    }
-    if let Ok(value) = serde_json::from_str::<serde_json::Value>(&format!("{{{trimmed}}}")) {
-        return Some(value);
-    }
-    if let Ok(value) = serde_json::from_str::<serde_json::Value>(&format!("[{trimmed}]")) {
-        return Some(value);
-    }
-    None
-}
-
 pub(super) fn walk_json_key_values<'a>(
     root: &'a serde_json::Value,
     key: &str,
@@ -9028,30 +9016,9 @@ pub(super) fn walk_json_key_values<'a>(
 }
 
 pub fn status_json_string_field(text: &str, key: &str) -> Option<String> {
-    if let Some(found) = status_json_string_field_values(text, key)
+    status_json_string_field_values(text, key)
         .into_iter()
         .next()
-    {
-        return Some(found);
-    }
-    use serde::Deserialize;
-    let needle = format!("\"{key}\"");
-    let mut offset = 0usize;
-    while let Some(rel) = text[offset..].find(&needle) {
-        let after_key = &text[offset + rel + needle.len()..];
-        let after_ws = after_key.trim_start();
-        if let Some(after_colon) = after_ws.strip_prefix(':') {
-            let val_slice = after_colon.trim_start();
-            if val_slice.starts_with('"') {
-                let mut de = serde_json::Deserializer::from_str(val_slice);
-                if let Ok(parsed) = String::deserialize(&mut de) {
-                    return Some(parsed);
-                }
-            }
-        }
-        offset += rel + needle.len();
-    }
-    None
 }
 
 pub fn status_json_usize_field(text: &str, key: &str) -> Option<usize> {
@@ -9059,7 +9026,7 @@ pub fn status_json_usize_field(text: &str, key: &str) -> Option<usize> {
 }
 
 pub(super) fn status_json_string_field_values(text: &str, key: &str) -> Vec<String> {
-    let Some(root) = parse_status_json_value(text) else {
+    let Some(root) = json::parse_status_json_value(text) else {
         return Vec::new();
     };
     let mut values = Vec::new();
@@ -9069,6 +9036,39 @@ pub(super) fn status_json_string_field_values(text: &str, key: &str) -> Vec<Stri
         }
     });
     values
+}
+
+// The release gate must reject malformed reports and still identify the
+// producer when its top-level schema was readable before the syntax error.
+// Never use this diagnostic-only prefix as evidence for a passing gate.
+fn malformed_report_schema(text: &str) -> Option<String> {
+    use serde::de::{IgnoredAny, MapAccess, Visitor};
+
+    struct Schema<'a>(&'a mut Option<String>);
+    impl<'de> Visitor<'de> for Schema<'_> {
+        type Value = ();
+
+        fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            f.write_str("a report header")
+        }
+
+        fn visit_map<M: MapAccess<'de>>(self, mut map: M) -> Result<(), M::Error> {
+            while let Some(key) = map.next_key::<String>()? {
+                if key == "schema" {
+                    *self.0 = Some(map.next_value()?);
+                    break;
+                }
+                map.next_value::<IgnoredAny>()?;
+            }
+            Ok(())
+        }
+    }
+
+    let mut schema = None;
+    let mut de = serde_json::Deserializer::from_str(text.trim_start_matches('\u{feff}'));
+    // The complete document has already failed status_json_shape_error.
+    let _ = serde::Deserializer::deserialize_map(&mut de, Schema(&mut schema));
+    schema
 }
 
 pub fn status_json_shape_error(text: &str) -> Option<String> {
@@ -9112,7 +9112,7 @@ pub fn status_json_i64_field(text: &str, key: &str) -> Option<i64> {
 }
 
 pub(super) fn status_json_i64_field_values(text: &str, key: &str) -> Vec<i64> {
-    let Some(root) = parse_status_json_value(text) else {
+    let Some(root) = json::parse_status_json_value(text) else {
         return Vec::new();
     };
     let mut values = Vec::new();
@@ -9125,7 +9125,7 @@ pub(super) fn status_json_i64_field_values(text: &str, key: &str) -> Vec<i64> {
 }
 
 pub(super) fn status_json_bool_field_values(text: &str, key: &str) -> Vec<bool> {
-    let Some(root) = parse_status_json_value(text) else {
+    let Some(root) = json::parse_status_json_value(text) else {
         return Vec::new();
     };
     let mut values = Vec::new();
@@ -9148,12 +9148,12 @@ pub fn status_json_top_level_bool_field_has_value(text: &str, key: &str, value: 
 }
 
 pub(super) fn status_json_top_level_bool_field(text: &str, key: &str) -> Option<bool> {
-    let root = parse_status_json_value(text)?;
+    let root = json::parse_status_json_value(text)?;
     root.as_object()?.get(key)?.as_bool()
 }
 
 pub(super) fn status_json_array_has_items(text: &str, key: &str) -> bool {
-    let Some(root) = parse_status_json_value(text) else {
+    let Some(root) = json::parse_status_json_value(text) else {
         return false;
     };
     let mut non_empty = false;
@@ -9168,173 +9168,23 @@ pub(super) fn status_json_array_has_items(text: &str, key: &str) -> bool {
 }
 
 pub(super) fn status_json_top_level_array_body(text: &str, key: &str) -> Option<String> {
-    let needle = format!("\"{key}\"");
-    let mut depth = 0usize;
-    let mut in_string = false;
-    let mut escaped = false;
-    let mut idx = 0usize;
-    while idx < text.len() {
-        let ch = text[idx..].chars().next()?;
-        if in_string {
-            if escaped {
-                escaped = false;
-            } else if ch == '\\' {
-                escaped = true;
-            } else if ch == '"' {
-                in_string = false;
-            }
-            idx += ch.len_utf8();
-            continue;
-        }
-        match ch {
-            '"' => {
-                if depth == 1 && text[idx..].starts_with(&needle) {
-                    let after_key_idx = idx + needle.len();
-                    let after_key = &text[after_key_idx..];
-                    let colon = after_key.find(':')?;
-                    let mut array_idx = after_key_idx + colon + 1;
-                    while array_idx < text.len() {
-                        let next = text[array_idx..].chars().next()?;
-                        if next.is_whitespace() {
-                            array_idx += next.len_utf8();
-                        } else {
-                            break;
-                        }
-                    }
-                    if text[array_idx..].chars().next()? != '[' {
-                        return None;
-                    }
-                    let body_start = array_idx + 1;
-                    let mut array_depth = 1usize;
-                    let mut body_idx = body_start;
-                    let mut array_in_string = false;
-                    let mut array_escaped = false;
-                    while body_idx < text.len() {
-                        let next = text[body_idx..].chars().next()?;
-                        if array_in_string {
-                            if array_escaped {
-                                array_escaped = false;
-                            } else if next == '\\' {
-                                array_escaped = true;
-                            } else if next == '"' {
-                                array_in_string = false;
-                            }
-                            body_idx += next.len_utf8();
-                            continue;
-                        }
-                        match next {
-                            '"' => array_in_string = true,
-                            '[' => array_depth += 1,
-                            ']' => {
-                                array_depth = array_depth.saturating_sub(1);
-                                if array_depth == 0 {
-                                    return Some(text[body_start..body_idx].to_string());
-                                }
-                            }
-                            _ => {}
-                        }
-                        body_idx += next.len_utf8();
-                    }
-                    return None;
-                }
-                in_string = true;
-            }
-            '{' => depth += 1,
-            '}' => depth = depth.saturating_sub(1),
-            '[' => depth += 1,
-            ']' => depth = depth.saturating_sub(1),
-            _ => {}
-        }
-        idx += ch.len_utf8();
-    }
-    None
+    let array = json::top_field::<&serde_json::value::RawValue>(text, key)?;
+    Some(array.get().strip_prefix('[')?.strip_suffix(']')?.to_owned())
 }
 
 pub(super) fn status_json_top_level_object_body(text: &str, key: &str) -> Option<String> {
-    let needle = format!("\"{key}\"");
-    let mut depth = 0usize;
-    let mut in_string = false;
-    let mut escaped = false;
-    let mut idx = 0usize;
-    while idx < text.len() {
-        let ch = text[idx..].chars().next()?;
-        if in_string {
-            if escaped {
-                escaped = false;
-            } else if ch == '\\' {
-                escaped = true;
-            } else if ch == '"' {
-                in_string = false;
-            }
-            idx += ch.len_utf8();
-            continue;
-        }
-        match ch {
-            '"' => {
-                if depth == 1 && text[idx..].starts_with(&needle) {
-                    let after_key_idx = idx + needle.len();
-                    let after_key = &text[after_key_idx..];
-                    let colon = after_key.find(':')?;
-                    let mut object_idx = after_key_idx + colon + 1;
-                    while object_idx < text.len() {
-                        let next = text[object_idx..].chars().next()?;
-                        if next.is_whitespace() {
-                            object_idx += next.len_utf8();
-                        } else {
-                            break;
-                        }
-                    }
-                    if text[object_idx..].chars().next()? != '{' {
-                        return None;
-                    }
-                    let body_start = object_idx + 1;
-                    let mut object_depth = 1usize;
-                    let mut body_idx = body_start;
-                    let mut object_in_string = false;
-                    let mut object_escaped = false;
-                    while body_idx < text.len() {
-                        let next = text[body_idx..].chars().next()?;
-                        if object_in_string {
-                            if object_escaped {
-                                object_escaped = false;
-                            } else if next == '\\' {
-                                object_escaped = true;
-                            } else if next == '"' {
-                                object_in_string = false;
-                            }
-                            body_idx += next.len_utf8();
-                            continue;
-                        }
-                        match next {
-                            '"' => object_in_string = true,
-                            '{' => object_depth += 1,
-                            '}' => {
-                                object_depth = object_depth.saturating_sub(1);
-                                if object_depth == 0 {
-                                    return Some(text[body_start..body_idx].to_string());
-                                }
-                            }
-                            _ => {}
-                        }
-                        body_idx += next.len_utf8();
-                    }
-                    return None;
-                }
-                in_string = true;
-            }
-            '{' => depth += 1,
-            '}' => depth = depth.saturating_sub(1),
-            '[' => depth += 1,
-            ']' => depth = depth.saturating_sub(1),
-            _ => {}
-        }
-        idx += ch.len_utf8();
-    }
-    None
+    let object = json::top_field::<&serde_json::value::RawValue>(text, key)?;
+    Some(
+        object
+            .get()
+            .strip_prefix('{')?
+            .strip_suffix('}')?
+            .to_owned(),
+    )
 }
 
 pub(super) fn top_level_json_string_array_values(text: &str, key: &str) -> Vec<String> {
-    let Some(root) = parse_status_json_value(text) else {
+    let Some(root) = json::parse_status_json_value(text) else {
         return Vec::new();
     };
     let Some(items) = root
@@ -9351,7 +9201,7 @@ pub(super) fn top_level_json_string_array_values(text: &str, key: &str) -> Vec<S
 }
 
 pub fn status_json_string_array_values(text: &str, key: &str) -> Vec<String> {
-    let Some(root) = parse_status_json_value(text) else {
+    let Some(root) = json::parse_status_json_value(text) else {
         return Vec::new();
     };
     let mut values = Vec::new();

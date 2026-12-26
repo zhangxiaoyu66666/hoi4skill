@@ -456,41 +456,10 @@ fn mod_transaction_file_lane(file: &str) -> &'static str {
 }
 
 fn mod_transaction_json_string_values(text: &str, key: &str) -> Vec<String> {
-    let marker = format!("\"{key}\":");
-    let mut out = Vec::new();
-    let mut offset = 0;
-    while let Some(start) = text[offset..].find(&marker) {
-        let value_start = offset + start + marker.len();
-        let rest = text[value_start..].trim_start();
-        if let Some(rest) = rest.strip_prefix('"') {
-            let mut value = String::new();
-            let mut escaped = false;
-            for ch in rest.chars() {
-                if escaped {
-                    value.push(match ch {
-                        'n' => '\n',
-                        'r' => '\r',
-                        't' => '\t',
-                        '"' => '"',
-                        '\\' => '\\',
-                        other => other,
-                    });
-                    escaped = false;
-                } else if ch == '\\' {
-                    escaped = true;
-                } else if ch == '"' {
-                    out.push(value);
-                    break;
-                } else {
-                    value.push(ch);
-                }
-            }
-        }
-        offset = value_start;
-    }
-    out.sort();
-    out.dedup();
-    out
+    let mut values = json::string_values(text, key);
+    values.sort();
+    values.dedup();
+    values
 }
 
 pub fn mod_transaction_rollback_record_json_array(changed_files: &[String]) -> String {
@@ -589,21 +558,7 @@ pub fn mod_transaction_evidence(
 }
 
 pub fn mod_transaction_json_string_array(text: &str, key: &str) -> Vec<String> {
-    let marker = format!("\"{key}\": [");
-    let Some(start) = text.find(&marker) else {
-        return Vec::new();
-    };
-    let rest = &text[start + marker.len()..];
-    let Some(end) = rest.find(']') else {
-        return Vec::new();
-    };
-    rest[..end]
-        .split(',')
-        .filter_map(|raw| {
-            let trimmed = raw.trim().trim_matches('"');
-            (!trimmed.is_empty()).then(|| trimmed.replace("\\\"", "\"").replace("\\\\", "\\"))
-        })
-        .collect()
+    json::nonempty_strings(text, key)
 }
 
 pub fn mod_transaction_rollback_markdown(input: &Path, changed_files: &[String]) -> String {
@@ -686,35 +641,7 @@ pub fn render_code_templates(templates: &[CodeTemplate]) -> String {
 }
 
 pub fn json_field(text: &str, field: &str) -> Option<String> {
-    let pattern = format!("\"{field}\"");
-    let pos = text.find(&pattern)?;
-    parse_json_string_after_transaction_colon(&text[pos + pattern.len()..])
-}
-
-fn parse_json_string_after_transaction_colon(text: &str) -> Option<String> {
-    let colon = text.find(':')?;
-    let mut chars = text[colon + 1..].chars().peekable();
-    while matches!(chars.peek(), Some(ch) if ch.is_whitespace()) {
-        chars.next();
-    }
-    if chars.next()? != '"' {
-        return None;
-    }
-    let mut out = String::new();
-    let mut escaped = false;
-    for ch in chars {
-        if escaped {
-            out.push(ch);
-            escaped = false;
-        } else if ch == '\\' {
-            escaped = true;
-        } else if ch == '"' {
-            return Some(out);
-        } else {
-            out.push(ch);
-        }
-    }
-    None
+    json::field(text, field)
 }
 
 pub fn transaction_modifier_scope(modifier: &str) -> &'static str {

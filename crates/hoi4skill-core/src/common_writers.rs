@@ -129,7 +129,7 @@ pub fn normalize_common_writer_system(system: &str) -> String {
 pub fn common_writer_plan_changed_files(text: &str) -> Vec<String> {
     let mut files = json_string_array_field(text, "changed_files");
     if files.is_empty() {
-        if let Some(target_file) = common_writer_json_string_field(text, "target_file") {
+        if let Some(target_file) = json_string_field(text, "target_file") {
             if !target_file.trim().is_empty() && target_file != "null" {
                 files.push(target_file);
             }
@@ -138,35 +138,6 @@ pub fn common_writer_plan_changed_files(text: &str) -> Vec<String> {
     files.sort();
     files.dedup();
     files
-}
-
-fn common_writer_json_string_field(text: &str, key: &str) -> Option<String> {
-    let marker = format!("\"{key}\":");
-    let start = text.find(&marker)?;
-    let rest = text[start + marker.len()..].trim_start();
-    let rest = rest.strip_prefix('"')?;
-    let mut out = String::new();
-    let mut escaped = false;
-    for ch in rest.chars() {
-        if escaped {
-            out.push(match ch {
-                'n' => '\n',
-                'r' => '\r',
-                't' => '\t',
-                '"' => '"',
-                '\\' => '\\',
-                other => other,
-            });
-            escaped = false;
-        } else if ch == '\\' {
-            escaped = true;
-        } else if ch == '"' {
-            return Some(out);
-        } else {
-            out.push(ch);
-        }
-    }
-    None
 }
 
 pub fn common_writer_rollback_markdown(input: &Path, changed_files: &[String]) -> String {
