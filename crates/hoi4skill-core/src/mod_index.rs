@@ -5,7 +5,7 @@
 
 use crate::*;
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize)]
 pub struct ModSymbol {
     pub kind: String,
     pub id: String,
@@ -24,19 +24,25 @@ pub struct ModIndex {
     pub sprite_total: usize,
 }
 
-pub fn build_mod_index(root: &Path) -> Result<ModIndex, String> {
+pub fn build_mod_index(root: &Path) -> EngineResult<ModIndex> {
     if !root.exists() {
-        return Err(format!("{}: mod root does not exist", root.display()));
+        return Err(EngineError::Analysis(format!(
+            "{}: mod root does not exist",
+            root.display()
+        )));
     }
     if !root.is_dir() {
-        return Err(format!("{}: mod root is not a directory", root.display()));
+        return Err(EngineError::Analysis(format!(
+            "{}: mod root is not a directory",
+            root.display()
+        )));
     }
 
-    build_mod_index_from(
-        &SourceView::new(root, &FsSourceOverlay::new(root), &NeverCancel)
-            .map_err(|e| e.to_string())?,
-    )
-    .map_err(|e| e.to_string())
+    build_mod_index_from(&SourceView::new(
+        root,
+        &FsSourceOverlay::new(root),
+        &NeverCancel,
+    )?)
 }
 
 /// Index symbols across the effective tree, including unsaved project files.
@@ -101,6 +107,7 @@ pub struct NamespaceCheckReport {
     pub suggested_commands: Vec<String>,
 }
 
+#[derive(serde::Serialize)]
 pub struct NamespaceCheck {
     pub namespace: String,
     pub declared_files: Vec<String>,
@@ -111,6 +118,7 @@ pub struct NamespaceCheck {
     pub warnings: Vec<String>,
 }
 
+#[derive(serde::Serialize)]
 pub struct DuplicateEventId {
     pub id: String,
     pub files: Vec<String>,
@@ -130,7 +138,7 @@ pub fn check_event_namespaces(
     root: &Path,
     index: &ModIndex,
     namespace_filter: Option<&str>,
-) -> Result<NamespaceCheckReport, String> {
+) -> EngineResult<NamespaceCheckReport> {
     let declared_by_file = collect_declared_event_namespaces_by_file(root)?;
     let mut declared_by_namespace = BTreeMap::<String, BTreeSet<String>>::new();
     for (file, namespaces) in &declared_by_file {
@@ -269,10 +277,10 @@ pub fn check_event_namespaces(
 
 fn collect_declared_event_namespaces_by_file(
     root: &Path,
-) -> Result<BTreeMap<String, BTreeSet<String>>, String> {
+) -> EngineResult<BTreeMap<String, BTreeSet<String>>> {
     let mut out = BTreeMap::new();
     for file in txt_files(root, "events")? {
-        let text = strip_comments(&read_utf8_lossy(&file)?);
+        let text = strip_comments(&try_read_utf8_lossy(&file)?);
         let rel = rel_slash(root, &file);
         for line in text.lines() {
             let Some(namespace) = assignment_value(line.trim(), "add_namespace") else {
@@ -293,7 +301,7 @@ pub fn build_feature_context<'a>(
     system: Option<&str>,
     max_symbols: usize,
     max_references: usize,
-) -> Result<FeatureContext<'a>, String> {
+) -> EngineResult<FeatureContext<'a>> {
     let mut symbols = index
         .symbols
         .iter()
@@ -338,7 +346,7 @@ pub fn reserve_ids(
     prefix: Option<&str>,
     tag: Option<&str>,
     count: usize,
-) -> Result<IdReservation, String> {
+) -> EngineResult<IdReservation> {
     let existing = index
         .symbols
         .iter()
@@ -350,9 +358,9 @@ pub fn reserve_ids(
         | "scripted_trigger" | "on_action" => {
             reserve_prefixed_ids(kind, prefix.or(tag), count, &existing)
         }
-        _ => Err(format!(
+        _ => Err(EngineError::Analysis(format!(
             "unsupported --kind {kind}; expected event, focus, idea, decision, decision_category, scripted_effect, scripted_trigger, or on_action"
-        )),
+        ))),
     }
 }
 
@@ -362,7 +370,7 @@ fn reserve_event_ids(
     prefix: Option<&str>,
     count: usize,
     existing: &BTreeSet<String>,
-) -> Result<IdReservation, String> {
+) -> EngineResult<IdReservation> {
     let namespace = namespace
         .or(prefix)
         .map(normalize_namespace)
@@ -408,7 +416,7 @@ fn reserve_prefixed_ids(
     prefix: Option<&str>,
     count: usize,
     existing: &BTreeSet<String>,
-) -> Result<IdReservation, String> {
+) -> EngineResult<IdReservation> {
     let prefix = prefix
         .map(normalize_id_prefix)
         .filter(|value| !value.is_empty())
@@ -552,6 +560,7 @@ pub struct ImpactReport<'a> {
     pub validation_steps: Vec<String>,
 }
 
+#[derive(serde::Serialize)]
 pub struct ImpactReference {
     pub symbol: String,
     pub file: String,
@@ -566,11 +575,10 @@ pub fn build_impact_report<'a>(
     changed: Option<&str>,
     max_symbols: usize,
     max_references: usize,
-) -> Result<ImpactReport<'a>, String> {
+) -> EngineResult<ImpactReport<'a>> {
     let fs = FsSourceOverlay::new(root);
-    let view = SourceView::new(root, &fs, &NeverCancel).map_err(|e| e.to_string())?;
+    let view = SourceView::new(root, &fs, &NeverCancel)?;
     impact_from(&view, index, symbol, changed, max_symbols, max_references)
-        .map_err(|e| e.to_string())
 }
 
 /// Use the ModIndex from the same source generation. Returned symbols borrow it.
@@ -703,10 +711,10 @@ fn collect_symbol_references(
     root: &Path,
     symbols: &[String],
     max_references: usize,
-) -> Result<Vec<ImpactReference>, String> {
+) -> EngineResult<Vec<ImpactReference>> {
     let fs = FsSourceOverlay::new(root);
-    let view = SourceView::new(root, &fs, &NeverCancel).map_err(|e| e.to_string())?;
-    collect_references_from(&view, symbols, max_references).map_err(|e| e.to_string())
+    let view = SourceView::new(root, &fs, &NeverCancel)?;
+    collect_references_from(&view, symbols, max_references)
 }
 
 fn collect_references_from(
@@ -975,179 +983,8 @@ fn collect_direct_definition_symbols(
     Ok(())
 }
 
-pub fn mod_index_json(
-    resolved: &ModRootResolution,
-    index: &ModIndex,
-    max_symbols: usize,
-) -> String {
-    let returned = index.symbols.len().min(max_symbols);
-    let mut by_kind = BTreeMap::<String, i64>::new();
-    for symbol in &index.symbols {
-        *by_kind.entry(symbol.kind.clone()).or_default() += 1;
-    }
-    let symbols = index
-        .symbols
-        .iter()
-        .take(max_symbols)
-        .map(symbol_json)
-        .collect::<Vec<_>>()
-        .join(", ");
-    format!(
-        "{{\n  \"schema\": \"hoi4skill.mod_index.v1\",\n  \"mod_root\": {},\n  \"input\": {},\n  \"input_kind\": {},\n  \"files_total\": {},\n  \"symbols_total\": {},\n  \"symbols_returned\": {},\n  \"symbols_truncated\": {},\n  \"localisation_keys_total\": {},\n  \"sprite_total\": {},\n  \"by_kind\": {},\n  \"symbols\": [{}]\n}}\n",
-        json_str(&resolved.root.display().to_string()),
-        json_str(&resolved.input.display().to_string()),
-        json_str(&resolved.input_kind),
-        index.files_total,
-        index.symbols.len(),
-        returned,
-        json_bool(index.symbols.len() > max_symbols),
-        index.localisation_keys_total,
-        index.sprite_total,
-        json_i64_object(&by_kind),
-        symbols
-    )
-}
-
-pub fn query_symbol_json(
-    resolved: &ModRootResolution,
-    query: &str,
-    kind_filter: Option<&str>,
-    contains: bool,
-    index: &ModIndex,
-    results: &[&ModSymbol],
-) -> String {
-    let mut by_kind = BTreeMap::<String, i64>::new();
-    for symbol in results {
-        *by_kind.entry(symbol.kind.clone()).or_default() += 1;
-    }
-    let definitions = results
-        .iter()
-        .map(|symbol| symbol_json(symbol))
-        .collect::<Vec<_>>()
-        .join(", ");
-    format!(
-        "{{\n  \"schema\": \"hoi4skill.query_symbol.v1\",\n  \"mod_root\": {},\n  \"input\": {},\n  \"input_kind\": {},\n  \"query\": {},\n  \"kind_filter\": {},\n  \"contains\": {},\n  \"matches\": {},\n  \"indexed_symbols_total\": {},\n  \"by_kind\": {},\n  \"definitions\": [{}]\n}}\n",
-        json_str(&resolved.root.display().to_string()),
-        json_str(&resolved.input.display().to_string()),
-        json_str(&resolved.input_kind),
-        json_str(query),
-        json_optional_str(kind_filter),
-        json_bool(contains),
-        results.len(),
-        index.symbols.len(),
-        json_i64_object(&by_kind),
-        definitions
-    )
-}
-
-pub fn impact_report_json(resolved: &ModRootResolution, report: &ImpactReport<'_>) -> String {
-    let seed_symbols = report
-        .seed_symbols
-        .iter()
-        .map(|symbol| symbol_json(symbol))
-        .collect::<Vec<_>>()
-        .join(", ");
-    let related_symbols = report
-        .related_symbols
-        .iter()
-        .map(|symbol| symbol_json(symbol))
-        .collect::<Vec<_>>()
-        .join(", ");
-    let references = report
-        .references
-        .iter()
-        .map(impact_reference_json)
-        .collect::<Vec<_>>()
-        .join(", ");
-    format!(
-        "{{\n  \"schema\": \"hoi4skill.impact.v1\",\n  \"mod_root\": {},\n  \"input\": {},\n  \"input_kind\": {},\n  \"query_symbol\": {},\n  \"changed_file\": {},\n  \"seed_symbol_count\": {},\n  \"related_symbol_count\": {},\n  \"reference_count\": {},\n  \"affected_files\": {},\n  \"seed_symbols\": [{}],\n  \"related_symbols\": [{}],\n  \"references\": [{}],\n  \"validation_steps\": {}\n}}\n",
-        json_str(&resolved.root.display().to_string()),
-        json_str(&resolved.input.display().to_string()),
-        json_str(&resolved.input_kind),
-        json_optional_str(report.query_symbol.as_deref()),
-        json_optional_str(report.changed_file.as_deref()),
-        report.seed_symbols.len(),
-        report.related_symbols.len(),
-        report.references.len(),
-        json_array(&report.affected_files),
-        seed_symbols,
-        related_symbols,
-        references,
-        json_array(&report.validation_steps)
-    )
-}
-
-pub fn reserve_id_json(resolved: &ModRootResolution, reservation: &IdReservation) -> String {
-    format!(
-        "{{\n  \"schema\": \"hoi4skill.reserve_id.v1\",\n  \"mod_root\": {},\n  \"input\": {},\n  \"input_kind\": {},\n  \"kind\": {},\n  \"namespace\": {},\n  \"prefix\": {},\n  \"count\": {},\n  \"ids\": {},\n  \"collisions_skipped\": {},\n  \"existing_event_max\": {},\n  \"notes\": {}\n}}\n",
-        json_str(&resolved.root.display().to_string()),
-        json_str(&resolved.input.display().to_string()),
-        json_str(&resolved.input_kind),
-        json_str(&reservation.kind),
-        json_optional_str(reservation.namespace.as_deref()),
-        json_optional_str(reservation.prefix.as_deref()),
-        reservation.count,
-        json_array(&reservation.ids),
-        reservation.collisions_skipped,
-        json_optional_i64(reservation.existing_event_max),
-        json_array(&reservation.notes)
-    )
-}
-
-pub fn namespace_check_json(
-    resolved: &ModRootResolution,
-    namespace_filter: Option<&str>,
-    report: &NamespaceCheckReport,
-) -> String {
-    let namespaces = report
-        .namespaces
-        .iter()
-        .map(namespace_check_item_json)
-        .collect::<Vec<_>>()
-        .join(", ");
-    let duplicate_event_ids = report
-        .duplicate_event_ids
-        .iter()
-        .map(duplicate_event_id_json)
-        .collect::<Vec<_>>()
-        .join(", ");
-    format!(
-        "{{\n  \"schema\": \"hoi4skill.namespace_check.v1\",\n  \"mod_root\": {},\n  \"input\": {},\n  \"input_kind\": {},\n  \"namespace_filter\": {},\n  \"ok\": {},\n  \"namespace_count\": {},\n  \"duplicate_event_id_count\": {},\n  \"warning_count\": {},\n  \"namespaces\": [{}],\n  \"duplicate_event_ids\": [{}],\n  \"warnings\": {},\n  \"suggested_commands\": {}\n}}\n",
-        json_str(&resolved.root.display().to_string()),
-        json_str(&resolved.input.display().to_string()),
-        json_str(&resolved.input_kind),
-        json_optional_str(namespace_filter),
-        json_bool(report.ok),
-        report.namespaces.len(),
-        report.duplicate_event_ids.len(),
-        report.warnings.len(),
-        namespaces,
-        duplicate_event_ids,
-        json_array(&report.warnings),
-        json_array(&report.suggested_commands)
-    )
-}
-
-fn namespace_check_item_json(item: &NamespaceCheck) -> String {
-    format!(
-        "{{\"namespace\": {}, \"declared_files\": {}, \"event_files\": {}, \"event_count\": {}, \"max_id\": {}, \"next_id\": {}, \"warnings\": {}}}",
-        json_str(&item.namespace),
-        json_array(&item.declared_files),
-        json_array(&item.event_files),
-        item.event_count,
-        json_optional_i64(item.max_id),
-        json_optional_i64(item.next_id),
-        json_array(&item.warnings)
-    )
-}
-
-fn duplicate_event_id_json(item: &DuplicateEventId) -> String {
-    format!(
-        "{{\"id\": {}, \"files\": {}}}",
-        json_str(&item.id),
-        json_array(&item.files)
-    )
-}
+mod report;
+pub use report::*;
 
 pub fn feature_context_markdown(
     resolved: &ModRootResolution,
@@ -1222,30 +1059,7 @@ pub fn feature_context_markdown(
     out
 }
 
-fn impact_reference_json(reference: &ImpactReference) -> String {
-    format!(
-        "{{\"symbol\": {}, \"file\": {}, \"matches\": {}, \"relation\": {}}}",
-        json_str(&reference.symbol),
-        json_str(&reference.file),
-        reference.matches,
-        json_str(&reference.relation)
-    )
-}
-
-fn symbol_json(symbol: &ModSymbol) -> String {
-    format!(
-        "{{\"kind\": {}, \"id\": {}, \"file\": {}, \"owner\": {}, \"parent\": {}, \"title\": {}, \"extra\": {}}}",
-        json_str(&symbol.kind),
-        json_str(&symbol.id),
-        json_str(&symbol.file),
-        json_optional_str(symbol.owner.as_deref()),
-        json_optional_str(symbol.parent.as_deref()),
-        json_optional_str(symbol.title.as_deref()),
-        json_object(&symbol.extra)
-    )
-}
-
-fn normalize_changed_file(root: &Path, raw: &str) -> Result<String, String> {
+fn normalize_changed_file(root: &Path, raw: &str) -> EngineResult<String> {
     let path = PathBuf::from(raw);
     if path.is_absolute() {
         Ok(relative_slash_path(root, &path))

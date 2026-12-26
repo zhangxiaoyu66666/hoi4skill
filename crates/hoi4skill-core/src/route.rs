@@ -2,12 +2,14 @@
 
 use crate::*;
 
+#[derive(serde::Serialize)]
 pub struct EventNode {
     pub id: String,
     pub file: String,
     pub outgoing: Vec<String>,
 }
 
+#[derive(serde::Serialize)]
 pub struct EventSource {
     pub kind: String,
     pub id: String,
@@ -15,6 +17,7 @@ pub struct EventSource {
     pub outgoing: Vec<String>,
 }
 
+#[derive(serde::Serialize)]
 pub struct EventChainDraftNode {
     pub key: String,
     pub title: String,
@@ -198,81 +201,40 @@ pub fn render_event_chain_author_plan_json(
     blockers: &[String],
 ) -> String {
     let edge_count = nodes.iter().map(|node| node.outgoing.len()).sum::<usize>();
-    let mut map = BTreeMap::new();
-    map.insert(
-        "schema".to_string(),
-        json_str("hoi4skill.event_chain_author_plan.v1"),
-    );
-    map.insert("ok".to_string(), json_bool(ok).to_string());
-    map.insert(
-        "status".to_string(),
-        json_str(if ok {
-            "event_chain_author_plan_ready"
-        } else {
-            "blocked"
-        }),
-    );
-    map.insert("direct_write".to_string(), json_bool(false).to_string());
-    map.insert("namespace".to_string(), json_optional_str(namespace));
-    map.insert("node_count".to_string(), nodes.len().to_string());
-    map.insert("edge_count".to_string(), edge_count.to_string());
-    map.insert("nodes".to_string(), event_chain_draft_nodes_json(nodes));
-    map.insert(
-        "logic_checks".to_string(),
-        json_array(&[
-            "namespace_required".to_string(),
-            "all_followup_events_must_exist".to_string(),
-            "non_entry_events_need_incoming_edge".to_string(),
-            "cycles_are_blockers_until_user_confirms_loop_design".to_string(),
-        ]),
-    );
-    map.insert("questions".to_string(), json_array(questions));
-    map.insert("blocker_count".to_string(), blockers.len().to_string());
-    map.insert("blockers".to_string(), json_array(blockers));
-    map.insert(
-        "next_commands".to_string(),
-        json_array(&[
-            "hoi4skill apply-event-cards --input event_chain_cards.md --game-root <hoi4> --final-check".to_string(),
-            "hoi4skill event-chain-graph --mod-root <target> --output .hoi4skill/event_chain_graph.json".to_string(),
-            "hoi4skill route-blocker-audit --mod-root <target> --event <event.id> --require-passed".to_string(),
-        ]),
-    );
-    map.insert(
-        "rules".to_string(),
-        json_array(&[
-            "event-chain-author-plan is plan-only and never writes event files".to_string(),
-            "AI prose must be converted into node/edge cards before Clausewitz writers run"
-                .to_string(),
-            "dead events, missing follow-ups, and unconfirmed cycles block apply".to_string(),
-        ]),
-    );
-    json_raw_object(&map)
-}
-
-fn event_chain_draft_nodes_json(nodes: &[EventChainDraftNode]) -> String {
-    format!(
-        "[{}]",
-        nodes
-            .iter()
-            .map(|node| {
-                let mut map = BTreeMap::new();
-                map.insert("key".to_string(), json_str(&node.key));
-                map.insert("title".to_string(), json_str(&node.title));
-                map.insert("event_type".to_string(), json_str(&node.event_type));
-                map.insert("source_line".to_string(), node.source_line.to_string());
-                map.insert("option_count".to_string(), node.option_count.to_string());
-                map.insert("outgoing_raw".to_string(), json_array(&node.outgoing_raw));
-                map.insert("outgoing".to_string(), json_array(&node.outgoing));
-                json_raw_object(&map)
-            })
-            .collect::<Vec<_>>()
-            .join(", ")
-    )
+    json::report_json(&serde_json::json!({
+        "schema":"hoi4skill.event_chain_author_plan.v1",
+        "ok":ok,
+        "status":if ok {"event_chain_author_plan_ready"} else {"blocked"},
+        "direct_write": false,
+        "namespace":namespace,
+        "node_count":nodes.len(),
+        "edge_count":edge_count,
+        "nodes":nodes,
+        "logic_checks":[
+            "namespace_required",
+            "all_followup_events_must_exist",
+            "non_entry_events_need_incoming_edge",
+            "cycles_are_blockers_until_user_confirms_loop_design",
+        ],
+        "questions":questions,
+        "blocker_count":blockers.len(),
+        "blockers":blockers,
+        "next_commands":[
+            "hoi4skill apply-event-cards --input event_chain_cards.md --game-root <hoi4> --final-check",
+            "hoi4skill event-chain-graph --mod-root <target> --output .hoi4skill/event_chain_graph.json",
+            "hoi4skill route-blocker-audit --mod-root <target> --event <event.id> --require-passed",
+        ],
+        "rules":[
+            "event-chain-author-plan is plan-only and never writes event files",
+            "AI prose must be converted into node/edge cards before Clausewitz writers run",
+            "dead events, missing follow-ups, and unconfirmed cycles block apply",
+        ],
+    }))
 }
 
 pub fn route_transaction_systems(text: &str, changed_files: &[String]) -> BTreeSet<String> {
     let mut systems = BTreeSet::new();
-    for system in json_string_values(text, "system") {
+    for system in json::string_values(text, "system") {
         systems.insert(system);
     }
     for file in changed_files {
@@ -293,48 +255,9 @@ pub fn route_transaction_systems(text: &str, changed_files: &[String]) -> BTreeS
     systems
 }
 
-fn json_string_values(text: &str, key: &str) -> Vec<String> {
-    let marker = format!("\"{key}\":");
-    let mut out = Vec::new();
-    let mut offset = 0;
-    while let Some(start) = text[offset..].find(&marker) {
-        let value_start = offset + start + marker.len();
-        let rest = text[value_start..].trim_start();
-        if let Some(rest) = rest.strip_prefix('"') {
-            let mut value = String::new();
-            let mut escaped = false;
-            for ch in rest.chars() {
-                if escaped {
-                    value.push(match ch {
-                        'n' => '\n',
-                        'r' => '\r',
-                        't' => '\t',
-                        '"' => '"',
-                        '\\' => '\\',
-                        other => other,
-                    });
-                    escaped = false;
-                } else if ch == '\\' {
-                    escaped = true;
-                } else if ch == '"' {
-                    out.push(value);
-                    break;
-                } else {
-                    value.push(ch);
-                }
-            }
-        }
-        offset = value_start;
-    }
-    out.sort();
-    out.dedup();
-    out
-}
-
-pub fn scan_event_nodes(root: &Path) -> Result<Vec<EventNode>, String> {
+pub fn scan_event_nodes(root: &Path) -> EngineResult<Vec<EventNode>> {
     event_chain_graph_overlay(&FsSourceOverlay::new(root), usize::MAX, &NeverCancel)
         .map(|graph| graph.nodes)
-        .map_err(|e| e.to_string())
 }
 
 pub struct EventChainGraph {
@@ -386,7 +309,7 @@ pub fn event_chain_graph_overlay(
     })
 }
 
-pub fn scan_event_sources(root: &Path) -> Result<Vec<EventSource>, String> {
+pub fn scan_event_sources(root: &Path) -> EngineResult<Vec<EventSource>> {
     let mut sources = Vec::new();
     for node in scan_event_nodes(root)? {
         sources.push(EventSource {
@@ -425,7 +348,7 @@ fn scan_generic_event_sources(
     root: &Path,
     relative_dir: &str,
     kind: &str,
-) -> Result<Vec<EventSource>, String> {
+) -> EngineResult<Vec<EventSource>> {
     let mut sources = Vec::new();
     let dir = root.join(relative_dir.replace('/', "\\"));
     if !dir.exists() {
@@ -435,7 +358,7 @@ fn scan_generic_event_sources(
         if file.extension().and_then(OsStr::to_str).unwrap_or("") != "txt" {
             continue;
         }
-        let text = read_utf8_lossy(&file)?;
+        let text = try_read_utf8_lossy(&file)?;
         let outgoing = extract_event_calls(&text);
         if outgoing.is_empty() {
             continue;
@@ -455,7 +378,7 @@ fn scan_generic_event_sources(
     Ok(sources)
 }
 
-pub fn scan_on_action_sources(root: &Path) -> Result<Vec<EventSource>, String> {
+pub fn scan_on_action_sources(root: &Path) -> EngineResult<Vec<EventSource>> {
     let mut sources = Vec::new();
     let dir = root.join("common").join("on_actions");
     if !dir.exists() {
@@ -465,7 +388,7 @@ pub fn scan_on_action_sources(root: &Path) -> Result<Vec<EventSource>, String> {
         if file.extension().and_then(OsStr::to_str).unwrap_or("") != "txt" {
             continue;
         }
-        let text = read_utf8_lossy(&file)?;
+        let text = try_read_utf8_lossy(&file)?;
         let names = collect_on_action_names(&text);
         let outgoing = extract_event_calls(&text);
         if names.is_empty() && outgoing.is_empty() {
@@ -568,15 +491,7 @@ fn take_route_identifier(text: &str) -> String {
 pub fn render_event_source_refs(sources: &[&EventSource]) -> String {
     sources
         .iter()
-        .map(|source| {
-            format!(
-                "{{\"kind\": {}, \"id\": {}, \"file\": {}, \"outgoing\": {}}}",
-                json_str(&source.kind),
-                json_str(&source.id),
-                json_str(&source.file),
-                json_array(&source.outgoing)
-            )
-        })
+        .map(json::report_json)
         .collect::<Vec<_>>()
         .join(", ")
 }
@@ -672,25 +587,23 @@ impl EventChainGraph {
 }
 
 fn render_graph(root: &Path, nodes: &[EventNode], node_count: usize, edges: usize) -> String {
-    let rows = nodes
-        .iter()
-        .map(|node| {
-            format!(
-                "{{\"id\": {}, \"file\": {}, \"outgoing\": {}}}",
-                json_str(&node.id),
-                json_str(&node.file),
-                json_array(&node.outgoing)
-            )
-        })
-        .collect::<Vec<_>>()
-        .join(", ");
-    format!(
-        "{{\n  \"schema\": {},\n  \"ok\": true,\n  \"status\": {},\n  \"mod_root\": {},\n  \"node_count\": {},\n  \"edge_count\": {},\n  \"nodes\": [{}]\n}}\n",
-        json_str("hoi4skill.event_chain_graph.v1"),
-        json_str("graph_ready"),
-        json_str(&root.display().to_string()),
+    #[derive(serde::Serialize)]
+    struct Graph<'a> {
+        schema: &'static str,
+        ok: bool,
+        status: &'static str,
+        mod_root: std::borrow::Cow<'a, str>,
+        node_count: usize,
+        edge_count: usize,
+        nodes: &'a [EventNode],
+    }
+    json::report_json(&Graph {
+        schema: "hoi4skill.event_chain_graph.v1",
+        ok: true,
+        status: "graph_ready",
+        mod_root: root.to_string_lossy(),
         node_count,
-        edges,
-        rows
-    )
+        edge_count: edges,
+        nodes,
+    })
 }

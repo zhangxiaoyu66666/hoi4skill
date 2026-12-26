@@ -34,9 +34,10 @@ pub fn read_focus_excel_layout(
     sheet: Option<&str>,
     tag: &str,
     prefix: &str,
-) -> Result<FocusLayout, String> {
-    let bytes = fs::read(input).map_err(|e| format!("read {}: {e}", input.display()))?;
-    parse_focus_excel(&bytes, sheet, tag, prefix).map_err(|e| format!("{}: {e}", input.display()))
+) -> EngineResult<FocusLayout> {
+    let bytes = crate::io_util::read_bytes(input)?;
+    try_parse_focus_excel(&bytes, sheet, tag, prefix)
+        .map_err(|e| EngineError::Analysis(format!("{}: {e}", input.display())))
 }
 
 /// Parse an in-memory workbook, including OOXML drawing labels. No path is required.
@@ -46,13 +47,22 @@ pub fn parse_focus_excel(
     tag: &str,
     prefix: &str,
 ) -> Result<FocusLayout, String> {
+    try_parse_focus_excel(bytes, sheet, tag, prefix).map_err(String::from)
+}
+
+pub fn try_parse_focus_excel(
+    bytes: &[u8],
+    sheet: Option<&str>,
+    tag: &str,
+    prefix: &str,
+) -> EngineResult<FocusLayout> {
     let (_, cells) = excel_sheet_cells(bytes, sheet)?;
     focus_layout_from_excel_cells(collect_excel_focus_cells(&cells)?, tag, prefix)
 }
 
 type ExcelCells = BTreeMap<(usize, usize), String>;
 
-fn excel_sheet_cells(bytes: &[u8], sheet: Option<&str>) -> Result<(String, ExcelCells), String> {
+fn excel_sheet_cells(bytes: &[u8], sheet: Option<&str>) -> EngineResult<(String, ExcelCells)> {
     let mut workbook = open_workbook_auto_from_rs(Cursor::new(bytes))
         .map_err(|e| format!("open workbook: {e}"))?;
     let name = resolve_excel_sheet_name(&workbook, sheet)?;
@@ -70,27 +80,29 @@ fn excel_sheet_cells(bytes: &[u8], sheet: Option<&str>) -> Result<(String, Excel
 fn resolve_excel_sheet_name<R>(
     workbook: &calamine::Sheets<R>,
     requested: Option<&str>,
-) -> Result<String, String>
+) -> EngineResult<String>
 where
     R: std::io::Read + std::io::Seek,
 {
     let names = workbook.sheet_names();
     if names.is_empty() {
-        return Err("workbook has no worksheets".to_string());
+        return Err(EngineError::Analysis(
+            "workbook has no worksheets".to_string(),
+        ));
     }
     if let Some(requested) = requested {
         if names.iter().any(|name| name == requested) {
             return Ok(requested.to_string());
         }
-        return Err(format!(
+        return Err(EngineError::Analysis(format!(
             "worksheet `{requested}` not found; available sheets: {}",
             names.join(", ")
-        ));
+        )));
     }
     Ok(names[0].clone())
 }
 
-fn collect_excel_focus_cells(raw_cells: &ExcelCells) -> Result<ExcelFocusImport, String> {
+fn collect_excel_focus_cells(raw_cells: &ExcelCells) -> EngineResult<ExcelFocusImport> {
     let mut cells = Vec::new();
     let mut mutual_markers = Vec::new();
     for (&(row_index, column_index), text) in raw_cells {
@@ -104,7 +116,9 @@ fn collect_excel_focus_cells(raw_cells: &ExcelCells) -> Result<ExcelFocusImport,
         cells.push(parse_excel_focus_cell(row_index, column_index, text)?);
     }
     if cells.is_empty() {
-        return Err("worksheet did not contain any focus cells".to_string());
+        return Err(EngineError::Analysis(
+            "worksheet did not contain any focus cells".to_string(),
+        ));
     }
     Ok(ExcelFocusImport {
         cells,
@@ -194,10 +208,7 @@ fn looks_like_excel_focus_id(value: &str) -> bool {
         && (value.contains('_') || value.chars().any(|ch| ch.is_ascii_uppercase()))
 }
 
-fn read_excel_drawing_texts(
-    bytes: &[u8],
-    sheet_name: &str,
-) -> Result<Vec<ExcelDrawingText>, String> {
+fn read_excel_drawing_texts(bytes: &[u8], sheet_name: &str) -> EngineResult<Vec<ExcelDrawingText>> {
     let mut archive =
         ZipArchive::new(Cursor::new(bytes)).map_err(|e| format!("read OOXML archive: {e}"))?;
     let workbook_xml = read_zip_text(&mut archive, "xl/workbook.xml")?;
@@ -223,7 +234,7 @@ fn read_excel_drawing_texts(
 fn read_zip_text<R: Read + std::io::Seek>(
     archive: &mut ZipArchive<R>,
     path: &str,
-) -> Result<String, String> {
+) -> EngineResult<String> {
     let mut entry = archive
         .by_name(path)
         .map_err(|e| format!("read OOXML part `{path}`: {e}"))?;
@@ -388,13 +399,15 @@ pub fn focus_layout_from_excel_cells(
     imported: ExcelFocusImport,
     tag: &str,
     prefix: &str,
-) -> Result<FocusLayout, String> {
+) -> EngineResult<FocusLayout> {
     let ExcelFocusImport {
         cells,
         mutual_markers,
     } = imported;
     if cells.is_empty() {
-        return Err("worksheet did not contain any focus cells".to_string());
+        return Err(EngineError::Analysis(
+            "worksheet did not contain any focus cells".to_string(),
+        ));
     }
     let tag_part = sanitize_identifier_part(tag, "TAG").to_ascii_uppercase();
     let min_row = cells.iter().map(|cell| cell.row).min().unwrap_or(0);
@@ -440,10 +453,10 @@ pub fn focus_layout_from_excel_cells(
             completion_reward: cell.completion_reward.clone(),
         });
         if index > 10_000 {
-            return Err(
+            return Err(EngineError::Analysis(
                 "worksheet contains too many focus cells; split the tree into smaller sheets"
                     .to_string(),
-            );
+            ));
         }
     }
 
@@ -611,7 +624,7 @@ fn excel_focus_rows(focuses: &[FocusNode]) -> Vec<FocusRow> {
         .collect()
 }
 
-fn parse_excel_focus_cell(row: usize, column: usize, raw: &str) -> Result<ExcelFocusCell, String> {
+fn parse_excel_focus_cell(row: usize, column: usize, raw: &str) -> EngineResult<ExcelFocusCell> {
     let mut title = String::new();
     let mut id_hint = None;
     let mut icon = None;
@@ -648,11 +661,11 @@ fn parse_excel_focus_cell(row: usize, column: usize, raw: &str) -> Result<ExcelF
     }
 
     if title.is_empty() {
-        return Err(format!(
+        return Err(EngineError::Analysis(format!(
             "focus cell at row {}, column {} has metadata but no title",
             row + 1,
             column + 1
-        ));
+        )));
     }
     let (parsed_title, parsed_id_hint) = parse_focus_token(&title);
     if id_hint.is_none() {
@@ -791,8 +804,8 @@ pub fn render_focus_excel_markdown(
     sheet: Option<&str>,
     tag: &str,
     prefix: &str,
-) -> Result<String, String> {
-    let bytes = fs::read(input).map_err(|e| format!("read {}: {e}", input.display()))?;
+) -> EngineResult<String> {
+    let bytes = crate::io_util::read_bytes(input)?;
     let (sheet_name, raw_cells) = excel_sheet_cells(&bytes, sheet)?;
     let imported = collect_excel_focus_cells(&raw_cells)?;
     let layout = focus_layout_from_excel_cells(imported, tag, prefix)?;
@@ -803,9 +816,11 @@ fn render_focus_excel_markdown_table(
     sheet_name: &str,
     raw_cells: &BTreeMap<(usize, usize), String>,
     layout: &FocusLayout,
-) -> Result<String, String> {
+) -> EngineResult<String> {
     if raw_cells.is_empty() {
-        return Err("worksheet did not contain any cells to render".to_string());
+        return Err(EngineError::Analysis(
+            "worksheet did not contain any cells to render".to_string(),
+        ));
     }
     let min_row = raw_cells.keys().map(|(row, _)| *row).min().unwrap_or(0);
     let max_row = raw_cells.keys().map(|(row, _)| *row).max().unwrap_or(0);
@@ -964,67 +979,13 @@ fn markdown_table_cell(text: &str) -> String {
         .replace('\n', "<br>")
 }
 
-pub fn focus_excel_layout_json(
-    layout: &FocusLayout,
-    input: &Path,
-    sheet: Option<&str>,
-    tag: &str,
-    prefix: &str,
-) -> String {
-    let mut out = String::new();
-    out.push_str("{\n");
-    out.push_str("  \"schema\": \"hoi4skill.focus_excel.v1\",\n");
-    out.push_str(&format!(
-        "  \"source\": {},\n",
-        json_str(&input.display().to_string())
-    ));
-    out.push_str(&format!("  \"sheet\": {},\n", json_optional_str(sheet)));
-    out.push_str(&format!("  \"tag\": {},\n", json_str(tag)));
-    out.push_str(&format!("  \"prefix\": {},\n", json_str(prefix)));
-    out.push_str(&format!("  \"tree_id\": {},\n", json_str(&layout.tree_id)));
-    out.push_str(&format!(
-        "  \"safety\": {},\n",
-        focus_layout_safety_json(layout)
-    ));
-    out.push_str("  \"focuses\": [\n");
-    for (i, focus) in layout.focuses.iter().enumerate() {
-        comma(&mut out, i, "    ");
-        out.push_str(&format!(
-            "{{\"title\": {}, \"id\": {}, \"icon\": {}, \"x\": {}, \"y\": {}, \"relative_position_id\": {}, \"relative_x\": {}, \"relative_y\": {}, \"prerequisite\": {}, \"mutually_exclusive\": {}, \"completion_reward\": {}, \"safety\": {}}}",
-            json_str(&focus.title),
-            json_str(&focus.id),
-            json_optional_str(focus.icon.as_deref()),
-            focus.x,
-            focus.y,
-            json_optional_str(focus.relative_position_id.as_deref()),
-            json_optional_i64(focus.relative_x.map(i64::from)),
-            json_optional_i64(focus.relative_y.map(i64::from)),
-            json_array(&focus.prerequisite),
-            json_array(&focus.mutually_exclusive),
-            json_array(&focus.completion_reward),
-            focus_node_safety_json(focus)
-        ));
-    }
-    out.push_str("\n  ],\n");
-    out.push_str("  \"mutually_exclusive\": [\n");
-    for (i, (left, right, row)) in layout.mutuals.iter().enumerate() {
-        comma(&mut out, i, "    ");
-        out.push_str(&format!(
-            "{{\"left\": {}, \"right\": {}, \"row\": {row}}}",
-            json_str(left),
-            json_str(right)
-        ));
-    }
-    out.push_str("\n  ],\n");
-    out.push_str(&format!(
-        "  \"focus_tree\": {}\n",
-        json_str(&render_focus_tree(layout, tag))
-    ));
-    out.push_str("}\n");
-    out
-}
+pub use crate::workflow::focus_excel_layout_json;
 
 pub fn read_spreadsheet_text(path: &Path) -> Result<String, String> {
+    try_read_spreadsheet_text(path).map_err(String::from)
+}
+
+pub fn try_read_spreadsheet_text(path: &Path) -> EngineResult<String> {
     let mut workbook =
         open_workbook_auto(path).map_err(|e| format!("open workbook {}: {e}", path.display()))?;
     let mut out = String::new();

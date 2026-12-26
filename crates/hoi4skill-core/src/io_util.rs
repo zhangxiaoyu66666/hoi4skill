@@ -4,6 +4,7 @@
 //! write, while these helpers keep path normalization and recursive traversal
 //! behavior consistent.
 
+use crate::{EngineError, EngineResult};
 use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -56,7 +57,18 @@ fn collect_files_inner(root: &Path, out: &mut Vec<PathBuf>) -> Result<(), String
 }
 
 pub fn read_utf8_lossy(path: &Path) -> Result<String, String> {
-    let bytes = fs::read(path).map_err(|e| format!("read {}: {e}", path.display()))?;
+    try_read_utf8_lossy(path).map_err(String::from)
+}
+
+pub(crate) fn read_bytes(path: &Path) -> EngineResult<Vec<u8>> {
+    fs::read(path).map_err(|e| EngineError::Read {
+        path: path.to_owned(),
+        message: e.to_string(),
+    })
+}
+
+pub fn try_read_utf8_lossy(path: &Path) -> EngineResult<String> {
+    let bytes = read_bytes(path)?;
     let mut text = match String::from_utf8(bytes) {
         Ok(text) => text,
         Err(error) => String::from_utf8_lossy(error.as_bytes()).into_owned(),

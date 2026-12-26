@@ -1,0 +1,535 @@
+{
+  "author": {
+    "blocker_count": 1,
+    "blockers": [
+      "blocked"
+    ],
+    "changed_files": [
+      "common/decisions/generated_decisions.txt",
+      "events/generated_events.txt"
+    ],
+    "direct_write": false,
+    "game_root": "game",
+    "input_modes": [
+      "markdown"
+    ],
+    "input_preview": "决议：复兴\n效果：政治点数+25\n事件：工业",
+    "lane_count": 2,
+    "lanes": [
+      {
+        "changed_file": "events/generated_events.txt",
+        "lane": "event",
+        "reason": "event_keyword",
+        "text": "line 3: 事件：工业",
+        "writer": "event writer"
+      },
+      {
+        "changed_file": "common/decisions/generated_decisions.txt",
+        "lane": "decision",
+        "reason": "decision_keyword",
+        "text": "line 1: 决议：复兴",
+        "writer": "decision writer"
+      }
+    ],
+    "mod_root": "mod",
+    "next_commands": [
+      "hoi4skill mod-transaction-plan --mod-root <target> --game-root <hoi4> --plan author_compiler_plan.json --require-passed --output .hoi4skill/transaction.json",
+      "hoi4skill stale-plan-gate --input .hoi4skill/transaction.json --knowledge .hoi4skill/kb.json --require-passed",
+      "hoi4skill mod-transaction-apply --input .hoi4skill/transaction.json --execute --final-check --atomic --require-passed"
+    ],
+    "ok": false,
+    "operations": [
+      {
+        "changed_file": "events/generated_events.txt",
+        "evidence_required": "namespace/id, trigger source, options, follow-up events, localisation",
+        "operation": "plan_lane_transaction",
+        "risk": "normal",
+        "source": "author_compiler_lane_text",
+        "system": "event",
+        "writer": "event writer"
+      },
+      {
+        "changed_file": "common/decisions/generated_decisions.txt",
+        "evidence_required": "decision category, visible/available/complete/remove effects",
+        "operation": "plan_lane_transaction",
+        "risk": "normal",
+        "source": "author_compiler_lane_text",
+        "system": "decision",
+        "writer": "decision writer"
+      }
+    ],
+    "p101_contract": "unified_author_compiler_entry",
+    "parent_mod_roots": [
+      "parent"
+    ],
+    "questions": [],
+    "rules": [
+      "author-compiler-plan is plan-only and never writes Clausewitz files",
+      "AI may only provide structured intent, candidates, questions, and repair suggestions",
+      "Rust writers assemble final HOI4 files from local indexed evidence",
+      "each downstream writer must consume only its own lane text",
+      "all symbols, scopes, placeholders, and assets must pass local index gates before apply"
+    ],
+    "schema": "hoi4skill.author_compiler_plan.v1",
+    "source_items": [
+      {
+        "kind": "markdown",
+        "lane_hint": "focus",
+        "locator": "1",
+        "reference": "来源\n\"abc\""
+      }
+    ],
+    "source_kind": "markdown",
+    "source_ref": "input.md",
+    "status": "author_compiler_blocked",
+    "transaction_graph": {
+      "edges": [],
+      "gate": "mod-transaction-plan must verify dependencies before apply",
+      "nodes": [
+        {
+          "changed_file": "events/generated_events.txt",
+          "id": "event",
+          "writer": "event writer"
+        },
+        {
+          "changed_file": "common/decisions/generated_decisions.txt",
+          "id": "decision",
+          "writer": "decision writer"
+        }
+      ]
+    }
+  },
+  "cards": {
+    "feature_blocking_safety_count": 2,
+    "features": [
+      {
+        "fields": {
+          "效果": "外星工厂+5",
+          "目标": "TST"
+        },
+        "files": [
+          "common/decisions/demo_decisions.txt",
+          "common/decisions/categories/demo_categories.txt",
+          "localisation/simp_chinese/TST_l_simp_chinese.yml"
+        ],
+        "id": "demo_decision_0",
+        "safety": {
+          "blockers": [
+            "raw_effect `外星工厂+5` must be mapped to a verified code-catalog entry",
+            "`外星工厂+5` needs Codex mapping before final code"
+          ],
+          "final_code_allowed": false,
+          "has_placeholder": false,
+          "requires_mapping": true,
+          "status": "blocked"
+        },
+        "suggestions": [
+          {
+            "code": "外星工厂+5",
+            "effect_strategy": "unclassified",
+            "kind": "raw_effect",
+            "note": "Needs Codex mapping before final code.",
+            "source": "外星工厂+5"
+          }
+        ],
+        "target": "TST",
+        "title": "工业动员",
+        "type": "decision"
+      }
+    ],
+    "prefix": "demo",
+    "safety": {
+      "blockers": [
+        "raw_effect `外星工厂+5` must be mapped to a verified code-catalog entry",
+        "`外星工厂+5` needs Codex mapping before final code"
+      ],
+      "final_code_allowed": false,
+      "has_placeholder": false,
+      "requires_mapping": true,
+      "status": "blocked"
+    },
+    "schema": "hoi4skill.feature_cards.v1",
+    "tag": "TST"
+  },
+  "diagnostic": {
+    "category": "script_command",
+    "file": "events/NEW.txt",
+    "line": 1,
+    "message": "unknown effect in file: \"events/NEW.txt\" line: 1",
+    "raw": "[00:00:01][effect.cpp:1]: Error: unknown effect in file: \"events/NEW.txt\" line: 1",
+    "resolved_file": null,
+    "severity": "error",
+    "suggestion": "Verify whether the command belongs in an effect or trigger context and check its spelling against game documentation. Check `events/NEW.txt` near line 1."
+  },
+  "excel": {
+    "focus_tree": "focus_tree = {\n\tid = demo_TST_focus_tree\n\tcountry = {\n\t\tfactor = 0\n\t\tmodifier = {\n\t\t\tadd = 10\n\t\t\ttag = TST\n\t\t}\n\t}\n\tdefault = no\n\tcontinuous_focus_position = { x = 50 y = 1200 }\n\n\tfocus = {\n\t\tid = TST_generated_focus_1\n\t\ticon = GFX_goal_unknown\n\t\tx = -2\n\t\ty = 0\n\t\tcost = 10\n\t\tai_will_do = {\n\t\t\tfactor = 100\n\t\t}\n\n\t\tavailable = {\n\t\t}\n\n\t\tbypass = {\n\t\t}\n\t\tcancel_if_invalid = yes\n\t\tcontinue_if_invalid = no\n\t\tavailable_if_capitulated = no\n\n\t\tcompletion_reward = {\n\t\t}\n\t}\n}\n",
+    "focuses": [
+      {
+        "completion_reward": [],
+        "icon": null,
+        "id": "TST_generated_focus_1",
+        "mutually_exclusive": [],
+        "prerequisite": [],
+        "relative_position_id": null,
+        "relative_x": -2,
+        "relative_y": null,
+        "safety": {
+          "blockers": [],
+          "final_code_allowed": true,
+          "status": "verified_shape"
+        },
+        "title": "示例",
+        "x": 9,
+        "y": 0
+      }
+    ],
+    "mutually_exclusive": [],
+    "prefix": "demo",
+    "safety": {
+      "blockers": [],
+      "final_code_allowed": true,
+      "status": "verified_shape"
+    },
+    "schema": "hoi4skill.focus_excel.v1",
+    "sheet": null,
+    "source": "示例.xlsx",
+    "tag": "TST",
+    "tree_id": "demo_TST_focus_tree"
+  },
+  "focus": {
+    "focus_blocking_safety_count": 1,
+    "focuses": [
+      {
+        "column": 0,
+        "completion_reward": [
+          "# 获得民族精神 舰队整训 -> add_ideas = <idea id for 舰队整训> ()"
+        ],
+        "icon": null,
+        "id": "TST_generated_focus_1",
+        "mutually_exclusive": [],
+        "prerequisite": [],
+        "relative_position_id": null,
+        "row": 0,
+        "safety": {
+          "blockers": [
+            "focus `整训舰队` completion_reward contains unresolved marker `<idea id for ...>`: # 获得民族精神 舰队整训 -> add_ideas = <idea id for 舰队整训> ()"
+          ],
+          "final_code_allowed": false,
+          "status": "blocked"
+        },
+        "title": "整训舰队",
+        "worksheet_x": 0,
+        "worksheet_y": 0,
+        "x": 0,
+        "y": 0
+      },
+      {
+        "column": 0,
+        "completion_reward": [],
+        "icon": null,
+        "id": "TST_industry",
+        "mutually_exclusive": [
+          "TST_farm"
+        ],
+        "prerequisite": [
+          "TST_generated_focus_1"
+        ],
+        "relative_position_id": "TST_generated_focus_1",
+        "row": 1,
+        "safety": {
+          "blockers": [],
+          "final_code_allowed": true,
+          "status": "verified_shape"
+        },
+        "title": "工业",
+        "worksheet_x": -1,
+        "worksheet_y": 1,
+        "x": -1,
+        "y": 1
+      },
+      {
+        "column": 1,
+        "completion_reward": [],
+        "icon": null,
+        "id": "TST_farm",
+        "mutually_exclusive": [
+          "TST_industry"
+        ],
+        "prerequisite": [
+          "TST_generated_focus_1"
+        ],
+        "relative_position_id": "TST_generated_focus_1",
+        "row": 1,
+        "safety": {
+          "blockers": [],
+          "final_code_allowed": true,
+          "status": "verified_shape"
+        },
+        "title": "农业",
+        "worksheet_x": 1,
+        "worksheet_y": 1,
+        "x": 1,
+        "y": 1
+      }
+    ],
+    "mutually_exclusive": [
+      {
+        "left": "TST_industry",
+        "right": "TST_farm",
+        "row": 1
+      }
+    ],
+    "prefix": "demo",
+    "rows": [
+      {
+        "focuses": [
+          "TST_generated_focus_1"
+        ],
+        "tokens": [
+          "整训舰队"
+        ],
+        "y": 0
+      },
+      {
+        "focuses": [
+          "TST_industry",
+          "TST_farm"
+        ],
+        "tokens": [
+          "工业",
+          "互斥",
+          "农业"
+        ],
+        "y": 1
+      }
+    ],
+    "safety": {
+      "blockers": [
+        "focus `整训舰队` completion_reward contains unresolved marker `<idea id for ...>`: # 获得民族精神 舰队整训 -> add_ideas = <idea id for 舰队整训> ()"
+      ],
+      "final_code_allowed": false,
+      "status": "blocked"
+    },
+    "schema": "hoi4skill.focus_layout.v1",
+    "tag": "TST",
+    "tree_id": "demo_TST_focus_tree"
+  },
+  "graph": {
+    "edge_count": 1,
+    "mod_root": "mod",
+    "node_count": 2,
+    "nodes": [
+      {
+        "file": "events/a.txt",
+        "id": "example.1",
+        "outgoing": [
+          "example.2"
+        ]
+      }
+    ],
+    "ok": true,
+    "schema": "hoi4skill.event_chain_graph.v1",
+    "status": "graph_ready"
+  },
+  "impact": {
+    "affected_files": [
+      "events/a.txt"
+    ],
+    "changed_file": null,
+    "input": "input",
+    "input_kind": "folder",
+    "mod_root": "mod",
+    "query_symbol": "example.1",
+    "reference_count": 1,
+    "references": [
+      {
+        "file": "events/a.txt",
+        "matches": 1,
+        "relation": "text_reference",
+        "symbol": "example.1"
+      }
+    ],
+    "related_symbol_count": 1,
+    "related_symbols": [
+      {
+        "extra": {
+          "event_type": "country_event",
+          "number": "2"
+        },
+        "file": "events/a.txt",
+        "id": "example.2",
+        "kind": "event",
+        "owner": "example",
+        "parent": "example",
+        "title": null
+      }
+    ],
+    "schema": "hoi4skill.impact.v1",
+    "seed_symbol_count": 1,
+    "seed_symbols": [
+      {
+        "extra": {
+          "event_type": "country_event",
+          "number": "1"
+        },
+        "file": "events/a.txt",
+        "id": "example.1",
+        "kind": "event",
+        "owner": "example",
+        "parent": "example",
+        "title": null
+      }
+    ],
+    "validation_steps": [
+      "hoi4skill build-mod-index <mod-root> --output mod_index.json",
+      "hoi4skill validate <mod-root> --changed-only --strict-code-index",
+      "launch HOI4 once and run hoi4skill analyze-error-log --changed-only"
+    ]
+  },
+  "ir": {
+    "counts": {
+      "decision_categories_returned": 0,
+      "decision_categories_total": 0,
+      "decisions_returned": 0,
+      "decisions_total": 0,
+      "events_returned": 1,
+      "events_total": 2,
+      "focuses_returned": 1,
+      "focuses_total": 1,
+      "ideas_returned": 1,
+      "ideas_total": 1,
+      "localisation_keys_returned": 1,
+      "localisation_keys_total": 1
+    },
+    "decision_categories": [],
+    "decisions": [],
+    "events": [
+      {
+        "desc": null,
+        "desc_key": null,
+        "event_type": "country_event",
+        "file": "events/a.txt",
+        "id": "example.1",
+        "namespace": "example",
+        "number": 1,
+        "options": [
+          {
+            "name": null,
+            "name_key": "hello"
+          }
+        ],
+        "picture": null,
+        "title": null,
+        "title_key": null,
+        "type": "event"
+      }
+    ],
+    "focuses": [
+      {
+        "cost": null,
+        "country_tag": "",
+        "desc": null,
+        "file": "common/national_focus/a.txt",
+        "icon": null,
+        "id": "TST_test",
+        "mutually_exclusive": [],
+        "prerequisites": [],
+        "title": "测试",
+        "tree_id": "demo",
+        "type": "focus",
+        "x": -1,
+        "y": 2
+      }
+    ],
+    "ideas": [
+      {
+        "category": "country",
+        "desc": null,
+        "file": "common/ideas/a.txt",
+        "id": "TST_idea",
+        "picture": null,
+        "title": null,
+        "type": "idea"
+      }
+    ],
+    "input": "input",
+    "input_kind": "folder",
+    "localisation": {
+      "entries": {
+        "TST_test": "测试"
+      },
+      "included": true,
+      "keys_returned": 1,
+      "keys_total": 1,
+      "language": "simp_chinese"
+    },
+    "max_items_per_section": 1,
+    "mod_root": "mod",
+    "schema": "hoi4skill.imported_mod_ir.v1"
+  },
+  "knowledge": {
+    "changed_count": 4,
+    "file_count": 4,
+    "files": [
+      {
+        "bytes": 40,
+        "cache_key": "target_mod:common/ideas/a.txt",
+        "change": "new",
+        "extension": "txt",
+        "hash": "43738b3d4051ac65",
+        "modified_unix": 0,
+        "path": "common/ideas/a.txt",
+        "root_kind": "target_mod"
+      },
+      {
+        "bytes": 65,
+        "cache_key": "target_mod:common/national_focus/a.txt",
+        "change": "new",
+        "extension": "txt",
+        "hash": "be558dfd8f72c8bc",
+        "modified_unix": 0,
+        "path": "common/national_focus/a.txt",
+        "root_kind": "target_mod"
+      },
+      {
+        "bytes": 58,
+        "cache_key": "target_mod:draft/cards.md",
+        "change": "new",
+        "extension": "md",
+        "hash": "937d8483693e9391",
+        "modified_unix": 0,
+        "path": "draft/cards.md",
+        "root_kind": "target_mod"
+      },
+      {
+        "bytes": 154,
+        "cache_key": "target_mod:events/a.txt",
+        "change": "new",
+        "extension": "txt",
+        "hash": "102330517a78d47a",
+        "modified_unix": 0,
+        "path": "events/a.txt",
+        "root_kind": "target_mod"
+      }
+    ],
+    "incremental": true,
+    "max_files": 4,
+    "ok": true,
+    "previous": "previous.json",
+    "root_count": 1,
+    "roots": [
+      {
+        "kind": "game",
+        "root": "game"
+      }
+    ],
+    "rules": [
+      "do not full-rebuild unless first run, schema change, dependency change, corruption, or explicit --full-rebuild",
+      "only changed cache_key entries need downstream template/symbol refresh",
+      "AI receives summaries and evidence links, not permission to invent Clausewitz syntax"
+    ],
+    "schema": "hoi4skill.knowledge_base_refresh.v1",
+    "status": "incremental_refresh_ready",
+    "unchanged_count": 0
+  }
+}

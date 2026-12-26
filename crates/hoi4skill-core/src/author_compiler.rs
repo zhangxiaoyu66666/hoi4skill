@@ -5,7 +5,7 @@
 
 use crate::*;
 
-#[derive(Clone)]
+#[derive(Clone, serde::Serialize)]
 pub struct AuthorCompilerLane {
     pub lane: &'static str,
     pub reason: &'static str,
@@ -21,6 +21,7 @@ pub struct AuthorCompilerInput {
     pub source_items: Vec<AuthorCompilerSourceItem>,
 }
 
+#[derive(serde::Serialize)]
 pub struct AuthorCompilerSourceItem {
     pub kind: String,
     pub reference: String,
@@ -285,195 +286,78 @@ pub fn author_compiler_json(
     questions: &[String],
     blockers: &[String],
 ) -> String {
-    let mut map = BTreeMap::new();
-    map.insert(
-        "schema".to_string(),
-        json_str("hoi4skill.author_compiler_plan.v1"),
-    );
-    map.insert("ok".to_string(), json_bool(ok).to_string());
-    map.insert(
-        "status".to_string(),
-        json_str(if ok {
-            "author_compiler_plan_ready"
-        } else {
-            "author_compiler_blocked"
-        }),
-    );
-    map.insert("direct_write".to_string(), json_bool(false).to_string());
-    map.insert(
-        "p101_contract".to_string(),
-        json_str("unified_author_compiler_entry"),
-    );
-    map.insert(
-        "mod_root".to_string(),
-        json_str(&mod_root.display().to_string()),
-    );
-    map.insert(
-        "game_root".to_string(),
-        json_str(&game_root.display().to_string()),
-    );
-    map.insert(
-        "parent_mod_roots".to_string(),
-        json_array(
-            &parent_roots
-                .iter()
-                .map(|root| root.display().to_string())
-                .collect::<Vec<_>>(),
-        ),
-    );
-    map.insert("source_kind".to_string(), json_str(&input.source_kind));
-    map.insert("source_ref".to_string(), json_str(&input.source_ref));
-    map.insert(
-        "source_items".to_string(),
-        author_compiler_source_items_json(&input.source_items),
-    );
-    map.insert(
-        "input_modes".to_string(),
-        author_compiler_input_modes_json(&input.source_items),
-    );
-    map.insert(
-        "input_preview".to_string(),
-        json_str(&text_preview(&input.text)),
-    );
-    map.insert("lane_count".to_string(), lanes.len().to_string());
-    map.insert("lanes".to_string(), author_compiler_lanes_json(lanes));
-    map.insert("changed_files".to_string(), json_array(changed_files));
-    map.insert(
-        "operations".to_string(),
-        author_compiler_operations_json(lanes),
-    );
-    map.insert(
-        "transaction_graph".to_string(),
-        author_compiler_transaction_graph_json(lanes),
-    );
-    map.insert("questions".to_string(), json_array(questions));
-    map.insert("blocker_count".to_string(), blockers.len().to_string());
-    map.insert("blockers".to_string(), json_array(blockers));
-    map.insert(
-        "rules".to_string(),
-        json_array(&[
-            "author-compiler-plan is plan-only and never writes Clausewitz files".to_string(),
-            "AI may only provide structured intent, candidates, questions, and repair suggestions".to_string(),
-            "Rust writers assemble final HOI4 files from local indexed evidence".to_string(),
-            "each downstream writer must consume only its own lane text".to_string(),
-            "all symbols, scopes, placeholders, and assets must pass local index gates before apply".to_string(),
-        ]),
-    );
-    map.insert(
-        "next_commands".to_string(),
-        json_array(&[
-            "hoi4skill mod-transaction-plan --mod-root <target> --game-root <hoi4> --plan author_compiler_plan.json --require-passed --output .hoi4skill/transaction.json".to_string(),
-            "hoi4skill stale-plan-gate --input .hoi4skill/transaction.json --knowledge .hoi4skill/kb.json --require-passed".to_string(),
-            "hoi4skill mod-transaction-apply --input .hoi4skill/transaction.json --execute --final-check --atomic --require-passed".to_string(),
-        ]),
-    );
-    json_raw_object(&map)
-}
-
-fn author_compiler_source_items_json(items: &[AuthorCompilerSourceItem]) -> String {
-    format!(
-        "[{}]",
-        items
-            .iter()
-            .map(|item| {
-                let mut map = BTreeMap::new();
-                map.insert("kind".to_string(), json_str(&item.kind));
-                map.insert("reference".to_string(), json_str(&item.reference));
-                map.insert("locator".to_string(), json_str(&item.locator));
-                map.insert("lane_hint".to_string(), json_str(&item.lane_hint));
-                json_raw_object(&map)
-            })
-            .collect::<Vec<_>>()
-            .join(", ")
-    )
-}
-
-fn author_compiler_input_modes_json(items: &[AuthorCompilerSourceItem]) -> String {
-    let mut modes = items
-        .iter()
-        .map(|item| item.kind.clone())
-        .collect::<BTreeSet<_>>()
-        .into_iter()
-        .collect::<Vec<_>>();
-    modes.sort();
-    json_array(&modes)
-}
-
-fn author_compiler_lanes_json(lanes: &[AuthorCompilerLane]) -> String {
-    format!(
-        "[{}]",
-        lanes
-            .iter()
-            .map(|lane| {
-                let mut map = BTreeMap::new();
-                map.insert("lane".to_string(), json_str(lane.lane));
-                map.insert("reason".to_string(), json_str(lane.reason));
-                map.insert("writer".to_string(), json_str(lane.writer));
-                map.insert("changed_file".to_string(), json_str(lane.changed_file));
-                map.insert("text".to_string(), json_str(&lane.text));
-                json_raw_object(&map)
-            })
-            .collect::<Vec<_>>()
-            .join(", ")
-    )
-}
-
-fn author_compiler_operations_json(lanes: &[AuthorCompilerLane]) -> String {
-    format!(
-        "[{}]",
-        lanes
-            .iter()
-            .map(|lane| {
-                let mut map = BTreeMap::new();
-                map.insert("system".to_string(), json_str(lane.lane));
-                map.insert("operation".to_string(), json_str("plan_lane_transaction"));
-                map.insert("writer".to_string(), json_str(lane.writer));
-                map.insert("changed_file".to_string(), json_str(lane.changed_file));
-                map.insert("source".to_string(), json_str("author_compiler_lane_text"));
-                map.insert(
-                    "risk".to_string(),
-                    json_str(author_compiler_lane_risk(lane.lane)),
-                );
-                map.insert(
-                    "evidence_required".to_string(),
-                    json_str(author_compiler_lane_evidence(lane.lane)),
-                );
-                json_raw_object(&map)
-            })
-            .collect::<Vec<_>>()
-            .join(", ")
-    )
-}
-
-fn author_compiler_transaction_graph_json(lanes: &[AuthorCompilerLane]) -> String {
-    let nodes = lanes
+    let modes: BTreeSet<_> = input.source_items.iter().map(|item| &item.kind).collect();
+    let operations: Vec<_> = lanes
         .iter()
         .map(|lane| {
-            let mut map = BTreeMap::new();
-            map.insert("id".to_string(), json_str(lane.lane));
-            map.insert("writer".to_string(), json_str(lane.writer));
-            map.insert("changed_file".to_string(), json_str(lane.changed_file));
-            json_raw_object(&map)
+            serde_json::json!({
+                "system": lane.lane,
+                "operation": "plan_lane_transaction",
+                "writer": lane.writer,
+                "changed_file": lane.changed_file,
+                "source": "author_compiler_lane_text",
+                "risk": author_compiler_lane_risk(lane.lane),
+                "evidence_required": author_compiler_lane_evidence(lane.lane),
+            })
         })
-        .collect::<Vec<_>>();
-    let edges = author_compiler_transaction_edges(lanes)
+        .collect();
+    let nodes: Vec<_> = lanes
+        .iter()
+        .map(|lane| {
+            serde_json::json!({
+                "id": lane.lane,
+                "writer": lane.writer,
+                "changed_file": lane.changed_file,
+            })
+        })
+        .collect();
+    let edges: Vec<_> = author_compiler_transaction_edges(lanes)
         .into_iter()
-        .map(|(from, to, reason)| {
-            let mut map = BTreeMap::new();
-            map.insert("from".to_string(), json_str(from));
-            map.insert("to".to_string(), json_str(to));
-            map.insert("reason".to_string(), json_str(reason));
-            json_raw_object(&map)
-        })
-        .collect::<Vec<_>>();
-    let mut map = BTreeMap::new();
-    map.insert("nodes".to_string(), format!("[{}]", nodes.join(", ")));
-    map.insert("edges".to_string(), format!("[{}]", edges.join(", ")));
-    map.insert(
-        "gate".to_string(),
-        json_str("mod-transaction-plan must verify dependencies before apply"),
-    );
-    json_raw_object(&map)
+        .map(|(from, to, reason)| serde_json::json!({"from": from, "to": to, "reason": reason}))
+        .collect();
+    let parents: Vec<_> = parent_roots
+        .iter()
+        .map(|root| root.to_string_lossy())
+        .collect();
+    json::report_json(&serde_json::json!({
+        "schema": "hoi4skill.author_compiler_plan.v1",
+        "ok": ok,
+        "status": if ok { "author_compiler_plan_ready" } else { "author_compiler_blocked" },
+        "direct_write": false,
+        "p101_contract": "unified_author_compiler_entry",
+        "mod_root": mod_root.to_string_lossy(),
+        "game_root": game_root.to_string_lossy(),
+        "parent_mod_roots": parents,
+        "source_kind": input.source_kind,
+        "source_ref": input.source_ref,
+        "source_items": input.source_items,
+        "input_modes": modes,
+        "input_preview": text_preview(&input.text),
+        "lane_count": lanes.len(),
+        "lanes": lanes,
+        "changed_files": changed_files,
+        "operations": operations,
+        "transaction_graph": {
+            "nodes": nodes,
+            "edges": edges,
+            "gate": "mod-transaction-plan must verify dependencies before apply",
+        },
+        "questions": questions,
+        "blocker_count": blockers.len(),
+        "blockers": blockers,
+        "rules": [
+            "author-compiler-plan is plan-only and never writes Clausewitz files",
+            "AI may only provide structured intent, candidates, questions, and repair suggestions",
+            "Rust writers assemble final HOI4 files from local indexed evidence",
+            "each downstream writer must consume only its own lane text",
+            "all symbols, scopes, placeholders, and assets must pass local index gates before apply",
+        ],
+        "next_commands": [
+            "hoi4skill mod-transaction-plan --mod-root <target> --game-root <hoi4> --plan author_compiler_plan.json --require-passed --output .hoi4skill/transaction.json",
+            "hoi4skill stale-plan-gate --input .hoi4skill/transaction.json --knowledge .hoi4skill/kb.json --require-passed",
+            "hoi4skill mod-transaction-apply --input .hoi4skill/transaction.json --execute --final-check --atomic --require-passed",
+        ],
+    }))
 }
 
 fn author_compiler_transaction_edges(

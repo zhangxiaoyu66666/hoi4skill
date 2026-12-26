@@ -26,24 +26,30 @@ pub fn hoi4_quote(value: &str) -> String {
     format!("\"{}\"", value.replace('\\', "/").replace('"', "\\\""))
 }
 
+#[derive(serde::Serialize)]
+pub(crate) struct SuggestionView<'a> {
+    kind: &'a str,
+    code: &'a str,
+    source: &'a str,
+    effect_strategy: &'static str,
+    note: &'a str,
+}
+
+pub(crate) fn suggestion_views(values: &[Suggestion]) -> Vec<SuggestionView<'_>> {
+    values
+        .iter()
+        .map(|s| SuggestionView {
+            kind: &s.kind,
+            code: &s.code,
+            source: &s.source,
+            effect_strategy: suggestion_effect_strategy(s),
+            note: &s.note,
+        })
+        .collect()
+}
+
 pub fn suggestions_json(values: &[Suggestion]) -> String {
-    format!(
-        "[{}]",
-        values
-            .iter()
-            .map(|s| {
-                format!(
-                    "{{\"kind\": {}, \"code\": {}, \"source\": {}, \"effect_strategy\": {}, \"note\": {}}}",
-                    json_str(&s.kind),
-                    json_str(&s.code),
-                    json_str(&s.source),
-                    json_str(suggestion_effect_strategy(s)),
-                    json_str(&s.note)
-                )
-            })
-            .collect::<Vec<_>>()
-            .join(", ")
-    )
+    json::report_json(&suggestion_views(values))
 }
 
 pub fn suggestions_safety_json(values: &[Suggestion]) -> String {
@@ -54,6 +60,34 @@ pub fn suggestions_safety_json_with_extra_blockers(
     values: &[Suggestion],
     extra_blockers: &[String],
 ) -> String {
+    json::report_json(&suggestion_safety(values, extra_blockers))
+}
+
+#[derive(serde::Serialize)]
+pub(crate) struct SuggestionSafety {
+    status: &'static str,
+    final_code_allowed: bool,
+    requires_mapping: bool,
+    has_placeholder: bool,
+    pub(crate) blockers: Vec<String>,
+}
+
+impl SuggestionSafety {
+    pub(crate) fn extend(&mut self, other: &Self) {
+        self.requires_mapping |= other.requires_mapping;
+        self.has_placeholder |= other.has_placeholder;
+        if !other.final_code_allowed {
+            self.status = other.status;
+            self.final_code_allowed = false;
+            self.blockers.extend_from_slice(&other.blockers);
+        }
+    }
+}
+
+pub(crate) fn suggestion_safety(
+    values: &[Suggestion],
+    extra_blockers: &[String],
+) -> SuggestionSafety {
     let mut blockers = suggestions_safety_blockers(values);
     blockers.extend(extra_blockers.iter().cloned());
     let requires_mapping = values.iter().any(|suggestion| {
@@ -71,14 +105,13 @@ pub fn suggestions_safety_json_with_extra_blockers(
     } else {
         "blocked"
     };
-    format!(
-        "{{\"status\": {}, \"final_code_allowed\": {}, \"requires_mapping\": {}, \"has_placeholder\": {}, \"blockers\": {}}}",
-        json_str(status),
-        json_bool(blockers.is_empty()),
-        json_bool(requires_mapping),
-        json_bool(has_placeholder),
-        json_array(&blockers)
-    )
+    SuggestionSafety {
+        status,
+        final_code_allowed: blockers.is_empty(),
+        requires_mapping,
+        has_placeholder,
+        blockers,
+    }
 }
 
 pub fn suggestions_safety_blockers(values: &[Suggestion]) -> Vec<String> {
@@ -123,18 +156,17 @@ pub fn apply_writer_report_json(
         .iter()
         .map(|path| path.display().to_string())
         .collect::<Vec<_>>();
-    format!(
-        "{{\n  \"schema\": {},\n  \"ok\": true,\n  \"input\": {},\n  \"mod_root\": {},\n  \"tag\": {},\n  \"prefix\": {},\n  \"{}\": {},\n  \"changed_file_count\": {},\n  \"changed_files\": {}\n}}\n",
-        json_str(schema),
-        json_str(&input.display().to_string()),
-        json_str(&mod_root.display().to_string()),
-        json_str(tag),
-        json_str(prefix),
-        count_key,
-        count,
-        changed.len(),
-        json_array(&changed)
-    )
+    json::report_object! {
+        "schema" => schema,
+        "ok" => true,
+        "input" => input.to_string_lossy(),
+        "mod_root" => mod_root.to_string_lossy(),
+        "tag" => tag,
+        "prefix" => prefix,
+        count_key => count,
+        "changed_file_count" => changed.len(),
+        "changed_files" => changed,
+    }
 }
 
 pub fn html_escape(s: &str) -> String {

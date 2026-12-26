@@ -87,6 +87,7 @@ pub(crate) fn enforce_strict_feature_card_gate(
 ) -> Result<(), String> {
     let options = validation_options_from_args(map);
     enforce_strict_feature_card_gate_with_options(options, cards, tag, prefix, game_index)
+        .map_err(String::from)
 }
 
 #[cfg(test)]
@@ -96,7 +97,7 @@ pub(crate) fn apply_feature_cards_to_mod(
     tag: &str,
     prefix: &str,
 ) -> Result<Vec<PathBuf>, String> {
-    apply_feature_cards_to_mod_with_index(mod_root, cards, tag, prefix, None)
+    apply_feature_cards_to_mod_with_index(mod_root, cards, tag, prefix, None).map_err(String::from)
 }
 
 #[cfg(test)]

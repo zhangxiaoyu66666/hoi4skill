@@ -527,6 +527,7 @@ pub(super) fn execute_work_package_run(
                 error: None,
             }),
             Err(err) => {
+                let err = err.to_string();
                 steps.push(WorkPackageRunStep {
                     kind: "writer".to_string(),
                     name: "apply_plain_localisation".to_string(),

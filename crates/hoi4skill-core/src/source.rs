@@ -34,6 +34,14 @@ impl fmt::Display for EngineError {
 
 impl std::error::Error for EngineError {}
 
+// String-returning hosts and legacy CLI handlers convert at the outer boundary.
+// Inside the engine, passing EngineResult through preserves cancellation and paths.
+impl From<EngineError> for String {
+    fn from(error: EngineError) -> Self {
+        error.to_string()
+    }
+}
+
 impl From<String> for EngineError {
     fn from(message: String) -> Self {
         Self::Analysis(message)

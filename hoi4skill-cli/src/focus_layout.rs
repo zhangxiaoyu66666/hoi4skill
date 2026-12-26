@@ -124,4 +124,5 @@ pub(crate) fn enforce_strict_focus_layout_gate(
 ) -> Result<(), String> {
     let options = validation_options_from_args(map);
     enforce_strict_focus_layout_gate_with_options(options, mod_root, layout, tag, game_index)
+        .map_err(String::from)
 }

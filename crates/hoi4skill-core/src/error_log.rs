@@ -2,7 +2,7 @@
 
 use crate::*;
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct ErrorLogDiagnostic {
     pub severity: String,
     pub category: String,
@@ -316,9 +316,9 @@ pub fn resolve_log_file(mod_root: Option<&Path>, file: &str) -> Option<PathBuf> 
     candidate.exists().then_some(candidate)
 }
 
-pub fn read_error_log_baseline(path: &Path) -> Result<BTreeSet<String>, String> {
-    let text = read_utf8_lossy(path)?;
-    let raw_values = parse_json_string_field_values(&text, "raw");
+pub fn read_error_log_baseline(path: &Path) -> EngineResult<BTreeSet<String>> {
+    let text = try_read_utf8_lossy(path)?;
+    let raw_values = json::string_values(&text, "raw");
     if !raw_values.is_empty() {
         return Ok(raw_values.into_iter().collect());
     }
@@ -341,50 +341,6 @@ fn diagnostic_touches_changed_file(
         .any(|changed| file == *changed || file.ends_with(changed) || changed.ends_with(&file))
 }
 
-fn parse_json_string_field_values(text: &str, key: &str) -> Vec<String> {
-    let needle = format!("\"{key}\":");
-    let mut values = Vec::new();
-    let mut search = text;
-    while let Some(pos) = search.find(&needle) {
-        let after = &search[pos + needle.len()..];
-        let Some(start_rel) = after.find('"') else {
-            break;
-        };
-        let raw = &after[start_rel + 1..];
-        let Some((value, consumed)) = parse_json_string_value(raw) else {
-            break;
-        };
-        values.push(value);
-        search = &raw[consumed..];
-    }
-    values
-}
-
-fn parse_json_string_value(raw: &str) -> Option<(String, usize)> {
-    let mut value = String::new();
-    let mut escaped = false;
-    for (idx, ch) in raw.char_indices() {
-        if escaped {
-            match ch {
-                '"' => value.push('"'),
-                '\\' => value.push('\\'),
-                'n' => value.push('\n'),
-                'r' => value.push('\r'),
-                't' => value.push('\t'),
-                other => value.push(other),
-            }
-            escaped = false;
-            continue;
-        }
-        match ch {
-            '\\' => escaped = true,
-            '"' => return Some((value, idx + 1)),
-            other => value.push(other),
-        }
-    }
-    None
-}
-
 pub fn error_log_report_json(
     input: &Path,
     mod_root: Option<&Path>,
@@ -400,40 +356,43 @@ pub fn error_log_report_json(
             .entry(diagnostic.category.clone())
             .or_default() += 1;
     }
-    let items = report
-        .diagnostics
-        .iter()
-        .map(error_log_diagnostic_json)
-        .collect::<Vec<_>>()
-        .join(",\n    ");
-    format!(
-        "{{\n  \"schema\": \"hoi4skill.error_log_report.v1\",\n  \"input\": {},\n  \"mod_root\": {},\n  \"diagnostics_total\": {},\n  \"diagnostics_effective\": {},\n  \"baseline_filtered\": {},\n  \"changed_files\": {},\n  \"diagnostics\": [\n    {}\n  ],\n  \"counts\": {{\"total\": {}, \"effective\": {}, \"by_severity\": {}, \"by_category\": {}}}\n}}\n",
-        json_str(&input.display().to_string()),
-        mod_root
-            .map(|path| json_str(&path.display().to_string()))
-            .unwrap_or_else(|| "null".to_string()),
-        report.diagnostics_total,
-        report.diagnostics.len(),
-        report.baseline_filtered,
-        json_array(&report.changed_files),
-        items,
-        report.diagnostics_total,
-        report.diagnostics.len(),
-        json_i64_object(&severity_counts),
-        json_i64_object(&category_counts)
-    )
+    #[derive(serde::Serialize)]
+    struct Report<'a> {
+        schema: &'static str,
+        input: std::borrow::Cow<'a, str>,
+        mod_root: Option<std::borrow::Cow<'a, str>>,
+        diagnostics_total: usize,
+        diagnostics_effective: usize,
+        baseline_filtered: usize,
+        changed_files: &'a [String],
+        diagnostics: &'a [ErrorLogDiagnostic],
+        counts: Counts,
+    }
+    #[derive(serde::Serialize)]
+    struct Counts {
+        total: usize,
+        effective: usize,
+        by_severity: BTreeMap<String, i64>,
+        by_category: BTreeMap<String, i64>,
+    }
+    json::report_json(&Report {
+        schema: "hoi4skill.error_log_report.v1",
+        input: input.to_string_lossy(),
+        mod_root: mod_root.map(Path::to_string_lossy),
+        diagnostics_total: report.diagnostics_total,
+        diagnostics_effective: report.diagnostics.len(),
+        baseline_filtered: report.baseline_filtered,
+        changed_files: &report.changed_files,
+        diagnostics: &report.diagnostics,
+        counts: Counts {
+            total: report.diagnostics_total,
+            effective: report.diagnostics.len(),
+            by_severity: severity_counts,
+            by_category: category_counts,
+        },
+    })
 }
 
 pub fn error_log_diagnostic_json(diagnostic: &ErrorLogDiagnostic) -> String {
-    format!(
-        "{{\"severity\": {}, \"category\": {}, \"file\": {}, \"resolved_file\": {}, \"line\": {}, \"message\": {}, \"suggestion\": {}, \"raw\": {}}}",
-        json_str(&diagnostic.severity),
-        json_str(&diagnostic.category),
-        json_optional_str(diagnostic.file.as_deref()),
-        json_optional_str(diagnostic.resolved_file.as_deref()),
-        json_optional_i64(diagnostic.line),
-        json_str(&diagnostic.message),
-        json_str(&diagnostic.suggestion),
-        json_str(&diagnostic.raw)
-    )
+    json::report_json(diagnostic)
 }

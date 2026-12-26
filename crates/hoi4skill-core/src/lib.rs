@@ -82,13 +82,14 @@ pub mod engine {
     pub use crate::feature_cards::plan_feature_cards;
     #[cfg(feature = "excel")]
     pub use crate::focus_excel::{
-        focus_excel_layout_json, parse_focus_excel, read_spreadsheet_text,
+        focus_excel_layout_json, parse_focus_excel, read_spreadsheet_text, try_parse_focus_excel,
+        try_read_spreadsheet_text,
     };
     pub use crate::focus_layout::plan_focus_layout;
     pub use crate::focus_layout::{parse_focus_layout_with_rewards, FocusLayout};
     pub use crate::game_index::{GameIndex, GameIndexProfile};
     pub use crate::import_ir::import_mod_ir_overlay;
-    pub use crate::io_util::{extract_docx_document_text, read_utf8_lossy};
+    pub use crate::io_util::{extract_docx_document_text, read_utf8_lossy, try_read_utf8_lossy};
     pub use crate::knowledge::{
         knowledge_base_refresh_overlay, parse_previous_knowledge_signatures,
         render_knowledge_base_refresh_json, KnowledgeRoot,

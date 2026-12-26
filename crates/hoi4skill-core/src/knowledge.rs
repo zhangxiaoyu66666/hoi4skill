@@ -11,7 +11,7 @@ pub struct KnowledgeRoot {
     pub root: PathBuf,
 }
 
-#[derive(Clone)]
+#[derive(Clone, serde::Serialize)]
 pub struct KnowledgeFile {
     pub cache_key: String,
     pub root_kind: String,
@@ -31,22 +31,25 @@ pub struct TemplateSummary {
     pub reuse_rule: String,
 }
 
-pub fn knowledge_source_kind(source: &str) -> Result<&'static str, String> {
+pub fn knowledge_source_kind(source: &str) -> EngineResult<&'static str> {
     match source {
         "target" | "target_mod" | "mod" => Ok("target_mod"),
         "parent" | "dependency" | "dependency_mod" | "mod-path" => Ok("dependency_mod"),
         "game" | "game_root" => Ok("game"),
-        _ => Err(format!(
+        _ => Err(EngineError::Analysis(format!(
             "unknown --source {source}; expected target, parent, dependency, or game"
-        )),
+        ))),
     }
 }
 
-pub fn knowledge_manifest_files(paths: &[PathBuf]) -> Result<Vec<KnowledgeFile>, String> {
+pub fn knowledge_manifest_files(paths: &[PathBuf]) -> EngineResult<Vec<KnowledgeFile>> {
     let mut files = Vec::new();
     for path in paths {
         if !path.is_file() {
-            return Err(format!("{}: manifest is not a file", path.display()));
+            return Err(EngineError::Analysis(format!(
+                "{}: manifest is not a file",
+                path.display()
+            )));
         }
         let root = KnowledgeRoot {
             kind: "manifest".to_string(),
@@ -116,7 +119,7 @@ pub fn collect_knowledge_files(
     roots: &[KnowledgeRoot],
     previous: &BTreeMap<String, String>,
     max_files: usize,
-) -> Result<Vec<KnowledgeFile>, String> {
+) -> EngineResult<Vec<KnowledgeFile>> {
     let mut files = Vec::new();
     for root in roots {
         collect_knowledge_files_inner(root, &root.root, previous, max_files, &mut files)?;
@@ -134,7 +137,7 @@ fn collect_knowledge_files_inner(
     previous: &BTreeMap<String, String>,
     max_files: usize,
     files: &mut Vec<KnowledgeFile>,
-) -> Result<(), String> {
+) -> EngineResult<()> {
     if files.len() >= max_files {
         return Ok(());
     }
@@ -165,9 +168,9 @@ fn knowledge_file_from_path(
     root: &KnowledgeRoot,
     path: &Path,
     previous: &BTreeMap<String, String>,
-) -> Result<KnowledgeFile, String> {
+) -> EngineResult<KnowledgeFile> {
     let metadata = fs::metadata(path).map_err(|e| format!("metadata {}: {e}", path.display()))?;
-    let bytes = fs::read(path).map_err(|e| format!("read {}: {e}", path.display()))?;
+    let bytes = crate::io_util::read_bytes(path)?;
     let rel = relative_slash_path(&root.root, path);
     let modified_unix = metadata
         .modified()
@@ -183,7 +186,6 @@ fn knowledge_file_from_path(
         previous,
         &NeverCancel,
     )
-    .map_err(|e| e.to_string())
 }
 
 fn knowledge_file_from_bytes(
@@ -241,549 +243,69 @@ fn fnv1a_hex(bytes: &[u8], cancel: &dyn CancelProbe) -> EngineResult<String> {
     Ok(format!("{hash:016x}"))
 }
 
-pub fn read_previous_knowledge_signatures(path: &Path) -> Result<BTreeMap<String, String>, String> {
+pub fn read_previous_knowledge_signatures(path: &Path) -> EngineResult<BTreeMap<String, String>> {
     if !path.exists() {
         return Ok(BTreeMap::new());
     }
-    Ok(parse_previous_knowledge_signatures(&read_utf8_lossy(path)?))
+    Ok(parse_previous_knowledge_signatures(&try_read_utf8_lossy(
+        path,
+    )?))
+}
+
+#[derive(serde::Deserialize)]
+struct KnowledgeSignature {
+    cache_key: Option<String>,
+    hash: Option<String>,
+    change: Option<String>,
+}
+
+#[derive(serde::Deserialize, Default)]
+struct Refresh {
+    #[serde(default)]
+    files: Vec<KnowledgeSignature>,
+    #[serde(default)]
+    manifests: Vec<KnowledgeSignature>,
+}
+
+fn signatures(text: &str) -> impl Iterator<Item = KnowledgeSignature> {
+    let refresh: Refresh =
+        serde_json::from_str(text.trim_start_matches('\u{feff}')).unwrap_or_default();
+    refresh.files.into_iter().chain(refresh.manifests)
 }
 
 pub fn parse_previous_knowledge_signatures(text: &str) -> BTreeMap<String, String> {
-    let mut out = BTreeMap::new();
-    let mut rest = text;
-    while let Some(key_pos) = rest.find("\"cache_key\"") {
-        rest = &rest[key_pos + "\"cache_key\"".len()..];
-        let Some(cache_key) = parse_json_string_after_colon(rest) else {
-            continue;
-        };
-        let Some(hash_pos) = rest.find("\"hash\"") else {
-            break;
-        };
-        rest = &rest[hash_pos + "\"hash\"".len()..];
-        let Some(hash) = parse_json_string_after_colon(rest) else {
-            continue;
-        };
-        out.insert(cache_key, hash);
-    }
-    out
-}
-
-pub fn read_changed_knowledge_cache_keys(path: &Path) -> Result<BTreeSet<String>, String> {
-    if !path.exists() {
-        return Err(format!(
-            "{}: knowledge refresh report not found",
-            path.display()
-        ));
-    }
-    let text = read_utf8_lossy(path)?;
-    let mut out = BTreeSet::new();
-    let mut rest = text.as_str();
-    while let Some(key_pos) = rest.find("\"cache_key\"") {
-        rest = &rest[key_pos + "\"cache_key\"".len()..];
-        let Some(cache_key) = parse_json_string_after_colon(rest) else {
-            continue;
-        };
-        let change = rest
-            .find("\"change\"")
-            .and_then(|change_pos| {
-                parse_json_string_after_colon(&rest[change_pos + "\"change\"".len()..])
-            })
-            .unwrap_or_default();
-        if change == "new" || change == "changed" || change == "deleted" {
-            out.insert(cache_key);
-        }
-    }
-    Ok(out)
-}
-
-fn parse_json_string_after_colon(text: &str) -> Option<String> {
-    let colon = text.find(':')?;
-    let mut chars = text[colon + 1..].chars().peekable();
-    while matches!(chars.peek(), Some(ch) if ch.is_whitespace()) {
-        chars.next();
-    }
-    if chars.next()? != '"' {
-        return None;
-    }
-    let mut out = String::new();
-    let mut escaped = false;
-    for ch in chars {
-        if escaped {
-            out.push(ch);
-            escaped = false;
-        } else if ch == '\\' {
-            escaped = true;
-        } else if ch == '"' {
-            return Some(out);
-        } else {
-            out.push(ch);
-        }
-    }
-    None
-}
-
-pub fn render_knowledge_base_refresh_json(
-    roots: &[KnowledgeRoot],
-    files: &[KnowledgeFile],
-    previous_path: Option<&Path>,
-    incremental: bool,
-    max_files: usize,
-) -> String {
-    let changed_count = files
-        .iter()
-        .filter(|file| file.change == "changed" || file.change == "new")
-        .count();
-    let unchanged_count = files
-        .iter()
-        .filter(|file| file.change == "unchanged")
-        .count();
-    let previous_text = previous_path.map(|path| path.to_string_lossy().to_string());
-    let mut map = BTreeMap::new();
-    map.insert(
-        "schema".to_string(),
-        json_str("hoi4skill.knowledge_base_refresh.v1"),
-    );
-    map.insert("ok".to_string(), "true".to_string());
-    map.insert(
-        "status".to_string(),
-        json_str(if incremental {
-            "incremental_refresh_ready"
-        } else {
-            "snapshot_ready"
-        }),
-    );
-    map.insert(
-        "incremental".to_string(),
-        json_bool(incremental).to_string(),
-    );
-    map.insert("root_count".to_string(), roots.len().to_string());
-    map.insert("file_count".to_string(), files.len().to_string());
-    map.insert("changed_count".to_string(), changed_count.to_string());
-    map.insert("unchanged_count".to_string(), unchanged_count.to_string());
-    map.insert("max_files".to_string(), max_files.to_string());
-    map.insert(
-        "previous".to_string(),
-        json_optional_str(previous_text.as_deref()),
-    );
-    map.insert("roots".to_string(), render_knowledge_roots_json(roots));
-    map.insert("files".to_string(), render_knowledge_files_json(files));
-    map.insert(
-        "rules".to_string(),
-        json_array(&[
-            "do not full-rebuild unless first run, schema change, dependency change, corruption, or explicit --full-rebuild".to_string(),
-            "only changed cache_key entries need downstream template/symbol refresh".to_string(),
-            "AI receives summaries and evidence links, not permission to invent Clausewitz syntax".to_string(),
-        ]),
-    );
-    json_raw_object(&map)
-}
-
-fn render_knowledge_roots_json(roots: &[KnowledgeRoot]) -> String {
-    format!(
-        "[{}]",
-        roots
-            .iter()
-            .map(|root| {
-                let mut map = BTreeMap::new();
-                map.insert("kind".to_string(), json_str(&root.kind));
-                map.insert(
-                    "root".to_string(),
-                    json_str(&root.root.display().to_string()),
-                );
-                json_raw_object(&map)
-            })
-            .collect::<Vec<_>>()
-            .join(", ")
-    )
-}
-
-fn render_knowledge_files_json(files: &[KnowledgeFile]) -> String {
-    format!(
-        "[{}]",
-        files
-            .iter()
-            .map(|file| {
-                let mut map = BTreeMap::new();
-                map.insert("cache_key".to_string(), json_str(&file.cache_key));
-                map.insert("root_kind".to_string(), json_str(&file.root_kind));
-                map.insert("path".to_string(), json_str(&file.path));
-                map.insert("extension".to_string(), json_str(&file.extension));
-                map.insert("bytes".to_string(), file.bytes.to_string());
-                map.insert("modified_unix".to_string(), file.modified_unix.to_string());
-                map.insert("hash".to_string(), json_str(&file.hash));
-                map.insert("change".to_string(), json_str(&file.change));
-                json_raw_object(&map)
-            })
-            .collect::<Vec<_>>()
-            .join(", ")
-    )
-}
-
-pub fn render_evidence_db_audit_json(
-    roots: &[KnowledgeRoot],
-    files: &[KnowledgeFile],
-    summaries: &[TemplateSummary],
-    previous_path: Option<&Path>,
-) -> String {
-    let changed_count = files
-        .iter()
-        .filter(|file| matches!(file.change.as_str(), "new" | "changed"))
-        .count();
-    let unchanged_count = files
-        .iter()
-        .filter(|file| file.change == "unchanged")
-        .count();
-    let symbol_rows = evidence_symbol_index_rows(files);
-    let template_evidence_count = summaries.iter().filter(|summary| summary.count > 0).count();
-    let previous_text = previous_path.map(|path| path.to_string_lossy().to_string());
-    let mut map = BTreeMap::new();
-    map.insert(
-        "schema".to_string(),
-        json_str("hoi4skill.evidence_db_audit.v1"),
-    );
-    map.insert("ok".to_string(), "true".to_string());
-    map.insert("status".to_string(), json_str("evidence_db_ready"));
-    map.insert(
-        "local_evidence_only".to_string(),
-        json_bool(true).to_string(),
-    );
-    map.insert(
-        "stores_source_code".to_string(),
-        json_bool(false).to_string(),
-    );
-    map.insert(
-        "previous".to_string(),
-        json_optional_str(previous_text.as_deref()),
-    );
-    map.insert("root_count".to_string(), roots.len().to_string());
-    map.insert("file_count".to_string(), files.len().to_string());
-    map.insert("changed_count".to_string(), changed_count.to_string());
-    map.insert("unchanged_count".to_string(), unchanged_count.to_string());
-    map.insert(
-        "source_layers".to_string(),
-        evidence_source_layers_json(files),
-    );
-    map.insert(
-        "symbol_indices".to_string(),
-        evidence_symbol_rows_json(&symbol_rows),
-    );
-    map.insert("template_count".to_string(), summaries.len().to_string());
-    map.insert(
-        "template_evidence_count".to_string(),
-        template_evidence_count.to_string(),
-    );
-    map.insert(
-        "templates".to_string(),
-        render_template_summaries_json(summaries),
-    );
-    map.insert(
-        "changed_cache_keys".to_string(),
-        json_array(
-            &files
-                .iter()
-                .filter(|file| matches!(file.change.as_str(), "new" | "changed"))
-                .map(|file| file.cache_key.clone())
-                .collect::<Vec<_>>(),
-        ),
-    );
-    map.insert(
-        "rules".to_string(),
-        json_array(&[
-            "evidence DB is a derived cache from local game, target mod, and dependency mod files"
-                .to_string(),
-            "do not store or ship source code snippets from game or parent mods".to_string(),
-            "unchanged cache_key entries do not need template or symbol refresh".to_string(),
-            "changed cache_key entries must trigger stale-plan-gate before apply".to_string(),
-        ]),
-    );
-    json_raw_object(&map)
-}
-
-pub fn render_knowledge_compatibility_plan_json(
-    roots: &[KnowledgeRoot],
-    files: &[KnowledgeFile],
-    manifests: &[KnowledgeFile],
-    steamdb_inputs: &[(String, String)],
-    previous_path: Option<&Path>,
-    schema_version: &str,
-    previous_schema: &str,
-    full_rebuild_required: bool,
-    explicit_full_rebuild: bool,
-    first_scan: bool,
-    schema_changed: bool,
-) -> String {
-    let changed_files = files
-        .iter()
-        .filter(|file| matches!(file.change.as_str(), "new" | "changed"))
-        .cloned()
-        .collect::<Vec<_>>();
-    let affected_lanes = knowledge_affected_lanes(&changed_files);
-    let mut rebuild_reasons = Vec::new();
-    if explicit_full_rebuild {
-        rebuild_reasons.push("explicit --full-rebuild".to_string());
-    }
-    if first_scan {
-        rebuild_reasons.push("first scan has no previous knowledge signatures".to_string());
-    }
-    if schema_changed {
-        rebuild_reasons.push("knowledge schema version changed".to_string());
-    }
-    let previous_text = previous_path.map(|path| path.to_string_lossy().to_string());
-    let mut map = BTreeMap::new();
-    map.insert(
-        "schema".to_string(),
-        json_str("hoi4skill.knowledge_compatibility_plan.v1"),
-    );
-    map.insert(
-        "ok".to_string(),
-        json_bool(!full_rebuild_required).to_string(),
-    );
-    map.insert(
-        "status".to_string(),
-        json_str(if full_rebuild_required {
-            "full_rebuild_required"
-        } else if changed_files.is_empty() {
-            "knowledge_current"
-        } else {
-            "incremental_refresh_required"
-        }),
-    );
-    map.insert(
-        "local_evidence_only".to_string(),
-        json_bool(true).to_string(),
-    );
-    map.insert(
-        "stores_source_code".to_string(),
-        json_bool(false).to_string(),
-    );
-    map.insert(
-        "refresh_mode".to_string(),
-        json_str(if full_rebuild_required {
-            "full"
-        } else if changed_files.is_empty() {
-            "none"
-        } else {
-            "incremental"
-        }),
-    );
-    map.insert(
-        "full_rebuild_required".to_string(),
-        json_bool(full_rebuild_required).to_string(),
-    );
-    map.insert("rebuild_reasons".to_string(), json_array(&rebuild_reasons));
-    map.insert("schema_version".to_string(), json_str(schema_version));
-    map.insert(
-        "previous_schema_version".to_string(),
-        json_str(previous_schema),
-    );
-    map.insert(
-        "previous".to_string(),
-        json_optional_str(previous_text.as_deref()),
-    );
-    map.insert("root_count".to_string(), roots.len().to_string());
-    map.insert("roots".to_string(), render_knowledge_roots_json(roots));
-    map.insert("file_count".to_string(), files.len().to_string());
-    map.insert("changed_count".to_string(), changed_files.len().to_string());
-    map.insert(
-        "changed_cache_keys".to_string(),
-        json_array(
-            &changed_files
-                .iter()
-                .map(|file| file.cache_key.clone())
-                .collect::<Vec<_>>(),
-        ),
-    );
-    map.insert(
-        "affected_lanes".to_string(),
-        json_array(&affected_lanes.into_iter().collect::<Vec<_>>()),
-    );
-    map.insert("manifest_count".to_string(), manifests.len().to_string());
-    map.insert(
-        "manifests".to_string(),
-        render_knowledge_files_json(manifests),
-    );
-    map.insert(
-        "external_update_hints".to_string(),
-        knowledge_steamdb_inputs_json(steamdb_inputs),
-    );
-    map.insert(
-        "next_commands".to_string(),
-        json_array(&[
-            "hoi4skill knowledge-delta-refresh --mod-root <target> --game-root <hoi4> --mod-path <parent> --previous .hoi4skill/kb.json --incremental --output .hoi4skill/kb.json".to_string(),
-            "hoi4skill knowledge-template-summarize --mod-root <target> --game-root <hoi4> --mod-path <parent> --knowledge .hoi4skill/kb.json --changed-only --output .hoi4skill/template_delta.json".to_string(),
-            "hoi4skill stale-plan-gate --input .hoi4skill/transaction.json --knowledge .hoi4skill/kb.json --require-passed".to_string(),
-        ]),
-    );
-    map.insert(
-        "rules".to_string(),
-        json_array(&[
-            "do not rebuild unchanged cache_key entries".to_string(),
-            "full rebuild is reserved for first scan, schema change, explicit request, corruption, or dependency identity change".to_string(),
-            "SteamDB or launcher manifests are update hints; local file hashes remain the authoritative code evidence".to_string(),
-            "AI context receives changed lane summaries and evidence references, not source-code copies".to_string(),
-        ]),
-    );
-    json_raw_object(&map)
-}
-
-fn knowledge_affected_lanes(files: &[KnowledgeFile]) -> BTreeSet<String> {
-    let mut lanes = BTreeSet::new();
-    for file in files {
-        let path = file.path.replace('\\', "/").to_ascii_lowercase();
-        let lane = if path.contains("common/national_focus") {
-            "focus"
-        } else if path.contains("events/") {
-            "event"
-        } else if path.contains("common/decisions") {
-            "decision"
-        } else if path.contains("common/ideas") {
-            "idea"
-        } else if path.contains("common/dynamic_modifiers") {
-            "dynamic_modifier"
-        } else if path.contains("common/scripted_effects") {
-            "scripted_effect"
-        } else if path.contains("common/scripted_triggers") {
-            "scripted_trigger"
-        } else if path.contains("common/scripted_guis") || path.contains("interface/") {
-            "gui_gfx"
-        } else if path.contains("localisation/") || path.contains("localization/") {
-            "localisation"
-        } else if path.contains("history/units") {
-            "oob"
-        } else if path.contains("history/states") || path.starts_with("map/") {
-            "map"
-        } else if path.contains("history/countries") || path.contains("history/diplomacy") {
-            "history"
-        } else if path.contains("common/units") || path.contains("common/technologies") {
-            "unit_technology"
-        } else {
-            "common"
-        };
-        lanes.insert(lane.to_string());
-    }
-    lanes
-}
-
-fn knowledge_steamdb_inputs_json(inputs: &[(String, String)]) -> String {
-    format!(
-        "[{}]",
-        inputs
-            .iter()
-            .map(|(kind, updated_at)| {
-                let mut map = BTreeMap::new();
-                map.insert("kind".to_string(), json_str(kind));
-                map.insert("updated_at".to_string(), json_str(updated_at));
-                map.insert("source".to_string(), json_str("external_update_hint"));
-                json_raw_object(&map)
-            })
-            .collect::<Vec<_>>()
-            .join(", ")
-    )
-}
-
-fn evidence_source_layers_json(files: &[KnowledgeFile]) -> String {
-    let mut counts: BTreeMap<String, usize> = BTreeMap::new();
-    for file in files {
-        *counts.entry(file.root_kind.clone()).or_insert(0) += 1;
-    }
-    format!(
-        "[{}]",
-        counts
-            .into_iter()
-            .map(|(layer, count)| {
-                format!(
-                    "{{\"layer\": {}, \"file_count\": {}}}",
-                    json_str(&layer),
-                    count
-                )
-            })
-            .collect::<Vec<_>>()
-            .join(", ")
-    )
-}
-
-fn evidence_symbol_index_rows(files: &[KnowledgeFile]) -> Vec<(&'static str, usize)> {
-    let categories: [(&str, fn(&str) -> bool); 16] = [
-        ("focus", |path: &str| path.contains("common/national_focus")),
-        ("event", |path: &str| path.contains("events/")),
-        ("decision", |path: &str| path.contains("common/decisions")),
-        ("idea", |path: &str| path.contains("common/ideas")),
-        ("dynamic_modifier", |path: &str| {
-            path.contains("common/dynamic_modifiers")
-        }),
-        ("scripted_effect", |path: &str| {
-            path.contains("common/scripted_effects")
-        }),
-        ("scripted_trigger", |path: &str| {
-            path.contains("common/scripted_triggers")
-        }),
-        ("scripted_localisation", |path: &str| {
-            path.contains("common/scripted_localisation")
-        }),
-        ("sprite", |path: &str| path.ends_with(".gfx")),
-        ("technology", |path: &str| {
-            path.contains("common/technologies")
-        }),
-        ("equipment", |path: &str| {
-            path.contains("common/units/equipment")
-        }),
-        ("unit", |path: &str| path.contains("common/units/")),
-        ("state", |path: &str| path.contains("history/states")),
-        ("province", |path: &str| path.contains("map/definition.csv")),
-        ("gui", |path: &str| {
-            path.contains("common/scripted_guis") || path.ends_with(".gui")
-        }),
-        ("map_topology", |path: &str| {
-            path.contains("map/")
-                && (path.ends_with(".csv")
-                    || path.ends_with(".bmp")
-                    || path.ends_with("default.map")
-                    || path.contains("strategicregions"))
-        }),
-    ];
-    categories
-        .into_iter()
-        .map(|(id, matcher)| {
-            let count = files
-                .iter()
-                .filter(|file| matcher(&file.path.to_ascii_lowercase()))
-                .count();
-            (id, count)
-        })
+    signatures(text)
+        .filter_map(|row| Some((row.cache_key?, row.hash?)))
         .collect()
 }
 
-fn evidence_symbol_rows_json(rows: &[(&'static str, usize)]) -> String {
-    format!(
-        "[{}]",
-        rows.iter()
-            .map(|(id, count)| {
-                format!(
-                    "{{\"id\": {}, \"evidence_file_count\": {}, \"status\": {}}}",
-                    json_str(id),
-                    count,
-                    json_str(if *count > 0 {
-                        "evidence_ready"
-                    } else {
-                        "missing_evidence"
-                    })
-                )
-            })
-            .collect::<Vec<_>>()
-            .join(", ")
-    )
+pub fn read_changed_knowledge_cache_keys(path: &Path) -> EngineResult<BTreeSet<String>> {
+    if !path.exists() {
+        return Err(EngineError::Analysis(format!(
+            "{}: knowledge refresh report not found",
+            path.display()
+        )));
+    }
+    let text = try_read_utf8_lossy(path)?;
+    Ok(signatures(&text)
+        .filter(|row| matches!(row.change.as_deref(), Some("new" | "changed" | "deleted")))
+        .filter_map(|row| row.cache_key)
+        .collect())
 }
+
+mod report;
+pub use report::*;
 
 pub fn summarize_templates_from_roots(
     roots: &[KnowledgeRoot],
     files: &[KnowledgeFile],
     max_examples: usize,
-) -> Result<Vec<TemplateSummary>, String> {
+) -> EngineResult<Vec<TemplateSummary>> {
     let mut summaries = template_summary_seed();
     for root in roots {
         for file in files.iter().filter(|file| file.root_kind == root.kind) {
             let path = root.root.join(file.path.replace('/', "\\"));
-            let Ok(text) = read_utf8_lossy(&path) else {
+            let Ok(text) = try_read_utf8_lossy(&path) else {
                 continue;
             };
             let lower_path = file.path.to_ascii_lowercase();
@@ -850,86 +372,4 @@ fn template_matches(id: &str, lower_path: &str, lower_text: &str) -> bool {
         }
         _ => false,
     }
-}
-
-pub fn render_knowledge_template_summary_json(
-    roots: &[KnowledgeRoot],
-    summaries: &[TemplateSummary],
-    evidence_count: usize,
-    source_filter: Option<&str>,
-    changed_only: bool,
-    scanned_file_count: usize,
-) -> String {
-    let mut map = BTreeMap::new();
-    map.insert(
-        "schema".to_string(),
-        json_str("hoi4skill.knowledge_template_summary.v1"),
-    );
-    map.insert("ok".to_string(), json_bool(evidence_count > 0).to_string());
-    map.insert(
-        "status".to_string(),
-        json_str(if evidence_count > 0 {
-            "template_evidence_ready"
-        } else {
-            "no_template_evidence"
-        }),
-    );
-    map.insert("root_count".to_string(), roots.len().to_string());
-    map.insert(
-        "source_filter".to_string(),
-        json_optional_str(source_filter),
-    );
-    map.insert(
-        "changed_only".to_string(),
-        json_bool(changed_only).to_string(),
-    );
-    map.insert(
-        "scanned_file_count".to_string(),
-        scanned_file_count.to_string(),
-    );
-    map.insert("template_count".to_string(), summaries.len().to_string());
-    map.insert(
-        "evidence_template_count".to_string(),
-        evidence_count.to_string(),
-    );
-    map.insert("roots".to_string(), render_knowledge_roots_json(roots));
-    map.insert(
-        "templates".to_string(),
-        render_template_summaries_json(summaries),
-    );
-    map.insert(
-        "style_learning_rule".to_string(),
-        json_str("summaries may learn structure and style signals from local evidence; do not copy source prose or invent missing syntax"),
-    );
-    json_raw_object(&map)
-}
-
-fn render_template_summaries_json(summaries: &[TemplateSummary]) -> String {
-    format!(
-        "[{}]",
-        summaries
-            .iter()
-            .map(|summary| {
-                let mut map = BTreeMap::new();
-                map.insert("id".to_string(), json_str(&summary.id));
-                map.insert("lane".to_string(), json_str(&summary.lane));
-                map.insert("count".to_string(), summary.count.to_string());
-                map.insert(
-                    "status".to_string(),
-                    json_str(if summary.count > 0 {
-                        "evidence_ready"
-                    } else {
-                        "missing_evidence"
-                    }),
-                );
-                map.insert(
-                    "evidence_files".to_string(),
-                    json_array(&summary.evidence_files),
-                );
-                map.insert("reuse_rule".to_string(), json_str(&summary.reuse_rule));
-                json_raw_object(&map)
-            })
-            .collect::<Vec<_>>()
-            .join(", ")
-    )
 }

@@ -356,14 +356,14 @@ pub fn enforce_strict_focus_layout_gate_with_options(
     layout: &FocusLayout,
     tag: &str,
     game_index: Option<&GameIndex>,
-) -> Result<(), String> {
+) -> EngineResult<()> {
     if !options.strict_code_index {
         return Ok(());
     }
     let Some(index) = game_index else {
-        return Err(
+        return Err(EngineError::Analysis(
             "strict focus layout generation requires --game-root before writing files".to_string(),
-        );
+        ));
     };
     let icon_catalog = collect_focus_goal_icon_catalog(mod_root, Some(index))?;
     let mut checked = layout.clone();
@@ -407,10 +407,10 @@ pub fn enforce_strict_focus_layout_gate_with_options(
     if errors.is_empty() {
         Ok(())
     } else {
-        Err(format!(
+        Err(EngineError::Analysis(format!(
             "strict focus layout generation blocked unresolved AI mappings:\n{}",
             errors.join("\n")
-        ))
+        )))
     }
 }
 
@@ -419,7 +419,7 @@ pub fn apply_focus_layout_to_mod(
     layout: &FocusLayout,
     tag: &str,
     prefix: &str,
-) -> Result<Vec<PathBuf>, String> {
+) -> EngineResult<Vec<PathBuf>> {
     apply_focus_layout_to_mod_with_index(mod_root, layout, tag, prefix, None)
 }
 
@@ -429,11 +429,10 @@ pub fn apply_focus_layout_to_mod_with_index(
     tag: &str,
     prefix: &str,
     game_index: Option<&GameIndex>,
-) -> Result<Vec<PathBuf>, String> {
+) -> EngineResult<Vec<PathBuf>> {
     let mut draft = Draft::disk(mod_root);
-    plan_focus_layout_in(&mut draft, mod_root, layout, tag, prefix, game_index)
-        .map_err(|e| e.to_string())?;
-    draft.commit().map_err(|e| e.to_string())
+    plan_focus_layout_in(&mut draft, mod_root, layout, tag, prefix, game_index)?;
+    draft.commit()
 }
 
 pub fn plan_focus_layout(
@@ -523,10 +522,9 @@ pub fn assign_indexed_focus_icons(
     mod_root: &Path,
     game_index: Option<&GameIndex>,
     tag: &str,
-) -> Result<(), String> {
+) -> EngineResult<()> {
     let mut draft = Draft::disk(mod_root);
     assign_indexed_focus_icons_in(&mut draft, layout, mod_root, game_index, tag)
-        .map_err(|e| e.to_string())
 }
 
 pub(crate) fn assign_indexed_focus_icons_in(
@@ -552,9 +550,8 @@ pub(crate) fn assign_indexed_focus_icons_in(
 pub fn collect_focus_goal_icon_catalog(
     mod_root: &Path,
     game_index: Option<&GameIndex>,
-) -> Result<BTreeSet<String>, String> {
+) -> EngineResult<BTreeSet<String>> {
     collect_focus_goal_icon_catalog_in(&mut Draft::disk(mod_root), mod_root, game_index)
-        .map_err(|e| e.to_string())
 }
 
 pub(crate) fn collect_focus_goal_icon_catalog_in(

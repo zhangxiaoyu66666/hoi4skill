@@ -589,102 +589,8 @@ fn requested_minimum(text: &str, nouns: &[&str]) -> Option<usize> {
     None
 }
 
-pub fn requirement_scope_contract_json(scope: &RequirementScopeContract) -> String {
-    format!(
-        "{{\"minimal_modification\": true, \"authorized_systems\": {}, \"minimums\": {{\"events\": {}, \"national_spirits\": {}}}, \"planned_files\": {}, \"forbidden_without_explicit_request\": {}, \"rules\": {}}}",
-        json_array(&scope.authorized_systems),
-        scope
-            .minimum_events
-            .map(|value| value.to_string())
-            .unwrap_or_else(|| "null".to_string()),
-        scope
-            .minimum_ideas
-            .map(|value| value.to_string())
-            .unwrap_or_else(|| "null".to_string()),
-        json_array(&scope.planned_files),
-        json_array(&scope.forbidden_without_explicit_request),
-        json_array(&scope.rules)
-    )
-}
-
-pub fn focus_layout_json(layout: &FocusLayout, tag: &str, prefix: &str) -> String {
-    let focus_blocking_safety_count = layout
-        .focuses
-        .iter()
-        .flat_map(focus_node_safety_blockers)
-        .count();
-    let mut out = String::new();
-    out.push_str("{\n");
-    out.push_str("  \"schema\": \"hoi4skill.focus_layout.v1\",\n");
-    out.push_str(&format!("  \"tag\": {},\n", json_str(tag)));
-    out.push_str(&format!("  \"prefix\": {},\n", json_str(prefix)));
-    out.push_str(&format!(
-        "  \"focus_blocking_safety_count\": {},\n",
-        focus_blocking_safety_count
-    ));
-    out.push_str(&format!("  \"tree_id\": {},\n", json_str(&layout.tree_id)));
-    out.push_str(&format!(
-        "  \"safety\": {},\n",
-        focus_layout_safety_json(layout)
-    ));
-    out.push_str("  \"rows\": [\n");
-    for (i, row) in layout.rows.iter().enumerate() {
-        comma(&mut out, i, "    ");
-        out.push_str(&format!(
-            "{{\"y\": {}, \"tokens\": {}, \"focuses\": {}}}",
-            row.y,
-            json_array(&row.tokens),
-            json_array(&row.focus_ids)
-        ));
-    }
-    out.push_str("\n  ],\n  \"focuses\": [\n");
-    for (i, f) in layout.focuses.iter().enumerate() {
-        comma(&mut out, i, "    ");
-        out.push_str(&format!(
-            "{{\"title\": {}, \"id\": {}, \"icon\": {}, \"x\": {}, \"y\": {}, \"worksheet_x\": {}, \"worksheet_y\": {}, \"relative_position_id\": {}, \"row\": {}, \"column\": {}, \"prerequisite\": {}, \"mutually_exclusive\": {}, \"completion_reward\": {}, \"safety\": {}}}",
-            json_str(&f.title),
-            json_str(&f.id),
-            json_optional_str(f.icon.as_deref()),
-            f.relative_x.unwrap_or(f.x),
-            f.relative_y.unwrap_or(f.y),
-            f.x,
-            f.y,
-            json_optional_str(f.relative_position_id.as_deref()),
-            f.row,
-            f.column,
-            json_array(&f.prerequisite),
-            json_array(&f.mutually_exclusive),
-            json_array(&f.completion_reward),
-            focus_node_safety_json(f)
-        ));
-    }
-    out.push_str("\n  ],\n  \"mutually_exclusive\": [\n");
-    for (i, (left, right, row)) in layout.mutuals.iter().enumerate() {
-        comma(&mut out, i, "    ");
-        out.push_str(&format!(
-            "{{\"left\": {}, \"right\": {}, \"row\": {}}}",
-            json_str(left),
-            json_str(right),
-            row
-        ));
-    }
-    out.push_str("\n  ]\n}\n");
-    out
-}
-
-pub fn focus_layout_safety_json(layout: &FocusLayout) -> String {
-    let blockers = layout
-        .focuses
-        .iter()
-        .flat_map(focus_node_safety_blockers)
-        .collect::<Vec<_>>();
-    focus_safety_json_from_blockers(&blockers)
-}
-
-pub fn focus_node_safety_json(focus: &FocusNode) -> String {
-    let blockers = focus_node_safety_blockers(focus);
-    focus_safety_json_from_blockers(&blockers)
-}
+mod focus_report;
+pub use focus_report::*;
 
 pub fn focus_node_safety_blockers(focus: &FocusNode) -> Vec<String> {
     let mut blockers = Vec::new();
@@ -702,20 +608,6 @@ pub fn focus_node_safety_blockers(focus: &FocusNode) -> Vec<String> {
         }
     }
     blockers
-}
-
-pub fn focus_safety_json_from_blockers(blockers: &[String]) -> String {
-    let status = if blockers.is_empty() {
-        "verified_shape"
-    } else {
-        "blocked"
-    };
-    format!(
-        "{{\"status\": {}, \"final_code_allowed\": {}, \"blockers\": {}}}",
-        json_str(status),
-        json_bool(blockers.is_empty()),
-        json_array(blockers)
-    )
 }
 
 pub fn extract_card_text(text: &str, allowed: &[&str]) -> String {

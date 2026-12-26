@@ -6650,7 +6650,8 @@ fn strict_feature_card_gate_rejects_unindexed_raw_trigger_assignment() {
         "cpc_raw",
         Some(&index),
     )
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
 
     assert!(err.contains("fake_trigger"));
     assert!(err.contains("unindexed trigger `fake_trigger`"));
@@ -6675,7 +6676,8 @@ fn strict_feature_card_gate_blocks_unindexed_semantic_modifier_before_write() {
         "kor_ai",
         Some(&index),
     )
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
 
     assert!(err.contains("strict feature-card generation blocked unresolved AI mappings"));
     assert!(err.contains("unindexed modifier `justify_war_goal_time`"));
@@ -6700,7 +6702,8 @@ fn strict_feature_card_gate_blocks_missing_effect_index_category_before_write() 
         "kor_ai",
         Some(&index),
     )
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
 
     assert!(err.contains("strict feature-card generation blocked unresolved AI mappings"));
     assert!(err.contains("strict code index has no indexed effects"));
@@ -6727,7 +6730,8 @@ fn strict_feature_card_gate_blocks_unindexed_resource_inside_effect() {
         "kor_ai",
         Some(&index),
     )
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
 
     assert!(err.contains("strict feature-card generation blocked unresolved AI mappings"));
     assert!(err.contains("unindexed resource `steel`"));
@@ -6756,7 +6760,8 @@ fn strict_feature_card_gate_blocks_unindexed_scripted_effect_inner_effect_before
         "kor_ai",
         Some(&index),
     )
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
 
     assert!(err.contains("strict feature-card generation blocked unresolved AI mappings"));
     assert!(err.contains("unindexed effect `add_political_power`"));
@@ -6782,7 +6787,8 @@ fn strict_feature_card_gate_blocks_unresolved_scripted_trigger_inner_trigger_bef
         "kor_ai",
         Some(&index),
     )
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
 
     assert!(err.contains("strict feature-card generation blocked unresolved AI mappings"));
     assert!(err.contains("haswar = yes"));
@@ -6811,7 +6817,8 @@ fn strict_feature_card_gate_blocks_unindexed_state_effect_inner_building_before_
         "kor_ai",
         Some(&index),
     )
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
 
     assert!(err.contains("strict feature-card generation blocked unresolved AI mappings"));
     assert!(err.contains("unindexed building `arms_factory`"));
@@ -6837,7 +6844,8 @@ fn strict_feature_card_gate_blocks_unmapped_scripted_gui_effect_before_write() {
         "kor_ai",
         Some(&index),
     )
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
 
     assert!(err.contains("strict feature-card generation blocked unresolved AI mappings"));
     assert!(err.contains("raw_effect"));

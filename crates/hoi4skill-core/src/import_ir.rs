@@ -2,7 +2,8 @@
 
 use crate::*;
 
-#[derive(Clone)]
+#[derive(Clone, serde::Serialize)]
+#[serde(tag = "type", rename = "focus")]
 pub struct ImportedFocus {
     pub file: String,
     pub tree_id: String,
@@ -18,7 +19,8 @@ pub struct ImportedFocus {
     pub mutually_exclusive: Vec<String>,
 }
 
-#[derive(Clone)]
+#[derive(Clone, serde::Serialize)]
+#[serde(tag = "type", rename = "event")]
 pub struct ImportedEvent {
     pub file: String,
     pub event_type: String,
@@ -33,13 +35,14 @@ pub struct ImportedEvent {
     pub options: Vec<ImportedEventOption>,
 }
 
-#[derive(Clone)]
+#[derive(Clone, serde::Serialize)]
 pub struct ImportedEventOption {
     pub name_key: Option<String>,
     pub name: Option<String>,
 }
 
-#[derive(Clone)]
+#[derive(Clone, serde::Serialize)]
+#[serde(tag = "type", rename = "idea")]
 pub struct ImportedIdea {
     pub file: String,
     pub category: String,
@@ -49,7 +52,8 @@ pub struct ImportedIdea {
     pub desc: Option<String>,
 }
 
-#[derive(Clone)]
+#[derive(Clone, serde::Serialize)]
+#[serde(tag = "type", rename = "decision_category")]
 pub struct ImportedDecisionCategory {
     pub file: String,
     pub id: String,
@@ -58,7 +62,8 @@ pub struct ImportedDecisionCategory {
     pub desc: Option<String>,
 }
 
-#[derive(Clone)]
+#[derive(Clone, serde::Serialize)]
+#[serde(tag = "type", rename = "decision")]
 pub struct ImportedDecision {
     pub file: String,
     pub category: String,
@@ -69,10 +74,7 @@ pub struct ImportedDecision {
     pub desc: Option<String>,
 }
 
-pub fn import_mod_ir_json(
-    resolved: &ModRootResolution,
-    max_items: usize,
-) -> Result<String, String> {
+pub fn import_mod_ir_json(resolved: &ModRootResolution, max_items: usize) -> EngineResult<String> {
     import_mod_ir_json_with_options(resolved, max_items, true)
 }
 
@@ -80,13 +82,19 @@ pub fn import_mod_ir_json_with_options(
     resolved: &ModRootResolution,
     max_items: usize,
     include_localisation: bool,
-) -> Result<String, String> {
+) -> EngineResult<String> {
     let root = &resolved.root;
     if !root.exists() {
-        return Err(format!("{}: mod root does not exist", root.display()));
+        return Err(EngineError::Analysis(format!(
+            "{}: mod root does not exist",
+            root.display()
+        )));
     }
     if !root.is_dir() {
-        return Err(format!("{}: mod root is not a directory", root.display()));
+        return Err(EngineError::Analysis(format!(
+            "{}: mod root is not a directory",
+            root.display()
+        )));
     }
 
     let ir = import_mod_ir_overlay(
@@ -94,8 +102,7 @@ pub fn import_mod_ir_json_with_options(
         max_items,
         include_localisation,
         &NeverCancel,
-    )
-    .map_err(|e| e.to_string())?;
+    )?;
     Ok(ir.to_json(resolved))
 }
 
@@ -211,70 +218,56 @@ impl ImportedModIr {
             decisions,
             decisions_total,
         } = self;
-        let mut out = String::new();
-        out.push_str("{\n");
-        out.push_str(&format!(
-            "  \"mod_root\": {},\n",
-            json_str(&resolved.root.display().to_string())
-        ));
-        out.push_str(&format!(
-            "  \"input\": {},\n",
-            json_str(&resolved.input.display().to_string())
-        ));
-        out.push_str(&format!(
-            "  \"input_kind\": {},\n",
-            json_str(&resolved.input_kind)
-        ));
-        out.push_str("  \"schema\": \"hoi4skill.imported_mod_ir.v1\",\n");
-        out.push_str(&format!("  \"max_items_per_section\": {},\n", max_items));
-        out.push_str(&format!(
-            "  \"focuses\": {},\n",
-            imported_focuses_json(focuses)
-        ));
-        out.push_str(&format!(
-            "  \"events\": {},\n",
-            imported_events_json(events)
-        ));
-        out.push_str(&format!("  \"ideas\": {},\n", imported_ideas_json(ideas)));
-        out.push_str(&format!(
-            "  \"decision_categories\": {},\n",
-            imported_decision_categories_json(decision_categories)
-        ));
-        out.push_str(&format!(
-            "  \"decisions\": {},\n",
-            imported_decisions_json(decisions)
-        ));
-        out.push_str(&format!(
-        "  \"localisation\": {{\"included\": {}, \"language\": \"simp_chinese\", \"keys_total\": {}, \"keys_returned\": {}, \"entries\": {}}},\n",
-        json_bool(*include_localisation),
-        localisation_total,
-        localisation_entries.len(),
-        json_object(localisation_entries)
-    ));
-        out.push_str(&format!(
-        "  \"counts\": {{\"focuses_total\": {}, \"focuses_returned\": {}, \"events_total\": {}, \"events_returned\": {}, \"ideas_total\": {}, \"ideas_returned\": {}, \"decision_categories_total\": {}, \"decision_categories_returned\": {}, \"decisions_total\": {}, \"decisions_returned\": {}, \"localisation_keys_total\": {}, \"localisation_keys_returned\": {}}}\n",
-        focuses_total,
-        focuses.len(),
-        events_total,
-        events.len(),
-        ideas_total,
-        ideas.len(),
-        decision_categories_total,
-        decision_categories.len(),
-        decisions_total,
-        decisions.len(),
-        localisation_total,
-        localisation_entries.len()
-    ));
-        out.push_str("}\n");
-        out
+        #[derive(serde::Serialize)]
+        struct Localisation<'a> {
+            included: bool,
+            language: &'static str,
+            keys_total: usize,
+            keys_returned: usize,
+            entries: &'a BTreeMap<String, String>,
+        }
+        let localisation = Localisation {
+            included: *include_localisation,
+            language: "simp_chinese",
+            keys_total: *localisation_total,
+            keys_returned: localisation_entries.len(),
+            entries: localisation_entries,
+        };
+        let counts = serde_json::json!({
+            "focuses_total": focuses_total,
+            "focuses_returned": focuses.len(),
+            "events_total": events_total,
+            "events_returned": events.len(),
+            "ideas_total": ideas_total,
+            "ideas_returned": ideas.len(),
+            "decision_categories_total": decision_categories_total,
+            "decision_categories_returned": decision_categories.len(),
+            "decisions_total": decisions_total,
+            "decisions_returned": decisions.len(),
+            "localisation_keys_total": localisation_total,
+            "localisation_keys_returned": localisation_entries.len(),
+        });
+        json::report_object! {
+            "mod_root" => resolved.root.to_string_lossy(),
+            "input" => resolved.input.to_string_lossy(),
+            "input_kind" => resolved.input_kind,
+            "schema" => "hoi4skill.imported_mod_ir.v1",
+            "max_items_per_section" => max_items,
+            "focuses" => focuses,
+            "events" => events,
+            "ideas" => ideas,
+            "decision_categories" => decision_categories,
+            "decisions" => decisions,
+            "localisation" => localisation,
+            "counts" => counts,
+        }
     }
 }
 
 pub fn import_focuses(
     root: &Path,
     localisation: &BTreeMap<String, String>,
-) -> Result<Vec<ImportedFocus>, String> {
+) -> EngineResult<Vec<ImportedFocus>> {
     let fs = FsSourceOverlay::new(root);
     let paths = txt_files(root, "common/national_focus")?;
     let view = SourceView {
@@ -283,7 +276,7 @@ pub fn import_focuses(
         cancel: &NeverCancel,
         files: Vec::new(),
     };
-    import_focuses_from(&view, paths, localisation).map_err(|error| error.to_string())
+    import_focuses_from(&view, paths, localisation)
 }
 
 pub(crate) fn import_focuses_from(
@@ -388,7 +381,7 @@ fn import_focus_blocks_checked(
 pub fn import_events(
     root: &Path,
     localisation: &BTreeMap<String, String>,
-) -> Result<Vec<ImportedEvent>, String> {
+) -> EngineResult<Vec<ImportedEvent>> {
     let fs = FsSourceOverlay::new(root);
     let paths = txt_files(root, "events")?;
     let view = SourceView {
@@ -397,7 +390,7 @@ pub fn import_events(
         cancel: &NeverCancel,
         files: Vec::new(),
     };
-    import_events_from(&view, paths, localisation).map_err(|error| error.to_string())
+    import_events_from(&view, paths, localisation)
 }
 
 pub(crate) fn import_events_from(
@@ -463,7 +456,7 @@ pub(crate) fn import_events_from(
 pub fn import_ideas(
     root: &Path,
     localisation: &BTreeMap<String, String>,
-) -> Result<Vec<ImportedIdea>, String> {
+) -> EngineResult<Vec<ImportedIdea>> {
     let fs = FsSourceOverlay::new(root);
     let paths = txt_files(root, "common/ideas")?;
     let view = SourceView {
@@ -472,7 +465,7 @@ pub fn import_ideas(
         cancel: &NeverCancel,
         files: Vec::new(),
     };
-    import_ideas_from(&view, paths, localisation).map_err(|error| error.to_string())
+    import_ideas_from(&view, paths, localisation)
 }
 
 pub(crate) fn import_ideas_from(
@@ -522,7 +515,7 @@ pub(crate) fn import_ideas_from(
 pub fn import_decision_categories(
     root: &Path,
     localisation: &BTreeMap<String, String>,
-) -> Result<Vec<ImportedDecisionCategory>, String> {
+) -> EngineResult<Vec<ImportedDecisionCategory>> {
     let fs = FsSourceOverlay::new(root);
     let paths = txt_files(root, "common/decisions/categories")?;
     let view = SourceView {
@@ -531,7 +524,7 @@ pub fn import_decision_categories(
         cancel: &NeverCancel,
         files: Vec::new(),
     };
-    import_decision_categories_from(&view, paths, localisation).map_err(|error| error.to_string())
+    import_decision_categories_from(&view, paths, localisation)
 }
 
 pub(crate) fn import_decision_categories_from(
@@ -566,7 +559,7 @@ pub(crate) fn import_decision_categories_from(
 pub fn import_decisions(
     root: &Path,
     localisation: &BTreeMap<String, String>,
-) -> Result<Vec<ImportedDecision>, String> {
+) -> EngineResult<Vec<ImportedDecision>> {
     let fs = FsSourceOverlay::new(root);
     let paths = txt_files(root, "common/decisions")?;
     let view = SourceView {
@@ -575,7 +568,7 @@ pub fn import_decisions(
         cancel: &NeverCancel,
         files: Vec::new(),
     };
-    import_decisions_from(&view, paths, localisation).map_err(|error| error.to_string())
+    import_decisions_from(&view, paths, localisation)
 }
 
 pub(crate) fn import_decisions_from(
@@ -623,7 +616,7 @@ pub(crate) fn import_decisions_from(
     Ok(out)
 }
 
-pub fn txt_files(root: &Path, rel_dir: &str) -> Result<Vec<PathBuf>, String> {
+pub fn txt_files(root: &Path, rel_dir: &str) -> EngineResult<Vec<PathBuf>> {
     let dir = root.join(rel_dir.replace('/', "\\"));
     if !dir.exists() {
         return Ok(Vec::new());
@@ -680,134 +673,25 @@ pub fn is_import_definition_field(key: &str) -> bool {
 }
 
 pub fn imported_focuses_json(values: &[ImportedFocus]) -> String {
-    format!(
-        "[{}]",
-        values
-            .iter()
-            .map(|focus| {
-                format!(
-                    "{{\"type\": \"focus\", \"file\": {}, \"tree_id\": {}, \"country_tag\": {}, \"id\": {}, \"icon\": {}, \"x\": {}, \"y\": {}, \"cost\": {}, \"title\": {}, \"desc\": {}, \"prerequisites\": {}, \"mutually_exclusive\": {}}}",
-                    json_str(&focus.file),
-                    json_str(&focus.tree_id),
-                    json_str(&focus.country_tag),
-                    json_str(&focus.id),
-                    json_optional_str(focus.icon.as_deref()),
-                    json_optional_i64(focus.x),
-                    json_optional_i64(focus.y),
-                    json_optional_i64(focus.cost),
-                    json_optional_str(focus.title.as_deref()),
-                    json_optional_str(focus.desc.as_deref()),
-                    json_array(&focus.prerequisites),
-                    json_array(&focus.mutually_exclusive)
-                )
-            })
-            .collect::<Vec<_>>()
-            .join(", ")
-    )
+    json::report_json(values)
 }
 
 pub fn imported_events_json(values: &[ImportedEvent]) -> String {
-    format!(
-        "[{}]",
-        values
-            .iter()
-            .map(|event| {
-                format!(
-                    "{{\"type\": \"event\", \"file\": {}, \"event_type\": {}, \"id\": {}, \"namespace\": {}, \"number\": {}, \"title_key\": {}, \"desc_key\": {}, \"title\": {}, \"desc\": {}, \"picture\": {}, \"options\": {}}}",
-                    json_str(&event.file),
-                    json_str(&event.event_type),
-                    json_str(&event.id),
-                    json_optional_str(event.namespace.as_deref()),
-                    json_optional_i64(event.number),
-                    json_optional_str(event.title_key.as_deref()),
-                    json_optional_str(event.desc_key.as_deref()),
-                    json_optional_str(event.title.as_deref()),
-                    json_optional_str(event.desc.as_deref()),
-                    json_optional_str(event.picture.as_deref()),
-                    imported_event_options_json(&event.options)
-                )
-            })
-            .collect::<Vec<_>>()
-            .join(", ")
-    )
+    json::report_json(values)
 }
 
 pub fn imported_event_options_json(values: &[ImportedEventOption]) -> String {
-    format!(
-        "[{}]",
-        values
-            .iter()
-            .map(|option| {
-                format!(
-                    "{{\"name_key\": {}, \"name\": {}}}",
-                    json_optional_str(option.name_key.as_deref()),
-                    json_optional_str(option.name.as_deref())
-                )
-            })
-            .collect::<Vec<_>>()
-            .join(", ")
-    )
+    json::report_json(values)
 }
 
 pub fn imported_ideas_json(values: &[ImportedIdea]) -> String {
-    format!(
-        "[{}]",
-        values
-            .iter()
-            .map(|idea| {
-                format!(
-                    "{{\"type\": \"idea\", \"file\": {}, \"category\": {}, \"id\": {}, \"picture\": {}, \"title\": {}, \"desc\": {}}}",
-                    json_str(&idea.file),
-                    json_str(&idea.category),
-                    json_str(&idea.id),
-                    json_optional_str(idea.picture.as_deref()),
-                    json_optional_str(idea.title.as_deref()),
-                    json_optional_str(idea.desc.as_deref())
-                )
-            })
-            .collect::<Vec<_>>()
-            .join(", ")
-    )
+    json::report_json(values)
 }
 
 pub fn imported_decision_categories_json(values: &[ImportedDecisionCategory]) -> String {
-    format!(
-        "[{}]",
-        values
-            .iter()
-            .map(|category| {
-                format!(
-                    "{{\"type\": \"decision_category\", \"file\": {}, \"id\": {}, \"icon\": {}, \"title\": {}, \"desc\": {}}}",
-                    json_str(&category.file),
-                    json_str(&category.id),
-                    json_optional_str(category.icon.as_deref()),
-                    json_optional_str(category.title.as_deref()),
-                    json_optional_str(category.desc.as_deref())
-                )
-            })
-            .collect::<Vec<_>>()
-            .join(", ")
-    )
+    json::report_json(values)
 }
 
 pub fn imported_decisions_json(values: &[ImportedDecision]) -> String {
-    format!(
-        "[{}]",
-        values
-            .iter()
-            .map(|decision| {
-                format!(
-                    "{{\"type\": \"decision\", \"file\": {}, \"category\": {}, \"id\": {}, \"icon\": {}, \"cost\": {}, \"title\": {}, \"desc\": {}}}",
-                    json_str(&decision.file),
-                    json_str(&decision.category),
-                    json_str(&decision.id),
-                    json_optional_str(decision.icon.as_deref()),
-                    json_optional_i64(decision.cost),
-                    json_optional_str(decision.title.as_deref()),
-                    json_optional_str(decision.desc.as_deref())
-                )
-            })
-            .collect::<Vec<_>>()
-            .join(", ")
-    )
+    json::report_json(values)
 }

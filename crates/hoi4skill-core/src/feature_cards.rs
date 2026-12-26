@@ -110,52 +110,45 @@ pub fn parse_decision_idea_cards_json(text: &str, tag: &str, prefix: &str) -> St
 
 impl FeatureCardsReport {
     pub fn to_json(&self) -> String {
-        let tag = &self.tag;
-        let prefix = &self.prefix;
-        let safety_suggestions = self
+        #[derive(serde::Serialize)]
+        struct Feature<'a> {
+            r#type: &'static str,
+            title: &'a str,
+            target: &'a str,
+            id: &'a str,
+            fields: &'a BTreeMap<String, String>,
+            files: &'a [String],
+            suggestions: Vec<util::SuggestionView<'a>>,
+            safety: util::SuggestionSafety,
+        }
+
+        let mut safety = util::suggestion_safety(&[], &[]);
+        let features = self
             .features
             .iter()
-            .flat_map(|f| f.suggestions.iter().cloned())
+            .map(|feature| {
+                let checks = util::suggestion_safety(&feature.suggestions, &[]);
+                safety.extend(&checks);
+                Feature {
+                    r#type: feature.kind,
+                    title: &feature.card.title,
+                    target: &feature.target,
+                    id: &feature.id,
+                    fields: &feature.card.fields,
+                    files: &feature.files,
+                    suggestions: util::suggestion_views(&feature.suggestions),
+                    safety: checks,
+                }
+            })
             .collect::<Vec<_>>();
-        let feature_blocking_safety_count = suggestions_safety_blockers(&safety_suggestions).len();
-        let mut out = String::new();
-        out.push_str("{\n");
-        out.push_str("  \"schema\": \"hoi4skill.feature_cards.v1\",\n");
-        out.push_str(&format!("  \"prefix\": {},\n", json_str(prefix)));
-        out.push_str(&format!("  \"tag\": {},\n", json_str(tag)));
-        out.push_str(&format!(
-            "  \"feature_blocking_safety_count\": {},\n",
-            feature_blocking_safety_count
-        ));
-        out.push_str(&format!(
-            "  \"safety\": {},\n",
-            suggestions_safety_json(&safety_suggestions)
-        ));
-        out.push_str("  \"features\": [\n");
-        for (idx, feature) in self.features.iter().enumerate() {
-            comma(&mut out, idx, "    ");
-            let ParsedFeatureCard {
-                kind: ty,
-                id,
-                target,
-                files,
-                suggestions,
-                card,
-            } = feature;
-            out.push_str(&format!(
-            "{{\"type\": {}, \"title\": {}, \"target\": {}, \"id\": {}, \"fields\": {}, \"files\": {}, \"suggestions\": {}, \"safety\": {}}}",
-            json_str(ty),
-            json_str(&card.title),
-            json_str(target),
-            json_str(id),
-            json_object(&card.fields),
-            json_array(files),
-            suggestions_json(suggestions),
-            suggestions_safety_json(suggestions)
-        ));
+        json::report_object! {
+            "schema" => "hoi4skill.feature_cards.v1",
+            "prefix" => self.prefix,
+            "tag" => self.tag,
+            "feature_blocking_safety_count" => safety.blockers.len(),
+            "safety" => safety,
+            "features" => features,
         }
-        out.push_str("\n  ]\n}\n");
-        out
     }
 }
 
@@ -263,14 +256,14 @@ pub fn enforce_strict_feature_card_gate_with_options(
     tag: &str,
     prefix: &str,
     game_index: Option<&GameIndex>,
-) -> Result<(), String> {
+) -> EngineResult<()> {
     if !options.strict_code_index {
         return Ok(());
     }
     if game_index.is_none() {
-        return Err(
+        return Err(EngineError::Analysis(
             "strict feature-card generation requires --game-root before writing files".to_string(),
-        );
+        ));
     }
     let mut errors = Vec::new();
     for (idx, card) in cards.iter().enumerate() {
@@ -314,10 +307,10 @@ pub fn enforce_strict_feature_card_gate_with_options(
     if errors.is_empty() {
         Ok(())
     } else {
-        Err(format!(
+        Err(EngineError::Analysis(format!(
             "strict feature-card generation blocked unresolved AI mappings:\n{}",
             errors.join("\n")
-        ))
+        )))
     }
 }
 
@@ -387,11 +380,10 @@ pub fn apply_feature_cards_to_mod_with_index(
     tag: &str,
     prefix: &str,
     game_index: Option<&GameIndex>,
-) -> Result<Vec<PathBuf>, String> {
+) -> EngineResult<Vec<PathBuf>> {
     let mut draft = Draft::disk(mod_root);
-    plan_feature_cards_in(&mut draft, mod_root, cards, tag, prefix, game_index)
-        .map_err(|e| e.to_string())?;
-    draft.commit().map_err(|e| e.to_string())
+    plan_feature_cards_in(&mut draft, mod_root, cards, tag, prefix, game_index)?;
+    draft.commit()
 }
 
 pub fn plan_feature_cards(
@@ -2050,11 +2042,10 @@ pub fn append_blocks_to_named_wrapper(
     wrapper: &str,
     header: &str,
     blocks: &[(String, String)],
-) -> Result<bool, String> {
+) -> EngineResult<bool> {
     let mut draft = Draft::for_file(path);
-    let result = append_blocks_to_named_wrapper_in(&mut draft, path, wrapper, header, blocks)
-        .map_err(|e| e.to_string())?;
-    draft.commit().map_err(|e| e.to_string())?;
+    let result = append_blocks_to_named_wrapper_in(&mut draft, path, wrapper, header, blocks)?;
+    draft.commit()?;
     Ok(result)
 }
 
@@ -2112,11 +2103,10 @@ pub fn append_unique_blocks(
     path: &Path,
     header: &str,
     blocks: &[(String, String)],
-) -> Result<bool, String> {
+) -> EngineResult<bool> {
     let mut draft = Draft::for_file(path);
-    let result =
-        append_unique_blocks_in(&mut draft, path, header, blocks).map_err(|e| e.to_string())?;
-    draft.commit().map_err(|e| e.to_string())?;
+    let result = append_unique_blocks_in(&mut draft, path, header, blocks)?;
+    draft.commit()?;
     Ok(result)
 }
 
@@ -2154,11 +2144,10 @@ pub(crate) fn append_unique_blocks_in(
 pub fn append_localisation_entries(
     path: &Path,
     entries: &BTreeMap<String, String>,
-) -> Result<bool, String> {
+) -> EngineResult<bool> {
     let mut draft = Draft::for_file(path);
-    let result =
-        append_localisation_entries_in(&mut draft, path, entries).map_err(|e| e.to_string())?;
-    draft.commit().map_err(|e| e.to_string())?;
+    let result = append_localisation_entries_in(&mut draft, path, entries)?;
+    draft.commit()?;
     Ok(result)
 }
 

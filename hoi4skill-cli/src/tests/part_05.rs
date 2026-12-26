@@ -6028,7 +6028,8 @@ fn strict_feature_card_gate_rejects_unindexed_decision_category_id() {
         "cpc_rectification",
         Some(&index),
     )
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
 
     assert!(err.contains("unindexed decision category"));
     assert!(err.contains("CPC_wae"));
@@ -8961,7 +8962,8 @@ fn strict_focus_layout_gate_blocks_unindexed_reward_effect_before_write() {
         "KOR",
         Some(&index),
     )
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     fs::remove_dir_all(&root).unwrap();
 
     assert!(err.contains("strict focus layout generation blocked unresolved AI mappings"));
@@ -9018,7 +9020,8 @@ fn strict_focus_layout_gate_blocks_missing_effect_index_category_before_write() 
         "KOR",
         Some(&index),
     )
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     fs::remove_dir_all(&root).unwrap();
 
     assert!(err.contains("strict focus layout generation blocked unresolved AI mappings"));
