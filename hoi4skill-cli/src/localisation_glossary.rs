@@ -11,7 +11,10 @@ pub(crate) fn localisation_glossary_path(
 }
 
 pub(crate) fn cmd_localisation_glossary(args: &[String]) -> Result<(), String> {
-    let map = parse_args(args);
+    cmd_localisation_glossary_options(parse_args(args))
+}
+
+pub(crate) fn cmd_localisation_glossary_options(map: crate::args::ArgMap) -> Result<(), String> {
     let mod_root = value(&map, "mod-root")
         .or_else(|| map.positionals.first().map(String::as_str))
         .map(normalize_path)

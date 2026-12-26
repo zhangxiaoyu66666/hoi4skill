@@ -1,7 +1,10 @@
 use crate::*;
 
 pub(crate) fn cmd_build_game_index(args: &[String]) -> Result<(), String> {
-    let map = parse_args(args);
+    cmd_build_game_index_options(parse_args(args))
+}
+
+pub(crate) fn cmd_build_game_index_options(map: crate::args::ArgMap) -> Result<(), String> {
     let game_root = normalize_path(&require_value(&map, "game-root")?)?;
     let mod_paths = dependency_mod_roots(&map)?;
     let index = build_game_index_with_profile_options(
@@ -31,7 +34,10 @@ pub(crate) fn cmd_code_catalog(args: &[String]) -> Result<(), String> {
 }
 
 pub(crate) fn cmd_check_code_symbol(args: &[String]) -> Result<(), String> {
-    let map = parse_args(args);
+    cmd_check_code_symbol_options(parse_args(args))
+}
+
+pub(crate) fn cmd_check_code_symbol_options(map: crate::args::ArgMap) -> Result<(), String> {
     let game_root = normalize_path(&require_value(&map, "game-root")?)?;
     let mod_root = value(&map, "mod-root").map(normalize_path).transpose()?;
     let mod_paths = dependency_mod_roots_for_optional_edited_mod(&map, mod_root.as_deref(), true)?;

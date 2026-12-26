@@ -1,12 +1,12 @@
 //! Command-line routing for the binary.
 //!
-//! Uses `clap` for top-level command grouping, help, and version handling while
-//! preserving legacy subcommand routes and validating all `--options` against
-//! the known option registry.
+//! Modern commands parse typed arguments. Legacy routes retain the shared registry.
 
+mod modern;
 use crate::args::validate_known_options;
 use crate::error::{CliError, CliResult};
 use clap::{Parser, Subcommand};
+use modern::Options;
 
 #[derive(Parser)]
 #[command(
@@ -23,65 +23,41 @@ struct Cli {
 #[derive(Subcommand)]
 enum TopCommand {
     /// Check skill installation copies safely (read-only unless --fix).
-    Doctor {
-        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
-        args: Vec<String>,
-    },
+    #[command(args_override_self = true)]
+    Doctor(modern::Doctor),
     /// Create a minimal descriptor-only mod directory.
-    Scaffold {
-        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
-        args: Vec<String>,
-    },
+    #[command(args_override_self = true)]
+    Scaffold(modern::Scaffold),
     /// Build local HOI4 / dependency index or inspect mod knowledge.
-    Index {
-        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
-        args: Vec<String>,
-    },
+    #[command(args_override_self = true)]
+    Index(modern::Index),
     /// Search indexed HOI4 symbols (--symbol) or local Clausewitz code library.
-    Query {
-        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
-        args: Vec<String>,
-    },
+    #[command(args_override_self = true)]
+    Query(modern::Query),
     /// Print the typed JSON Authoring IR schema and example.
-    Schema {
-        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
-        args: Vec<String>,
-    },
+    #[command(args_override_self = true)]
+    Schema(modern::Schema),
     /// Validate and compile a typed JSON Authoring IR into HOI4 files.
-    ApplyIr {
-        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
-        args: Vec<String>,
-    },
+    #[command(args_override_self = true)]
+    ApplyIr(modern::ApplyIr),
     /// Prepare pre-edit context, scope contract, and game evidence.
-    Context {
-        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
-        args: Vec<String>,
-    },
+    #[command(args_override_self = true)]
+    Context(modern::Context),
     /// Parse or apply plain-text or Excel (.xlsx) national focus layouts.
-    Focus {
-        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
-        args: Vec<String>,
-    },
+    #[command(args_override_self = true)]
+    Focus(modern::Focus),
     /// Translate, glossary-check, or audit localisation files.
-    Loc {
-        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
-        args: Vec<String>,
-    },
+    #[command(args_override_self = true)]
+    Loc(modern::Loc),
     /// Register GFX sprites (--rename), preview DDS/TGA/PNG, or audit art.
-    Gfx {
-        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
-        args: Vec<String>,
-    },
+    #[command(args_override_self = true)]
+    Gfx(modern::Gfx),
     /// Validate mod syntax, BOM, VFS shadowing, text alignment, and strict index.
-    Validate {
-        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
-        args: Vec<String>,
-    },
+    #[command(args_override_self = true)]
+    Validate(Box<modern::Validate>),
     /// Build repair bundle/context or analyze HOI4 runtime error.log.
-    Repair {
-        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
-        args: Vec<String>,
-    },
+    #[command(args_override_self = true)]
+    Repair(Box<modern::Repair>),
     /// Legacy direct subcommands (kept for script/workflow compatibility).
     #[command(external_subcommand)]
     External(Vec<String>),
@@ -127,51 +103,48 @@ pub fn run(args: Vec<String>) -> CliResult<()> {
     };
 
     match parsed.command {
-        TopCommand::Doctor { args } => {
-            validate_known_options(&args).map_err(CliError::usage)?;
-            super::cmd_doctor_skill_install(&args).map_err(CliError::message)
+        TopCommand::Doctor(args) => {
+            let map = args.into_options();
+            super::cmd_doctor_skill_install_options(map).map_err(CliError::message)
         }
-        TopCommand::Scaffold { args } => {
-            validate_known_options(&args).map_err(CliError::usage)?;
-            super::cmd_scaffold(&args).map_err(CliError::message)
+        TopCommand::Scaffold(args) => {
+            let map = args.into_options();
+            super::cmd_scaffold_options(map).map_err(CliError::message)
         }
-        TopCommand::Index { args } => {
-            validate_known_options(&args).map_err(CliError::usage)?;
-            let map = crate::parse_args(&args);
+        TopCommand::Index(args) => {
+            let map = args.into_options();
             if crate::value(&map, "game-root").is_some() {
-                super::cmd_build_game_index(&args).map_err(CliError::message)
+                super::cmd_build_game_index_options(map).map_err(CliError::message)
             } else if crate::value(&map, "mod-root").is_some() || !map.positionals.is_empty() {
-                super::cmd_mod_knowledge(&args).map_err(CliError::message)
+                super::cmd_mod_knowledge_options(map).map_err(CliError::message)
             } else {
-                super::cmd_build_game_index(&args).map_err(CliError::message)
+                super::cmd_build_game_index_options(map).map_err(CliError::message)
             }
         }
-        TopCommand::Query { args } => {
-            validate_known_options(&args).map_err(CliError::usage)?;
-            let map = crate::parse_args(&args);
+        TopCommand::Query(args) => {
+            let map = args.into_options();
             if crate::value(&map, "symbol").is_some() {
-                super::cmd_check_code_symbol(&args).map_err(CliError::message)
+                super::cmd_check_code_symbol_options(map).map_err(CliError::message)
             } else if crate::value(&map, "query").is_some() {
-                super::cmd_query_clausewitz_library(&args).map_err(CliError::message)
+                super::cmd_query_clausewitz_library_options(map).map_err(CliError::message)
             } else {
-                super::cmd_clausewitz_reference(&args).map_err(CliError::message)
+                super::cmd_clausewitz_reference_options(map).map_err(CliError::message)
             }
         }
-        TopCommand::Schema { args } => {
-            validate_known_options(&args).map_err(CliError::usage)?;
-            super::cmd_schema(&args).map_err(CliError::message)
+        TopCommand::Schema(args) => {
+            let map = args.into_options();
+            super::cmd_schema_options(map).map_err(CliError::message)
         }
-        TopCommand::ApplyIr { args } => {
-            validate_known_options(&args).map_err(CliError::usage)?;
-            super::cmd_apply_ir(&args).map_err(CliError::message)
+        TopCommand::ApplyIr(args) => {
+            let map = args.into_options();
+            super::cmd_apply_ir_options(map).map_err(CliError::message)
         }
-        TopCommand::Context { args } => {
-            validate_known_options(&args).map_err(CliError::usage)?;
-            super::cmd_prepare_edit_context(&args).map_err(CliError::message)
+        TopCommand::Context(args) => {
+            let map = args.into_options();
+            super::cmd_prepare_edit_context_options(map).map_err(CliError::message)
         }
-        TopCommand::Focus { args } => {
-            validate_known_options(&args).map_err(CliError::usage)?;
-            let map = crate::parse_args(&args);
+        TopCommand::Focus(args) => {
+            let map = args.into_options();
             let is_excel = crate::value(&map, "input").is_some_and(|p| {
                 let lower = p.to_ascii_lowercase();
                 lower.ends_with(".xlsx")
@@ -182,51 +155,56 @@ pub fn run(args: Vec<String>) -> CliResult<()> {
             });
             let apply = crate::value(&map, "mod-root").is_some() && !map.flags.contains("dry-run");
             match (is_excel, apply) {
-                (true, true) => super::cmd_apply_focus_excel(&args).map_err(CliError::message),
-                (true, false) => super::cmd_parse_focus_excel(&args).map_err(CliError::message),
-                (false, true) => super::cmd_apply_focus_layout(&args).map_err(CliError::message),
-                (false, false) => super::cmd_parse_focus_layout(&args).map_err(CliError::message),
+                (true, true) => {
+                    super::cmd_apply_focus_excel_options(map).map_err(CliError::message)
+                }
+                (true, false) => {
+                    super::cmd_parse_focus_excel_options(map).map_err(CliError::message)
+                }
+                (false, true) => {
+                    super::cmd_apply_focus_layout_options(map).map_err(CliError::message)
+                }
+                (false, false) => {
+                    super::cmd_parse_focus_layout_options(map).map_err(CliError::message)
+                }
             }
         }
-        TopCommand::Loc { args } => {
-            validate_known_options(&args).map_err(CliError::usage)?;
-            let map = crate::parse_args(&args);
+        TopCommand::Loc(args) => {
+            let map = args.into_options();
             if map.flags.contains("check") || crate::value(&map, "set").is_some() {
-                super::cmd_localisation_glossary(&args).map_err(CliError::message)
+                super::cmd_localisation_glossary_options(map).map_err(CliError::message)
             } else if crate::value(&map, "from").is_some() || crate::value(&map, "to").is_some() {
-                super::cmd_translate_localisation(&args).map_err(CliError::message)
+                super::cmd_translate_localisation_options(map).map_err(CliError::message)
             } else {
-                super::cmd_loc_audit(&args).map_err(CliError::message)
+                super::cmd_loc_audit_options(map).map_err(CliError::message)
             }
         }
-        TopCommand::Gfx { args } => {
-            validate_known_options(&args).map_err(CliError::usage)?;
-            let map = crate::parse_args(&args);
+        TopCommand::Gfx(args) => {
+            let map = args.into_options();
             if crate::value(&map, "prefix").is_some() {
-                super::cmd_register_gfx_icons(&args).map_err(CliError::message)
+                super::cmd_register_gfx_icons_options(map).map_err(CliError::message)
             } else if crate::value(&map, "output").is_some()
                 && !crate::value(&map, "output")
                     .is_some_and(|o| o.to_ascii_lowercase().ends_with(".json"))
             {
-                super::cmd_icon_preview(&args).map_err(CliError::message)
+                super::cmd_icon_preview_options(map).map_err(CliError::message)
             } else {
-                super::cmd_gfx_audit(&args).map_err(CliError::message)
+                super::cmd_gfx_audit_options(map).map_err(CliError::message)
             }
         }
-        TopCommand::Validate { args } => {
-            validate_known_options(&args).map_err(CliError::usage)?;
-            super::cmd_validate(&args).map_err(CliError::message)
+        TopCommand::Validate(args) => {
+            let map = args.into_options();
+            super::cmd_validate_options(map).map_err(CliError::message)
         }
-        TopCommand::Repair { args } => {
-            validate_known_options(&args).map_err(CliError::usage)?;
-            let map = crate::parse_args(&args);
+        TopCommand::Repair(args) => {
+            let map = args.into_options();
             if crate::value(&map, "input").is_some_and(|p| p.to_ascii_lowercase().ends_with(".log"))
             {
-                super::cmd_analyze_error_log(&args).map_err(CliError::message)
+                super::cmd_analyze_error_log_options(map).map_err(CliError::message)
             } else if crate::value(&map, "edit-context").is_some() {
-                super::cmd_ai_repair_bundle(&args).map_err(CliError::message)
+                super::cmd_ai_repair_bundle_options(map).map_err(CliError::message)
             } else {
-                super::cmd_validate_repair_context(&args).map_err(CliError::message)
+                super::cmd_validate_repair_context_options(map).map_err(CliError::message)
             }
         }
         TopCommand::External(mut ext) => {

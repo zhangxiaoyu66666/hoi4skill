@@ -1,5 +1,6 @@
 //! Project-level GFX audit for large mods.
 
+use crate::json::page;
 use crate::*;
 
 #[derive(Default)]
@@ -14,7 +15,7 @@ pub struct GfxAuditReport {
     pub unregistered_images: Vec<GfxIssue>,
 }
 
-#[derive(Clone)]
+#[derive(Clone, serde::Serialize)]
 pub struct GfxIssue {
     pub classification: &'static str,
     pub id: String,
@@ -224,46 +225,47 @@ pub fn gfx_audit_json(
     changed_files: &[String],
     max_items: usize,
 ) -> String {
-    format!(
-        "{{\n  \"schema\": \"hoi4skill.gfx_audit.v1\",\n  \"mod_root\": {},\n  \"input\": {},\n  \"input_kind\": {},\n  \"sprites_total\": {},\n  \"refs_total\": {},\n  \"image_files_total\": {},\n  \"missing_textures_count\": {},\n  \"invalid_textures_count\": {},\n  \"missing_sprites_count\": {},\n  \"orphan_sprites_count\": {},\n  \"unregistered_images_count\": {},\n  \"changed_files\": {},\n  \"missing_textures\": {},\n  \"invalid_textures\": {},\n  \"missing_sprites\": {},\n  \"orphan_sprites\": {},\n  \"unregistered_images\": {}\n}}\n",
-        json_str(&resolved.root.display().to_string()),
-        json_str(&resolved.input.display().to_string()),
-        json_str(&resolved.input_kind),
-        report.sprites_total,
-        report.refs_total,
-        report.image_files_total,
-        report.missing_textures.len(),
-        report.invalid_textures.len(),
-        report.missing_sprites.len(),
-        report.orphan_sprites.len(),
-        report.unregistered_images.len(),
-        json_array(changed_files),
-        gfx_issues_json(&report.missing_textures, max_items),
-        gfx_issues_json(&report.invalid_textures, max_items),
-        gfx_issues_json(&report.missing_sprites, max_items),
-        gfx_issues_json(&report.orphan_sprites, max_items),
-        gfx_issues_json(&report.unregistered_images, max_items)
-    )
-}
-
-fn gfx_issues_json(issues: &[GfxIssue], max_items: usize) -> String {
-    format!(
-        "[{}]",
-        issues
-            .iter()
-            .take(max_items)
-            .map(|issue| {
-                format!(
-                    "{{\"classification\": {}, \"id\": {}, \"files\": {}, \"detail\": {}}}",
-                    json_str(issue.classification),
-                    json_str(&issue.id),
-                    json_array(&issue.files),
-                    json_optional_str(issue.detail.as_deref())
-                )
-            })
-            .collect::<Vec<_>>()
-            .join(", ")
-    )
+    #[derive(serde::Serialize)]
+    struct Output<'a> {
+        schema: &'static str,
+        mod_root: String,
+        input: String,
+        input_kind: &'a str,
+        sprites_total: usize,
+        refs_total: usize,
+        image_files_total: usize,
+        missing_textures_count: usize,
+        invalid_textures_count: usize,
+        missing_sprites_count: usize,
+        orphan_sprites_count: usize,
+        unregistered_images_count: usize,
+        changed_files: &'a [String],
+        missing_textures: &'a [GfxIssue],
+        invalid_textures: &'a [GfxIssue],
+        missing_sprites: &'a [GfxIssue],
+        orphan_sprites: &'a [GfxIssue],
+        unregistered_images: &'a [GfxIssue],
+    }
+    crate::json::report_json(&Output {
+        schema: "hoi4skill.gfx_audit.v1",
+        mod_root: resolved.root.display().to_string(),
+        input: resolved.input.display().to_string(),
+        input_kind: &resolved.input_kind,
+        sprites_total: report.sprites_total,
+        refs_total: report.refs_total,
+        image_files_total: report.image_files_total,
+        missing_textures_count: report.missing_textures.len(),
+        invalid_textures_count: report.invalid_textures.len(),
+        missing_sprites_count: report.missing_sprites.len(),
+        orphan_sprites_count: report.orphan_sprites.len(),
+        unregistered_images_count: report.unregistered_images.len(),
+        changed_files,
+        missing_textures: page(&report.missing_textures, max_items),
+        invalid_textures: page(&report.invalid_textures, max_items),
+        missing_sprites: page(&report.missing_sprites, max_items),
+        orphan_sprites: page(&report.orphan_sprites, max_items),
+        unregistered_images: page(&report.unregistered_images, max_items),
+    }) + "\n"
 }
 
 fn normalize_texture_path(texturefile: &str) -> String {

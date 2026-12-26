@@ -161,6 +161,10 @@ pub(crate) fn report_json(value: &impl serde::Serialize) -> String {
     String::from_utf8(bytes).expect("serde_json writes UTF-8")
 }
 
+pub(crate) fn page<T>(items: &[T], max: usize) -> &[T] {
+    &items[..items.len().min(max)]
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

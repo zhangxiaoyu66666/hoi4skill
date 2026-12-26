@@ -1,7 +1,10 @@
 use crate::*;
 
 pub(crate) fn cmd_loc_audit(args: &[String]) -> Result<(), String> {
-    let map = parse_args(args);
+    cmd_loc_audit_options(parse_args(args))
+}
+
+pub(crate) fn cmd_loc_audit_options(map: crate::args::ArgMap) -> Result<(), String> {
     let input = map
         .positionals
         .first()

@@ -1,8 +1,11 @@
 use crate::*;
 
 pub(crate) fn cmd_validate(args: &[String]) -> Result<(), String> {
+    cmd_validate_options(parse_args(args))
+}
+
+pub(crate) fn cmd_validate_options(map: crate::args::ArgMap) -> Result<(), String> {
     let profile_started = std::time::Instant::now();
-    let map = parse_args(args);
     let root = map
         .positionals
         .first()
@@ -150,7 +153,10 @@ pub(crate) fn cmd_validation_baseline(args: &[String]) -> Result<(), String> {
 }
 
 pub(crate) fn cmd_validate_repair_context(args: &[String]) -> Result<(), String> {
-    let map = parse_args(args);
+    cmd_validate_repair_context_options(parse_args(args))
+}
+
+pub(crate) fn cmd_validate_repair_context_options(map: crate::args::ArgMap) -> Result<(), String> {
     let root = map
         .positionals
         .first()

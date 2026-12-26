@@ -126,7 +126,8 @@ pub mod ir {
     pub use crate::author_ir::plan_authoring_ir;
     pub use crate::author_ir::{
         apply_authoring_ir_to_mod, authoring_ir_schema_json, validate_authoring_ir_in_memory,
-        AuthoringIr, ClausewitzStmt,
+        AuthoringIr, AuthoringIrApplyReport, ClausewitzStmt, DynamicEntryIr, DynamicModifierIr,
+        LocalisedTextIr, OnActionIr, OpinionModifierIr, ScriptedLocalisationIr,
     };
 }
 #[cfg(not(feature = "cli-workflows"))]

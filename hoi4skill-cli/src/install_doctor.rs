@@ -7,7 +7,10 @@ const SKILL_NAME: &str = "hoi4-mod-maker";
 const MAX_SCAN_DEPTH: usize = 6;
 
 pub(crate) fn cmd_doctor_skill_install(args: &[String]) -> Result<(), String> {
-    let map = parse_args(args);
+    cmd_doctor_skill_install_options(parse_args(args))
+}
+
+pub(crate) fn cmd_doctor_skill_install_options(map: crate::args::ArgMap) -> Result<(), String> {
     let roots = if map.value_lists.contains_key("root") {
         repeated_values(&map, "root")
             .into_iter()

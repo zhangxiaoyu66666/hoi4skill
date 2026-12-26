@@ -31,7 +31,10 @@ pub(crate) fn cmd_build_clausewitz_library(args: &[String]) -> Result<(), String
 }
 
 pub(crate) fn cmd_query_clausewitz_library(args: &[String]) -> Result<(), String> {
-    let map = parse_args(args);
+    cmd_query_clausewitz_library_options(parse_args(args))
+}
+
+pub(crate) fn cmd_query_clausewitz_library_options(map: crate::args::ArgMap) -> Result<(), String> {
     let query = require_value(&map, "query")?;
     let library = value(&map, "library")
         .map(normalize_path)

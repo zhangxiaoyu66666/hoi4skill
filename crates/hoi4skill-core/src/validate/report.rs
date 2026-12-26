@@ -14,57 +14,81 @@ pub struct ValidationReport {
     pub effective_reporter: Reporter,
 }
 
-pub fn validation_report_json(report: &ValidationReport) -> String {
-    let dependency_mods = report
-        .dependency_mods
-        .iter()
-        .map(|path| path.display().to_string())
-        .collect::<Vec<_>>();
-    format!(
-        "{{\n  \"schema\": \"hoi4skill.validation_report.v1\",\n  \"ok\": {},\n  \"status\": {},\n  \"mod_root\": {},\n  \"game_root\": {},\n  \"dependency_mods\": {},\n  \"strict_code_index\": {},\n  \"layered_scan\": {},\n  \"total_errors\": {},\n  \"total_warnings\": {},\n  \"effective_errors\": {},\n  \"effective_warnings\": {},\n  \"baseline_errors_filtered\": {},\n  \"baseline_warnings_filtered\": {},\n  \"changed_files\": {},\n  \"error_groups\": {},\n  \"warning_groups\": {},\n  \"diagnostics\": {},\n  \"errors\": {},\n  \"warnings\": {}\n}}\n",
-        json_bool(report.effective_reporter.errors.is_empty()),
-        if report.effective_reporter.errors.is_empty() {
-            if report.effective_reporter.warnings.is_empty() {
-                json_str("ok")
+#[derive(serde::Serialize)]
+struct ValidationView<'a> {
+    schema: &'static str,
+    ok: bool,
+    status: &'static str,
+    mod_root: String,
+    game_root: Option<String>,
+    dependency_mods: Vec<String>,
+    strict_code_index: bool,
+    layered_scan: Option<crate::layered_sources::LayeredReportView<'a>>,
+    total_errors: usize,
+    total_warnings: usize,
+    effective_errors: usize,
+    effective_warnings: usize,
+    baseline_errors_filtered: usize,
+    baseline_warnings_filtered: usize,
+    changed_files: &'a [String],
+    error_groups: Vec<IssueGroup>,
+    warning_groups: Vec<IssueGroup>,
+    diagnostics: Vec<&'a Diagnostic>,
+    errors: &'a [String],
+    warnings: &'a [String],
+}
+
+impl serde::Serialize for ValidationReport {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let reporter = &self.effective_reporter;
+        let ok = reporter.errors.is_empty();
+        ValidationView {
+            schema: "hoi4skill.validation_report.v1",
+            ok,
+            status: if !ok {
+                "errors"
+            } else if reporter.warnings.is_empty() {
+                "ok"
             } else {
-                json_str("warnings")
-            }
-        } else {
-            json_str("errors")
-        },
-        json_str(&report.mod_root.display().to_string()),
-        report
-            .game_root
-            .as_ref()
-            .map(|path| json_str(&path.display().to_string()))
-            .unwrap_or_else(|| "null".to_string()),
-        json_array(&dependency_mods),
-        json_bool(report.strict_code_index),
-        report
-            .layered_scan
-            .as_ref()
-            .map(layered_scan_report_json)
-            .unwrap_or_else(|| "null".to_string()),
-        report.total_errors,
-        report.total_warnings,
-        report.effective_reporter.errors.len(),
-        report.effective_reporter.warnings.len(),
-        report.baseline_errors,
-        report.baseline_warnings,
-        json_array(&report.changed_files),
-        validation_issue_groups_json(&report.effective_reporter.errors, 40),
-        validation_issue_groups_json(&report.effective_reporter.warnings, 40),
-        validation_diagnostics_json(&report.effective_reporter),
-        json_array(&report.effective_reporter.errors),
-        json_array(&report.effective_reporter.warnings)
-    )
+                "warnings"
+            },
+            mod_root: self.mod_root.display().to_string(),
+            game_root: self.game_root.as_ref().map(|p| p.display().to_string()),
+            dependency_mods: self
+                .dependency_mods
+                .iter()
+                .map(|p| p.display().to_string())
+                .collect(),
+            strict_code_index: self.strict_code_index,
+            layered_scan: self.layered_scan.as_ref().map(LayeredScanReport::view),
+            total_errors: self.total_errors,
+            total_warnings: self.total_warnings,
+            effective_errors: reporter.errors.len(),
+            effective_warnings: reporter.warnings.len(),
+            baseline_errors_filtered: self.baseline_errors,
+            baseline_warnings_filtered: self.baseline_warnings,
+            changed_files: &self.changed_files,
+            error_groups: issue_groups(&reporter.errors, 40),
+            warning_groups: issue_groups(&reporter.warnings, 40),
+            diagnostics: reporter.effective_diagnostics(),
+            errors: &reporter.errors,
+            warnings: &reporter.warnings,
+        }
+        .serialize(serializer)
+    }
 }
 
-fn validation_diagnostics_json(reporter: &Reporter) -> String {
-    crate::json::report_json(&reporter.effective_diagnostics())
+pub fn validation_report_json(report: &ValidationReport) -> String {
+    crate::json::report_json(report) + "\n"
 }
 
-fn validation_issue_groups_json(messages: &[String], max_groups: usize) -> String {
+#[derive(serde::Serialize)]
+struct IssueGroup {
+    count: usize,
+    message: String,
+    examples: Vec<String>,
+}
+fn issue_groups(messages: &[String], max_groups: usize) -> Vec<IssueGroup> {
     let mut groups: BTreeMap<String, (usize, Vec<String>)> = BTreeMap::new();
     for message in messages {
         let key = validation_issue_group_key(message);
@@ -77,21 +101,14 @@ fn validation_issue_groups_json(messages: &[String], max_groups: usize) -> Strin
     let mut groups = groups.into_iter().collect::<Vec<_>>();
     groups.sort_by(|(_, left), (_, right)| right.0.cmp(&left.0));
     groups.truncate(max_groups);
-    format!(
-        "[{}]",
-        groups
-            .into_iter()
-            .map(|(message, (count, examples))| {
-                format!(
-                    "{{\"count\": {}, \"message\": {}, \"examples\": {}}}",
-                    count,
-                    json_str(&message),
-                    json_array(&examples)
-                )
-            })
-            .collect::<Vec<_>>()
-            .join(", ")
-    )
+    groups
+        .into_iter()
+        .map(|(message, (count, examples))| IssueGroup {
+            message,
+            count,
+            examples,
+        })
+        .collect()
 }
 
 fn validation_issue_group_key(message: &str) -> String {
@@ -169,7 +186,7 @@ mod validation_diagnostic_model_tests {
             "[confirmed_missing] localisation key TST_missing is referenced but not defined"
                 .to_string(),
         );
-        let json = validation_diagnostics_json(&reporter);
+        let json = crate::json::report_json(&reporter.effective_diagnostics());
         assert!(json
             .contains("\"severity\": \"warning\", \"classification\": \"unresolved_reference\""));
         assert!(json.contains("\"severity\": \"warning\", \"classification\": \"tooling_gap\""));

@@ -6,19 +6,19 @@
 
 use crate::*;
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct LocalisationToken {
     pub kind: String,
     pub text: String,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct LocalisationTokenIssue {
     pub kind: String,
     pub message: String,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize)]
 pub struct LocalisationTokenComparison {
     pub missing: Vec<LocalisationToken>,
     pub extra: Vec<LocalisationToken>,
@@ -26,7 +26,7 @@ pub struct LocalisationTokenComparison {
     pub translated_issues: Vec<LocalisationTokenIssue>,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize)]
 pub struct LocalisationTokenEntry {
     pub key: String,
     pub value: String,
@@ -825,13 +825,7 @@ pub fn localisation_token_report_json(
 }
 
 pub fn localisation_token_entry_json(entry: &LocalisationTokenEntry) -> String {
-    format!(
-        "{{\"file\": {}, \"line\": {}, \"key\": {}, \"value\": {}}}",
-        json_str(&entry.file),
-        entry.line,
-        json_str(&entry.key),
-        json_str(&entry.value)
-    )
+    crate::json::report_json(&entry)
 }
 
 pub fn extract_localisation_tokens(
@@ -1088,45 +1082,13 @@ pub fn find_next_char(chars: &[(usize, char)], start: usize, needle: char) -> Op
 }
 
 pub fn localisation_tokens_json(tokens: &[LocalisationToken]) -> String {
-    format!(
-        "[{}]",
-        tokens
-            .iter()
-            .map(|token| {
-                format!(
-                    "{{\"kind\": {}, \"text\": {}}}",
-                    json_str(&token.kind),
-                    json_str(&token.text)
-                )
-            })
-            .collect::<Vec<_>>()
-            .join(", ")
-    )
+    crate::json::report_json(&tokens)
 }
 
 pub fn localisation_token_issues_json(issues: &[LocalisationTokenIssue]) -> String {
-    format!(
-        "[{}]",
-        issues
-            .iter()
-            .map(|issue| {
-                format!(
-                    "{{\"kind\": {}, \"message\": {}}}",
-                    json_str(&issue.kind),
-                    json_str(&issue.message)
-                )
-            })
-            .collect::<Vec<_>>()
-            .join(", ")
-    )
+    crate::json::report_json(&issues)
 }
 
 pub fn localisation_token_comparison_json(comparison: &LocalisationTokenComparison) -> String {
-    format!(
-        "{{\"missing\": {}, \"extra\": {}, \"source_issues\": {}, \"translated_issues\": {}}}",
-        localisation_tokens_json(&comparison.missing),
-        localisation_tokens_json(&comparison.extra),
-        localisation_token_issues_json(&comparison.source_issues),
-        localisation_token_issues_json(&comparison.translated_issues)
-    )
+    crate::json::report_json(&comparison)
 }

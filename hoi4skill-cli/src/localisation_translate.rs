@@ -1,7 +1,10 @@
 use crate::*;
 
 pub(crate) fn cmd_translate_localisation(args: &[String]) -> Result<(), String> {
-    let map = parse_args(args);
+    cmd_translate_localisation_options(parse_args(args))
+}
+
+pub(crate) fn cmd_translate_localisation_options(map: crate::args::ArgMap) -> Result<(), String> {
     let from = normalise_localisation_language(value(&map, "from").unwrap_or("english"))?;
     let to = normalise_localisation_language(value(&map, "to").unwrap_or("simp_chinese"))?;
     let format = parse_translation_format(value(&map, "format").unwrap_or("prompt"))?;

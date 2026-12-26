@@ -1,7 +1,10 @@
 use crate::*;
 
 pub(crate) fn cmd_prepare_edit_context(args: &[String]) -> Result<(), String> {
-    let map = parse_args(args);
+    cmd_prepare_edit_context_options(parse_args(args))
+}
+
+pub(crate) fn cmd_prepare_edit_context_options(map: crate::args::ArgMap) -> Result<(), String> {
     let input = value(&map, "input").map(normalize_path).transpose()?;
     let direct_text = value(&map, "text");
     if input.is_none() && direct_text.is_none() {
@@ -187,7 +190,10 @@ fn repair_failed_output_dependency_roots(
 }
 
 pub(crate) fn cmd_ai_repair_bundle(args: &[String]) -> Result<(), String> {
-    let map = parse_args(args);
+    cmd_ai_repair_bundle_options(parse_args(args))
+}
+
+pub(crate) fn cmd_ai_repair_bundle_options(map: crate::args::ArgMap) -> Result<(), String> {
     let mod_root = map
         .positionals
         .first()

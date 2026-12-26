@@ -8,7 +8,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
-const GAME_INDEX_CACHE_SCHEMA: u32 = 21;
+const GAME_INDEX_CACHE_SCHEMA: u32 = 22;
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub struct GameIndexFileStamp {
@@ -125,7 +125,7 @@ pub fn game_index_cache_path(root: &Path, profile: GameIndexProfile) -> Result<P
         .unwrap_or_else(std::env::temp_dir)
         .join("hoi4skill")
         .join("cache")
-        .join("game-index-v21");
+        .join(format!("game-index-v{GAME_INDEX_CACHE_SCHEMA}"));
     let key = stable_path_hash(&slash_path(root));
     let profile = match profile {
         GameIndexProfile::Full => "full",
@@ -255,6 +255,10 @@ pub fn merge_game_index(target: &mut GameIndex, source: &GameIndex) {
         .extend(source.observed_modifiers.iter().cloned());
     target.ideas.extend(source.ideas.iter().cloned());
     merge_set_map(&mut target.idea_names, &source.idea_names);
+    target.event_ids.extend(source.event_ids.iter().cloned());
+    target
+        .opinion_modifiers
+        .extend(source.opinion_modifiers.iter().cloned());
     target
         .dynamic_modifiers
         .extend(source.dynamic_modifiers.iter().cloned());

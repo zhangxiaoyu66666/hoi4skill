@@ -1,0 +1,128 @@
+use super::*;
+use crate::json::page;
+
+pub fn logic_audit_json(
+    resolved: &ModRootResolution,
+    report: &LogicAuditReport,
+    changed_files: &[String],
+    max_items: usize,
+) -> String {
+    let issue_count = report.broken_focus_refs.len()
+        + report.cross_tree_focus_refs.len()
+        + report.asymmetric_mutual_exclusions.len()
+        + report.unreachable_focuses.len()
+        + report.empty_focus_trees.len()
+        + report.broken_event_refs.len()
+        + report.event_type_mismatches.len()
+        + report.potential_orphan_events.len()
+        + report.empty_event_options.len()
+        + report.event_cycle_issues.len()
+        + report.event_flag_sets_without_readers.len()
+        + report.event_flag_reads_without_local_sets.len();
+    #[derive(serde::Serialize)]
+    struct Output<'a> {
+        schema: &'static str,
+        mod_root: String,
+        input: String,
+        input_kind: &'a str,
+        ok: bool,
+        source_files_scanned: usize,
+        source_bytes_read: u64,
+        focus_total: usize,
+        focus_trees_total: usize,
+        focus_roots_total: usize,
+        event_total: usize,
+        event_refs_total: usize,
+        event_chain_edge_count: usize,
+        event_chain_entry_count: usize,
+        event_chain_terminal_count: usize,
+        event_chain_isolated_count: usize,
+        event_chain_cycle_count: usize,
+        issue_count: usize,
+        changed_files: &'a [String],
+        broken_focus_refs_count: usize,
+        cross_tree_focus_refs_count: usize,
+        asymmetric_mutual_exclusions_count: usize,
+        unreachable_focuses_count: usize,
+        empty_focus_trees_count: usize,
+        broken_event_refs_count: usize,
+        event_type_mismatches_count: usize,
+        potential_orphan_events_count: usize,
+        empty_event_options_count: usize,
+        event_cycle_issues_count: usize,
+        event_flag_sets_without_readers_count: usize,
+        event_flag_reads_without_local_sets_count: usize,
+        broken_focus_refs: &'a [LogicIssue],
+        cross_tree_focus_refs: &'a [LogicIssue],
+        asymmetric_mutual_exclusions: &'a [LogicIssue],
+        unreachable_focuses: &'a [LogicIssue],
+        empty_focus_trees: &'a [LogicIssue],
+        broken_event_refs: &'a [LogicIssue],
+        event_type_mismatches: &'a [LogicIssue],
+        potential_orphan_events: &'a [LogicIssue],
+        empty_event_options: &'a [LogicIssue],
+        event_cycle_issues: &'a [LogicIssue],
+        event_flag_sets_without_readers: &'a [LogicIssue],
+        event_flag_reads_without_local_sets: &'a [LogicIssue],
+        event_chain_edges: &'a [EventLogicRef],
+        event_chain_entry_events: &'a [String],
+        event_chain_terminal_events: &'a [String],
+        event_chain_isolated_events: &'a [String],
+        event_chain_cycles: &'a [Vec<String>],
+        suggested_commands: &'a [String],
+    }
+    crate::json::report_json(&Output {
+        schema: "hoi4skill.logic_audit.v1",
+        mod_root: resolved.root.display().to_string(),
+        input: resolved.input.display().to_string(),
+        input_kind: &resolved.input_kind,
+        ok: issue_count == 0,
+        source_files_scanned: report.source_files_scanned,
+        source_bytes_read: report.source_bytes_read,
+        focus_total: report.focus_total,
+        focus_trees_total: report.focus_trees_total,
+        focus_roots_total: report.focus_roots_total,
+        event_total: report.event_total,
+        event_refs_total: report.event_refs_total,
+        event_chain_edge_count: report.event_chain_edges.len(),
+        event_chain_entry_count: report.event_entry_events.len(),
+        event_chain_terminal_count: report.event_terminal_events.len(),
+        event_chain_isolated_count: report.event_isolated_events.len(),
+        event_chain_cycle_count: report.event_cycles.len(),
+        issue_count,
+        changed_files,
+        broken_focus_refs_count: report.broken_focus_refs.len(),
+        cross_tree_focus_refs_count: report.cross_tree_focus_refs.len(),
+        asymmetric_mutual_exclusions_count: report.asymmetric_mutual_exclusions.len(),
+        unreachable_focuses_count: report.unreachable_focuses.len(),
+        empty_focus_trees_count: report.empty_focus_trees.len(),
+        broken_event_refs_count: report.broken_event_refs.len(),
+        event_type_mismatches_count: report.event_type_mismatches.len(),
+        potential_orphan_events_count: report.potential_orphan_events.len(),
+        empty_event_options_count: report.empty_event_options.len(),
+        event_cycle_issues_count: report.event_cycle_issues.len(),
+        event_flag_sets_without_readers_count: report.event_flag_sets_without_readers.len(),
+        event_flag_reads_without_local_sets_count: report.event_flag_reads_without_local_sets.len(),
+        broken_focus_refs: page(&report.broken_focus_refs, max_items),
+        cross_tree_focus_refs: page(&report.cross_tree_focus_refs, max_items),
+        asymmetric_mutual_exclusions: page(&report.asymmetric_mutual_exclusions, max_items),
+        unreachable_focuses: page(&report.unreachable_focuses, max_items),
+        empty_focus_trees: page(&report.empty_focus_trees, max_items),
+        broken_event_refs: page(&report.broken_event_refs, max_items),
+        event_type_mismatches: page(&report.event_type_mismatches, max_items),
+        potential_orphan_events: page(&report.potential_orphan_events, max_items),
+        empty_event_options: page(&report.empty_event_options, max_items),
+        event_cycle_issues: page(&report.event_cycle_issues, max_items),
+        event_flag_sets_without_readers: page(&report.event_flag_sets_without_readers, max_items),
+        event_flag_reads_without_local_sets: page(
+            &report.event_flag_reads_without_local_sets,
+            max_items,
+        ),
+        event_chain_edges: page(&report.event_chain_edges, max_items),
+        event_chain_entry_events: &report.event_entry_events,
+        event_chain_terminal_events: &report.event_terminal_events,
+        event_chain_isolated_events: &report.event_isolated_events,
+        event_chain_cycles: page(&report.event_cycles, max_items),
+        suggested_commands: &logic_audit_suggested_commands(changed_files),
+    }) + "\n"
+}

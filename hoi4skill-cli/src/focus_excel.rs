@@ -1,7 +1,10 @@
 use crate::*;
 
 pub(crate) fn cmd_parse_focus_excel(args: &[String]) -> Result<(), String> {
-    let map = parse_args(args);
+    cmd_parse_focus_excel_options(parse_args(args))
+}
+
+pub(crate) fn cmd_parse_focus_excel_options(map: crate::args::ArgMap) -> Result<(), String> {
     let input = normalize_path(&require_value(&map, "input")?)?;
     let tag = value(&map, "tag").unwrap_or("TAG");
     let prefix = value(&map, "prefix").unwrap_or("focus");
@@ -44,7 +47,10 @@ pub(crate) fn cmd_parse_focus_excel(args: &[String]) -> Result<(), String> {
 }
 
 pub(crate) fn cmd_apply_focus_excel(args: &[String]) -> Result<(), String> {
-    let map = parse_args(args);
+    cmd_apply_focus_excel_options(parse_args(args))
+}
+
+pub(crate) fn cmd_apply_focus_excel_options(map: crate::args::ArgMap) -> Result<(), String> {
     let input = normalize_path(&require_value(&map, "input")?)?;
     let mod_root = normalize_path(&require_value(&map, "mod-root")?)?;
     let tag = value(&map, "tag").unwrap_or("TAG");

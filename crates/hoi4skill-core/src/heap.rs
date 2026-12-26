@@ -128,6 +128,8 @@ impl GameIndex {
             observed_modifiers,
             ideas,
             idea_names,
+            event_ids,
+            opinion_modifiers,
             dynamic_modifiers,
             dynamic_modifier_variables,
             dynamic_modifier_names,

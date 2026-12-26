@@ -123,17 +123,43 @@ pub fn check_unknown_effect_keys(
     options: ValidationOptions,
     reporter: &mut Reporter,
 ) {
+    check_effects_with_locals(
+        path,
+        context,
+        block,
+        game_index,
+        options,
+        reporter,
+        &BTreeSet::new(),
+    );
+}
+
+pub(crate) fn check_effects_with_locals(
+    path: &Path,
+    context: &str,
+    block: &str,
+    game_index: Option<&GameIndex>,
+    options: ValidationOptions,
+    reporter: &mut Reporter,
+    locals: &BTreeSet<String>,
+) {
     let Some(index) = game_index else {
         return;
     };
     if index.effects.is_empty() {
         if options.strict_code_index {
-            for key in direct_assignment_keys(block) {
+            for key in direct_assignment_keys(block)
+                .into_iter()
+                .filter(|k| !locals.contains(k))
+            {
                 report_unverifiable_effect_key(path, context, &key, reporter);
             }
             for (scope, scoped_block) in direct_child_blocks(block) {
                 if is_effect_scope_key_without_effect_docs(&scope, index) {
-                    for key in direct_assignment_keys(&scoped_block) {
+                    for key in direct_assignment_keys(&scoped_block)
+                        .into_iter()
+                        .filter(|k| !locals.contains(k))
+                    {
                         report_unverifiable_effect_key(path, context, &key, reporter);
                     }
                 }
@@ -141,12 +167,23 @@ pub fn check_unknown_effect_keys(
         }
         return;
     }
-    for key in direct_assignment_keys(block) {
+    for key in direct_assignment_keys(block)
+        .into_iter()
+        .filter(|k| !locals.contains(k))
+    {
         report_unknown_effect_key(path, context, &key, index, reporter);
     }
     for (scope, scoped_block) in direct_child_blocks(block) {
         if is_effect_scope_key(&scope, index) || is_effect_control_block(&scope) {
-            check_unknown_effect_keys(path, context, &scoped_block, game_index, options, reporter);
+            check_effects_with_locals(
+                path,
+                context,
+                &scoped_block,
+                game_index,
+                options,
+                reporter,
+                locals,
+            );
         }
     }
 }

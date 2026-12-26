@@ -1,7 +1,10 @@
 use crate::*;
 
 pub(crate) fn cmd_icon_preview(args: &[String]) -> Result<(), String> {
-    let map = parse_args(args);
+    cmd_icon_preview_options(parse_args(args))
+}
+
+pub(crate) fn cmd_icon_preview_options(map: crate::args::ArgMap) -> Result<(), String> {
     let root = require_value(&map, "mod-root")?;
     let root = normalize_path(&root)?;
     let output = value(&map, "output")
@@ -78,7 +81,10 @@ pub(crate) fn cmd_icon_preview(args: &[String]) -> Result<(), String> {
 }
 
 pub(crate) fn cmd_register_gfx_icons(args: &[String]) -> Result<(), String> {
-    let map = parse_args(args);
+    cmd_register_gfx_icons_options(parse_args(args))
+}
+
+pub(crate) fn cmd_register_gfx_icons_options(map: crate::args::ArgMap) -> Result<(), String> {
     let root = normalize_path(&require_value(&map, "mod-root")?)?;
     let raw_prefix = require_value(&map, "prefix")?;
     let prefix = sanitize_identifier_part(&raw_prefix, "mod");

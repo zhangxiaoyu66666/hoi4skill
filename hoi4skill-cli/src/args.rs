@@ -3,6 +3,7 @@
 #[allow(unused_imports)]
 use crate::*;
 
+#[derive(Default)]
 pub(crate) struct ArgMap {
     pub(crate) flags: BTreeSet<String>,
     pub(crate) values: HashMap<String, String>,

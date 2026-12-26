@@ -2,13 +2,19 @@ use crate::*;
 pub use hoi4skill_core::author_ir::*;
 
 pub(crate) fn cmd_schema(args: &[String]) -> Result<(), String> {
-    let map = parse_args(args);
+    cmd_schema_options(parse_args(args))
+}
+
+pub(crate) fn cmd_schema_options(map: crate::args::ArgMap) -> Result<(), String> {
     let doc = authoring_ir_schema_json();
     write_or_print(&doc, value(&map, "output"))
 }
 
 pub(crate) fn cmd_apply_ir(args: &[String]) -> Result<(), String> {
-    let map = parse_args(args);
+    cmd_apply_ir_options(parse_args(args))
+}
+
+pub(crate) fn cmd_apply_ir_options(map: crate::args::ArgMap) -> Result<(), String> {
     let input = normalize_path(&require_value(&map, "input")?)?;
     let mod_root = normalize_path(&require_value(&map, "mod-root")?)?;
     let raw = read_utf8_lossy(&input)?;

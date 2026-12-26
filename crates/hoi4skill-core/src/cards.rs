@@ -446,12 +446,26 @@ pub fn apply_generated_dynamic_modifier_change(
 }
 
 pub fn render_generated_dynamic_modifier_block(spec: &GeneratedDynamicModifierSpec) -> String {
-    let mut out = format!("{} = {{\n", spec.id);
-    if !spec.icon.trim().is_empty() {
-        out.push_str(&format!("    icon = {}\n", spec.icon));
+    render_dynamic_definition(
+        &spec.id,
+        &spec.icon,
+        spec.entries
+            .iter()
+            .map(|entry| (entry.modifier.as_str(), entry.variable.as_str())),
+    )
+}
+
+pub(crate) fn render_dynamic_definition<'a>(
+    id: &str,
+    icon: &str,
+    entries: impl Iterator<Item = (&'a str, &'a str)>,
+) -> String {
+    let mut out = format!("{id} = {{\n");
+    if !icon.trim().is_empty() {
+        out.push_str(&format!("    icon = {icon}\n"));
     }
-    for entry in &spec.entries {
-        out.push_str(&format!("    {} = {}\n", entry.modifier, entry.variable));
+    for (modifier, variable) in entries {
+        out.push_str(&format!("    {modifier} = {variable}\n"));
     }
     out.push_str("}\n");
     out

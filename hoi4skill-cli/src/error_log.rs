@@ -1,7 +1,10 @@
 use crate::*;
 
 pub(crate) fn cmd_analyze_error_log(args: &[String]) -> Result<(), String> {
-    let map = parse_args(args);
+    cmd_analyze_error_log_options(parse_args(args))
+}
+
+pub(crate) fn cmd_analyze_error_log_options(map: crate::args::ArgMap) -> Result<(), String> {
     let input = normalize_path(&require_value(&map, "input")?)?;
     let mod_root = value(&map, "mod-root").map(normalize_path).transpose()?;
     let baseline = value(&map, "baseline")

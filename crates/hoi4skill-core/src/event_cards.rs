@@ -673,6 +673,41 @@ pub fn scan_existing_event_id_types(mod_root: &Path) -> Result<BTreeMap<String, 
     scan_existing_event_id_types_in(&mut draft, mod_root)
 }
 
+/// Only root declarations reserve IDs. A nested event call is a reference.
+pub(crate) fn visit_event_ids(
+    text: &str,
+    cancel: &dyn CancelProbe,
+    mut visit: impl FnMut(String, &str),
+) -> EngineResult<()> {
+    cancel.check()?;
+    if let Ok(ast) = crate::clausewitz_ast::ClausewitzAst::parse(text) {
+        for field in ast.fields {
+            cancel.check()?;
+            if matches!(
+                field.key.as_str(),
+                "country_event" | "news_event" | "state_event"
+            ) {
+                if let Some(id) = field.value.field_str("id") {
+                    visit(id.to_owned(), &field.key);
+                }
+            }
+        }
+    } else {
+        for (kind, block) in direct_child_blocks(&strip_comments(text)) {
+            cancel.check()?;
+            if matches!(
+                kind.as_str(),
+                "country_event" | "news_event" | "state_event"
+            ) {
+                if let Some(id) = block_assignment(&block, "id") {
+                    visit(id, &kind);
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
 pub(crate) fn scan_existing_event_id_types_in(
     draft: &mut Draft<'_>,
     mod_root: &Path,
@@ -687,13 +722,10 @@ pub(crate) fn scan_existing_event_id_types_in(
             continue;
         }
         let text = draft.text(&file)?;
-        for kind in ["country_event", "news_event", "state_event"] {
-            for block in blocks_named(&text, kind) {
-                if let Some(id) = block_assignment(&block, "id") {
-                    ids.insert(id, kind.to_string());
-                }
-            }
-        }
+        visit_event_ids(&text, draft.cancel(), |id, kind| {
+            ids.insert(id, kind.to_owned());
+        })
+        .map_err(|e| e.to_string())?;
     }
     Ok(ids)
 }

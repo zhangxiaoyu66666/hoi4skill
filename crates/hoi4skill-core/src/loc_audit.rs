@@ -1,5 +1,6 @@
 //! Project-level localisation audit for large mods.
 
+use crate::json::page;
 use crate::*;
 
 #[derive(Default)]
@@ -14,13 +15,13 @@ pub struct LocAuditReport {
     pub token_issues: Vec<LocTokenIssue>,
 }
 
-#[derive(Clone)]
+#[derive(Clone, serde::Serialize)]
 pub struct LocIssue {
     pub key: String,
     pub files: Vec<String>,
 }
 
-#[derive(Clone)]
+#[derive(Clone, serde::Serialize)]
 pub struct LocTokenIssue {
     pub key: String,
     pub file: String,
@@ -45,6 +46,7 @@ pub struct LocSyncReport {
     pub suggested_commands: Vec<String>,
 }
 
+#[derive(serde::Serialize)]
 pub struct LocTokenMismatch {
     pub key: String,
     pub source: LocalisationTokenEntry,
@@ -429,25 +431,45 @@ pub fn loc_audit_json(
     changed_files: &[String],
     max_items: usize,
 ) -> String {
-    format!(
-        "{{\n  \"schema\": \"hoi4skill.loc_audit.v1\",\n  \"mod_root\": {},\n  \"input\": {},\n  \"input_kind\": {},\n  \"files_total\": {},\n  \"keys_total\": {},\n  \"refs_total\": {},\n  \"missing_count\": {},\n  \"orphan_count\": {},\n  \"duplicate_count\": {},\n  \"token_issue_count\": {},\n  \"changed_files\": {},\n  \"languages\": {},\n  \"missing\": {},\n  \"orphan\": {},\n  \"duplicate\": {},\n  \"token_issues\": {}\n}}\n",
-        json_str(&resolved.root.display().to_string()),
-        json_str(&resolved.input.display().to_string()),
-        json_str(&resolved.input_kind),
-        report.files_total,
-        report.keys_total,
-        report.refs_total,
-        report.missing.len(),
-        report.orphan.len(),
-        report.duplicate.len(),
-        report.token_issues.len(),
-        json_array(changed_files),
-        json_i64_object(&report.languages),
-        loc_issues_json(&report.missing, max_items),
-        loc_issues_json(&report.orphan, max_items),
-        loc_issues_json(&report.duplicate, max_items),
-        loc_token_issues_json(&report.token_issues, max_items)
-    )
+    #[derive(serde::Serialize)]
+    struct Output<'a> {
+        schema: &'static str,
+        mod_root: String,
+        input: String,
+        input_kind: &'a str,
+        files_total: usize,
+        keys_total: usize,
+        refs_total: usize,
+        missing_count: usize,
+        orphan_count: usize,
+        duplicate_count: usize,
+        token_issue_count: usize,
+        changed_files: &'a [String],
+        languages: &'a BTreeMap<String, i64>,
+        missing: &'a [LocIssue],
+        orphan: &'a [LocIssue],
+        duplicate: &'a [LocIssue],
+        token_issues: &'a [LocTokenIssue],
+    }
+    crate::json::report_json(&Output {
+        schema: "hoi4skill.loc_audit.v1",
+        mod_root: resolved.root.display().to_string(),
+        input: resolved.input.display().to_string(),
+        input_kind: &resolved.input_kind,
+        files_total: report.files_total,
+        keys_total: report.keys_total,
+        refs_total: report.refs_total,
+        missing_count: report.missing.len(),
+        orphan_count: report.orphan.len(),
+        duplicate_count: report.duplicate.len(),
+        token_issue_count: report.token_issues.len(),
+        changed_files,
+        languages: &report.languages,
+        missing: page(&report.missing, max_items),
+        orphan: page(&report.orphan, max_items),
+        duplicate: page(&report.duplicate, max_items),
+        token_issues: page(&report.token_issues, max_items),
+    }) + "\n"
 }
 
 pub fn loc_sync_report_json(
@@ -455,89 +477,57 @@ pub fn loc_sync_report_json(
     report: &LocSyncReport,
     max_items: usize,
 ) -> String {
-    format!(
-        "{{\n  \"schema\": \"hoi4skill.loc_sync_report.v1\",\n  \"mod_root\": {},\n  \"input\": {},\n  \"input_kind\": {},\n  \"from\": {},\n  \"to\": {},\n  \"from_files_total\": {},\n  \"to_files_total\": {},\n  \"from_keys_total\": {},\n  \"to_keys_total\": {},\n  \"common_count\": {},\n  \"missing_in_to_count\": {},\n  \"extra_in_to_count\": {},\n  \"duplicate_from_count\": {},\n  \"duplicate_to_count\": {},\n  \"token_mismatch_count\": {},\n  \"missing_in_to\": {},\n  \"extra_in_to\": {},\n  \"duplicate_from\": {},\n  \"duplicate_to\": {},\n  \"token_mismatches\": {},\n  \"warnings\": {},\n  \"suggested_commands\": {}\n}}\n",
-        json_str(&resolved.root.display().to_string()),
-        json_str(&resolved.input.display().to_string()),
-        json_str(&resolved.input_kind),
-        json_str(&report.from),
-        json_str(&report.to),
-        report.from_files_total,
-        report.to_files_total,
-        report.from_keys_total,
-        report.to_keys_total,
-        report.common_count,
-        report.missing_in_to.len(),
-        report.extra_in_to.len(),
-        report.duplicate_from.len(),
-        report.duplicate_to.len(),
-        report.token_mismatches.len(),
-        loc_issues_json(&report.missing_in_to, max_items),
-        loc_issues_json(&report.extra_in_to, max_items),
-        loc_issues_json(&report.duplicate_from, max_items),
-        loc_issues_json(&report.duplicate_to, max_items),
-        loc_token_mismatches_json(&report.token_mismatches, max_items),
-        json_array(&report.warnings),
-        json_array(&report.suggested_commands)
-    )
-}
-
-fn loc_issues_json(issues: &[LocIssue], max_items: usize) -> String {
-    format!(
-        "[{}]",
-        issues
-            .iter()
-            .take(max_items)
-            .map(|issue| {
-                format!(
-                    "{{\"key\": {}, \"files\": {}}}",
-                    json_str(&issue.key),
-                    json_array(&issue.files)
-                )
-            })
-            .collect::<Vec<_>>()
-            .join(", ")
-    )
-}
-
-fn loc_token_issues_json(issues: &[LocTokenIssue], max_items: usize) -> String {
-    format!(
-        "[{}]",
-        issues
-            .iter()
-            .take(max_items)
-            .map(|issue| {
-                format!(
-                    "{{\"key\": {}, \"file\": {}, \"line\": {}, \"issues\": {}}}",
-                    json_str(&issue.key),
-                    json_str(&issue.file),
-                    issue.line,
-                    localisation_token_issues_json(&issue.issues)
-                )
-            })
-            .collect::<Vec<_>>()
-            .join(", ")
-    )
-}
-
-fn loc_token_mismatches_json(issues: &[LocTokenMismatch], max_items: usize) -> String {
-    format!(
-        "[{}]",
-        issues
-            .iter()
-            .take(max_items)
-            .map(|issue| {
-                format!(
-                    "{{\"key\": {}, \"source\": {}, \"translated\": {}, \"comparison\": {}}}",
-                    json_str(&issue.key),
-                    localisation_token_entry_json(&issue.source),
-                    localisation_token_entry_json(&issue.translated),
-                    localisation_token_comparison_json(&issue.comparison)
-                )
-            })
-            .collect::<Vec<_>>()
-            .join(", ")
-    )
+    #[derive(serde::Serialize)]
+    struct Output<'a> {
+        schema: &'static str,
+        mod_root: String,
+        input: String,
+        input_kind: &'a str,
+        from: &'a str,
+        to: &'a str,
+        from_files_total: usize,
+        to_files_total: usize,
+        from_keys_total: usize,
+        to_keys_total: usize,
+        common_count: usize,
+        missing_in_to_count: usize,
+        extra_in_to_count: usize,
+        duplicate_from_count: usize,
+        duplicate_to_count: usize,
+        token_mismatch_count: usize,
+        missing_in_to: &'a [LocIssue],
+        extra_in_to: &'a [LocIssue],
+        duplicate_from: &'a [LocIssue],
+        duplicate_to: &'a [LocIssue],
+        token_mismatches: &'a [LocTokenMismatch],
+        warnings: &'a [String],
+        suggested_commands: &'a [String],
+    }
+    crate::json::report_json(&Output {
+        schema: "hoi4skill.loc_sync_report.v1",
+        mod_root: resolved.root.display().to_string(),
+        input: resolved.input.display().to_string(),
+        input_kind: &resolved.input_kind,
+        from: &report.from,
+        to: &report.to,
+        from_files_total: report.from_files_total,
+        to_files_total: report.to_files_total,
+        from_keys_total: report.from_keys_total,
+        to_keys_total: report.to_keys_total,
+        common_count: report.common_count,
+        missing_in_to_count: report.missing_in_to.len(),
+        extra_in_to_count: report.extra_in_to.len(),
+        duplicate_from_count: report.duplicate_from.len(),
+        duplicate_to_count: report.duplicate_to.len(),
+        token_mismatch_count: report.token_mismatches.len(),
+        missing_in_to: page(&report.missing_in_to, max_items),
+        extra_in_to: page(&report.extra_in_to, max_items),
+        duplicate_from: page(&report.duplicate_from, max_items),
+        duplicate_to: page(&report.duplicate_to, max_items),
+        token_mismatches: page(&report.token_mismatches, max_items),
+        warnings: &report.warnings,
+        suggested_commands: &report.suggested_commands,
+    }) + "\n"
 }
 
 fn loc_issue_touches_changed(issue: &LocIssue, changed_files: &[String]) -> bool {

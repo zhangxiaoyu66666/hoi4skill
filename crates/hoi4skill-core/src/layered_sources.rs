@@ -442,43 +442,22 @@ fn stable_text_hash(bytes: &[u8]) -> u64 {
     hash
 }
 
+#[derive(Serialize)]
+pub(crate) struct LayeredReportView<'a> {
+    #[serde(flatten)]
+    report: &'a LayeredScanReport,
+    effective_index_includes_replaced_files: bool,
+}
+
+impl LayeredScanReport {
+    pub(crate) fn view(&self) -> LayeredReportView<'_> {
+        LayeredReportView {
+            report: self,
+            effective_index_includes_replaced_files: false,
+        }
+    }
+}
+
 pub fn layered_scan_report_json(report: &LayeredScanReport) -> String {
-    let declarations = report
-        .declarations
-        .iter()
-        .map(|entry| {
-            format!(
-                "{{\"root\": {}, \"path\": {}}}",
-                json_str(&entry.root),
-                json_str(&entry.path)
-            )
-        })
-        .collect::<Vec<_>>()
-        .join(", ");
-    let files = report
-        .diagnostic_files
-        .iter()
-        .map(|file| {
-            format!(
-                "{{\"hidden_root\": {}, \"replaced_by\": {}, \"replace_path\": {}, \"relative_path\": {}, \"bytes\": {}, \"modified_ns\": {}, \"content_hash\": {}}}",
-                json_str(&file.hidden_root),
-                json_str(&file.replaced_by),
-                json_str(&file.replace_path),
-                json_str(&file.relative_path),
-                file.bytes,
-                file.modified_ns,
-                json_str(&file.content_hash)
-            )
-        })
-        .collect::<Vec<_>>()
-        .join(",\n      ");
-    format!(
-        "{{\"mode\": {}, \"effective_index_includes_replaced_files\": false, \"declarations\": [{}], \"pruned_subtrees\": {}, \"diagnostic_files_total\": {}, \"diagnostic_bytes_total\": {}, \"diagnostic_files\": [\n      {}\n    ]}}",
-        json_str(&report.mode),
-        declarations,
-        report.pruned_subtrees,
-        report.diagnostic_files_total,
-        report.diagnostic_bytes_total,
-        files
-    )
+    crate::json::report_json(&report.view())
 }

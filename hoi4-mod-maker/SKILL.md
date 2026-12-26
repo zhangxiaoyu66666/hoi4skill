@@ -23,6 +23,7 @@ Use bundled `bin/windows-x64/hoi4skill.exe` (or `cargo build --release` in `hoi4
 
 ### A. Typed JSON Authoring IR (Recommended)
 1. Schema: `hoi4skill schema` -> `hoi4skill.authoring_ir.v1` spec & example.
+   The [IR field reference](references/authoring-ir.md) covers dynamic modifiers with initializers, additive on-action hooks, scripted localisation, and opinion modifiers. Inspect the patch with `--dry-run` before writing.
 2. Lookup: `hoi4skill query --game-root "<HOI4>" [--mod-path "<dep>"] --system focus --query "<meaning>"`
 3. Compile & validate: `hoi4skill apply-ir --input ir.json --mod-root "<mod>" --game-root "<HOI4>" [--mod-path "<dep>"] --strict-code-index --output ir_report.json`
 

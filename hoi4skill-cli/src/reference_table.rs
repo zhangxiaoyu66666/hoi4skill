@@ -1,7 +1,10 @@
 use crate::*;
 
 pub(crate) fn cmd_clausewitz_reference(args: &[String]) -> Result<(), String> {
-    let map = parse_args(args);
+    cmd_clausewitz_reference_options(parse_args(args))
+}
+
+pub(crate) fn cmd_clausewitz_reference_options(map: crate::args::ArgMap) -> Result<(), String> {
     let dependency_roots = dependency_mod_roots(&map)?;
     let game_root = value(&map, "game-root").map(normalize_path).transpose()?;
     let index = game_root

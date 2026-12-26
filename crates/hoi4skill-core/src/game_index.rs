@@ -45,6 +45,10 @@ pub struct GameIndex {
     pub observed_modifiers: BTreeSet<String>,
     pub ideas: BTreeSet<String>,
     pub idea_names: BTreeMap<String, BTreeSet<String>>,
+    #[serde(default)]
+    pub event_ids: BTreeSet<String>,
+    #[serde(default)]
+    pub opinion_modifiers: BTreeSet<String>,
     pub dynamic_modifiers: BTreeSet<String>,
     pub dynamic_modifier_variables: BTreeSet<String>,
     pub dynamic_modifier_names: BTreeMap<String, BTreeSet<String>>,
@@ -569,6 +573,12 @@ pub(crate) fn collect_index_content(
         let text = read()?;
         collect_idea_ids(&text, &mut index.ideas);
         collect_observed_modifier_ids(&text, &mut index.observed_modifiers);
+    } else if ext == "txt" && norm.starts_with("/events/") {
+        crate::event_cards::visit_event_ids(&read()?, cancel, |id, _| {
+            index.event_ids.insert(id);
+        })?;
+    } else if ext == "txt" && norm.starts_with("/common/opinion_modifiers/") {
+        collect_opinion_ids(&read()?, &mut index.opinion_modifiers);
     } else if ext == "txt" && norm.contains("/common/dynamic_modifiers/") {
         let text = read()?;
         collect_dynamic_modifier_definition_ids(&text, &mut index.dynamic_modifiers);
@@ -671,6 +681,8 @@ pub(crate) fn index_directories(profile: GameIndexProfile) -> &'static [&'static
         "common/scripted_effects",
         "common/scripted_triggers",
         "common/ideas",
+        "events",
+        "common/opinion_modifiers",
         "common/dynamic_modifiers",
         "common/modifier_definitions",
         "common/modifiers",
@@ -700,6 +712,8 @@ pub(crate) fn index_directories(profile: GameIndexProfile) -> &'static [&'static
         "common/scripted_effects",
         "common/scripted_triggers",
         "common/ideas",
+        "events",
+        "common/opinion_modifiers",
         "common/dynamic_modifiers",
         "common/modifier_definitions",
         "common/modifiers",
@@ -1528,6 +1542,14 @@ pub fn collect_identifier_tokens_in_wrappers(
                     .filter(|token| is_reference_identifier(token))
                     .map(str::to_string),
             );
+        }
+    }
+}
+
+pub(crate) fn collect_opinion_ids(text: &str, ids: &mut BTreeSet<String>) {
+    for (wrapper, block) in direct_child_blocks(&strip_comments(text)) {
+        if wrapper == "opinion_modifiers" {
+            collect_direct_child_entries(&block, ids);
         }
     }
 }

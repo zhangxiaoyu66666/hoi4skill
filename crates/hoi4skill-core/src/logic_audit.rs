@@ -30,7 +30,7 @@ pub struct LogicAuditReport {
     pub event_cycles: Vec<Vec<String>>,
 }
 
-#[derive(Clone)]
+#[derive(Clone, serde::Serialize)]
 pub struct LogicIssue {
     pub kind: String,
     pub id: String,
@@ -58,8 +58,9 @@ pub struct EventLogicNode {
     pub empty_option_indexes: Vec<usize>,
 }
 
-#[derive(Clone)]
+#[derive(Clone, serde::Serialize)]
 pub struct EventLogicRef {
+    #[serde(rename = "target_event_id")]
     pub id: String,
     pub file: String,
     pub event_type: String,
@@ -1019,129 +1020,8 @@ fn reachable_focus_ids(
     reachable
 }
 
-pub fn logic_audit_json(
-    resolved: &ModRootResolution,
-    report: &LogicAuditReport,
-    changed_files: &[String],
-    max_items: usize,
-) -> String {
-    let issue_count = report.broken_focus_refs.len()
-        + report.cross_tree_focus_refs.len()
-        + report.asymmetric_mutual_exclusions.len()
-        + report.unreachable_focuses.len()
-        + report.empty_focus_trees.len()
-        + report.broken_event_refs.len()
-        + report.event_type_mismatches.len()
-        + report.potential_orphan_events.len()
-        + report.empty_event_options.len()
-        + report.event_cycle_issues.len()
-        + report.event_flag_sets_without_readers.len()
-        + report.event_flag_reads_without_local_sets.len();
-    format!(
-        "{{\n  \"schema\": \"hoi4skill.logic_audit.v1\",\n  \"mod_root\": {},\n  \"input\": {},\n  \"input_kind\": {},\n  \"ok\": {},\n  \"source_files_scanned\": {},\n  \"source_bytes_read\": {},\n  \"focus_total\": {},\n  \"focus_trees_total\": {},\n  \"focus_roots_total\": {},\n  \"event_total\": {},\n  \"event_refs_total\": {},\n  \"event_chain_edge_count\": {},\n  \"event_chain_entry_count\": {},\n  \"event_chain_terminal_count\": {},\n  \"event_chain_isolated_count\": {},\n  \"event_chain_cycle_count\": {},\n  \"issue_count\": {},\n  \"changed_files\": {},\n  \"broken_focus_refs_count\": {},\n  \"cross_tree_focus_refs_count\": {},\n  \"asymmetric_mutual_exclusions_count\": {},\n  \"unreachable_focuses_count\": {},\n  \"empty_focus_trees_count\": {},\n  \"broken_event_refs_count\": {},\n  \"event_type_mismatches_count\": {},\n  \"potential_orphan_events_count\": {},\n  \"empty_event_options_count\": {},\n  \"event_cycle_issues_count\": {},\n  \"event_flag_sets_without_readers_count\": {},\n  \"event_flag_reads_without_local_sets_count\": {},\n  \"broken_focus_refs\": {},\n  \"cross_tree_focus_refs\": {},\n  \"asymmetric_mutual_exclusions\": {},\n  \"unreachable_focuses\": {},\n  \"empty_focus_trees\": {},\n  \"broken_event_refs\": {},\n  \"event_type_mismatches\": {},\n  \"potential_orphan_events\": {},\n  \"empty_event_options\": {},\n  \"event_cycle_issues\": {},\n  \"event_flag_sets_without_readers\": {},\n  \"event_flag_reads_without_local_sets\": {},\n  \"event_chain_edges\": {},\n  \"event_chain_entry_events\": {},\n  \"event_chain_terminal_events\": {},\n  \"event_chain_isolated_events\": {},\n  \"event_chain_cycles\": {},\n  \"suggested_commands\": {}\n}}\n",
-        json_str(&resolved.root.display().to_string()),
-        json_str(&resolved.input.display().to_string()),
-        json_str(&resolved.input_kind),
-        json_bool(issue_count == 0),
-        report.source_files_scanned,
-        report.source_bytes_read,
-        report.focus_total,
-        report.focus_trees_total,
-        report.focus_roots_total,
-        report.event_total,
-        report.event_refs_total,
-        report.event_chain_edges.len(),
-        report.event_entry_events.len(),
-        report.event_terminal_events.len(),
-        report.event_isolated_events.len(),
-        report.event_cycles.len(),
-        issue_count,
-        json_array(changed_files),
-        report.broken_focus_refs.len(),
-        report.cross_tree_focus_refs.len(),
-        report.asymmetric_mutual_exclusions.len(),
-        report.unreachable_focuses.len(),
-        report.empty_focus_trees.len(),
-        report.broken_event_refs.len(),
-        report.event_type_mismatches.len(),
-        report.potential_orphan_events.len(),
-        report.empty_event_options.len(),
-        report.event_cycle_issues.len(),
-        report.event_flag_sets_without_readers.len(),
-        report.event_flag_reads_without_local_sets.len(),
-        logic_issues_json(&report.broken_focus_refs, max_items),
-        logic_issues_json(&report.cross_tree_focus_refs, max_items),
-        logic_issues_json(&report.asymmetric_mutual_exclusions, max_items),
-        logic_issues_json(&report.unreachable_focuses, max_items),
-        logic_issues_json(&report.empty_focus_trees, max_items),
-        logic_issues_json(&report.broken_event_refs, max_items),
-        logic_issues_json(&report.event_type_mismatches, max_items),
-        logic_issues_json(&report.potential_orphan_events, max_items),
-        logic_issues_json(&report.empty_event_options, max_items),
-        logic_issues_json(&report.event_cycle_issues, max_items),
-        logic_issues_json(&report.event_flag_sets_without_readers, max_items),
-        logic_issues_json(&report.event_flag_reads_without_local_sets, max_items),
-        event_logic_refs_json(&report.event_chain_edges, max_items),
-        json_array(&report.event_entry_events),
-        json_array(&report.event_terminal_events),
-        json_array(&report.event_isolated_events),
-        event_cycles_json(&report.event_cycles, max_items),
-        json_array(&logic_audit_suggested_commands(changed_files))
-    )
-}
-
-fn logic_issues_json(issues: &[LogicIssue], max_items: usize) -> String {
-    format!(
-        "[{}]",
-        issues
-            .iter()
-            .take(max_items)
-            .map(|issue| {
-                format!(
-                    "{{\"kind\": {}, \"id\": {}, \"target\": {}, \"files\": {}, \"detail\": {}}}",
-                    json_str(&issue.kind),
-                    json_str(&issue.id),
-                    json_optional_str(issue.target.as_deref()),
-                    json_array(&issue.files),
-                    json_str(&issue.detail)
-                )
-            })
-            .collect::<Vec<_>>()
-            .join(", ")
-    )
-}
-
-fn event_logic_refs_json(refs: &[EventLogicRef], max_items: usize) -> String {
-    format!(
-        "[{}]",
-        refs.iter()
-            .take(max_items)
-            .map(|event_ref| {
-                format!(
-                    "{{\"source_event_id\": {}, \"target_event_id\": {}, \"event_type\": {}, \"context\": {}, \"file\": {}}}",
-                    json_optional_str(event_ref.source_event_id.as_deref()),
-                    json_str(&event_ref.id),
-                    json_str(&event_ref.event_type),
-                    json_str(&event_ref.context),
-                    json_str(&event_ref.file)
-                )
-            })
-            .collect::<Vec<_>>()
-            .join(", ")
-    )
-}
-
-fn event_cycles_json(cycles: &[Vec<String>], max_items: usize) -> String {
-    format!(
-        "[{}]",
-        cycles
-            .iter()
-            .take(max_items)
-            .map(|cycle| json_array(cycle))
-            .collect::<Vec<_>>()
-            .join(", ")
-    )
-}
+mod report;
+pub use report::logic_audit_json;
 
 fn logic_audit_suggested_commands(changed_files: &[String]) -> Vec<String> {
     let mut commands = vec![

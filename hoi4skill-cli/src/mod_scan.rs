@@ -19,7 +19,10 @@ pub(crate) fn cmd_scan_mod_style(args: &[String]) -> Result<(), String> {
 }
 
 pub(crate) fn cmd_mod_knowledge(args: &[String]) -> Result<(), String> {
-    let map = parse_args(args);
+    cmd_mod_knowledge_options(parse_args(args))
+}
+
+pub(crate) fn cmd_mod_knowledge_options(map: crate::args::ArgMap) -> Result<(), String> {
     let input = map
         .positionals
         .first()
