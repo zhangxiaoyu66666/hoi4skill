@@ -100,6 +100,10 @@ fn overlay_perf() -> EngineResult<()> {
     );
     source.insert_text(SourceLayer::ProjectMod, EDIT, focus("project_0", 33))?;
     let edited = time("updated", || snap.updated(&source, &targets, cancel))?;
+    // Cold target: no prior export or full validation in this generation.
+    time("targets", || {
+        validate_overlay_targets(&source, &edited, &targets, options, purpose, cancel)
+    })?;
     let index = time("index", || Ok(edited.index()))?;
     assert!(index.focus_ids.contains("f_project_0_32"));
     assert!(index.localisation_entries.len() >= 50000 && index.sprites.len() >= 4096);
@@ -115,9 +119,6 @@ fn overlay_perf() -> EngineResult<()> {
         report.errors.len(),
         report.warnings.len()
     );
-    time("targets", || {
-        validate_overlay_targets(&source, &edited, &targets, options, purpose, cancel)
-    })?;
     time("mod_index", || build_mod_index_overlay(&source, cancel))?;
     time("loc", || loc_audit_overlay(&source, false, &[], cancel))?;
     time("gfx", || gfx_audit_overlay(&source, false, &[], cancel))?;

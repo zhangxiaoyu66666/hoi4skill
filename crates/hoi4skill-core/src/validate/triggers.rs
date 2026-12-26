@@ -1,9 +1,9 @@
 use super::*;
 
-pub fn check_trigger_contexts(
+pub(super) fn check_trigger_contexts_in(
     path: &Path,
     text: &str,
-    game_index: Option<&GameIndex>,
+    game_index: Option<&ValidationIndex<'_>>,
     options: ValidationOptions,
     reporter: &mut Reporter,
 ) {
@@ -30,7 +30,7 @@ pub fn check_trigger_contexts(
                     .collect::<BTreeSet<_>>();
                 for key in direct_assignment_keys(&block) {
                     if !callback_names.contains(&key) {
-                        report_unknown_trigger_key(
+                        report_unknown_trigger_key_in(
                             path,
                             "scripted_gui triggers",
                             &key,
@@ -40,7 +40,7 @@ pub fn check_trigger_contexts(
                     }
                 }
                 for (callback, callback_block) in direct_child_blocks(&block) {
-                    check_unknown_trigger_keys_in_block(
+                    check_unknown_trigger_keys_in_block_in(
                         path,
                         &format!("scripted_gui trigger `{callback}`"),
                         &callback_block,
@@ -67,30 +67,30 @@ pub fn check_trigger_contexts(
                     ));
                 }
             }
-            check_unknown_trigger_keys(path, name, &block, game_index, options, reporter);
+            check_unknown_trigger_keys_in(path, name, &block, game_index, options, reporter);
         }
     }
 }
 
-pub fn check_unknown_trigger_keys(
+pub(super) fn check_unknown_trigger_keys_in(
     path: &Path,
     context: &str,
     block: &str,
-    game_index: Option<&GameIndex>,
+    game_index: Option<&ValidationIndex<'_>>,
     options: ValidationOptions,
     reporter: &mut Reporter,
 ) {
     let Some(index) = game_index else {
         return;
     };
-    check_unknown_trigger_keys_in_block(path, context, block, index, options, reporter);
+    check_unknown_trigger_keys_in_block_in(path, context, block, index, options, reporter);
 }
 
-pub fn check_unknown_trigger_keys_in_block(
+pub(super) fn check_unknown_trigger_keys_in_block_in(
     path: &Path,
     context: &str,
     block: &str,
-    index: &GameIndex,
+    index: &ValidationIndex<'_>,
     options: ValidationOptions,
     reporter: &mut Reporter,
 ) {
@@ -100,12 +100,12 @@ pub fn check_unknown_trigger_keys_in_block(
                 report_unverifiable_trigger_key(path, context, &key, reporter);
             }
         } else {
-            report_unknown_trigger_key(path, context, &key, index, reporter);
+            report_unknown_trigger_key_in(path, context, &key, index, reporter);
         }
     }
     for (scope, scoped_block) in direct_child_blocks(block) {
-        if is_trigger_child_context(&scope, index) || is_trigger_control_block(&scope) {
-            check_unknown_trigger_keys_in_block(
+        if is_trigger_child_context_in(&scope, index) || is_trigger_control_block(&scope) {
+            check_unknown_trigger_keys_in_block_in(
                 path,
                 context,
                 &scoped_block,
@@ -160,11 +160,11 @@ pub(super) fn report_unverifiable_trigger_key_at(
     }
 }
 
-pub fn report_unknown_trigger_key(
+pub(super) fn report_unknown_trigger_key_in(
     path: &Path,
     context: &str,
     key: &str,
-    index: &GameIndex,
+    index: &ValidationIndex<'_>,
     reporter: &mut Reporter,
 ) {
     report_unknown_trigger_key_at(path, context, key, index, reporter, None);
@@ -174,20 +174,20 @@ pub(super) fn report_unknown_trigger_key_at(
     path: &Path,
     context: &str,
     key: &str,
-    index: &GameIndex,
+    index: &ValidationIndex<'_>,
     reporter: &mut Reporter,
     field: Option<crate::clausewitz_ast::Field<'_>>,
 ) {
     if !is_trigger_key_candidate(key) {
         return;
     }
-    if is_trigger_child_context(key, index) || is_trigger_control_block(key) {
+    if is_trigger_child_context_in(key, index) || is_trigger_control_block(key) {
         return;
     }
     if index.triggers.contains(key) || index.triggers.contains(&key.to_ascii_lowercase()) {
         return;
     }
-    let related = related_code_symbols_text(index, key, Some("trigger"));
+    let related = index.related(key, Some("trigger"));
     let detail=format!(
         "trigger context `{context}` uses unknown trigger `{key}`; use a real trigger from `documentation/triggers_documentation.md` or a verified scripted trigger{}",
         related
@@ -213,11 +213,11 @@ pub(super) fn report_unknown_trigger_key_at(
     }
 }
 
-pub fn is_trigger_child_context(key: &str, index: &GameIndex) -> bool {
+pub(super) fn is_trigger_child_context_in(key: &str, index: &ValidationIndex<'_>) -> bool {
     matches_ascii_case_insensitive(key, &["NOT", "OR", "AND", "NOR"])
         || is_builtin_scope_key(key)
         || is_variable_scope_key(key)
-        || contains_ascii_case_insensitive(&index.characters, key)
+        || index.characters.contains_ascii(key)
         || index.documented_dynamic_variables.contains(key)
         || index.country_tags.contains(key)
         || looks_like_tag(key)
@@ -293,12 +293,6 @@ fn matches_ascii_case_insensitive(key: &str, candidates: &[&str]) -> bool {
     candidates
         .iter()
         .any(|candidate| key.eq_ignore_ascii_case(candidate))
-}
-
-pub(super) fn contains_ascii_case_insensitive(values: &BTreeSet<String>, key: &str) -> bool {
-    values
-        .iter()
-        .any(|candidate| candidate.eq_ignore_ascii_case(key))
 }
 
 pub(super) fn is_builtin_scope_key(key: &str) -> bool {
@@ -448,4 +442,80 @@ pub fn assignment_value<'a>(line: &'a str, key: &str) -> Option<&'a str> {
             .trim_matches('"'),
     )
     .filter(|s| !s.is_empty())
+}
+
+#[cfg(feature = "cli-workflows")]
+pub fn check_trigger_contexts(
+    path: &Path,
+    text: &str,
+    game_index: Option<&GameIndex>,
+    options: ValidationOptions,
+    reporter: &mut Reporter,
+) {
+    check_trigger_contexts_in(
+        path,
+        text,
+        game_index.map(ValidationIndex::single).as_ref(),
+        options,
+        reporter,
+    )
+}
+
+pub fn check_unknown_trigger_keys(
+    path: &Path,
+    context: &str,
+    block: &str,
+    game_index: Option<&GameIndex>,
+    options: ValidationOptions,
+    reporter: &mut Reporter,
+) {
+    check_unknown_trigger_keys_in(
+        path,
+        context,
+        block,
+        game_index.map(ValidationIndex::single).as_ref(),
+        options,
+        reporter,
+    )
+}
+
+#[cfg(feature = "cli-workflows")]
+pub fn check_unknown_trigger_keys_in_block(
+    path: &Path,
+    context: &str,
+    block: &str,
+    index: &GameIndex,
+    options: ValidationOptions,
+    reporter: &mut Reporter,
+) {
+    check_unknown_trigger_keys_in_block_in(
+        path,
+        context,
+        block,
+        &ValidationIndex::single(index),
+        options,
+        reporter,
+    )
+}
+
+#[cfg(feature = "cli-workflows")]
+pub fn report_unknown_trigger_key(
+    path: &Path,
+    context: &str,
+    key: &str,
+    index: &GameIndex,
+    reporter: &mut Reporter,
+) {
+    report_unknown_trigger_key_in(
+        path,
+        context,
+        key,
+        &ValidationIndex::single(index),
+        reporter,
+    )
+}
+
+#[cfg(feature = "cli-workflows")]
+pub fn is_trigger_child_context(key: &str, index: &GameIndex) -> bool {
+    is_trigger_child_context_in(key, &ValidationIndex::single(index))
 }

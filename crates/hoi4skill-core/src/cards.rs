@@ -3239,6 +3239,10 @@ pub fn related_code_symbols_text(
     requested_kind: Option<&str>,
 ) -> String {
     let matches = related_code_symbol_matches(index, query, requested_kind, 5);
+    render_related(&matches)
+}
+
+pub(crate) fn render_related(matches: &[CodeSymbolMatch]) -> String {
     if matches.is_empty() {
         return String::new();
     }

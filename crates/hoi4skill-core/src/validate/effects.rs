@@ -11,7 +11,7 @@ pub fn check_effect_contexts(
     check_effect_contexts_for_purpose(
         path,
         text,
-        game_index,
+        game_index.map(ValidationIndex::single).as_ref(),
         options,
         ValidationPurpose::Authoring,
         reporter,
@@ -21,7 +21,7 @@ pub fn check_effect_contexts(
 pub(super) fn check_effect_contexts_for_purpose(
     path: &Path,
     text: &str,
-    game_index: Option<&GameIndex>,
+    game_index: Option<&ValidationIndex<'_>>,
     options: ValidationOptions,
     purpose: ValidationPurpose,
     reporter: &mut Reporter,
@@ -52,7 +52,7 @@ pub(super) fn check_effect_contexts_for_purpose(
                 if let Some(index) = game_index {
                     for key in direct_assignment_keys(&block) {
                         if !callback_names.contains(&key) {
-                            report_unknown_effect_key(
+                            report_unknown_effect_key_in(
                                 path,
                                 "scripted_gui effects",
                                 &key,
@@ -63,7 +63,7 @@ pub(super) fn check_effect_contexts_for_purpose(
                     }
                 }
                 for (callback, callback_block) in direct_child_blocks(&block) {
-                    check_unknown_effect_keys(
+                    check_unknown_effect_keys_in(
                         path,
                         &format!("scripted_gui effect `{callback}`"),
                         &callback_block,
@@ -111,20 +111,20 @@ pub(super) fn check_effect_contexts_for_purpose(
                     ));
                 }
             }
-            check_unknown_effect_keys(path, name, &block, game_index, options, reporter);
+            check_unknown_effect_keys_in(path, name, &block, game_index, options, reporter);
         }
     }
 }
 
-pub fn check_unknown_effect_keys(
+pub(super) fn check_unknown_effect_keys_in(
     path: &Path,
     context: &str,
     block: &str,
-    game_index: Option<&GameIndex>,
+    game_index: Option<&ValidationIndex<'_>>,
     options: ValidationOptions,
     reporter: &mut Reporter,
 ) {
-    check_effects_with_locals(
+    check_effects_with_locals_in(
         path,
         context,
         block,
@@ -135,11 +135,11 @@ pub fn check_unknown_effect_keys(
     );
 }
 
-pub(crate) fn check_effects_with_locals(
+pub(super) fn check_effects_with_locals_in(
     path: &Path,
     context: &str,
     block: &str,
-    game_index: Option<&GameIndex>,
+    game_index: Option<&ValidationIndex<'_>>,
     options: ValidationOptions,
     reporter: &mut Reporter,
     locals: &BTreeSet<String>,
@@ -156,7 +156,7 @@ pub(crate) fn check_effects_with_locals(
                 report_unverifiable_effect_key(path, context, &key, reporter);
             }
             for (scope, scoped_block) in direct_child_blocks(block) {
-                if is_effect_scope_key_without_effect_docs(&scope, index) {
+                if is_effect_scope_key_without_effect_docs_in(&scope, index) {
                     for key in direct_assignment_keys(&scoped_block)
                         .into_iter()
                         .filter(|k| !locals.contains(k))
@@ -172,11 +172,11 @@ pub(crate) fn check_effects_with_locals(
         .into_iter()
         .filter(|k| !locals.contains(k))
     {
-        report_unknown_effect_key(path, context, &key, index, reporter);
+        report_unknown_effect_key_in(path, context, &key, index, reporter);
     }
     for (scope, scoped_block) in direct_child_blocks(block) {
-        if is_effect_scope_key(&scope, index) || is_effect_control_block(&scope) {
-            check_effects_with_locals(
+        if is_effect_scope_key_in(&scope, index) || is_effect_control_block(&scope) {
+            check_effects_with_locals_in(
                 path,
                 context,
                 &scoped_block,
@@ -232,20 +232,23 @@ pub(super) fn report_unverifiable_effect_key_at(
     }
 }
 
-pub fn is_effect_scope_key_without_effect_docs(key: &str, index: &GameIndex) -> bool {
+pub(super) fn is_effect_scope_key_without_effect_docs_in(
+    key: &str,
+    index: &ValidationIndex<'_>,
+) -> bool {
     is_builtin_scope_key(key)
         || is_variable_scope_key(key)
-        || contains_ascii_case_insensitive(&index.characters, key)
+        || index.characters.contains_ascii(key)
         || index.documented_dynamic_variables.contains(key)
         || index.country_tags.contains(key)
         || looks_like_tag(key)
 }
 
-pub fn report_unknown_effect_key(
+pub(super) fn report_unknown_effect_key_in(
     path: &Path,
     context: &str,
     key: &str,
-    index: &GameIndex,
+    index: &ValidationIndex<'_>,
     reporter: &mut Reporter,
 ) {
     report_unknown_effect_key_at(path, context, key, index, reporter, None);
@@ -255,14 +258,14 @@ pub(super) fn report_unknown_effect_key_at(
     path: &Path,
     context: &str,
     key: &str,
-    index: &GameIndex,
+    index: &ValidationIndex<'_>,
     reporter: &mut Reporter,
     field: Option<crate::clausewitz_ast::Field<'_>>,
 ) {
     if !is_effect_key_candidate(key) {
         return;
     }
-    if is_effect_scope_key(key, index) {
+    if is_effect_scope_key_in(key, index) {
         return;
     }
     if index.effects.contains(key) || index.effects.contains(&key.to_ascii_lowercase()) {
@@ -275,7 +278,7 @@ pub(super) fn report_unknown_effect_key_at(
     {
         return;
     }
-    let related = related_code_symbols_text(index, key, Some("effect"));
+    let related = index.related(key, Some("effect"));
     let detail=format!(
         "effect context `{context}` uses unknown effect `{key}`; use a real effect from `documentation/effects_documentation.md` or a verified scripted effect{}",
         related
@@ -301,10 +304,10 @@ pub(super) fn report_unknown_effect_key_at(
     }
 }
 
-pub fn is_effect_scope_key(key: &str, index: &GameIndex) -> bool {
+pub(super) fn is_effect_scope_key_in(key: &str, index: &ValidationIndex<'_>) -> bool {
     is_builtin_scope_key(key)
         || is_variable_scope_key(key)
-        || contains_ascii_case_insensitive(&index.characters, key)
+        || index.characters.contains_ascii(key)
         || index.documented_dynamic_variables.contains(key)
         || index.country_tags.contains(key)
         || looks_like_tag(key)
@@ -372,4 +375,70 @@ pub fn is_effect_key_candidate(key: &str) -> bool {
             | "chance"
             | "visible_when_empty"
     )
+}
+
+#[cfg(feature = "cli-workflows")]
+pub fn check_unknown_effect_keys(
+    path: &Path,
+    context: &str,
+    block: &str,
+    game_index: Option<&GameIndex>,
+    options: ValidationOptions,
+    reporter: &mut Reporter,
+) {
+    check_unknown_effect_keys_in(
+        path,
+        context,
+        block,
+        game_index.map(ValidationIndex::single).as_ref(),
+        options,
+        reporter,
+    )
+}
+
+pub(crate) fn check_effects_with_locals(
+    path: &Path,
+    context: &str,
+    block: &str,
+    game_index: Option<&GameIndex>,
+    options: ValidationOptions,
+    reporter: &mut Reporter,
+    locals: &BTreeSet<String>,
+) {
+    check_effects_with_locals_in(
+        path,
+        context,
+        block,
+        game_index.map(ValidationIndex::single).as_ref(),
+        options,
+        reporter,
+        locals,
+    )
+}
+
+#[cfg(feature = "cli-workflows")]
+pub fn is_effect_scope_key_without_effect_docs(key: &str, index: &GameIndex) -> bool {
+    is_effect_scope_key_without_effect_docs_in(key, &ValidationIndex::single(index))
+}
+
+#[cfg(feature = "cli-workflows")]
+pub fn report_unknown_effect_key(
+    path: &Path,
+    context: &str,
+    key: &str,
+    index: &GameIndex,
+    reporter: &mut Reporter,
+) {
+    report_unknown_effect_key_in(
+        path,
+        context,
+        key,
+        &ValidationIndex::single(index),
+        reporter,
+    )
+}
+
+#[cfg(feature = "cli-workflows")]
+pub fn is_effect_scope_key(key: &str, index: &GameIndex) -> bool {
+    is_effect_scope_key_in(key, &ValidationIndex::single(index))
 }

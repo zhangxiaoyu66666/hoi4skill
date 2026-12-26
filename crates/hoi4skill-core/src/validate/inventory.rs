@@ -43,20 +43,33 @@ impl ValidationScan {
     pub(super) fn merge(&mut self, other: Self, cancel: &dyn CancelProbe) -> EngineResult<()> {
         self.files.extend(other.files);
         for (path, uses) in other.textures {
+            cancel.check()?;
             self.textures.entry(path).or_default().extend(uses);
         }
-        self.sites.extend(other.sites);
+        for (path, sites) in other.sites {
+            cancel.check()?;
+            self.sites.insert(path, sites);
+        }
         merge_validation_ref_map(&mut self.ids, other.ids, cancel)?;
         merge_validation_ref_map(&mut self.namespaces, other.namespaces, cancel)?;
-        self.localisation_keys.extend(other.localisation_keys);
+        for value in other.localisation_keys {
+            cancel.check()?;
+            self.localisation_keys.insert(value);
+        }
         merge_validation_ref_map(&mut self.localisation_refs, other.localisation_refs, cancel)?;
         merge_validation_ref_map(
             &mut self.optional_localisation_refs,
             other.optional_localisation_refs,
             cancel,
         )?;
-        self.sprite_names.extend(other.sprite_names);
-        self.raw_gfx_names.extend(other.raw_gfx_names);
+        for value in other.sprite_names {
+            cancel.check()?;
+            self.sprite_names.insert(value);
+        }
+        for value in other.raw_gfx_names {
+            cancel.check()?;
+            self.raw_gfx_names.insert(value);
+        }
         merge_validation_ref_map(&mut self.gfx_refs, other.gfx_refs, cancel)?;
         merge_validation_ref_map(&mut self.idea_picture_refs, other.idea_picture_refs, cancel)?;
         merge_validation_ref_map(
@@ -66,7 +79,10 @@ impl ValidationScan {
         )?;
         merge_validation_ref_map(&mut self.tag_refs, other.tag_refs, cancel)?;
         merge_validation_ref_map(&mut self.focus_refs, other.focus_refs, cancel)?;
-        self.local_focus_ids.extend(other.local_focus_ids);
+        for value in other.local_focus_ids {
+            cancel.check()?;
+            self.local_focus_ids.insert(value);
+        }
         self.game_data_refs.merge(other.game_data_refs, cancel)?;
         self.indexed_history_files
             .extend(other.indexed_history_files);
@@ -90,12 +106,13 @@ pub(super) fn merge_validation_ref_map<P: Ord>(
 pub(super) fn scan_validation_files(
     profile: fn(&str, std::time::Duration),
     root: &Path,
-    game_index: Option<&GameIndex>,
+    game_index: Option<&ValidationIndex<'_>>,
     options: ValidationOptions,
     purpose: ValidationPurpose,
 ) -> EngineResult<ValidationScan> {
     let texture_started = std::time::Instant::now();
-    let texture_resolver = ValidationTextureResolver::new(root, game_index)?;
+    let texture_resolver =
+        ValidationTextureResolver::new(root, game_index.map(ValidationIndex::roots))?;
     profile("texture_resolver", texture_started.elapsed());
     let inventory_started = std::time::Instant::now();
     let mut files = collect_file_work_parallel(
@@ -128,7 +145,7 @@ pub(super) fn scan_validation_files(
 pub(super) fn scan_inventory(
     view: &SourceView<'_>,
     files: &[FileWork],
-    game_index: Option<&GameIndex>,
+    game_index: Option<&ValidationIndex<'_>>,
     options: ValidationOptions,
     purpose: ValidationPurpose,
     texture_resolver: &ValidationTextureResolver,
@@ -196,7 +213,7 @@ fn scan_validation_file(
     file: &Path,
     id: FileId,
     file_bytes: u64,
-    game_index: Option<&GameIndex>,
+    game_index: Option<&ValidationIndex<'_>>,
     texture_resolver: &ValidationTextureResolver,
     options: ValidationOptions,
     purpose: ValidationPurpose,
@@ -286,7 +303,7 @@ fn scan_large_script_file(
     raw_text: &str,
     text: &str,
     cleaned: &str,
-    game_index: Option<&GameIndex>,
+    game_index: Option<&ValidationIndex<'_>>,
     texture_resolver: &ValidationTextureResolver,
     options: ValidationOptions,
     purpose: ValidationPurpose,
@@ -487,7 +504,7 @@ fn legacy_script(
     id: FileId,
     ext: &str,
     file_bytes: u64,
-    game_index: Option<&GameIndex>,
+    game_index: Option<&ValidationIndex<'_>>,
     texture_resolver: &ValidationTextureResolver,
     options: ValidationOptions,
     purpose: ValidationPurpose,
@@ -694,6 +711,7 @@ mod parity {
             suppress_related_symbol_search: true,
             ..Default::default()
         };
+        let index = ValidationIndex::single(&index);
         ordered_chunks(
             &files,
             &NeverCancel,

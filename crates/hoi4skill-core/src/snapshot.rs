@@ -17,7 +17,79 @@ impl Heap for Stamp {
     }
 }
 
-type Manifest = BTreeMap<PathBuf, Stamp>;
+// The public index owns a String per key and value. Keep the read-only
+// snapshot's sorted locale table in a single UTF-8 allocation instead. usize
+// offsets work across 4 GiB; only index() reconstructs the public BTreeMap.
+#[derive(Default)]
+pub(crate) struct FrozenLocalisation {
+    text: String,
+    offsets: Vec<(usize, usize)>,
+}
+impl Heap for FrozenLocalisation {
+    fn heap(&self) -> usize {
+        self.text.heap() + self.offsets.capacity() * size_of::<(usize, usize)>()
+    }
+}
+impl FrozenLocalisation {
+    fn freeze(
+        mut entries: Vec<(String, String)>,
+        aliases: &mut Aliases,
+        cancel: &dyn CancelProbe,
+    ) -> EngineResult<Self> {
+        use rayon::prelude::*;
+        // Each file is already sorted. A stable merge keeps later winners
+        // last without inserting every entry into a second temporary tree.
+        cancel.check()?;
+        entries.par_sort_by(|a, b| a.0.cmp(&b.0));
+        let mut bytes = 0;
+        for (key, value) in &entries {
+            cancel.check()?;
+            bytes += key.len() + value.len();
+        }
+        let mut text = String::with_capacity(bytes);
+        let mut offsets = Vec::with_capacity(entries.len());
+        let mut entries = entries.into_iter().peekable();
+        while let Some((key, value)) = entries.next() {
+            cancel.check()?;
+            if let Some((_, next)) = entries.peek().filter(|(k, _)| k == &key) {
+                if next != &value {
+                    aliases.entry(key).or_default().insert(value);
+                }
+                continue;
+            }
+            let start = text.len();
+            text.push_str(&key);
+            offsets.push((start, text.len()));
+            text.push_str(&value);
+        }
+        text.shrink_to_fit();
+        offsets.shrink_to_fit();
+        Ok(Self { text, offsets })
+    }
+    fn entry(&self, i: usize) -> (&str, &str) {
+        let (start, mid) = self.offsets[i];
+        let end = self.offsets.get(i + 1).map_or(self.text.len(), |p| p.0);
+        (&self.text[start..mid], &self.text[mid..end])
+    }
+    pub(crate) fn get(&self, key: &str) -> Option<&str> {
+        let i = self
+            .offsets
+            .binary_search_by(|&(a, b)| self.text[a..b].cmp(key))
+            .ok()?;
+        Some(self.entry(i).1)
+    }
+    fn export(&self, cancel: &dyn CancelProbe) -> EngineResult<BTreeMap<String, String>> {
+        (0..self.offsets.len())
+            .map(|i| {
+                cancel.check()?;
+                let (k, v) = self.entry(i);
+                Ok((k.to_owned(), v.to_owned()))
+            })
+            .collect()
+    }
+}
+// Maintain the same (layer, path) order as SourceView for a linear merge.
+type Manifest = Vec<(PathBuf, Stamp)>;
 type Parts = BTreeMap<PathBuf, Arc<FileSymbols>>;
 
 // Empty columns occupy no space in a retained contribution. Both the move
@@ -45,22 +117,46 @@ macro_rules! columns {
             }
         }
         impl Column {
-            fn clear(&self,index:&mut GameIndex) {
-                match self {$(Self::$field(_)=>index.$field.clear()),+}
+            // Never clone dirty trees only to discard them. All contributed
+            // columns are covered by the same schema as extraction and merge.
+            fn reuse_clean(
+                old: &GameIndex,
+                dirty:&std::collections::HashSet<std::mem::Discriminant<Column>>,
+                cancel:&dyn CancelProbe,
+            )->EngineResult<GameIndex>{
+                let mut out=GameIndex::default();
+                $(
+                    cancel.check()?;
+                    let tag=std::mem::discriminant(&Self::$field(Default::default()));
+                    if !dirty.contains(&tag) {
+                        out.$field=old.$field.clone();
+                    }
+                )+
+                Ok(out)
             }
             fn append(&self,index:&mut GameIndex,cancel:&dyn CancelProbe)->EngineResult<()>{
-                match self {$(Self::$field(v)=>merge_column(&mut index.$field,v.clone(),cancel)),+}
+                match self {$(Self::$field(v)=>index.$field.copy_from_part(v,cancel)),+}
             }
         }
     }
 }
-trait Merge {
+trait Merge: Clone {
+    fn copy_from_part(&mut self, other: &Self, cancel: &dyn CancelProbe) -> EngineResult<()> {
+        self.absorb(other.clone(), cancel)
+    }
     fn absorb(&mut self, other: Self, cancel: &dyn CancelProbe) -> EngineResult<()>;
 }
 fn merge_column<T: Merge>(to: &mut T, from: T, cancel: &dyn CancelProbe) -> EngineResult<()> {
     to.absorb(from, cancel)
 }
-impl<T: Ord> Merge for BTreeSet<T> {
+impl<T: Ord + Clone> Merge for BTreeSet<T> {
+    fn copy_from_part(&mut self, other: &Self, cancel: &dyn CancelProbe) -> EngineResult<()> {
+        for entry in other {
+            cancel.check()?;
+            self.insert(entry.clone());
+        }
+        Ok(())
+    }
     fn absorb(&mut self, other: Self, cancel: &dyn CancelProbe) -> EngineResult<()> {
         if self.is_empty() {
             *self = other;
@@ -244,7 +340,7 @@ impl GameIndex {
         let mut selected = Vec::new();
         for f in &view.files {
             cancel.check()?;
-            if relevant(f, profile) {
+            if relevant(&path_key(&f.path), profile) {
                 selected.push(f);
             }
         }
@@ -267,8 +363,9 @@ pub(crate) fn is_asset(key: &str) -> bool {
 
 #[derive(Clone)]
 pub struct IndexSnapshot {
-    base: Arc<GameIndex>,
-    project: Arc<GameIndex>,
+    pub(crate) base: Arc<GameIndex>,
+    pub(crate) localisation: Arc<FrozenLocalisation>,
+    pub(crate) project: Arc<GameIndex>,
     parts: Arc<Parts>,
     manifest: Arc<Manifest>,
     pub(crate) assets: Arc<BTreeMap<String, PathBuf>>,
@@ -308,6 +405,8 @@ impl IndexSnapshot {
             invalidated.insert(path_key(&virtual_path(path)?));
         }
         let mut manifest = Manifest::new();
+        let mut previous = old.into_iter().flat_map(|s| s.manifest.iter()).peekable();
+        let mut base_files = Vec::new();
         let mut parts = Parts::new();
         let mut files = BTreeMap::new();
         let mut assets = old.map(|s| s.assets.clone()).unwrap_or_default();
@@ -327,7 +426,7 @@ impl IndexSnapshot {
             if f.layer == SourceLayer::ProjectMod {
                 files.insert(key.clone(), f.clone());
             }
-            if !relevant(f, profile) {
+            if !relevant(&key, profile) {
                 continue;
             }
             let stamp = Stamp {
@@ -335,8 +434,14 @@ impl IndexSnapshot {
                 bytes: f.bytes,
                 revision: source.file_revision(&f.path),
             };
-            let dirty = invalidated.contains(&key)
-                || old.and_then(|s| s.manifest.get(&f.path)) != Some(&stamp);
+            let order = (f.layer, &f.path);
+            while let Some((_, removed)) = previous.next_if(|(path, old)| (old.layer, path) < order)
+            {
+                cancel.check()?;
+                base_dirty |= removed.layer != SourceLayer::ProjectMod;
+            }
+            let prior = previous.next_if(|(path, old)| (old.layer, path) == order);
+            let dirty = invalidated.contains(&key) || prior.map(|(_, stamp)| stamp) != Some(&stamp);
             if f.layer == SourceLayer::ProjectMod {
                 if dirty {
                     need.push(f);
@@ -345,8 +450,9 @@ impl IndexSnapshot {
                 }
             } else {
                 base_dirty |= dirty;
+                base_files.push(f);
             }
-            manifest.insert(f.path.clone(), stamp);
+            manifest.push((f.path.clone(), stamp));
         }
         if seen_assets != assets.len() {
             let mut keep = BTreeSet::new();
@@ -357,11 +463,9 @@ impl IndexSnapshot {
             Arc::make_mut(&mut assets).retain(|key, _| keep.contains(key));
         }
         if let Some(old) = old {
-            for (path, stamp) in old.manifest.iter() {
+            for (_, stamp) in previous {
                 cancel.check()?;
-                if stamp.layer != SourceLayer::ProjectMod && manifest.get(path) != Some(stamp) {
-                    base_dirty = true;
-                }
+                base_dirty |= stamp.layer != SourceLayer::ProjectMod;
             }
             for (path, part) in old.parts.iter() {
                 cancel.check()?;
@@ -379,45 +483,53 @@ impl IndexSnapshot {
         }
         let mut base = GameIndex::default();
         if base_dirty {
-            let mut all = Vec::new();
-            for file in &view.files {
-                cancel.check()?;
-                if file.layer != SourceLayer::ProjectMod && manifest.contains_key(&file.path) {
-                    all.push(file);
-                }
-            }
-            all.extend(need);
-            need = all;
+            base_files.extend(need);
+            need = base_files;
         }
-        visit_parts(&view, profile, &need, |file, part| {
+        let mut base_entries = Vec::new();
+        visit_parts(&view, profile, &need, |file, mut part| {
             if file.layer == SourceLayer::ProjectMod {
                 let part = Arc::new(part);
                 changed_parts.push(part.clone());
                 parts.insert(file.path.clone(), part);
             } else {
+                base_entries.append(&mut part.entries);
                 part.apply(&mut base, cancel)?;
             }
             Ok(())
         })?;
-        let base = if let Some(prev) = old.filter(|_| !base_dirty) {
-            prev.base.clone()
+
+        let (base, localisation, mut project, labels) = if let Some(prev) =
+            old.filter(|_| !base_dirty)
+        {
+            let (project, labels) = project_index(&prev.base, &parts, old, changed_parts, cancel)?;
+            (
+                prev.base.clone(),
+                prev.localisation.clone(),
+                project,
+                labels,
+            )
         } else {
             finalize_ideology_derived_modifiers(&mut base);
             finalize_building_derived_modifiers(&mut base);
             finalize_resource_derived_modifiers(&mut base);
-            Arc::new(base)
+            // Project columns don't need the locale pool until name resolution.
+            let mut aliases = std::mem::take(&mut base.localisation_entry_aliases);
+            let (frozen, columns) = rayon::join(
+                || FrozenLocalisation::freeze(base_entries, &mut aliases, cancel),
+                || project_index(&base, &parts, None, changed_parts, cancel),
+            );
+            base.localisation_entry_aliases = aliases;
+            let (project, labels) = columns?;
+            (Arc::new(base), Arc::new(frozen?), project, labels)
         };
-        let project = project_index(
-            &base,
-            &parts,
-            if base_dirty { None } else { old },
-            changed_parts,
-            profile,
-            cancel,
-        )?;
+        if labels && profile == GameIndexProfile::Full {
+            resolve_labels(&base, &localisation, &mut project, cancel)?;
+        }
         cancel.check()?;
         Ok(Self {
             base,
+            localisation,
             project: Arc::new(project),
             manifest: Arc::new(manifest),
             parts: Arc::new(parts),
@@ -430,14 +542,14 @@ impl IndexSnapshot {
 
     /// Materialize the public owned B-tree fields once per generation.
     pub fn index(&self) -> Arc<GameIndex> {
-        self.index_checked(&NeverCancel).expect("infallible probe")
+        self.flat
+            .get_or_init(|| self.export(&NeverCancel).expect("infallible probe"))
+            .clone()
     }
-    pub(crate) fn index_checked(&self, cancel: &dyn CancelProbe) -> EngineResult<Arc<GameIndex>> {
-        cancel.check()?;
-        if let Some(index) = self.flat.get() {
-            return Ok(index.clone());
-        }
+
+    fn export(&self, cancel: &dyn CancelProbe) -> EngineResult<Arc<GameIndex>> {
         let mut out = (*self.base).clone();
+        out.localisation_entries = self.localisation.export(cancel)?;
         out.related_symbol_cache = Arc::default();
         let mut project = (*self.project).clone();
         for (k, v) in std::mem::take(&mut project.localisation_entries) {
@@ -449,8 +561,17 @@ impl IndexSnapshot {
         out.dynamic_modifier_effect_tooltips =
             std::mem::take(&mut project.dynamic_modifier_effect_tooltips);
         FileSymbols::take(project, vec![]).apply(&mut out, cancel)?;
+        if self.profile == GameIndexProfile::Full {
+            for id in &out.ideas {
+                cancel.check()?;
+                out.idea_names
+                    .entry(id.clone())
+                    .or_default()
+                    .insert(id.clone());
+            }
+        }
         expand_aliases(&mut out, self.profile, cancel)?;
-        Ok(self.flat.get_or_init(|| Arc::new(out)).clone())
+        Ok(Arc::new(out))
     }
 
     pub(crate) fn extend_context(
@@ -497,6 +618,7 @@ impl IndexSnapshot {
     }
     pub fn estimated_heap_bytes(&self) -> usize {
         self.base.heap()
+            + self.localisation.heap()
             + self.project.heap()
             + self.parts.heap()
             + self.manifest.heap()
@@ -521,11 +643,9 @@ fn project_index(
     parts: &Parts,
     old: Option<&IndexSnapshot>,
     changes: Vec<Arc<FileSymbols>>,
-    profile: GameIndexProfile,
     cancel: &dyn CancelProbe,
-) -> EngineResult<GameIndex> {
+) -> EngineResult<(GameIndex, bool)> {
     use std::mem::discriminant;
-    let mut project = old.map(|s| (*s.project).clone()).unwrap_or_default();
     let mut dirty = std::collections::HashSet::new();
     let mut loc = old.is_none();
     let mut labels = loc;
@@ -536,7 +656,6 @@ fn project_index(
         loc |= !part.entries.is_empty();
         for col in &part.columns {
             dirty.insert(discriminant(col));
-            col.clear(&mut project);
             match col {
                 Column::ideas(_)
                 | Column::sprites(_)
@@ -555,8 +674,21 @@ fn project_index(
         }
     }
     labels |= loc;
+    let mut project = GameIndex::default();
+    if let Some(prev) = old {
+        let prior = &prev.project;
+        project = Column::reuse_clean(prior, &dirty, cancel)?;
+        if !loc {
+            project.localisation_entries = prior.localisation_entries.clone();
+        }
+        if !labels {
+            project.idea_names = prior.idea_names.clone();
+            project.dynamic_modifier_names = prior.dynamic_modifier_names.clone();
+            project.dynamic_modifier_effect_tooltips =
+                prior.dynamic_modifier_effect_tooltips.clone();
+        }
+    }
     if loc {
-        project.localisation_entries.clear();
         project.localisation_entry_aliases.clear();
     }
     if labels {
@@ -612,61 +744,67 @@ fn project_index(
             .cloned()
             .collect();
     }
-    if labels && profile == GameIndexProfile::Full {
-        // Only query keys consumed by derivation. The full localisation table
-        // remains in the frozen layer, including on cross-layer overrides.
-        let mut derived = GameIndex::default();
-        for (dst, a, b) in [
-            (&mut derived.sprites, &base.sprites, &project.sprites),
-            (&mut derived.ideas, &base.ideas, &project.ideas),
-            (
-                &mut derived.dynamic_modifiers,
-                &base.dynamic_modifiers,
-                &project.dynamic_modifiers,
-            ),
-            (&mut derived.effects, &base.effects, &project.effects),
-        ] {
-            for key in a.union(b) {
-                cancel.check()?;
-                dst.insert(key.clone());
-            }
-        }
-        let tooltips = derived
-            .effects
-            .iter()
-            .filter(|s| s.starts_with("change_"))
-            .map(|s| format!("{s}_tt"))
-            .collect::<Vec<_>>();
-        for key in derived
-            .sprites
-            .iter()
-            .chain(&derived.ideas)
-            .chain(&derived.dynamic_modifiers)
-            .chain(&tooltips)
-        {
-            cancel.check()?;
-            if let Some(value) = project
-                .localisation_entries
-                .get(key)
-                .or_else(|| base.localisation_entries.get(key))
-            {
-                derived
-                    .localisation_entries
-                    .insert(key.clone(), value.clone());
-            }
-        }
-        derived.localisation_icon_names = std::mem::take(&mut project.localisation_icon_names);
-        finalize_localisation_icon_names_with_cancel(&mut derived, cancel)?;
-        finalize_dynamic_modifier_localisation_with_cancel(&mut derived, cancel)?;
-        project.localisation_icon_names = derived.localisation_icon_names;
-        project.idea_names = derived.idea_names;
-        project.dynamic_modifier_names = derived.dynamic_modifier_names;
-        project.dynamic_modifier_effect_tooltips = derived.dynamic_modifier_effect_tooltips;
-    }
-    Ok(project)
+    Ok((project, labels))
 }
-fn relevant(file: &SourceFile, profile: GameIndexProfile) -> bool {
-    let name = path_key(&file.path);
+
+fn resolve_labels(
+    base: &GameIndex,
+    localisation: &FrozenLocalisation,
+    project: &mut GameIndex,
+    cancel: &dyn CancelProbe,
+) -> EngineResult<()> {
+    // The three name tables are independent. Borrow both layers, keeping
+    // only translated idea aliases until export restores ID -> {ID}.
+    let lookup = |key: &str| {
+        project
+            .localisation_entries
+            .get(key)
+            .map(String::as_str)
+            .or_else(|| localisation.get(key))
+    };
+    let (icons, ideas) = rayon::join(
+        || {
+            extend_localised_names(
+                base.sprites.union(&project.sprites),
+                lookup,
+                clean_localisation_icon_label,
+                false,
+                &mut project.localisation_icon_names,
+                cancel,
+            )
+        },
+        || {
+            extend_localised_names(
+                base.ideas.union(&project.ideas),
+                lookup,
+                clean_dynamic_modifier_label,
+                false,
+                &mut project.idea_names,
+                cancel,
+            )
+        },
+    );
+    icons?;
+    ideas?;
+    let modifiers = base.dynamic_modifiers.union(&project.dynamic_modifiers);
+    extend_localised_names(
+        modifiers.clone(),
+        lookup,
+        clean_dynamic_modifier_label,
+        true,
+        &mut project.dynamic_modifier_names,
+        cancel,
+    )?;
+    extend_modifier_tooltips(
+        base.effects.union(&project.effects),
+        modifiers,
+        lookup,
+        &mut project.dynamic_modifier_effect_tooltips,
+        cancel,
+    )?;
+    Ok(())
+}
+fn relevant(name: &str, profile: GameIndexProfile) -> bool {
     (profile != GameIndexProfile::ClausewitzReference && name == "map/definition.csv")
         || (matches!(
             name.rsplit('.').next(),
@@ -755,6 +893,50 @@ mod tests {
         }
         Ok(())
     }
+
+    #[test]
+    fn borrowed_validation_and_compatibility_export_agree() -> EngineResult<()> {
+        let mut s = MemorySourceOverlay::new();
+        s.insert_text(
+            Game,
+            "common/ideas/g.txt",
+            "ideas = { country = { idea_x = {} } }",
+        )?;
+        s.insert_text(
+            ParentMod,
+            "common/ideas/p.txt",
+            "ideas = { country = { idea_y = {} } }",
+        )?;
+        s.insert_text(
+            Dlc,
+            "localisation/l_english.yml",
+            " idea_x:0 \"Title\"\n focus_a:0 \"Focus\"\n focus_a_desc:0 \"Desc\"\n",
+        )?;
+        s.insert_text(
+            ProjectMod,
+            "common/ideas/m.txt",
+            "ideas = { country = { idea_z = {} } }",
+        )?;
+        s.insert_text(ProjectMod,"common/national_focus/a.txt",
+        "focus_tree = {\n focus = {\n id = focus_a\n completion_reward = {\n add_ideas = idea_x\n add_ideas = idea_z\n add_ideas = idea_unknown\n }\n }\n}")?;
+        for profile in [GameIndexProfile::Validation, GameIndexProfile::Full] {
+            let snapshot = IndexSnapshot::build(&s, profile, &NeverCancel)?;
+            let options = ValidationOptions {
+                strict_code_index: true,
+            };
+            let purpose = ValidationPurpose::ProjectCheck;
+            let layered = validate_snapshot(&s, &snapshot, options, purpose, &NeverCancel)?;
+            assert!(snapshot.flat.get().is_none());
+            let flat = validate_overlay(&s, &snapshot.index(), options, purpose, &NeverCancel)?;
+            assert_eq!(
+                serde_json::to_string(&layered.effective_diagnostics()).unwrap(),
+                serde_json::to_string(&flat.effective_diagnostics()).unwrap()
+            );
+            assert!(flat.errors.iter().any(|m| m.contains("idea_unknown")));
+        }
+        Ok(())
+    }
+
     struct Trip(AtomicUsize, usize);
     impl CancelProbe for Trip {
         fn is_cancelled(&self) -> bool {
@@ -823,6 +1005,7 @@ mod tests {
             ValidationPurpose::ProjectCheck,
             &NeverCancel,
         )?;
+        assert!(snapshot.flat.get().is_none());
         assert!(report
             .warnings
             .iter()

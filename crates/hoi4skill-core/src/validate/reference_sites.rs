@@ -10,7 +10,7 @@ impl ValidationScan<PathBuf> {
         path: &Path,
         raw: &str,
         cleaned: &str,
-        index: Option<&GameIndex>,
+        index: Option<&ValidationIndex<'_>>,
         cancel: &dyn CancelProbe,
     ) -> EngineResult<()> {
         let data = &self.game_data_refs;
@@ -46,7 +46,7 @@ impl ValidationScan<PathBuf> {
             targets.extend(
                 refs.keys()
                     .map(String::as_str)
-                    .filter(|key| !known.is_some_and(|set| set.contains(*key))),
+                    .filter(|key| !known.is_some_and(|set| set.contains(key))),
             );
         }
         for key in self
@@ -54,7 +54,7 @@ impl ValidationScan<PathBuf> {
             .keys()
             .chain(self.optional_localisation_refs.keys())
         {
-            if !index.is_some_and(|i| i.localisation_entries.contains_key(key)) {
+            if !index.is_some_and(|i| i.has_localisation(key)) {
                 targets.insert(key.as_str());
             }
         }
@@ -134,10 +134,15 @@ fn positions<'a>(sites: &'a [(Box<str>, SourceSpan)], key: &str) -> &'a [(Box<st
 }
 
 impl Reporter {
-    pub(super) fn locate_references(&mut self, locations: &ReferenceSites) {
+    pub(super) fn locate_references(
+        &mut self,
+        locations: &ReferenceSites,
+        cancel: &dyn CancelProbe,
+    ) -> EngineResult<()> {
         let mut additional = Vec::new();
         let mut expanded = BTreeSet::new();
         for d in &mut self.diagnostics {
+            cancel.check()?;
             if d.span.is_some() {
                 continue;
             }
@@ -170,12 +175,14 @@ impl Reporter {
                 continue;
             }
             for (_, span) in rest {
+                cancel.check()?;
                 let mut next = d.clone();
                 next.set_span(*span);
                 additional.push(next);
             }
         }
         self.diagnostics.extend(additional);
+        cancel.check()
     }
 }
 
@@ -213,7 +220,9 @@ fn repeated_messages_expand_at_most_once_per_location() {
             },
         ));
     }
-    reporter.locate_references(&BTreeMap::from([(path.to_owned(), hits)]));
+    reporter
+        .locate_references(&BTreeMap::from([(path.to_owned(), hits)]), &NeverCancel)
+        .unwrap();
     assert_eq!(reporter.diagnostics.len(), 128 + 127);
     reporter.deduplicate();
     assert_eq!(reporter.effective_diagnostics().len(), 128);

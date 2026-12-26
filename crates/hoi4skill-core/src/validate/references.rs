@@ -122,7 +122,7 @@ pub(super) fn report_localisation_refs(
         localisation_refs,
         optional_localisation_refs,
         localisation_keys,
-        game_index,
+        game_index.map(ValidationIndex::single).as_ref(),
         base_game_index,
         options,
         &NeverCancel,
@@ -135,7 +135,7 @@ pub(super) fn report_localisation_refs_checked<P: PathRef>(
     localisation_refs: &BTreeMap<String, BTreeSet<P>>,
     optional_localisation_refs: &BTreeMap<String, BTreeSet<P>>,
     localisation_keys: &BTreeSet<String>,
-    game_index: Option<&GameIndex>,
+    game_index: Option<&ValidationIndex<'_>>,
     base_game_index: Option<&GameIndex>,
     options: ValidationOptions,
     cancel: &dyn CancelProbe,
@@ -144,7 +144,7 @@ pub(super) fn report_localisation_refs_checked<P: PathRef>(
     let mut reporter = Reporter::default();
     for (key, paths) in localisation_refs {
         cancel.check()?;
-        if !is_known_localisation_key(key, localisation_keys, game_index)
+        if !game_index.is_some_and(|index| index.has_localisation(key))
             && !is_known_localisation_key(key, localisation_keys, base_game_index)
         {
             report_paths(files,
@@ -159,7 +159,7 @@ pub(super) fn report_localisation_refs_checked<P: PathRef>(
     }
     for (key, paths) in optional_localisation_refs {
         cancel.check()?;
-        if !is_known_localisation_key(key, localisation_keys, game_index)
+        if !game_index.is_some_and(|index| index.has_localisation(key))
             && !is_known_localisation_key(key, localisation_keys, base_game_index)
         {
             for path in paths {
@@ -193,7 +193,7 @@ pub fn report_picture_refs(
         event_picture_refs,
         sprite_names,
         raw_gfx_names,
-        game_index,
+        game_index.map(ValidationIndex::single).as_ref(),
         options,
         purpose,
         &NeverCancel,
@@ -208,7 +208,7 @@ pub(super) fn report_picture_refs_checked<P: PathRef>(
     event_picture_refs: &BTreeMap<String, BTreeSet<P>>,
     sprite_names: &BTreeSet<String>,
     raw_gfx_names: &BTreeSet<String>,
-    game_index: Option<&GameIndex>,
+    game_index: Option<&ValidationIndex<'_>>,
     options: ValidationOptions,
     purpose: ValidationPurpose,
     cancel: &dyn CancelProbe,
@@ -217,7 +217,7 @@ pub(super) fn report_picture_refs_checked<P: PathRef>(
     let mut reporter = Reporter::default();
     for (sprite, paths) in gfx_refs {
         cancel.check()?;
-        if !is_known_sprite_with_options(sprite, sprite_names, game_index, options) {
+        if !is_known_sprite_with_options_in(sprite, sprite_names, game_index, options) {
             let base_sprite = gfx_sprite_base_name(sprite);
             let raw_definition_exists = raw_gfx_names.contains(base_sprite)
                 || game_index.is_some_and(|index| index.raw_gfx_names.contains(base_sprite));
@@ -290,7 +290,7 @@ pub(super) fn report_picture_refs_checked<P: PathRef>(
                 && picture.starts_with("GFX_report_event_"));
         if !known {
             let related = game_index
-                .map(|index| related_code_symbols_text(index, picture, Some("event_picture")))
+                .map(|index| index.related(picture, Some("event_picture")))
                 .unwrap_or_default();
             report_paths(files,
                 &mut reporter,

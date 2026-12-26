@@ -19,7 +19,7 @@ pub(super) fn scan(
     id: FileId,
     norm: &str,
     raw: &str,
-    index: Option<&GameIndex>,
+    index: Option<&ValidationIndex<'_>>,
     options: ValidationOptions,
     purpose: ValidationPurpose,
     cancel: &dyn CancelProbe,
@@ -63,7 +63,7 @@ pub(super) fn scan(
             );
         }
         if code.contains("add_core") {
-            check_suspicious_assignments(path, code, index, &mut suspicious);
+            check_suspicious_assignments(path, code, None, &mut suspicious);
         }
         if options.strict_code_index && !purpose.is_project_check() {
             check_marker(path, row, &mut markers);
@@ -180,7 +180,7 @@ pub(super) fn scan(
                         }
                     }
                     if let Some(index) = index {
-                        check_dynamic_modifier_definition_block(
+                        check_dynamic_modifier_definition_block_in(
                             path,
                             key,
                             &body,
@@ -570,7 +570,7 @@ fn collect_positions(
     raw: &str,
     id: FileId,
     tokens: Vec<&str>,
-    index: Option<&GameIndex>,
+    index: Option<&ValidationIndex<'_>>,
     cancel: &dyn CancelProbe,
 ) -> EngineResult<()> {
     let extra = out
@@ -610,7 +610,7 @@ fn collect_positions(
                 return true;
             }
             if (has(&scan.localisation_refs) || has(&scan.optional_localisation_refs))
-                && !index.is_some_and(|i| i.localisation_entries.contains_key(value))
+                && !index.is_some_and(|i| i.has_localisation(value))
             {
                 return true;
             }

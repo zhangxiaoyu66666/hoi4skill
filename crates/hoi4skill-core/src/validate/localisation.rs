@@ -155,7 +155,7 @@ pub fn check_indexed_localisation_tokens(
         &NeverCancel,
         path,
         text,
-        game_index,
+        game_index.map(ValidationIndex::single).as_ref(),
         options,
         reporter,
     )
@@ -166,7 +166,7 @@ pub(super) fn check_indexed_localisation_tokens_checked(
     cancel: &dyn CancelProbe,
     path: &Path,
     text: &str,
-    game_index: Option<&GameIndex>,
+    game_index: Option<&ValidationIndex<'_>>,
     options: ValidationOptions,
     reporter: &mut Reporter,
 ) -> EngineResult<()> {
@@ -193,7 +193,10 @@ pub(super) fn check_indexed_localisation_tokens_checked(
                 let site = Site::symbol(path, evidence).at(row.span(evidence));
                 if token.kind == "icon" {
                     let icon = token.text.trim_start_matches('£');
-                    if !indexed_localisation_icon_exists(icon, index) {
+                    let value = icon.split('|').next().unwrap_or(icon);
+                    if !index.sprites.contains(value)
+                        && !index.sprites.contains(&format!("GFX_{value}"))
+                    {
                         reporter.emit("error", "localisation", site.explain("localisation_reference_missing", "本地化图标未在索引中注册"), format!(
                         "{}:{line_no}: localisation key `{key}` uses unindexed icon `{}`; register the sprite or ask the user for the correct icon before final localisation",
                         path.display(),

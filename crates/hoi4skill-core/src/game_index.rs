@@ -1126,20 +1126,32 @@ pub(crate) fn finalize_localisation_icon_names_with_cancel(
     index: &mut GameIndex,
     cancel: &dyn CancelProbe,
 ) -> EngineResult<()> {
-    for sprite in &index.sprites {
+    extend_localised_names(
+        index.sprites.iter(),
+        |key| index.localisation_entries.get(key).map(String::as_str),
+        clean_localisation_icon_label,
+        false,
+        &mut index.localisation_icon_names,
+        cancel,
+    )
+}
+
+pub(crate) fn extend_localised_names<'id, 'text>(
+    ids: impl Iterator<Item = &'id String>,
+    lookup: impl Fn(&str) -> Option<&'text str>,
+    clean: fn(&str) -> String,
+    include_ids: bool,
+    out: &mut BTreeMap<String, BTreeSet<String>>,
+    cancel: &dyn CancelProbe,
+) -> EngineResult<()> {
+    for id in ids {
         cancel.check()?;
-        let Some(label) = index.localisation_entries.get(sprite) else {
-            continue;
-        };
-        let label = clean_localisation_icon_label(label);
-        if label.is_empty() {
-            continue;
+        if let Some(label) = lookup(id).map(clean).filter(|s| !s.is_empty()) {
+            out.entry(label).or_default().insert(id.clone());
         }
-        index
-            .localisation_icon_names
-            .entry(label)
-            .or_default()
-            .insert(sprite.clone());
+        if include_ids {
+            out.entry(id.clone()).or_default().insert(id.clone());
+        }
     }
     Ok(())
 }
@@ -1213,48 +1225,45 @@ pub(crate) fn finalize_dynamic_modifier_localisation_with_cancel(
     index.dynamic_modifier_names.clear();
     index.dynamic_modifier_effect_tooltips.clear();
     index.idea_names.clear();
-    for idea in &index.ideas {
-        cancel.check()?;
-        if let Some(name) = index.localisation_entries.get(idea) {
-            let name = clean_dynamic_modifier_label(name);
-            if !name.is_empty() {
-                index
-                    .idea_names
-                    .entry(name)
-                    .or_default()
-                    .insert(idea.clone());
-            }
-        }
-        index
-            .idea_names
-            .entry(idea.clone())
-            .or_default()
-            .insert(idea.clone());
-    }
-    for dynamic_modifier in &index.dynamic_modifiers {
-        cancel.check()?;
-        if let Some(name) = index.localisation_entries.get(dynamic_modifier) {
-            let name = clean_dynamic_modifier_label(name);
-            if !name.is_empty() {
-                index
-                    .dynamic_modifier_names
-                    .entry(name)
-                    .or_default()
-                    .insert(dynamic_modifier.clone());
-            }
-        }
-        index
-            .dynamic_modifier_names
-            .entry(dynamic_modifier.clone())
-            .or_default()
-            .insert(dynamic_modifier.clone());
-    }
-    for effect in &index.effects {
+    let lookup = |key: &str| index.localisation_entries.get(key).map(String::as_str);
+    extend_localised_names(
+        index.ideas.iter(),
+        lookup,
+        clean_dynamic_modifier_label,
+        true,
+        &mut index.idea_names,
+        cancel,
+    )?;
+    extend_localised_names(
+        index.dynamic_modifiers.iter(),
+        lookup,
+        clean_dynamic_modifier_label,
+        true,
+        &mut index.dynamic_modifier_names,
+        cancel,
+    )?;
+    extend_modifier_tooltips(
+        index.effects.iter(),
+        index.dynamic_modifiers.iter(),
+        lookup,
+        &mut index.dynamic_modifier_effect_tooltips,
+        cancel,
+    )
+}
+
+pub(crate) fn extend_modifier_tooltips<'id, 'text>(
+    effects: impl Iterator<Item = &'id String>,
+    modifiers: impl Iterator<Item = &'id String> + Clone,
+    lookup: impl Fn(&str) -> Option<&'text str>,
+    out: &mut BTreeMap<String, BTreeSet<String>>,
+    cancel: &dyn CancelProbe,
+) -> EngineResult<()> {
+    for effect in effects {
         cancel.check()?;
         let Some(rest) = effect.strip_prefix("change_") else {
             continue;
         };
-        for dynamic_modifier in &index.dynamic_modifiers {
+        for dynamic_modifier in modifiers.clone() {
             cancel.check()?;
             let Some(slot) = rest.strip_prefix(dynamic_modifier) else {
                 continue;
@@ -1263,23 +1272,17 @@ pub(crate) fn finalize_dynamic_modifier_localisation_with_cancel(
                 continue;
             }
             let tooltip_key = format!("{effect}_tt");
-            let Some(tooltip) = index.localisation_entries.get(&tooltip_key) else {
+            let Some(tooltip) = lookup(&tooltip_key) else {
                 continue;
             };
             let label = clean_dynamic_modifier_label(tooltip);
             if label.is_empty() {
                 continue;
             }
-            index
-                .dynamic_modifier_effect_tooltips
-                .entry(format!("{dynamic_modifier}|{label}"))
+            out.entry(format!("{dynamic_modifier}|{label}"))
                 .or_default()
                 .insert(effect.clone());
-            index
-                .dynamic_modifier_effect_tooltips
-                .entry(label)
-                .or_default()
-                .insert(effect.clone());
+            out.entry(label).or_default().insert(effect.clone());
         }
     }
     Ok(())
@@ -2441,6 +2444,20 @@ pub fn related_code_symbol_matches(
     requested_kind: Option<&str>,
     limit: usize,
 ) -> Vec<CodeSymbolMatch> {
+    related_layer_matches(index, None, false, query, requested_kind, limit)
+}
+
+// Rank the combined candidates before truncating. A project cache is tied to
+// one base generation and must never populate the base's own query cache.
+pub(crate) fn related_layer_matches(
+    index: &GameIndex,
+    project: Option<&GameIndex>,
+    validation_profile: bool,
+    query: &str,
+    requested_kind: Option<&str>,
+    limit: usize,
+) -> Vec<CodeSymbolMatch> {
+    let cache = project.unwrap_or(index);
     if index.suppress_related_symbol_search {
         return Vec::new();
     }
@@ -2449,7 +2466,7 @@ pub fn related_code_symbol_matches(
         query.to_string(),
         limit,
     );
-    if let Some(cached) = index
+    if let Some(cached) = cache
         .related_symbol_cache
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner())
@@ -2458,8 +2475,15 @@ pub fn related_code_symbol_matches(
     {
         return cached;
     }
-    let matches = related_code_symbol_matches_uncached(index, query, requested_kind, limit);
-    index
+    let matches = related_code_symbol_matches_uncached(
+        index,
+        project,
+        validation_profile,
+        query,
+        requested_kind,
+        limit,
+    );
+    cache
         .related_symbol_cache
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner())
@@ -2469,207 +2493,210 @@ pub fn related_code_symbol_matches(
 
 fn related_code_symbol_matches_uncached(
     index: &GameIndex,
+    project: Option<&GameIndex>,
+    validation_profile: bool,
     query: &str,
     requested_kind: Option<&str>,
     limit: usize,
 ) -> Vec<CodeSymbolMatch> {
     let mut scored = Vec::new();
+    let query = SearchQuery::new(query);
     collect_related_code_symbol_matches(
         &mut scored,
-        index,
-        query,
+        &query,
         requested_kind,
         "effects",
         "effect",
-        &index.effects,
+        Some(&index.effects),
+        project.map(|p| &p.effects),
     );
     collect_related_code_symbol_matches(
         &mut scored,
-        index,
-        query,
+        &query,
         requested_kind,
         "triggers",
         "trigger",
-        &index.triggers,
+        Some(&index.triggers),
+        project.map(|p| &p.triggers),
     );
     collect_related_code_symbol_matches(
         &mut scored,
-        index,
-        query,
+        &query,
         requested_kind,
         "modifiers",
         "modifier",
-        &index.modifiers,
+        Some(&index.modifiers),
+        project.map(|p| &p.modifiers),
     );
     collect_related_code_symbol_matches(
         &mut scored,
-        index,
-        query,
+        &query,
         requested_kind,
         "ideas",
         "idea",
-        &index.ideas,
+        Some(&index.ideas),
+        project.map(|p| &p.ideas),
     );
     collect_related_name_code_symbol_matches(
         &mut scored,
-        query,
+        &query,
         requested_kind,
         "ideas",
         "idea",
-        &index.idea_names,
+        &project.unwrap_or(index).idea_names,
     );
     collect_related_code_symbol_matches(
         &mut scored,
-        index,
-        query,
+        &query,
         requested_kind,
         "dynamic_modifiers",
         "dynamic_modifier",
-        &index.dynamic_modifiers,
+        Some(&index.dynamic_modifiers),
+        project.map(|p| &p.dynamic_modifiers),
     );
     collect_related_code_symbol_matches(
         &mut scored,
-        index,
-        query,
+        &query,
         requested_kind,
         "dynamic_modifier_variables",
         "dynamic_modifier_variable",
-        &index.dynamic_modifier_variables,
+        Some(&index.dynamic_modifier_variables),
+        project.map(|p| &p.dynamic_modifier_variables),
     );
     collect_related_code_symbol_matches(
         &mut scored,
-        index,
-        query,
+        &query,
         requested_kind,
         "buildings",
         "resource_id",
-        &index.buildings,
+        Some(&index.buildings),
+        project.map(|p| &p.buildings),
     );
     collect_related_code_symbol_matches(
         &mut scored,
-        index,
-        query,
+        &query,
         requested_kind,
         "resources",
         "resource_id",
-        &index.resources,
+        Some(&index.resources),
+        project.map(|p| &p.resources),
     );
     collect_related_code_symbol_matches(
         &mut scored,
-        index,
-        query,
+        &query,
         requested_kind,
         "equipment_types",
         "resource_id",
-        &index.equipment_types,
+        Some(&index.equipment_types),
+        project.map(|p| &p.equipment_types),
     );
     collect_related_code_symbol_matches(
         &mut scored,
-        index,
-        query,
+        &query,
         requested_kind,
         "technologies",
         "resource_id",
-        &index.technologies,
+        Some(&index.technologies),
+        project.map(|p| &p.technologies),
     );
     collect_related_code_symbol_matches(
         &mut scored,
-        index,
-        query,
+        &query,
         requested_kind,
         "technology_categories",
         "resource_id",
-        &index.technology_categories,
+        Some(&index.technology_categories),
+        project.map(|p| &p.technology_categories),
     );
     collect_related_code_symbol_matches(
         &mut scored,
-        index,
-        query,
+        &query,
         requested_kind,
         "sub_units",
         "resource_id",
-        &index.sub_units,
+        Some(&index.sub_units),
+        project.map(|p| &p.sub_units),
     );
     collect_related_code_symbol_matches(
         &mut scored,
-        index,
-        query,
+        &query,
         requested_kind,
         "wargoal_types",
         "resource_id",
-        &index.wargoal_types,
+        Some(&index.wargoal_types),
+        project.map(|p| &p.wargoal_types),
     );
     collect_related_code_symbol_matches(
         &mut scored,
-        index,
-        query,
+        &query,
         requested_kind,
         "country_tags",
         "resource_id",
-        &index.country_tags,
+        Some(&index.country_tags),
+        project.map(|p| &p.country_tags),
     );
     collect_related_code_symbol_matches(
         &mut scored,
-        index,
-        query,
+        &query,
         requested_kind,
         "sprites",
         "resource_id",
-        &index.sprites,
+        Some(&index.sprites),
+        project.map(|p| &p.sprites),
     );
     collect_related_code_symbol_matches(
         &mut scored,
-        index,
-        query,
+        &query,
         requested_kind,
         "focus_goal_sprites",
         "resource_id",
-        &index.focus_goal_sprites,
+        (!validation_profile).then_some(&index.focus_goal_sprites),
+        project.map(|p| &p.focus_goal_sprites),
     );
     collect_related_code_symbol_matches(
         &mut scored,
-        index,
-        query,
+        &query,
         requested_kind,
         "idea_pictures",
         "resource_id",
-        &index.idea_pictures,
+        Some(&index.idea_pictures),
+        project.map(|p| &p.idea_pictures),
     );
     collect_related_code_symbol_matches(
         &mut scored,
-        index,
-        query,
+        &query,
         requested_kind,
         "event_pictures",
         "resource_id",
-        &index.event_pictures,
+        Some(&index.event_pictures),
+        project.map(|p| &p.event_pictures),
     );
     collect_related_code_symbol_matches(
         &mut scored,
-        index,
-        query,
+        &query,
         requested_kind,
         "decision_icons",
         "resource_id",
-        &index.decision_icons,
+        (!validation_profile).then_some(&index.decision_icons),
+        project.map(|p| &p.decision_icons),
     );
     collect_related_code_symbol_matches(
         &mut scored,
-        index,
-        query,
+        &query,
         requested_kind,
         "decision_categories",
         "decision_category",
-        &index.decision_categories,
+        (!validation_profile).then_some(&index.decision_categories),
+        project.map(|p| &p.decision_categories),
     );
     collect_related_code_symbol_matches(
         &mut scored,
-        index,
-        query,
+        &query,
         requested_kind,
         "decision_category_pictures",
         "resource_id",
-        &index.decision_category_pictures,
+        (!validation_profile).then_some(&index.decision_category_pictures),
+        project.map(|p| &p.decision_category_pictures),
     );
     scored.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.symbol.cmp(&b.1.symbol)));
     scored.dedup_by(|a, b| a.1.category == b.1.category && a.1.symbol == b.1.symbol);
@@ -2683,18 +2710,22 @@ fn related_code_symbol_matches_uncached(
 
 fn collect_related_code_symbol_matches(
     out: &mut Vec<(i32, CodeSymbolMatch)>,
-    _index: &GameIndex,
-    query: &str,
+    query: &SearchQuery<'_>,
     requested_kind: Option<&str>,
     category: &'static str,
     kind: &'static str,
-    values: &BTreeSet<String>,
+    base: Option<&BTreeSet<String>>,
+    project: Option<&BTreeSet<String>>,
 ) {
     if !code_symbol_kind_allowed(requested_kind, category, kind) {
         return;
     }
-    for symbol in values {
-        let score = related_code_symbol_score(query, symbol);
+    for symbol in base
+        .into_iter()
+        .flatten()
+        .chain(project.into_iter().flatten())
+    {
+        let score = query.score(symbol);
         if score > 0 {
             out.push((
                 score,
@@ -2710,7 +2741,7 @@ fn collect_related_code_symbol_matches(
 
 fn collect_related_name_code_symbol_matches(
     out: &mut Vec<(i32, CodeSymbolMatch)>,
-    query: &str,
+    query: &SearchQuery<'_>,
     requested_kind: Option<&str>,
     category: &'static str,
     kind: &'static str,
@@ -2720,7 +2751,7 @@ fn collect_related_name_code_symbol_matches(
         return;
     }
     for (name, symbols) in names {
-        let score = related_code_symbol_score(query, name);
+        let score = query.score(name);
         if score <= 0 {
             continue;
         }
@@ -2737,59 +2768,79 @@ fn collect_related_name_code_symbol_matches(
     }
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn related_code_symbol_score(query: &str, symbol: &str) -> i32 {
-    let query_trimmed = query.trim();
-    let symbol_trimmed = symbol.trim();
-    if !query_trimmed.is_empty() && !symbol_trimmed.is_empty() {
-        if query_trimmed == symbol_trimmed {
-            return 220;
-        }
-        if query_trimmed.contains(symbol_trimmed) || symbol_trimmed.contains(query_trimmed) {
-            return 110;
-        }
-    }
-    let query_norm = normalize_code_search_text(query);
-    let symbol_norm = normalize_code_search_text(symbol);
-    if query_norm.is_empty() || symbol_norm.is_empty() {
-        return 0;
-    }
-    let mut score = 0;
-    if query_norm == symbol_norm {
-        score += 200;
-    } else if symbol_norm.contains(&query_norm) || query_norm.contains(&symbol_norm) {
-        score += 90;
-    }
-    let query_tokens = code_search_tokens(&query_norm);
-    let symbol_tokens = code_search_tokens(&symbol_norm);
-    for token in &query_tokens {
-        if is_generic_code_search_token(token) {
-            continue;
-        }
-        if token.len() >= 3 && symbol_tokens.iter().any(|candidate| candidate == token) {
-            score += 20;
-        } else if token.len() >= 4
-            && symbol_tokens
-                .iter()
-                .any(|candidate| candidate.contains(token) || token.contains(candidate))
-        {
-            score += 8;
-        }
-    }
-    for term in semantic_code_search_terms(query) {
-        let term_norm = normalize_code_search_text(term);
-        if symbol_norm == term_norm {
-            score += 120;
-        } else if symbol_norm.contains(&term_norm) {
-            score += 70;
-        }
-    }
-    let distance = bounded_levenshtein(&query_norm, &symbol_norm, 4);
-    if distance <= 4 && query_norm.len().abs_diff(symbol_norm.len()) <= 4 {
-        score += 30 - distance as i32 * 5;
-    }
-    score
+    SearchQuery::new(query).score(symbol)
 }
 
+// Prepare the query once, even for a miss against many thousands of IDs.
+struct SearchQuery<'a> {
+    trimmed: &'a str,
+    norm: String,
+    terms: Vec<String>,
+}
+impl<'a> SearchQuery<'a> {
+    fn new(query: &'a str) -> Self {
+        Self {
+            trimmed: query.trim(),
+            norm: normalize_code_search_text(query),
+            terms: semantic_code_search_terms(query)
+                .into_iter()
+                .map(normalize_code_search_text)
+                .collect(),
+        }
+    }
+    fn score(&self, symbol: &str) -> i32 {
+        let query_trimmed = self.trimmed;
+        let symbol_trimmed = symbol.trim();
+        if !query_trimmed.is_empty() && !symbol_trimmed.is_empty() {
+            if query_trimmed == symbol_trimmed {
+                return 220;
+            }
+            if query_trimmed.contains(symbol_trimmed) || symbol_trimmed.contains(query_trimmed) {
+                return 110;
+            }
+        }
+        let query_norm = self.norm.as_str();
+        let symbol_norm = normalize_code_search_text(symbol);
+        if query_norm.is_empty() || symbol_norm.is_empty() {
+            return 0;
+        }
+        let mut score = 0;
+        if query_norm == symbol_norm {
+            score += 200;
+        } else if symbol_norm.contains(query_norm) || query_norm.contains(&symbol_norm) {
+            score += 90;
+        }
+        let symbol_tokens = symbol_norm.split('_');
+        for token in query_norm.split('_') {
+            if is_generic_code_search_token(token) {
+                continue;
+            }
+            if token.len() >= 3 && symbol_tokens.clone().any(|candidate| candidate == token) {
+                score += 20;
+            } else if token.len() >= 4
+                && symbol_tokens
+                    .clone()
+                    .any(|candidate| candidate.contains(token) || token.contains(candidate))
+            {
+                score += 8;
+            }
+        }
+        for term_norm in &self.terms {
+            if symbol_norm == *term_norm {
+                score += 120;
+            } else if symbol_norm.contains(term_norm) {
+                score += 70;
+            }
+        }
+        let distance = bounded_levenshtein(query_norm, &symbol_norm, 4);
+        if distance <= 4 && query_norm.len().abs_diff(symbol_norm.len()) <= 4 {
+            score += 30 - distance as i32 * 5;
+        }
+        score
+    }
+}
 pub fn semantic_code_search_terms(query: &str) -> Vec<&'static str> {
     let mut terms = Vec::new();
     if contains_any(
@@ -2833,22 +2884,20 @@ pub fn semantic_code_search_terms(query: &str) -> Vec<&'static str> {
 }
 
 fn normalize_code_search_text(value: &str) -> String {
-    let mut out = String::new();
+    let mut out = String::with_capacity(value.len());
+    let mut separator = false;
     for ch in value.chars() {
         if ch.is_ascii_alphanumeric() {
+            if separator && !out.is_empty() {
+                out.push('_');
+            }
+            separator = false;
             out.push(ch.to_ascii_lowercase());
         } else if ch == '_' || ch == '-' || ch.is_whitespace() {
-            out.push('_');
+            separator = true;
         }
     }
-    while out.contains("__") {
-        out = out.replace("__", "_");
-    }
-    out.trim_matches('_').to_string()
-}
-
-fn code_search_tokens(value: &str) -> Vec<&str> {
-    value.split('_').filter(|token| !token.is_empty()).collect()
+    out
 }
 
 fn is_generic_code_search_token(token: &str) -> bool {

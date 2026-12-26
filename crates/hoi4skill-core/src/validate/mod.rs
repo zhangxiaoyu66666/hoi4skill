@@ -1,6 +1,8 @@
 //! Static and semantic checks. Both disk and virtual inputs use the same inventory pass.
 use crate::*;
 
+mod view;
+use view::*;
 mod driver;
 pub use driver::*;
 mod reference_sites;
@@ -13,7 +15,9 @@ mod references;
 pub use references::report_picture_refs;
 use references::*;
 mod index_checks;
-pub use index_checks::*;
+#[cfg(feature = "cli-workflows")]
+pub use index_checks::clone_game_index_for_validation;
+use index_checks::*;
 mod site;
 use site::*;
 mod messages;

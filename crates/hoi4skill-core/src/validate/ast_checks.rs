@@ -6,7 +6,7 @@ use crate::clausewitz_ast::{ClausewitzOp, Field, Fields, ScriptTape};
 struct ScopeCheck<'a> {
     path: &'a Path,
     norm: &'a str,
-    index: Option<&'a GameIndex>,
+    index: Option<&'a ValidationIndex<'a>>,
     options: ValidationOptions,
     purpose: ValidationPurpose,
     out: &'a mut Reporter,
@@ -14,7 +14,7 @@ struct ScopeCheck<'a> {
 
 // Popularity and building counts can be compared by their data-defined ID.
 // A plain assignment still needs to resolve as a trigger, even for a known ID.
-fn is_indexed_comparison(field: Field<'_>, index: &GameIndex) -> bool {
+fn is_indexed_comparison(field: Field<'_>, index: &ValidationIndex<'_>) -> bool {
     matches!(
         field.op,
         ClausewitzOp::Lt
@@ -31,7 +31,7 @@ pub(super) fn check_ast(
     path: &Path,
     norm: &str,
     text: &str,
-    index: Option<&GameIndex>,
+    index: Option<&ValidationIndex<'_>>,
     options: ValidationOptions,
     purpose: ValidationPurpose,
     out: &mut Reporter,
@@ -58,7 +58,7 @@ pub(super) fn walk<'t>(
     tape: &'t ScriptTape<'t>,
     path: &Path,
     norm: &str,
-    index: Option<&GameIndex>,
+    index: Option<&ValidationIndex<'_>>,
     options: ValidationOptions,
     purpose: ValidationPurpose,
     out: &mut Reporter,
@@ -355,12 +355,12 @@ impl ScopeCheck<'_> {
             let recurse = if effect {
                 if index.effects.is_empty() {
                     self.options.strict_code_index
-                        && is_effect_scope_key_without_effect_docs(key, index)
+                        && is_effect_scope_key_without_effect_docs_in(key, index)
                 } else {
-                    is_effect_scope_key(key, index) || is_effect_control_block(key)
+                    is_effect_scope_key_in(key, index) || is_effect_control_block(key)
                 }
             } else {
-                is_trigger_child_context(key, index) || is_trigger_control_block(key)
+                is_trigger_child_context_in(key, index) || is_trigger_control_block(key)
             };
             if recurse {
                 self.keys(effect, context, body)

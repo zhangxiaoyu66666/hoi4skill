@@ -233,20 +233,37 @@ impl Reporter {
         self.diagnostics.extend(other.diagnostics);
     }
     pub fn deduplicate(&mut self) {
-        let mut errors = BTreeSet::new();
-        self.errors.retain(|message| errors.insert(message.clone()));
-        let mut warnings = BTreeSet::new();
-        self.warnings
-            .retain(|message| warnings.insert(message.clone()));
-        let mut seen = BTreeSet::new();
-        self.diagnostics.retain(|d| {
-            seen.insert((
-                d.raw.clone(),
-                d.severity.clone(),
-                d.path.clone(),
-                d.span.map(|s| s.byte_start),
-            ))
-        });
+        self.deduplicate_checked(&NeverCancel)
+            .expect("infallible probe")
+    }
+    pub(super) fn deduplicate_checked(&mut self, cancel: &dyn CancelProbe) -> EngineResult<()> {
+        // Borrow message text while selecting the first occurrence, then
+        // release the set before moving elements. Never iterate hash order.
+        fn first_occurrences<K: Eq + std::hash::Hash>(
+            keys: impl ExactSizeIterator<Item = K>,
+            cancel: &dyn CancelProbe,
+        ) -> EngineResult<Vec<bool>> {
+            let mut seen = std::collections::HashSet::with_capacity(keys.len());
+            let mut first = Vec::with_capacity(keys.len());
+            for key in keys {
+                cancel.check()?;
+                first.push(seen.insert(key));
+            }
+            Ok(first)
+        }
+        for text in [&mut self.errors, &mut self.warnings] {
+            let mut keep = first_occurrences(text.iter(), cancel)?.into_iter();
+            text.retain(|_| keep.next().unwrap());
+        }
+        let mut keep = first_occurrences(
+            self.diagnostics
+                .iter()
+                .map(|d| (&d.raw, &d.severity, &d.path, d.span.map(|s| s.byte_start))),
+            cancel,
+        )?
+        .into_iter();
+        self.diagnostics.retain(|_| keep.next().unwrap());
+        cancel.check()
     }
     /// Hosts can filter the two v1 vectors directly. Keep all distinct source
     /// locations for each retained message, even after string deduplication.

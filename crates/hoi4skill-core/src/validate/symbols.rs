@@ -22,12 +22,14 @@ pub fn report_unknown_index_refs(
     as_error: bool,
     related_index: Option<(&GameIndex, &str)>,
 ) {
+    let layers = related_index.map(|(index, kind)| (ValidationIndex::single(index), kind));
+    let related_index = layers.as_ref().map(|(index, k)| (index, *k));
     report_unknown_index_refs_checked(
         &[],
         &NeverCancel,
         label,
         refs,
-        known,
+        &SetView::single(known),
         reporter,
         as_error,
         related_index,
@@ -40,20 +42,16 @@ pub(super) fn report_unknown_index_refs_checked<P: PathRef>(
     cancel: &dyn CancelProbe,
     label: &str,
     refs: &BTreeMap<String, BTreeSet<P>>,
-    known: &BTreeSet<String>,
+    known: &SetView<'_>,
     reporter: &mut Reporter,
     as_error: bool,
-    related_index: Option<(&GameIndex, &str)>,
+    related_index: Option<(&ValidationIndex<'_>, &str)>,
 ) -> EngineResult<()> {
     for (key, paths) in refs {
         cancel.check()?;
-        if !known.contains(key)
-            && !known
-                .iter()
-                .any(|candidate| candidate.eq_ignore_ascii_case(key))
-        {
+        if !known.contains_ascii(key) {
             let related = related_index
-                .map(|(index, kind)| related_code_symbols_text(index, key, Some(kind)))
+                .map(|(index, kind)| index.related(key, Some(kind)))
                 .unwrap_or_default();
             report_paths(
                 files,
@@ -79,12 +77,14 @@ pub fn report_unknown_index_refs_if_indexed(
     strict_code_index: bool,
     related_index: Option<(&GameIndex, &str)>,
 ) {
+    let layers = related_index.map(|(index, kind)| (ValidationIndex::single(index), kind));
+    let related_index = layers.as_ref().map(|(index, k)| (index, *k));
     report_unknown_index_refs_if_indexed_checked(
         &[],
         &NeverCancel,
         label,
         refs,
-        known,
+        &SetView::single(known),
         reporter,
         as_error,
         strict_code_index,
@@ -98,11 +98,11 @@ pub(super) fn report_unknown_index_refs_if_indexed_checked<P: PathRef>(
     cancel: &dyn CancelProbe,
     label: &str,
     refs: &BTreeMap<String, BTreeSet<P>>,
-    known: &BTreeSet<String>,
+    known: &SetView<'_>,
     reporter: &mut Reporter,
     as_error: bool,
     strict_code_index: bool,
-    related_index: Option<(&GameIndex, &str)>,
+    related_index: Option<(&ValidationIndex<'_>, &str)>,
 ) -> EngineResult<()> {
     if known.is_empty() {
         if strict_code_index && !refs.is_empty() {
@@ -144,7 +144,7 @@ pub fn report_dynamic_modifiers_used_as_ideas(
         &[],
         &NeverCancel,
         refs,
-        index,
+        &ValidationIndex::single(index),
         reporter,
         strict_code_index,
     )
@@ -155,7 +155,7 @@ pub(super) fn report_dynamic_modifiers_used_as_ideas_checked<P: PathRef>(
     files: &[PathBuf],
     cancel: &dyn CancelProbe,
     refs: &BTreeMap<String, BTreeSet<P>>,
-    index: &GameIndex,
+    index: &ValidationIndex<'_>,
     reporter: &mut Reporter,
     strict_code_index: bool,
 ) -> EngineResult<()> {
@@ -218,16 +218,16 @@ pub(super) fn report_paths<P: PathRef>(
 
 #[cfg(feature = "cli-workflows")]
 pub fn warn_building_levels(refs: &[BuildingLevelRef], index: &GameIndex, reporter: &mut Reporter) {
-    warn_building_levels_in(&[], refs, index, reporter)
+    warn_building_levels_in(&[], refs, &ValidationIndex::single(index), reporter)
 }
 pub(super) fn warn_building_levels_in<P: PathRef>(
     files: &[PathBuf],
     refs: &[BuildingLevelRef<P>],
-    index: &GameIndex,
+    index: &ValidationIndex<'_>,
     reporter: &mut Reporter,
 ) {
     for reference in refs {
-        if let Some(max_level) = index.building_max_levels.get(&reference.building) {
+        if let Some(max_level) = index.building_max_level(&reference.building) {
             if reference.level > *max_level {
                 reporter.emit(
                     "warning",
@@ -343,10 +343,24 @@ pub fn is_known_sprite(
     )
 }
 
+#[cfg(feature = "cli-workflows")]
 pub fn is_known_sprite_with_options(
     sprite: &str,
     local_sprites: &BTreeSet<String>,
     game_index: Option<&GameIndex>,
+    options: ValidationOptions,
+) -> bool {
+    is_known_sprite_with_options_in(
+        sprite,
+        local_sprites,
+        game_index.map(ValidationIndex::single).as_ref(),
+        options,
+    )
+}
+pub(super) fn is_known_sprite_with_options_in(
+    sprite: &str,
+    local_sprites: &BTreeSet<String>,
+    game_index: Option<&ValidationIndex<'_>>,
     options: ValidationOptions,
 ) -> bool {
     let sprite = gfx_sprite_base_name(sprite);

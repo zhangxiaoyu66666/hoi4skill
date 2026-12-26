@@ -99,6 +99,7 @@ pub fn validate_mod_profiled(
     let mut reporter = Reporter::default();
     let base_game_index = game_index;
     let mut effective_game_index = None;
+    let mut layer_base = None;
     if let Some(index) = base_game_index {
         let root_key = slash_path(root).to_ascii_lowercase();
         let already_indexed = index
@@ -133,7 +134,13 @@ pub fn validate_mod_profiled(
                     LayeredScanOptions::effective(),
                 )?
             } else {
-                clone_game_index_for_validation(index)
+                layer_base = Some(index);
+                GameIndex {
+                    game_root: index.game_root.clone(),
+                    indexed_roots: index.indexed_roots.clone(),
+                    suppress_related_symbol_search: index.suppress_related_symbol_search,
+                    ..Default::default()
+                }
             };
             if root.is_dir() {
                 validation_index.indexed_roots.push(root.to_path_buf());
@@ -148,7 +155,14 @@ pub fn validate_mod_profiled(
             effective_game_index = Some(validation_index);
         }
     }
-    let game_index = effective_game_index.as_ref().or(base_game_index);
+
+    // replace_path removes lower-layer symbols. Only an additive target
+    // can be represented by a pair of borrowed indices.
+    let effective = match (layer_base, effective_game_index.as_ref()) {
+        (Some(base), Some(target)) => Some(ValidationIndex::disk(base, target)),
+        (_, index) => index.or(base_game_index).map(ValidationIndex::single),
+    };
+    let game_index = effective.as_ref();
     let mut scan = ValidationScan::default();
     let scan_started = std::time::Instant::now();
 
@@ -169,7 +183,7 @@ pub fn validate_mod_profiled(
     } else {
         let validates_game_root = purpose.is_project_check()
             && game_index.is_some_and(|index| {
-                slash_path(&index.game_root).eq_ignore_ascii_case(&slash_path(root))
+                slash_path(&index.base.game_root).eq_ignore_ascii_case(&slash_path(root))
             });
         if !validates_game_root {
             check_descriptor(root, &mut reporter);
@@ -211,7 +225,14 @@ pub fn validate_overlay(
             assets.insert(key, file.path.clone());
         }
     }
-    validate_view(&view, index, &assets, None, options, purpose)
+    validate_view(
+        &view,
+        &ValidationIndex::single(index),
+        &assets,
+        None,
+        options,
+        purpose,
+    )
 }
 
 /// Validate a complete generation using the snapshot's retained asset inventory.
@@ -271,7 +292,7 @@ fn validate_selection(
         cancel,
         files,
     };
-    let index = snapshot.index_checked(cancel)?;
+    let index = ValidationIndex::snapshot(snapshot);
     validate_view(
         &view,
         &index,
@@ -284,7 +305,7 @@ fn validate_selection(
 
 fn validate_view(
     view: &SourceView<'_>,
-    index: &GameIndex,
+    index: &ValidationIndex<'_>,
     assets: &BTreeMap<String, PathBuf>,
     context: Option<&IndexSnapshot>,
     options: ValidationOptions,
@@ -335,7 +356,7 @@ fn validate_view(
         reporter,
         scan,
         Some(index),
-        Some(index),
+        None,
         options,
         purpose,
         None,
@@ -347,7 +368,7 @@ fn validate_view(
 fn finish_validation(
     mut reporter: Reporter,
     scan: ValidationScan,
-    game_index: Option<&GameIndex>,
+    game_index: Option<&ValidationIndex<'_>>,
     base_game_index: Option<&GameIndex>,
     options: ValidationOptions,
     purpose: ValidationPurpose,
@@ -441,13 +462,16 @@ fn finish_validation(
         cancel,
     )?);
     if let Some(root) = disk_root {
-        reporter.append(report_localisation_vfs_shadowing(root, game_index));
+        reporter.append(report_localisation_vfs_shadowing(
+            root,
+            game_index.map(ValidationIndex::roots),
+        ));
     }
-    reporter.locate_references(&sites);
+    reporter.locate_references(&sites, cancel)?;
     profile("cross_references", cross_reference_started.elapsed());
 
     if purpose.is_project_check() {
-        reporter.deduplicate();
+        reporter.deduplicate_checked(cancel)?;
     }
 
     cancel.check()?;

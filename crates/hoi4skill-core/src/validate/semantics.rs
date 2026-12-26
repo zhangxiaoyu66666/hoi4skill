@@ -29,7 +29,7 @@ pub fn check_script_semantics_with_options(
         path,
         text,
         &cleaned,
-        game_index,
+        game_index.map(ValidationIndex::single).as_ref(),
         options,
         ValidationPurpose::Authoring,
         reporter,
@@ -40,7 +40,7 @@ pub(super) fn check_script_semantics_cleaned(
     path: &Path,
     text: &str,
     cleaned: &str,
-    game_index: Option<&GameIndex>,
+    game_index: Option<&ValidationIndex<'_>>,
     options: ValidationOptions,
     purpose: ValidationPurpose,
     reporter: &mut Reporter,
@@ -66,25 +66,27 @@ pub(super) fn check_script_semantics_cleaned(
             check_effect_contexts_for_purpose(
                 path, cleaned, game_index, options, purpose, reporter,
             );
-            check_trigger_contexts(path, cleaned, game_index, options, reporter);
+            check_trigger_contexts_in(path, cleaned, game_index, options, reporter);
         }
-        check_scripted_helper_contexts(path, &norm, cleaned, game_index, options, reporter);
+        check_scripted_helper_contexts_in(path, &norm, cleaned, game_index, options, reporter);
     }
-    check_dynamic_modifier_definition_contexts(path, &norm, cleaned, game_index, options, reporter);
-    check_suspicious_assignments(path, cleaned, game_index, reporter);
+    check_dynamic_modifier_definition_contexts_in(
+        path, &norm, cleaned, game_index, options, reporter,
+    );
+    check_suspicious_assignments(path, cleaned, None, reporter);
 }
 
-pub fn check_scripted_helper_contexts(
+pub(super) fn check_scripted_helper_contexts_in(
     path: &Path,
     norm_path: &str,
     text: &str,
-    game_index: Option<&GameIndex>,
+    game_index: Option<&ValidationIndex<'_>>,
     options: ValidationOptions,
     reporter: &mut Reporter,
 ) {
     if norm_path.contains("/common/scripted_effects/") {
         for (name, block) in direct_child_blocks(text) {
-            check_unknown_effect_keys(
+            check_unknown_effect_keys_in(
                 path,
                 &format!("scripted_effect `{name}`"),
                 &block,
@@ -96,7 +98,7 @@ pub fn check_scripted_helper_contexts(
     }
     if norm_path.contains("/common/scripted_triggers/") {
         for (name, block) in direct_child_blocks(text) {
-            check_unknown_trigger_keys(
+            check_unknown_trigger_keys_in(
                 path,
                 &format!("scripted_trigger `{name}`"),
                 &block,
@@ -108,11 +110,11 @@ pub fn check_scripted_helper_contexts(
     }
 }
 
-pub fn check_dynamic_modifier_definition_contexts(
+pub(super) fn check_dynamic_modifier_definition_contexts_in(
     path: &Path,
     norm_path: &str,
     text: &str,
-    game_index: Option<&GameIndex>,
+    game_index: Option<&ValidationIndex<'_>>,
     options: ValidationOptions,
     reporter: &mut Reporter,
 ) {
@@ -125,7 +127,7 @@ pub fn check_dynamic_modifier_definition_contexts(
     for (name, block) in direct_child_blocks(text) {
         if name == "dynamic_modifiers" {
             for (nested_name, nested_block) in direct_child_blocks(&block) {
-                check_dynamic_modifier_definition_block(
+                check_dynamic_modifier_definition_block_in(
                     path,
                     &nested_name,
                     &nested_block,
@@ -135,16 +137,18 @@ pub fn check_dynamic_modifier_definition_contexts(
                 );
             }
         } else {
-            check_dynamic_modifier_definition_block(path, &name, &block, index, options, reporter);
+            check_dynamic_modifier_definition_block_in(
+                path, &name, &block, index, options, reporter,
+            );
         }
     }
 }
 
-pub fn check_dynamic_modifier_definition_block(
+pub(super) fn check_dynamic_modifier_definition_block_in(
     path: &Path,
     name: &str,
     block: &str,
-    index: &GameIndex,
+    index: &ValidationIndex<'_>,
     options: ValidationOptions,
     reporter: &mut Reporter,
 ) {
@@ -165,7 +169,7 @@ pub fn check_dynamic_modifier_definition_block(
             && !index.observed_modifiers.contains(&key)
             && !index.observed_modifiers.contains(&key.to_ascii_lowercase())
         {
-            let related = related_code_symbols_text(index, &key, Some("modifier"));
+            let related = index.related(&key, Some("modifier"));
             reporter.emit("error", "reference", Site::symbol(path, &key).explain("definition_reference_missing", "动态修正使用了未收录的修正项"), format!(
                 "{}: dynamic_modifier `{name}` uses unknown modifier `{key}`; use a real modifier from `documentation/modifiers_documentation.md` or verified local code{}",
                 path.display(),
@@ -175,7 +179,7 @@ pub fn check_dynamic_modifier_definition_block(
     }
     for trigger_name in ["enable", "remove_trigger"] {
         for trigger_block in blocks_named(block, trigger_name) {
-            check_unknown_trigger_keys_in_block(
+            check_unknown_trigger_keys_in_block_in(
                 path,
                 &format!("dynamic_modifier `{name}` {trigger_name}"),
                 &trigger_block,
@@ -262,4 +266,61 @@ pub fn unresolved_generation_marker(line: &str) -> Option<&'static str> {
     } else {
         None
     }
+}
+
+#[cfg(feature = "cli-workflows")]
+pub fn check_scripted_helper_contexts(
+    path: &Path,
+    norm_path: &str,
+    text: &str,
+    game_index: Option<&GameIndex>,
+    options: ValidationOptions,
+    reporter: &mut Reporter,
+) {
+    check_scripted_helper_contexts_in(
+        path,
+        norm_path,
+        text,
+        game_index.map(ValidationIndex::single).as_ref(),
+        options,
+        reporter,
+    )
+}
+
+#[cfg(feature = "cli-workflows")]
+pub fn check_dynamic_modifier_definition_contexts(
+    path: &Path,
+    norm_path: &str,
+    text: &str,
+    game_index: Option<&GameIndex>,
+    options: ValidationOptions,
+    reporter: &mut Reporter,
+) {
+    check_dynamic_modifier_definition_contexts_in(
+        path,
+        norm_path,
+        text,
+        game_index.map(ValidationIndex::single).as_ref(),
+        options,
+        reporter,
+    )
+}
+
+#[cfg(feature = "cli-workflows")]
+pub fn check_dynamic_modifier_definition_block(
+    path: &Path,
+    name: &str,
+    block: &str,
+    index: &GameIndex,
+    options: ValidationOptions,
+    reporter: &mut Reporter,
+) {
+    check_dynamic_modifier_definition_block_in(
+        path,
+        name,
+        block,
+        &ValidationIndex::single(index),
+        options,
+        reporter,
+    )
 }

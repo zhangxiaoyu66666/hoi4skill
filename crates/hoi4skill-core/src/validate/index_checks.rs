@@ -4,7 +4,7 @@ pub(super) fn report_indexed_game_data_refs_checked<P: PathRef>(
     files: &[PathBuf],
     tag_refs: &BTreeMap<String, BTreeSet<P>>,
     game_data_refs: &GameDataRefs<P>,
-    game_index: Option<&GameIndex>,
+    game_index: Option<&ValidationIndex<'_>>,
     options: ValidationOptions,
     cancel: &dyn CancelProbe,
 ) -> EngineResult<Reporter> {
@@ -50,7 +50,8 @@ pub(super) fn report_indexed_game_data_refs_checked<P: PathRef>(
     )?;
     let known_ideology_ids = index
         .ideologies
-        .union(&index.ideology_types)
+        .iter()
+        .chain(index.ideology_types.iter())
         .cloned()
         .collect::<BTreeSet<_>>();
     let ideology_refs = game_data_refs
@@ -58,7 +59,7 @@ pub(super) fn report_indexed_game_data_refs_checked<P: PathRef>(
         .iter()
         .filter(|(ideology, _)| {
             !is_builtin_scope_key(ideology)
-                && !index.country_tags.contains(*ideology)
+                && !index.country_tags.contains(ideology)
                 && !looks_like_tag(ideology)
         })
         .map(|(ideology, paths)| (ideology.clone(), paths.clone()))
@@ -68,7 +69,7 @@ pub(super) fn report_indexed_game_data_refs_checked<P: PathRef>(
         cancel,
         "ideology",
         &ideology_refs,
-        &known_ideology_ids,
+        &SetView::single(&known_ideology_ids),
         &mut reporter,
         true,
         None,
@@ -85,7 +86,7 @@ pub(super) fn report_indexed_game_data_refs_checked<P: PathRef>(
         cancel,
         "trait",
         &game_data_refs.traits,
-        &known_character_trait_tokens,
+        &SetView::single(&known_character_trait_tokens),
         &mut reporter,
         true,
         options.strict_code_index,
@@ -180,7 +181,7 @@ pub(super) fn report_focus_refs_checked<P: PathRef>(
     files: &[PathBuf],
     focus_refs: &BTreeMap<String, BTreeSet<P>>,
     local_focus_ids: &BTreeSet<String>,
-    game_index: Option<&GameIndex>,
+    game_index: Option<&ValidationIndex<'_>>,
     cancel: &dyn CancelProbe,
 ) -> EngineResult<Reporter> {
     cancel.check()?;
@@ -206,6 +207,8 @@ pub(super) fn report_focus_refs_checked<P: PathRef>(
     Ok(reporter)
 }
 
+// Kept for callers that explicitly request the owned CLI projection.
+#[cfg(feature = "cli-workflows")]
 pub fn clone_game_index_for_validation(index: &GameIndex) -> GameIndex {
     GameIndex {
         game_root: index.game_root.clone(),
