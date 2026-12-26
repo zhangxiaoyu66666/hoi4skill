@@ -1,0 +1,64 @@
+--- /dev/null
++++ b/common/dynamic_modifiers/wave_wave_growth.txt
+@@ -0,0 +1,3 @@
++wave_growth = {
++    stability_factor = wave_rate
++}
+--- /dev/null
++++ b/common/on_actions/wave_on_startup_wave.1.txt
+@@ -0,0 +1,5 @@
++on_actions = {
++    on_startup = {
++        events = { wave.1 }
++    }
++}
+--- /dev/null
++++ b/common/opinion_modifiers/wave_wave_trade.txt
+@@ -0,0 +1,6 @@
++opinion_modifiers = {
++    wave_trade = {
++        value = 10
++        months = 12
++    }
++}
+--- /dev/null
++++ b/common/scripted_effects/wave_wave_init.txt
+@@ -0,0 +1,4 @@
++wave_init = {
++    set_variable = { wave_rate = 0.05 }
++    add_dynamic_modifier = { modifier = wave_growth }
++}
+--- /dev/null
++++ b/common/scripted_localisation/wave_getwavecountry.txt
+@@ -0,0 +1,6 @@
++defined_text = {
++    name = GetWaveCountry
++    text = {
++        localization_key = wave_country
++    }
++}
+--- /dev/null
++++ b/events/wave_events.txt
+@@ -0,0 +1,12 @@
++# Generated events by hoi4skill apply-ir
++add_namespace = wave
++
++country_event = {
++	id = wave.1
++	title = wave.1.t
++	desc = wave.1.d
++	is_triggered_only = yes
++	option = {
++		name = wave.1.a
++	}
++}
+--- /dev/null
++++ b/localisation/simp_chinese/SOV_l_simp_chinese.yml
+@@ -0,0 +1,7 @@
++﻿l_simp_chinese:
++  wave.1.a:0 "会议开幕"
++  wave.1.d:0 "代表团抵达。"
++  wave.1.t:0 "工业会议"
++  wave_country:0 "[ROOT.GetName]"
++  wave_growth:0 "区域发展"
++  wave_trade:0 "贸易往来"

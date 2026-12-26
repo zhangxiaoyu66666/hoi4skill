@@ -675,8 +675,9 @@ pub fn register_gfx_icons_with_renames(
     renames: &BTreeMap<String, String>,
 ) -> Result<GfxRegistrationReport, String> {
     let mut draft = Draft::disk(root);
-    let result = register_gfx_icons_with_renames_in(&mut draft, root, prefix, categories, renames)?;
-    draft.commit()?;
+    let result = register_gfx_icons_with_renames_in(&mut draft, root, prefix, categories, renames)
+        .map_err(|e| e.to_string())?;
+    draft.commit().map_err(|e| e.to_string())?;
     Ok(result)
 }
 
@@ -686,7 +687,7 @@ pub(crate) fn register_gfx_icons_with_renames_in(
     prefix: &str,
     categories: &BTreeSet<GfxRegistrationCategory>,
     renames: &BTreeMap<String, String>,
-) -> Result<GfxRegistrationReport, String> {
+) -> EngineResult<GfxRegistrationReport> {
     let scan = scan_gfx_interface_images_with_renames_in(draft, root, prefix, renames)?;
     let assets_scanned = scan.assets.len() + scan.skipped_assets.len();
     let skipped_assets = scan.skipped_assets;
@@ -800,8 +801,9 @@ pub fn scan_gfx_interface_images_with_renames(
     renames: &BTreeMap<String, String>,
 ) -> Result<GfxImageScan, String> {
     let mut draft = Draft::disk(root);
-    let result = scan_gfx_interface_images_with_renames_in(&mut draft, root, prefix, renames)?;
-    draft.commit()?;
+    let result = scan_gfx_interface_images_with_renames_in(&mut draft, root, prefix, renames)
+        .map_err(|e| e.to_string())?;
+    draft.commit().map_err(|e| e.to_string())?;
     Ok(result)
 }
 
@@ -810,7 +812,7 @@ pub(crate) fn scan_gfx_interface_images_with_renames_in(
     root: &Path,
     prefix: &str,
     renames: &BTreeMap<String, String>,
-) -> Result<GfxImageScan, String> {
+) -> EngineResult<GfxImageScan> {
     let image_root = root.join("gfx").join("interface");
     if !draft.exists(&image_root) {
         return Ok(GfxImageScan {
@@ -924,8 +926,9 @@ pub fn prepare_gfx_image_asset_with_renames(
 ) -> Result<GfxAssetPreparation, String> {
     let mut draft = Draft::disk(root);
     let result =
-        prepare_gfx_image_asset_with_renames_in(&mut draft, root, image_root, file, renames)?;
-    draft.commit()?;
+        prepare_gfx_image_asset_with_renames_in(&mut draft, root, image_root, file, renames)
+            .map_err(|e| e.to_string())?;
+    draft.commit().map_err(|e| e.to_string())?;
     Ok(result)
 }
 
@@ -935,7 +938,7 @@ pub(crate) fn prepare_gfx_image_asset_with_renames_in(
     image_root: &Path,
     file: &Path,
     renames: &BTreeMap<String, String>,
-) -> Result<GfxAssetPreparation, String> {
+) -> EngineResult<GfxAssetPreparation> {
     let file_name = file.file_name().and_then(OsStr::to_str).unwrap_or("icon");
     let stem = file.file_stem().and_then(OsStr::to_str).unwrap_or("icon");
     if stem.is_ascii() && !renames.contains_key(stem) && !renames.contains_key(file_name) {
@@ -999,7 +1002,7 @@ pub(crate) fn unique_asset_rename_target_in(
     file: &Path,
     english_stem: &str,
     ext: &str,
-) -> Result<PathBuf, String> {
+) -> EngineResult<PathBuf> {
     let parent = file
         .parent()
         .ok_or_else(|| format!("{} has no parent directory", file.display()))?;
@@ -1023,7 +1026,7 @@ pub(crate) fn replace_interface_texturefile_refs_in(
     root: &Path,
     old_texturefile: &str,
     new_texturefile: &str,
-) -> Result<Vec<PathBuf>, String> {
+) -> EngineResult<Vec<PathBuf>> {
     let interface = root.join("interface");
     if !draft.exists(&interface) {
         return Ok(Vec::new());
@@ -1373,10 +1376,10 @@ pub fn sprite_base_from_gfx_asset(image_root: &Path, file: &Path, prefix: &str) 
 
 pub fn sprite_lookup(root: &Path) -> Result<SpriteLookup, String> {
     let mut draft = Draft::disk(root);
-    sprite_lookup_in(&mut draft, root)
+    sprite_lookup_in(&mut draft, root).map_err(|e| e.to_string())
 }
 
-pub(crate) fn sprite_lookup_in(draft: &mut Draft<'_>, root: &Path) -> Result<SpriteLookup, String> {
+pub(crate) fn sprite_lookup_in(draft: &mut Draft<'_>, root: &Path) -> EngineResult<SpriteLookup> {
     let mut lookup = SpriteLookup::default();
     for sprite in scan_interface_sprites_in(draft, root)? {
         if sprite.name.is_empty() || sprite.texturefile.is_empty() {
@@ -1644,10 +1647,10 @@ pub fn gfx_registration_report_json(report: &GfxRegistrationReport) -> String {
 
 pub fn scan_sprites(root: &Path) -> Result<Vec<Sprite>, String> {
     let mut draft = Draft::disk(root);
-    scan_sprites_in(&mut draft, root)
+    scan_sprites_in(&mut draft, root).map_err(|e| e.to_string())
 }
 
-pub(crate) fn scan_sprites_in(draft: &mut Draft<'_>, root: &Path) -> Result<Vec<Sprite>, String> {
+pub(crate) fn scan_sprites_in(draft: &mut Draft<'_>, root: &Path) -> EngineResult<Vec<Sprite>> {
     let mut sprites = scan_interface_sprites_in(draft, root)?;
     if sprites.is_empty() {
         for file in draft.list(root)? {
@@ -1674,13 +1677,13 @@ pub(crate) fn scan_sprites_in(draft: &mut Draft<'_>, root: &Path) -> Result<Vec<
 
 pub fn scan_interface_sprites(root: &Path) -> Result<Vec<Sprite>, String> {
     let mut draft = Draft::disk(root);
-    scan_interface_sprites_in(&mut draft, root)
+    scan_interface_sprites_in(&mut draft, root).map_err(|e| e.to_string())
 }
 
 pub(crate) fn scan_interface_sprites_in(
     draft: &mut Draft<'_>,
     root: &Path,
-) -> Result<Vec<Sprite>, String> {
+) -> EngineResult<Vec<Sprite>> {
     let mut sprites = Vec::new();
     let interface = root.join("interface");
     if draft.exists(&interface) {

@@ -1,0 +1,59 @@
+{
+  "schema": "hoi4skill.validation_report.v1",
+  "ok": false,
+  "status": "errors",
+  "mod_root": "mod",
+  "game_root": null,
+  "dependency_mods": [],
+  "strict_code_index": false,
+  "layered_scan": null,
+  "total_errors": 1,
+  "total_warnings": 0,
+  "effective_errors": 1,
+  "effective_warnings": 0,
+  "baseline_errors_filtered": 0,
+  "baseline_warnings_filtered": 0,
+  "changed_files": [
+    "common/national_focus/demo.txt"
+  ],
+  "error_groups": [
+    {
+      "count": 1,
+      "message": "mod/common/national_focus/demo.txt: focus demo uses unknown near-match field `completion_rewrad`; use the exact HOI4 field `completion_reward`",
+      "examples": [
+        "mod/common/national_focus/demo.txt: focus demo uses unknown near-match field `completion_rewrad`; use the exact HOI4 field `completion_reward`"
+      ]
+    }
+  ],
+  "warning_groups": [],
+  "diagnostics": [
+    {
+      "severity": "warning",
+      "classification": "unresolved_reference",
+      "category": "reference",
+      "code": "definition_reference_missing",
+      "subject": "completion_rewrad",
+      "message": "mod/common/national_focus/demo.txt: focus demo uses unknown near-match field `completion_rewrad`; use the exact HOI4 field `completion_reward`",
+      "raw": "mod/common/national_focus/demo.txt: focus demo uses unknown near-match field `completion_rewrad`; use the exact HOI4 field `completion_reward`",
+      "path": "mod/common/national_focus/demo.txt",
+      "span": {
+        "line": 3,
+        "column": 3,
+        "byte_start": 23,
+        "byte_end": 40
+      },
+      "line": 3,
+      "column": 3,
+      "symbol": "completion_rewrad",
+      "message_zh": "「demo」中的字段「completion_rewrad」应为「completion_reward」",
+      "raw_evidence": "completion_rewrad",
+      "suggestions": [
+        "completion_reward"
+      ]
+    }
+  ],
+  "errors": [
+    "mod/common/national_focus/demo.txt: focus demo uses unknown near-match field `completion_rewrad`; use the exact HOI4 field `completion_reward`"
+  ],
+  "warnings": []
+}

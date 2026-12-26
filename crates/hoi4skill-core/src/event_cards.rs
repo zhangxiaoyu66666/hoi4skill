@@ -329,8 +329,9 @@ pub fn apply_event_cards_to_mod_with_index(
     game_index: Option<&GameIndex>,
 ) -> Result<Vec<PathBuf>, String> {
     let mut draft = Draft::disk(mod_root);
-    plan_event_cards_in(&mut draft, mod_root, cards, tag, prefix, game_index)?;
-    draft.commit()
+    plan_event_cards_in(&mut draft, mod_root, cards, tag, prefix, game_index)
+        .map_err(|e| e.to_string())?;
+    draft.commit().map_err(|e| e.to_string())
 }
 
 pub fn plan_event_cards(
@@ -355,13 +356,13 @@ fn plan_event_cards_in(
     tag: &str,
     prefix: &str,
     game_index: Option<&GameIndex>,
-) -> Result<Vec<PathBuf>, String> {
+) -> EngineResult<Vec<PathBuf>> {
     let source_label_errors = duplicate_event_source_label_errors(cards);
     if !source_label_errors.is_empty() {
-        return Err(format!(
+        return Err(EngineError::Analysis(format!(
             "event-card generation blocked malformed event cards:\n{}",
             source_label_errors.join("\n")
-        ));
+        )));
     }
     let namespace_targets = scan_event_namespace_targets_in(draft, mod_root)?;
     let existing_fingerprint_ids = scan_existing_event_card_ids_in(draft, mod_root)?;
@@ -443,7 +444,7 @@ pub(crate) fn collect_event_picture_catalog_in(
     draft: &mut Draft<'_>,
     mod_root: &Path,
     game_index: Option<&GameIndex>,
-) -> Result<BTreeSet<String>, String> {
+) -> EngineResult<BTreeSet<String>> {
     let mut pictures = BTreeSet::new();
     let interface_root = mod_root.join("interface");
     if draft.exists(&interface_root) {
@@ -535,13 +536,13 @@ pub fn scan_event_namespace_targets(
     mod_root: &Path,
 ) -> Result<BTreeMap<String, EventNamespaceTarget>, String> {
     let mut draft = Draft::disk(mod_root);
-    scan_event_namespace_targets_in(&mut draft, mod_root)
+    scan_event_namespace_targets_in(&mut draft, mod_root).map_err(|e| e.to_string())
 }
 
 pub(crate) fn scan_event_namespace_targets_in(
     draft: &mut Draft<'_>,
     mod_root: &Path,
-) -> Result<BTreeMap<String, EventNamespaceTarget>, String> {
+) -> EngineResult<BTreeMap<String, EventNamespaceTarget>> {
     let mut targets = BTreeMap::new();
     let events_root = mod_root.join("events");
     if !draft.exists(&events_root) {
@@ -590,13 +591,13 @@ pub(crate) fn scan_event_namespace_targets_in(
 
 pub fn scan_existing_event_card_ids(mod_root: &Path) -> Result<BTreeMap<String, String>, String> {
     let mut draft = Draft::disk(mod_root);
-    scan_existing_event_card_ids_in(&mut draft, mod_root)
+    scan_existing_event_card_ids_in(&mut draft, mod_root).map_err(|e| e.to_string())
 }
 
 pub(crate) fn scan_existing_event_card_ids_in(
     draft: &mut Draft<'_>,
     mod_root: &Path,
-) -> Result<BTreeMap<String, String>, String> {
+) -> EngineResult<BTreeMap<String, String>> {
     let mut ids = BTreeMap::new();
     let events_root = mod_root.join("events");
     if !draft.exists(&events_root) {
@@ -631,13 +632,13 @@ pub fn scan_existing_event_card_source_ids(
     mod_root: &Path,
 ) -> Result<BTreeMap<String, String>, String> {
     let mut draft = Draft::disk(mod_root);
-    scan_existing_event_card_source_ids_in(&mut draft, mod_root)
+    scan_existing_event_card_source_ids_in(&mut draft, mod_root).map_err(|e| e.to_string())
 }
 
 pub(crate) fn scan_existing_event_card_source_ids_in(
     draft: &mut Draft<'_>,
     mod_root: &Path,
-) -> Result<BTreeMap<String, String>, String> {
+) -> EngineResult<BTreeMap<String, String>> {
     let mut ids = BTreeMap::new();
     let events_root = mod_root.join("events");
     if !draft.exists(&events_root) {
@@ -670,7 +671,7 @@ pub(crate) fn scan_existing_event_card_source_ids_in(
 
 pub fn scan_existing_event_id_types(mod_root: &Path) -> Result<BTreeMap<String, String>, String> {
     let mut draft = Draft::disk(mod_root);
-    scan_existing_event_id_types_in(&mut draft, mod_root)
+    scan_existing_event_id_types_in(&mut draft, mod_root).map_err(|e| e.to_string())
 }
 
 /// Only root declarations reserve IDs. A nested event call is a reference.
@@ -711,7 +712,7 @@ pub(crate) fn visit_event_ids(
 pub(crate) fn scan_existing_event_id_types_in(
     draft: &mut Draft<'_>,
     mod_root: &Path,
-) -> Result<BTreeMap<String, String>, String> {
+) -> EngineResult<BTreeMap<String, String>> {
     let mut ids = BTreeMap::new();
     let events_root = mod_root.join("events");
     if !draft.exists(&events_root) {
@@ -724,8 +725,7 @@ pub(crate) fn scan_existing_event_id_types_in(
         let text = draft.text(&file)?;
         visit_event_ids(&text, draft.cancel(), |id, kind| {
             ids.insert(id, kind.to_owned());
-        })
-        .map_err(|e| e.to_string())?;
+        })?;
     }
     Ok(ids)
 }
@@ -2886,7 +2886,7 @@ pub(crate) fn append_event_blocks_in(
     path: &Path,
     namespaces: &BTreeSet<String>,
     blocks: &[EventBlockWrite],
-) -> Result<bool, String> {
+) -> EngineResult<bool> {
     let mut text = if draft.exists(path) {
         draft.text(path)?
     } else {

@@ -17,7 +17,8 @@ pub fn apply_authoring_ir_to_mod(
         options,
         dry_run,
         allow_new_tag,
-    )?;
+    )
+    .map_err(|e| e.to_string())?;
     if !report.ok {
         report.changed_files.clear();
         return Ok(report);
@@ -77,7 +78,7 @@ fn plan_ir_in(
     options: ValidationOptions,
     dry_run: bool,
     allow_new_tag: bool,
-) -> Result<AuthoringIrApplyReport, String> {
+) -> EngineResult<AuthoringIrApplyReport> {
     let prefix = sanitize_identifier_part(&ir.prefix, "mod");
     let tag = sanitize_identifier_part(&ir.tag, "TAG").to_ascii_uppercase();
     let mut errors = Vec::new();
@@ -110,8 +111,7 @@ fn plan_ir_in(
         allow_new_tag,
         &mut errors,
         &mut warnings,
-    )
-    .map_err(|e| e.to_string())?;
+    )?;
 
     let loc_path = if let Some(lang) = ir.language.as_deref().filter(|l| !l.trim().is_empty()) {
         let base =
@@ -351,15 +351,13 @@ fn plan_ir_in(
         }
     }
 
-    systems
-        .stage(
-            draft,
-            mod_root,
-            game_index,
-            &mut loc_entries,
-            &mut changed_files,
-        )
-        .map_err(|e| e.to_string())?;
+    systems.stage(
+        draft,
+        mod_root,
+        game_index,
+        &mut loc_entries,
+        &mut changed_files,
+    )?;
 
     if !loc_entries.is_empty() && append_localisation_entries_in(draft, &loc_path, &loc_entries)? {
         changed_files.push(loc_rel.clone());
@@ -397,7 +395,7 @@ fn append_ideas_to_country_wrapper_in(
     draft: &mut Draft<'_>,
     path: &Path,
     blocks: &[(String, String)],
-) -> Result<bool, String> {
+) -> EngineResult<bool> {
     let inner: String = blocks.iter().map(|(_, block)| block.as_str()).collect();
     if !draft.exists(path) {
         let content = format!(

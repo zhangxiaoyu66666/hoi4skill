@@ -1,7 +1,7 @@
 //! Validate structured scopes in one traversal. Malformed scripts retain
 //! structural and best-effort checks through the existing text entry points.
 use super::*;
-use crate::clausewitz_ast::{ClausewitzAst, ClausewitzField, ClausewitzVal};
+use crate::clausewitz_ast::{ClausewitzAst, ClausewitzField, ClausewitzOp, ClausewitzVal};
 
 struct ScopeCheck<'a> {
     path: &'a Path,
@@ -18,6 +18,21 @@ fn children(field: &ClausewitzField) -> Option<&[ClausewitzField]> {
         ClausewitzVal::Array(items) if items.is_empty() => Some(&[]),
         _ => None,
     }
+}
+
+// Popularity and building counts can be compared by their data-defined ID.
+// A plain assignment still needs to resolve as a trigger, even for a known ID.
+fn is_indexed_comparison(field: &ClausewitzField, index: &GameIndex) -> bool {
+    matches!(
+        field.op,
+        ClausewitzOp::Lt
+            | ClausewitzOp::Le
+            | ClausewitzOp::Gt
+            | ClausewitzOp::Ge
+            | ClausewitzOp::Exact
+            | ClausewitzOp::NotEq
+    ) && field.value.as_str().is_some()
+        && (index.ideologies.contains(&field.key) || index.buildings.contains(&field.key))
 }
 
 pub(super) fn check_ast(
@@ -121,11 +136,32 @@ impl ScopeCheck<'_> {
         }
         for key in fields {
             let k = key.key.as_str();
-            let (detail,zh,suggestion)=match (effect,k){
-                (true,"has_war"|"has_completed_focus"|"has_idea")=>(format!("trigger-like condition `{k}` appears directly inside an effect context"),format!("条件「{k}」不能直接用作效果"),"limit"),
-                (true,"add_building_construction"|"add_extra_state_shared_building_slots")=>(format!("state effect `{k}` appears directly inside an effect context; enter a state scope first"),format!("「{k}」需要先进入地区作用域"),"state scope"),
-                (false,"add_political_power"|"add_stability"|"add_war_support"|"set_country_flag"|"add_building_construction"|"add_ideas"|"remove_ideas")=>(format!("effect-like command `{k}` appears directly inside a trigger context"),format!("效果「{k}」不能直接用作条件"),"effect"),
-                _=>continue,
+            let (detail, zh, suggestion) = match (effect, k) {
+                (true, "has_war" | "has_completed_focus" | "has_idea") => (
+                    format!("trigger-like condition `{k}` appears directly inside an effect context"),
+                    format!("条件「{k}」不能直接用作效果"),
+                    "limit",
+                ),
+                (true, "add_building_construction" | "add_extra_state_shared_building_slots") => (
+                    format!("state effect `{k}` appears directly inside an effect context; enter a state scope first"),
+                    format!("「{k}」需要先进入地区作用域"),
+                    "state scope",
+                ),
+                (
+                    false,
+                    "add_political_power"
+                    | "add_stability"
+                    | "add_war_support"
+                    | "set_country_flag"
+                    | "add_building_construction"
+                    | "add_ideas"
+                    | "remove_ideas",
+                ) => (
+                    format!("effect-like command `{k}` appears directly inside a trigger context"),
+                    format!("效果「{k}」不能直接用作条件"),
+                    "effect",
+                ),
+                _ => continue,
             };
             self.out.script(
                 "warning",
@@ -140,6 +176,7 @@ impl ScopeCheck<'_> {
         }
         self.keys(effect, name, fields);
     }
+
     fn typos(
         &mut self,
         kind: &str,
@@ -159,9 +196,16 @@ impl ScopeCheck<'_> {
                 None
             };
             if let Some(correct) = alias.or_else(|| closest_critical_field(key, expected)) {
-                self.out.script("error","reference","unresolved_reference",self.path,field,
+                self.out.script(
+                    "error",
+                    "reference",
+                    "unresolved_reference",
+                    self.path,
+                    field,
                     format!("{kind} {id} uses unknown near-match field `{key}`; use the exact HOI4 field `{correct}`"),
-                    format!("「{id}」中的字段「{key}」应为「{correct}」"),vec![correct.into()]);
+                    format!("「{id}」中的字段「{key}」应为「{correct}」"),
+                    vec![correct.into()],
+                );
             }
         }
     }
@@ -179,10 +223,28 @@ impl ScopeCheck<'_> {
                     )
                 })
             {
-                self.out.script("warning","effect","advisory",self.path,field,"news_event definition appears inside an effect context; trigger an existing event by id instead".into(),"请通过 ID 触发已有新闻事件".into(),vec!["news_event = { id = ... }".into()]);
+                self.out.script(
+                    "warning",
+                    "effect",
+                    "advisory",
+                    self.path,
+                    field,
+                    "news_event definition appears inside an effect context; trigger an existing event by id instead".into(),
+                    "请通过 ID 触发已有新闻事件".into(),
+                    vec!["news_event = { id = ... }".into()],
+                );
             }
             if field.key == "modifier" && !self.purpose.is_project_check() {
-                self.out.script("warning","effect","advisory",self.path,field,"modifier = { ... } appears inside an effect context; modifiers belong in national spirits (`common/ideas`) or valid modifier fields. A focus completion_reward cannot apply long-term modifiers directly; create an idea and use add_ideas, then remove_ideas at the ending boundary if it is temporary".into(),"请通过民族精神应用持续修正".into(),vec!["add_ideas".into()]);
+                self.out.script(
+                    "warning",
+                    "effect",
+                    "advisory",
+                    self.path,
+                    field,
+                    "modifier = { ... } appears inside an effect context; modifiers belong in national spirits (`common/ideas`) or valid modifier fields. A focus completion_reward cannot apply long-term modifiers directly; create an idea and use add_ideas, then remove_ideas at the ending boundary if it is temporary".into(),
+                    "请通过民族精神应用持续修正".into(),
+                    vec!["add_ideas".into()],
+                );
             }
             self.nested_effects(inner);
         }
@@ -213,6 +275,8 @@ impl ScopeCheck<'_> {
                         Some(field),
                     );
                 }
+            } else if is_indexed_comparison(field, index) {
+                continue;
             } else if index.triggers.is_empty() {
                 if self.options.strict_code_index {
                     report_unverifiable_trigger_key_at(
@@ -259,9 +323,52 @@ impl ScopeCheck<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn trigger_comparisons_resolve_mod_defined_operands_without_hiding_unknown_keys() {
+        let mut index = GameIndex::default();
+        index.triggers.insert("has_government".into());
+        index.ideologies.insert("my_ideology".into());
+        index.buildings.insert("my_factory".into());
+        let text = "available = {
+            if = {
+                limit = { has_government = my_ideology }
+                my_ideology > 0.35
+            }
+            OR = { my_factory > 0 my_factory <= 4 }
+            unknown_factory > 0
+            my_ideology = yes
+            unknown_command = yes
+        }";
+        let mut out = Reporter::default();
+        check_script_semantics_with_options(
+            Path::new("mod/common/national_focus/compare.txt"),
+            text,
+            Some(&index),
+            ValidationOptions {
+                strict_code_index: true,
+            },
+            &mut out,
+        );
+        let unknown = out
+            .diagnostics
+            .iter()
+            .filter(|d| d.message.contains("unknown trigger"))
+            .map(|d| (d.symbol.as_deref().unwrap(), d.line.unwrap()))
+            .collect::<Vec<_>>();
+        assert_eq!(
+            unknown,
+            [
+                ("unknown_factory", 7),
+                ("my_ideology", 8),
+                ("unknown_command", 9)
+            ]
+        );
+    }
+
     #[test]
     fn coordinates_use_original_utf8_with_bom_crlf_comments_and_quoted_values() {
-        let text="\u{feff}focus_tree = {\r\n# completion_rewrad = ignored\r\n  focus = { id = CHI_test desc = \"汉字 # { x }\" completion_rewrad = { } }\r\n}";
+        let text = "\u{feff}focus_tree = {\r\n# completion_rewrad = ignored\r\n  focus = { id = CHI_test desc = \"汉字 # { x }\" completion_rewrad = { } }\r\n}";
         let ast = ClausewitzAst::parse(text).unwrap();
         assert_eq!(ast.fields[0].span.unwrap().column, 1);
         assert_eq!(ast.fields[0].span.unwrap().byte_start, 3);
@@ -305,14 +412,19 @@ mod tests {
         let json = serde_json::to_string(&issue).unwrap();
         assert_eq!(&serde_json::from_str::<Diagnostic>(&json).unwrap(), issue);
     }
+
     #[test]
     fn wrong_scope_and_repeated_unknown_keys_keep_locations_after_text_filtering() {
         let mut index = GameIndex::default();
         index.effects.insert("add_stability".into());
         let mut out = Reporter::default();
-        check_script_semantics_with_options(Path::new("mod/events/demo.txt"),
+        check_script_semantics_with_options(
+            Path::new("mod/events/demo.txt"),
             "option = {\n name = \"# phantom_effect = yes\"\n add_building_construction = { type = arms_factory }\n wrong_effect = yes\n wrong_effect = no\n}\ntrigger = { add_stability = 1 }",
-            Some(&index),ValidationOptions::default(),&mut out);
+            Some(&index),
+            ValidationOptions::default(),
+            &mut out,
+        );
         out.deduplicate();
         let lines = |name: &str| {
             out.diagnostics

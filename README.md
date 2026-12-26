@@ -16,6 +16,20 @@
 - [`crates/hoi4skill-core/`](crates/hoi4skill-core/README.md) 提供 Rust 进程内调用、有效文件清单与草稿、可取消的校验和增量索引。
 - `hoi4skill-cli/` 负责命令行选项、磁盘输入输出、文档和图像适配，保留 `hoi4skill` 可执行文件名。
 
+### 同一套引擎，两种用法
+
+| 调用方 | Cargo 特性 | 可用能力 |
+| --- | --- | --- |
+| 嵌入式宿主 | 默认空集 | 虚拟文件、可取消的索引与校验、审计、创作 IR 和补丁 |
+| 需要表格的宿主 | `excel` | 增加工作簿和绘图标签读取 |
+| `hoi4skill-cli` 与 Skill | `excel`、`cli-workflows` | 增加大型 Mod 工作包、蓝图、批处理和发布检查 |
+
+从 [引擎接口](crates/hoi4skill-core/README.md) 选择 `overlay`、`engine`、`validation`、`ir`、`audit` 或 `patch`。宿主提供有效文件和取消信号。生成器先返回 `PatchSet`，预览会在内存中增量更新索引并校验。检查差异和错误后，由调用方决定是否提交。写入时需要串行化同一目标目录的操作。提交失败会尝试逆序回滚，中途断电或进程崩溃仍需要外部恢复措施。
+
+`hoi4skill schema` 提供当前示例。`apply-ir --dry-run` 返回预览差异。新增的动态修正、事件挂载、脚本本地化和好感度修正遵循 [IR 字段说明](hoi4-mod-maker/references/authoring-ir.md)。`hoi4skill.validation_report.v1` 保留原来的字符串列表。定位错误时优先读取 `diagnostics[].span`，行列从 1 起算，列按 Unicode 标量计数，UTF-8 字节范围左闭右开。没有可靠位置时该字段为 `null`。
+
+核心回归和黄金样例位于 `crates/hoi4skill-core`。命令选项可查 `hoi4skill <command> --help`，旧入口可查 `hoi4skill --help-all`。另见 [逐阶段验收记录](docs/wave2-validation.md)、[跨仓接入建议](docs/embedding.md) 和 [历史规划](docs/archive/README.md)。
+
 ### 当前已支持
 
 - **一句话 / 文档生成 MOD 计划**：`author-compiler-plan` 和 `run-workflow` 可读取内联文本、Markdown、纯文本、CSV/TSV、Word、Excel 和图片资产，把需求拆成国策、事件、决议、民族精神、动态修正、history/OOB、GUI、地图、资源等受控 lane。
@@ -34,8 +48,11 @@
 ### 构建方式
 
 ```text
+cargo check -p hoi4skill-core --no-default-features
+cargo check -p hoi4skill-core --features excel
 cargo check --workspace --all-targets
 cargo test --workspace
+cargo clippy --workspace --all-targets -- -D warnings
 cargo build --release -p hoi4skill-cli
 ```
 

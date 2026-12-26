@@ -82,8 +82,8 @@ impl<'a> Draft<'a> {
             .get(&path_key(path))
             .is_some_and(|f| f.layer != SourceLayer::ProjectMod)
     }
-    pub(crate) fn list(&mut self, dir: &Path) -> Result<Vec<PathBuf>, String> {
-        self.cancel.check().map_err(|e| e.to_string())?;
+    pub(crate) fn list(&mut self, dir: &Path) -> EngineResult<Vec<PathBuf>> {
+        self.cancel.check()?;
         if let Some(files) = self.dirs.get(dir) {
             return Ok(files.clone());
         }
@@ -104,41 +104,52 @@ impl<'a> Draft<'a> {
         Ok(files)
     }
 
-    fn original(&mut self, path: &Path) -> Result<Option<Arc<[u8]>>, String> {
-        self.cancel.check().map_err(|e| e.to_string())?;
+    fn original(&mut self, path: &Path) -> EngineResult<Option<Arc<[u8]>>> {
+        self.cancel.check()?;
         if let Some(bytes) = self.originals.get(path) {
             return Ok(bytes.clone());
         }
         let bytes = if let Some(source) = self.source {
             match self.files.get(&path_key(path)) {
-                Some(f) if f.layer == SourceLayer::ProjectMod => Some(
-                    source
-                        .read(&f.path, self.cancel)
-                        .map_err(|e| e.to_string())?,
-                ),
-                Some(_) => return Err(format!("inherited patch target: {}", path.display())),
+                Some(f) if f.layer == SourceLayer::ProjectMod => {
+                    Some(source.read(&f.path, self.cancel)?)
+                }
+                Some(_) => {
+                    return Err(EngineError::Analysis(format!(
+                        "inherited patch target: {}",
+                        path.display()
+                    )))
+                }
                 None => None,
             }
         } else {
             match fs::read(path) {
                 Ok(bytes) => Some(Arc::from(bytes)),
                 Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
-                Err(e) => return Err(format!("read {}: {e}", path.display())),
+                Err(e) => {
+                    return Err(EngineError::Read {
+                        path: path.into(),
+                        message: e.to_string(),
+                    })
+                }
             }
         };
         self.originals.insert(path.into(), bytes.clone());
         Ok(bytes)
     }
-    pub(crate) fn text(&mut self, path: &Path) -> Result<String, String> {
+    pub(crate) fn text(&mut self, path: &Path) -> EngineResult<String> {
         let bytes = if let Some(v) = self.writes.get(path) {
             v.as_deref().map(Arc::from)
         } else {
             self.original(path)?
         };
-        let bytes = bytes.ok_or_else(|| format!("missing {}", path.display()))?;
+        let bytes = bytes.ok_or_else(|| EngineError::Read {
+            path: path.into(),
+            message: "missing file".into(),
+        })?;
         Ok(crate::source::decode_text(&bytes))
     }
-    pub(crate) fn write(&mut self, path: &Path, text: String) -> Result<(), String> {
+    pub(crate) fn write(&mut self, path: &Path, text: String) -> EngineResult<()> {
         let original = self.original(path)?;
         let mut bytes = text.into_bytes();
         if let Some(before) = original {
@@ -150,9 +161,9 @@ impl<'a> Draft<'a> {
         self.writes.insert(path.into(), Some(bytes));
         Ok(())
     }
-    pub(crate) fn rename(&mut self, from: &Path, to: &Path) -> Result<(), String> {
+    pub(crate) fn rename(&mut self, from: &Path, to: &Path) -> EngineResult<()> {
         if self.original(to)?.is_some() {
-            return Err(format!("occupied {}", to.display()));
+            return Err(EngineError::Analysis(format!("occupied {}", to.display())));
         }
         let original = self
             .original(from)?
@@ -198,7 +209,7 @@ impl<'a> Draft<'a> {
         patch.ordered()?;
         Ok(patch)
     }
-    pub(crate) fn commit(self) -> Result<Vec<PathBuf>, String> {
+    pub(crate) fn commit(self) -> EngineResult<Vec<PathBuf>> {
         let root = if self.root.as_os_str().is_empty() {
             PathBuf::from(".")
         } else {
@@ -207,6 +218,5 @@ impl<'a> Draft<'a> {
         self.finish()
             .and_then(|p| p.commit_to_disk(&root, &NeverCancel))
             .map(|files| files.into_iter().map(|p| root.join(p)).collect())
-            .map_err(|e| e.to_string())
     }
 }

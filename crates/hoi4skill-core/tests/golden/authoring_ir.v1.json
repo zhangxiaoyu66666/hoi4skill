@@ -1,0 +1,57 @@
+{
+  "schema": "hoi4skill.authoring_ir.v1",
+  "tag": "SOV",
+  "prefix": "wave",
+  "dynamic_modifiers": [
+    {
+      "id": "wave_growth",
+      "name": "区域发展",
+      "scripted_effect": "wave_init",
+      "entries": [
+        {
+          "modifier": "stability_factor",
+          "variable": "wave_rate",
+          "initial": 0.05
+        }
+      ]
+    }
+  ],
+  "events": [
+    {
+      "id": "wave.1",
+      "namespace": "wave",
+      "title": "工业会议",
+      "description": "代表团抵达。",
+      "options": [
+        {
+          "name": "会议开幕"
+        }
+      ]
+    }
+  ],
+  "on_actions": [
+    {
+      "hook": "on_startup",
+      "event": "wave.1"
+    }
+  ],
+  "opinion_modifiers": [
+    {
+      "id": "wave_trade",
+      "name": "贸易往来",
+      "value": 10,
+      "months": 12
+    }
+  ],
+  "scripted_localisation": [
+    {
+      "name": "GetWaveCountry",
+      "texts": [
+        {
+          "key": "wave_country",
+          "text": "【我国】"
+        }
+      ]
+    }
+  ]
+}

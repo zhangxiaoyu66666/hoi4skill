@@ -389,8 +389,9 @@ pub fn apply_feature_cards_to_mod_with_index(
     game_index: Option<&GameIndex>,
 ) -> Result<Vec<PathBuf>, String> {
     let mut draft = Draft::disk(mod_root);
-    plan_feature_cards_in(&mut draft, mod_root, cards, tag, prefix, game_index)?;
-    draft.commit()
+    plan_feature_cards_in(&mut draft, mod_root, cards, tag, prefix, game_index)
+        .map_err(|e| e.to_string())?;
+    draft.commit().map_err(|e| e.to_string())
 }
 
 pub fn plan_feature_cards(
@@ -415,7 +416,7 @@ fn plan_feature_cards_in(
     tag: &str,
     prefix: &str,
     game_index: Option<&GameIndex>,
-) -> Result<Vec<PathBuf>, String> {
+) -> EngineResult<Vec<PathBuf>> {
     let decision_targets = scan_decision_category_targets_in(draft, mod_root)?;
     let idea_targets = scan_idea_file_targets_in(draft, mod_root)?;
     let icon_catalog = collect_feature_icon_catalog_in(draft, mod_root, game_index)?;
@@ -859,7 +860,7 @@ pub struct DecisionCategoryDefinition {
 pub(crate) fn scan_decision_category_targets_in(
     draft: &mut Draft<'_>,
     root: &Path,
-) -> Result<Vec<DecisionCategoryTarget>, String> {
+) -> EngineResult<Vec<DecisionCategoryTarget>> {
     let localisation = collect_focus_localisation_map_in(draft, root)?;
     let definitions = scan_decision_category_definitions_in(draft, root, &localisation)?;
     let mut targets = Vec::new();
@@ -900,7 +901,7 @@ pub(crate) fn scan_decision_category_definitions_in(
     draft: &mut Draft<'_>,
     root: &Path,
     localisation: &BTreeMap<String, String>,
-) -> Result<BTreeMap<String, DecisionCategoryDefinition>, String> {
+) -> EngineResult<BTreeMap<String, DecisionCategoryDefinition>> {
     let mut definitions = BTreeMap::new();
     let categories_root = root.join("common").join("decisions").join("categories");
     if !draft.exists(&categories_root) {
@@ -1161,7 +1162,7 @@ pub(crate) fn collect_feature_icon_catalog_in(
     draft: &mut Draft<'_>,
     mod_root: &Path,
     game_index: Option<&GameIndex>,
-) -> Result<FeatureIconCatalog, String> {
+) -> EngineResult<FeatureIconCatalog> {
     let mut catalog = FeatureIconCatalog::default();
     let interface_root = mod_root.join("interface");
     if draft.exists(&interface_root) {
@@ -1771,7 +1772,7 @@ pub struct IdeaFileTarget {
 pub(crate) fn scan_idea_file_targets_in(
     draft: &mut Draft<'_>,
     root: &Path,
-) -> Result<Vec<IdeaFileTarget>, String> {
+) -> EngineResult<Vec<IdeaFileTarget>> {
     let mut targets = Vec::new();
     let ideas_root = root.join("common").join("ideas");
     if !draft.exists(&ideas_root) {
@@ -1947,7 +1948,7 @@ pub(crate) fn append_decisions_to_existing_categories_in(
     draft: &mut Draft<'_>,
     path: &Path,
     appends: &BTreeMap<String, Vec<(String, String)>>,
-) -> Result<bool, String> {
+) -> EngineResult<bool> {
     if appends.is_empty() {
         return Ok(false);
     }
@@ -1956,10 +1957,10 @@ pub(crate) fn append_decisions_to_existing_categories_in(
     let mut insertions: Vec<(usize, String)> = Vec::new();
     for (category_id, blocks) in appends {
         let Some((_, range)) = ranges.iter().find(|(id, _)| id == category_id) else {
-            return Err(format!(
+            return Err(EngineError::Analysis(format!(
                 "{}: decision category {category_id} was not found for insertion",
                 path.display()
-            ));
+            )));
         };
         let mut rendered = String::new();
         for (decision_id, block) in blocks {
@@ -1995,16 +1996,16 @@ pub(crate) fn append_ideas_to_existing_country_wrapper_in(
     draft: &mut Draft<'_>,
     path: &Path,
     appends: &[(String, String)],
-) -> Result<bool, String> {
+) -> EngineResult<bool> {
     if appends.is_empty() {
         return Ok(false);
     }
     let text = draft.text(path)?;
     let Some(range) = named_block_ranges(&text, "country").into_iter().next() else {
-        return Err(format!(
+        return Err(EngineError::Analysis(format!(
             "{}: country idea wrapper was not found for insertion",
             path.display()
-        ));
+        )));
     };
     let mut rendered = String::new();
     for (idea_id, block) in appends {
@@ -2051,8 +2052,9 @@ pub fn append_blocks_to_named_wrapper(
     blocks: &[(String, String)],
 ) -> Result<bool, String> {
     let mut draft = Draft::for_file(path);
-    let result = append_blocks_to_named_wrapper_in(&mut draft, path, wrapper, header, blocks)?;
-    draft.commit()?;
+    let result = append_blocks_to_named_wrapper_in(&mut draft, path, wrapper, header, blocks)
+        .map_err(|e| e.to_string())?;
+    draft.commit().map_err(|e| e.to_string())?;
     Ok(result)
 }
 
@@ -2062,7 +2064,7 @@ pub(crate) fn append_blocks_to_named_wrapper_in(
     wrapper: &str,
     header: &str,
     blocks: &[(String, String)],
-) -> Result<bool, String> {
+) -> EngineResult<bool> {
     if blocks.is_empty() {
         return Ok(false);
     }
@@ -2078,10 +2080,10 @@ pub(crate) fn append_blocks_to_named_wrapper_in(
         text.push_str(&format!("\n{wrapper} = {{\n}}\n"));
     }
     let Some(range) = named_block_ranges(&text, wrapper).into_iter().next() else {
-        return Err(format!(
+        return Err(EngineError::Analysis(format!(
             "{}: wrapper {wrapper} was not found for insertion",
             path.display()
-        ));
+        )));
     };
     let mut rendered = String::new();
     for (key, block) in blocks {
@@ -2112,8 +2114,9 @@ pub fn append_unique_blocks(
     blocks: &[(String, String)],
 ) -> Result<bool, String> {
     let mut draft = Draft::for_file(path);
-    let result = append_unique_blocks_in(&mut draft, path, header, blocks)?;
-    draft.commit()?;
+    let result =
+        append_unique_blocks_in(&mut draft, path, header, blocks).map_err(|e| e.to_string())?;
+    draft.commit().map_err(|e| e.to_string())?;
     Ok(result)
 }
 
@@ -2122,7 +2125,7 @@ pub(crate) fn append_unique_blocks_in(
     path: &Path,
     header: &str,
     blocks: &[(String, String)],
-) -> Result<bool, String> {
+) -> EngineResult<bool> {
     let mut text = if draft.exists(path) {
         draft.text(path)?
     } else {
@@ -2153,8 +2156,9 @@ pub fn append_localisation_entries(
     entries: &BTreeMap<String, String>,
 ) -> Result<bool, String> {
     let mut draft = Draft::for_file(path);
-    let result = append_localisation_entries_in(&mut draft, path, entries)?;
-    draft.commit()?;
+    let result =
+        append_localisation_entries_in(&mut draft, path, entries).map_err(|e| e.to_string())?;
+    draft.commit().map_err(|e| e.to_string())?;
     Ok(result)
 }
 
@@ -2162,7 +2166,7 @@ pub(crate) fn append_localisation_entries_in(
     draft: &mut Draft<'_>,
     path: &Path,
     entries: &BTreeMap<String, String>,
-) -> Result<bool, String> {
+) -> EngineResult<bool> {
     merge_localisation_entries(draft, path, entries, false)
 }
 
@@ -2171,7 +2175,7 @@ pub(crate) fn merge_localisation_entries(
     path: &Path,
     entries: &BTreeMap<String, String>,
     replace_existing: bool,
-) -> Result<bool, String> {
+) -> EngineResult<bool> {
     let header = localisation_language_header_for_path(path);
     let mut text = if draft.exists(path) {
         draft.text(path)?

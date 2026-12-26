@@ -325,13 +325,13 @@ pub fn is_national_spirit_category(category: &str) -> bool {
 
 pub fn collect_focus_localisation_map(root: &Path) -> Result<BTreeMap<String, String>, String> {
     let mut draft = Draft::disk(root);
-    collect_focus_localisation_map_in(&mut draft, root)
+    collect_focus_localisation_map_in(&mut draft, root).map_err(|e| e.to_string())
 }
 
 pub(crate) fn collect_focus_localisation_map_in(
     draft: &mut Draft<'_>,
     root: &Path,
-) -> Result<BTreeMap<String, String>, String> {
+) -> EngineResult<BTreeMap<String, String>> {
     let mut map = BTreeMap::new();
     let loc_root = root.join("localisation");
     if !draft.exists(&loc_root) {
@@ -348,7 +348,7 @@ pub(crate) fn collect_focus_localisation_map_in(
             continue;
         }
         let text = draft.text(&file)?;
-        collect_localisation_map(&text, &mut map);
+        collect_localisation_map_checked(&text, &mut map, draft.cancel())?;
     }
     Ok(map)
 }

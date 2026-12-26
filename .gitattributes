@@ -10,4 +10,5 @@ Cargo.lock text eol=lf
 *.yaml text eol=lf
 *.json text eol=lf
 *.txt text eol=lf
+crates/hoi4skill-core/tests/golden/*.diff text eol=lf
 LICENSE text eol=lf
