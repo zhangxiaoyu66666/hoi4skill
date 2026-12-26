@@ -135,14 +135,19 @@ pub fn collect_ids_and_namespaces(
                 seen_event_body = true;
             }
             if trimmed.starts_with("namespace") && trimmed.contains('=') {
-                reporter.error(format!(
-                    "{}: event namespace should use add_namespace = ..., not namespace = ...",
-                    path.display()
-                ));
+                reporter.emit(
+                    "error",
+                    "event",
+                    Site::symbol(path, "namespace"),
+                    format!(
+                        "{}: event namespace should use add_namespace = ..., not namespace = ...",
+                        path.display()
+                    ),
+                );
             }
             if let Some(value) = assignment_value(trimmed, "add_namespace") {
                 if seen_event_body {
-                    reporter.warn(format!(
+                    reporter.emit("warning", "event", Site::symbol(path, value), format!(
                         "{}: add_namespace = {value} should be declared at the top level before event bodies",
                         path.display()
                     ));
@@ -187,15 +192,20 @@ pub fn warn_event_id_outside_declared_namespace(
     reporter: &mut Reporter,
 ) {
     let Some((namespace, number)) = event_id_namespace_number(event_id) else {
-        reporter.warn(format!(
-            "{}: event id {event_id} should be written as <namespace>.<number>",
-            path.display()
-        ));
+        reporter.emit(
+            "warning",
+            "event",
+            Site::symbol(path, event_id),
+            format!(
+                "{}: event id {event_id} should be written as <namespace>.<number>",
+                path.display()
+            ),
+        );
         return;
     };
     let event_id_max = active_event_id_max();
     if !(1..=event_id_max).contains(&number) {
-        reporter.warn(format!(
+        reporter.emit("warning", "event", Site::symbol(path, event_id), format!(
             "{}: event id {event_id} uses number {number}; HOI4 event IDs should use 1..={event_id_max} inside the namespace",
             path.display()
         ));
@@ -204,20 +214,25 @@ pub fn warn_event_id_outside_declared_namespace(
         return;
     }
     if local_namespaces.is_empty() {
-        reporter.warn(format!(
+        reporter.emit("warning", "event", Site::symbol(path, event_id), format!(
             "{}: event id {event_id} must be preceded by add_namespace = {namespace} in the same event file",
             path.display()
         ));
     } else {
-        reporter.warn(format!(
-            "{}: event id {event_id} uses namespace {namespace}, but this file declares {}",
-            path.display(),
-            local_namespaces
-                .iter()
-                .cloned()
-                .collect::<Vec<_>>()
-                .join(", ")
-        ));
+        reporter.emit(
+            "warning",
+            "event",
+            Site::symbol(path, event_id),
+            format!(
+                "{}: event id {event_id} uses namespace {namespace}, but this file declares {}",
+                path.display(),
+                local_namespaces
+                    .iter()
+                    .cloned()
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ),
+        );
     }
 }
 
@@ -286,10 +301,20 @@ pub(crate) fn collect_localisation_refs_for_purpose(
                 && block_assignment(&block, "is_triggered_only").is_none()
                 && block_assignment(&block, "mean_time_to_happen").is_none()
             {
-                reporter.warn(format!(
+                reporter.emit(
+                    "warning",
+                    "event",
+                    Site::symbol(
+                        path,
+                        block_assignment(&block, "id")
+                            .as_deref()
+                            .unwrap_or("country_event"),
+                    ),
+                    format!(
                     "{}: event block should include is_triggered_only = yes or mean_time_to_happen",
                     path.display()
-                ));
+                ),
+                );
             }
             let hidden = block_assignment(&block, "hidden").is_some_and(|value| value == "yes");
             if !hidden {
@@ -302,10 +327,15 @@ pub(crate) fn collect_localisation_refs_for_purpose(
                     if let Some(name) = block_assignment(&option, "name") {
                         add_localisation_ref_if_key(refs, &name, path);
                     } else if !purpose.is_project_check() {
-                        reporter.warn(format!(
-                            "{}: event option block should include name = <localisation key>",
-                            path.display()
-                        ));
+                        reporter.emit(
+                            "warning",
+                            "event",
+                            Site::symbol(path, "option"),
+                            format!(
+                                "{}: event option block should include name = <localisation key>",
+                                path.display()
+                            ),
+                        );
                     }
                 }
             }

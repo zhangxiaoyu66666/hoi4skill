@@ -48,6 +48,11 @@ mod loc_audit;
 #[cfg(feature = "cli-workflows")]
 mod localisation_glossary;
 mod localisation_tokens;
+mod localisation_value;
+#[cfg(not(feature = "cli-workflows"))]
+pub(crate) use localisation_value::parse_localisation_line;
+#[cfg(feature = "cli-workflows")]
+pub use localisation_value::{parse_localisation_line, parse_quoted_value};
 mod localisation_translate;
 mod logic_audit;
 mod mod_index;
@@ -130,7 +135,8 @@ pub mod validation {
     pub use crate::runtime_gate::{runtime_error_baseline, runtime_error_regression};
     pub use crate::validate::{
         validate_mod, validate_overlay, validation_message_mentions_changed,
-        validation_report_json, Reporter, ValidationOptions, ValidationPurpose, ValidationReport,
+        validation_report_json, Messages, Reporter, ValidationOptions, ValidationPurpose,
+        ValidationReport,
     };
     pub use crate::validate::{Diagnostic, SourceSpan};
 }
@@ -261,6 +267,9 @@ pub use {
     snapshot::*, source::*, stale_plan::*, system_packs::*, text_alignment::*, transaction::*,
     ui_cosmetic::*, unit_taxonomy::*, util::*, validate::*, workflow::*, writer_readiness::*,
 };
+#[cfg(test)]
+#[path = "../tests/support/dds.rs"]
+mod dds;
 #[cfg(test)]
 mod overlay_tests;
 

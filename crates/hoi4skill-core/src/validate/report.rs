@@ -181,10 +181,22 @@ mod validation_diagnostic_model_tests {
     #[test]
     fn report_model_downgrades_unresolved_and_tooling_gap_to_review_warnings() {
         let mut reporter = Reporter::default();
-        reporter.error("country tag SOS is referenced but not present in game index".to_string());
-        reporter
-            .error("[parser_gap] GFX key GFX_dynamic is referenced but not defined".to_string());
-        reporter.error(
+        reporter.emit(
+            "error",
+            "country_tag",
+            Site::default(),
+            "country tag SOS is referenced but not present in game index".to_string(),
+        );
+        reporter.emit(
+            "error",
+            "gfx",
+            Site::default(),
+            "[parser_gap] GFX key GFX_dynamic is referenced but not defined".to_string(),
+        );
+        reporter.emit(
+            "error",
+            "localisation",
+            Site::default(),
             "[confirmed_missing] localisation key TST_missing is referenced but not defined"
                 .to_string(),
         );

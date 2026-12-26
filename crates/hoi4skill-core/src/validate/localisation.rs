@@ -5,7 +5,12 @@ pub fn check_localisation(path: &Path, reporter: &mut Reporter) {
     let bytes = match fs::read(path) {
         Ok(bytes) => bytes,
         Err(err) => {
-            reporter.error(format!("read {}: {err}", path.display()));
+            reporter.emit(
+                "error",
+                "localisation",
+                Site::file(path),
+                format!("read {}: {err}", path.display()),
+            );
             return;
         }
     };
@@ -46,27 +51,48 @@ pub(super) fn check_localisation_content_for_purpose_checked(
     purpose: ValidationPurpose,
     reporter: &mut Reporter,
 ) -> EngineResult<()> {
-    let first = text
-        .lines()
-        .find(|line| {
-            let trimmed = line.trim_start_matches('\u{feff}').trim();
-            !trimmed.is_empty() && !trimmed.starts_with('#')
-        })
-        .unwrap_or("");
-    let first = first.trim_start_matches('\u{feff}').trim();
+    let header = source_lines(text).find(|line| {
+        let trimmed = line.text.trim();
+        !trimmed.is_empty() && !trimmed.starts_with('#')
+    });
+    let first = header.map_or("", |line| line.text.trim());
     if first.is_empty() {
-        reporter.warn(format!("{}: empty localisation file", path.display()));
+        reporter.emit(
+            "warning",
+            "localisation",
+            Site::file(path).explain("validation_advisory", "本地化文件为空"),
+            format!("{}: empty localisation file", path.display()),
+        );
     } else if !(first.starts_with("l_") && first.ends_with(':')) {
-        reporter.error(format!(
-            "{}: first non-empty line should be a language header like l_simp_chinese:",
-            path.display()
-        ));
+        reporter.emit(
+            "error",
+            "localisation",
+            Site::symbol(path, first)
+                .at(header.expect("nonempty header").span(first))
+                .explain("localisation_header_missing", "首行应为本地化语言头"),
+            format!(
+                "{}: first non-empty line should be a language header like l_simp_chinese:",
+                path.display()
+            ),
+        );
     }
     if slash_path(path).contains("/localisation/") && !bytes.starts_with(&[0xef, 0xbb, 0xbf]) {
-        reporter.error(format!(
-            "{}: localisation file has no UTF-8 BOM; HOI4 may fail to load it",
-            path.display()
-        ));
+        reporter.emit(
+            "error",
+            "localisation",
+            Site::file(path)
+                .at(SourceSpan {
+                    line: 1,
+                    column: 1,
+                    byte_start: 0,
+                    byte_end: 0,
+                })
+                .explain("localisation_bom_missing", "本地化文件缺少 UTF-8 BOM"),
+            format!(
+                "{}: localisation file has no UTF-8 BOM; HOI4 may fail to load it",
+                path.display()
+            ),
+        );
     }
     check_mod_name_localisation_keys_checked(cancel, path, text, reporter)?;
     if !purpose.is_project_check() {
@@ -88,20 +114,32 @@ fn check_localisation_tokens_checked(
     text: &str,
     reporter: &mut Reporter,
 ) -> EngineResult<()> {
-    for (line_idx, line) in text.lines().enumerate() {
+    for row in source_lines(text) {
+        let line = row.text;
         cancel.check()?;
-        let line_no = line_idx + 1;
-        let Some((key, value)) = parse_localisation_line(line) else {
+        let line_no = row.number;
+        let Some((key, value)) = crate::localisation_value::quoted_entry(line) else {
             continue;
         };
-        let (_, issues) = extract_localisation_tokens(&value);
-        for issue in issues {
-            reporter.error(format!(
-                "{}:{line_no}: localisation key `{key}` has invalid HOI4 token: {}",
-                path.display(),
-                issue.message
-            ));
-        }
+        visit_localisation_tokens(
+            &value.decoded,
+            |_, _| {},
+            |range, issue| {
+                let evidence = value.original(range);
+                reporter.emit(
+                    "error",
+                    "localisation",
+                    Site::symbol(path, evidence)
+                        .at(row.span(evidence))
+                        .explain("localisation_token_invalid", "本地化控制符或占位符无效"),
+                    format!(
+                        "{}:{line_no}: localisation key `{key}` has invalid HOI4 token: {}",
+                        path.display(),
+                        issue.message
+                    ),
+                );
+            },
+        );
     }
     Ok(())
 }
@@ -138,47 +176,53 @@ pub(super) fn check_indexed_localisation_tokens_checked(
     let Some(index) = game_index else {
         return Ok(());
     };
-    for (line_idx, line) in text.lines().enumerate() {
+    for row in source_lines(text) {
+        let line = row.text;
         cancel.check()?;
         if !line.contains('£') && !line.contains('[') {
             continue;
         }
-        let line_no = line_idx + 1;
-        let Some((key, value)) = parse_localisation_line(line) else {
+        let line_no = row.number;
+        let Some((key, value)) = crate::localisation_value::quoted_entry(line) else {
             continue;
         };
-        let (tokens, _) = extract_localisation_tokens(&value);
-        for token in tokens {
-            if token.kind == "icon" {
-                let icon = token.text.trim_start_matches('£');
-                if !indexed_localisation_icon_exists(icon, index) {
-                    reporter.error(format!(
+        visit_localisation_tokens(
+            &value.decoded,
+            |range, token| {
+                let evidence = value.original(range);
+                let site = Site::symbol(path, evidence).at(row.span(evidence));
+                if token.kind == "icon" {
+                    let icon = token.text.trim_start_matches('£');
+                    if !indexed_localisation_icon_exists(icon, index) {
+                        reporter.emit("error", "localisation", site.explain("localisation_reference_missing", "本地化图标未在索引中注册"), format!(
                         "{}:{line_no}: localisation key `{key}` uses unindexed icon `{}`; register the sprite or ask the user for the correct icon before final localisation",
                         path.display(),
                         token.text
                     ));
-                }
-            } else if token.kind == "scripted_loc" {
-                if let Some(scope) = scripted_localisation_scope(&token.text) {
-                    if !scope.is_ascii() {
-                        reporter.error(format!(
+                    }
+                } else if token.kind == "scripted_loc" {
+                    if let Some(scope) = scripted_localisation_scope(&token.text) {
+                        if !scope.is_ascii() {
+                            reporter.emit("error", "localisation", site.explain("localisation_scope_invalid", "脚本本地化作用域必须使用 ASCII 字符"), format!(
                             "{}:{line_no}: localisation key `{key}` uses non-ASCII scripted localisation scope `{scope}` in `{}`; compile author placeholders to `[TAG.GetName]`/`[TAG.GetLeader]`/`[TAG.GetFlag]` before final localisation",
                             path.display(),
                             token.text
                         ));
-                    } else if looks_like_tag(scope)
-                        && !index.country_tags.contains(scope)
-                        && !is_dynamic_tag_ref(scope)
-                    {
-                        reporter.error(format!(
+                        } else if looks_like_tag(scope)
+                            && !index.country_tags.contains(scope)
+                            && !is_dynamic_tag_ref(scope)
+                        {
+                            reporter.emit("error", "localisation", site.explain("country_tag_missing", "脚本本地化引用了未收录的国家代码"), format!(
                             "{}:{line_no}: localisation key `{key}` uses unindexed country scope `{scope}` in `{}`; verify the tag/cosmetic alias before final localisation",
                             path.display(),
                             token.text
                         ));
+                        }
                     }
                 }
-            }
-        }
+            },
+            |_, _| {},
+        );
     }
     Ok(())
 }
@@ -241,9 +285,10 @@ fn check_mod_name_localisation_keys_checked(
     text: &str,
     reporter: &mut Reporter,
 ) -> EngineResult<()> {
-    for (line_idx, line) in text.lines().enumerate() {
+    for row in source_lines(text) {
+        let line = row.text;
         cancel.check()?;
-        let line_no = line_idx + 1;
+        let line_no = row.number;
         let line = line.trim_start_matches('\u{feff}');
         let trimmed = line.trim();
         if trimmed.is_empty() || trimmed.starts_with('#') {
@@ -258,7 +303,7 @@ fn check_mod_name_localisation_keys_checked(
         };
         let key = content[..colon].trim().trim_matches('"').trim_matches('\'');
         if key.ends_with("_mod_name") {
-            reporter.warn(format!(
+            reporter.emit("warning", "localisation", Site::symbol(path,key).at(row.span(key)).explain("localisation_mod_name", "请在描述文件中设置模组名称"), format!(
                 "{}: localisation key `{key}` at line {line_no} looks like a mod display name; write mod names in descriptor.mod and the launcher .mod file instead of l_simp_chinese",
                 path.display()
             ));
@@ -283,9 +328,10 @@ pub(super) fn check_yaml_duplicate_keys_checked(
     let mut stack: Vec<(usize, String)> = Vec::new();
     let mut sequence_counts: BTreeMap<String, usize> = BTreeMap::new();
     let mut block_scalar_indent: Option<usize> = None;
-    for (line_idx, line) in text.lines().enumerate() {
+    for row in source_lines(text) {
+        let line = row.text;
         cancel.check()?;
-        let line_no = line_idx + 1;
+        let line_no = row.number;
         let line = line.trim_start_matches('\u{feff}');
         let trimmed = line.trim();
         if trimmed.is_empty() || trimmed.starts_with('#') {
@@ -337,7 +383,7 @@ pub(super) fn check_yaml_duplicate_keys_checked(
             full_key.push_str(key);
         }
         if let Some(first_line) = seen.insert(full_key.clone(), line_no) {
-            reporter.warn(format!(
+            reporter.emit("warning", "localisation", Site::symbol(path,key).at(row.span(key)).explain("localisation_duplicate_key", "同一层级重复定义了本地化键"), format!(
                 "{}: duplicate YAML key `{full_key}` at line {line_no} (first seen at line {first_line})",
                 path.display()
             ));
@@ -363,9 +409,10 @@ pub(super) fn check_jsonl_duplicate_keys_checked(
     text: &str,
     reporter: &mut Reporter,
 ) -> EngineResult<()> {
-    for (line_idx, line) in text.lines().enumerate() {
+    for row in source_lines(text) {
+        let line = row.text;
         cancel.check()?;
-        let line_no = line_idx + 1;
+        let line_no = row.number;
         let trimmed = line.trim();
         if trimmed.is_empty() {
             continue;
@@ -373,7 +420,7 @@ pub(super) fn check_jsonl_duplicate_keys_checked(
         let mut seen: BTreeMap<String, usize> = BTreeMap::new();
         for key in jsonl_top_level_keys(trimmed) {
             if let Some(first_index) = seen.insert(key.clone(), line_no) {
-                reporter.warn(format!(
+                reporter.emit("warning", "general", Site::symbol(path,&key).at(row.span(trimmed)).explain("jsonl_duplicate_key", "同一行重复定义了 JSON 字段"), format!(
                     "{}: duplicate JSONL key `{key}` at line {line_no} (first seen at line {first_index})",
                     path.display()
                 ));

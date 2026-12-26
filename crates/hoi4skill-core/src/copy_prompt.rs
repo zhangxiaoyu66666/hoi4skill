@@ -407,54 +407,6 @@ pub(crate) fn collect_localisation_map_checked(
     Ok(())
 }
 
-pub fn parse_localisation_line(line: &str) -> Option<(String, String)> {
-    let trimmed = line.trim_start_matches('\u{feff}').trim();
-    if trimmed.is_empty() || trimmed.starts_with('#') {
-        return None;
-    }
-    if trimmed.starts_with("l_") && trimmed.ends_with(':') {
-        return None;
-    }
-    let colon = trimmed.find(':')?;
-    let key = trimmed[..colon].trim();
-    if key.is_empty() {
-        return None;
-    }
-    let mut rest = trimmed[colon + 1..].trim_start();
-    while rest.chars().next().is_some_and(|ch| ch.is_ascii_digit()) {
-        rest = &rest[1..];
-    }
-    rest = rest.trim_start();
-    let value = parse_quoted_value(rest)?;
-    Some((key.to_string(), value))
-}
-
-pub fn parse_quoted_value(value: &str) -> Option<String> {
-    let quoted = value.strip_prefix('"')?;
-    let mut out = String::new();
-    let mut escape = false;
-    for ch in quoted.chars() {
-        if ch == '"' && !escape {
-            return Some(out);
-        }
-        if escape {
-            out.push(match ch {
-                'n' => '\n',
-                't' => '\t',
-                '"' => '"',
-                '\\' => '\\',
-                other => other,
-            });
-            escape = false;
-        } else if ch == '\\' {
-            escape = true;
-        } else {
-            out.push(ch);
-        }
-    }
-    None
-}
-
 #[cfg(feature = "cli-workflows")]
 pub fn render_focus_copy_prompt(
     roots: &[PathBuf],

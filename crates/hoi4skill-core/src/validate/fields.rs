@@ -77,7 +77,7 @@ pub(super) fn check_focus_fields(
     for block in blocks_named(text, "focus") {
         let focus_id = block_assignment(&block, "id").unwrap_or_else(|| "<unknown>".to_string());
         if !purpose.is_project_check() && is_position_fallback_focus_id(&focus_id) {
-            reporter.error(format!(
+            reporter.emit("error", "focus", Site::symbol(path, &focus_id), format!(
                 "{}: focus {focus_id} uses a generated position fallback id; replace it with a semantic focus id",
                 path.display()
             ));
@@ -98,7 +98,7 @@ pub(super) fn check_focus_fields(
             let expected = focus_field_alias(&key)
                 .or_else(|| closest_critical_field(&key, CRITICAL_FOCUS_FIELDS));
             if let Some(expected) = expected {
-                reporter.error(format!(
+                reporter.emit("error", "focus", Site::symbol(path, &key), format!(
                     "{}: focus {focus_id} uses unknown near-match field `{key}`; use the exact HOI4 field `{expected}`",
                     path.display()
                 ));
@@ -111,17 +111,22 @@ pub fn check_focus_tree_country_selectors(path: &Path, text: &str, reporter: &mu
     for tree in blocks_named(text, "focus_tree") {
         let tree_id = block_assignment(&tree, "id").unwrap_or_else(|| "<unknown>".to_string());
         if block_assignment(&tree, "default_focus").is_some() {
-            reporter.error(format!(
-                "{}: focus_tree {tree_id} uses unsupported `default_focus`; remove it",
-                path.display()
-            ));
+            reporter.emit(
+                "error",
+                "focus",
+                Site::symbol(path, "default_focus"),
+                format!(
+                    "{}: focus_tree {tree_id} uses unsupported `default_focus`; remove it",
+                    path.display()
+                ),
+            );
         }
 
         let scalar_country = direct_assignment_value(&tree, "country")
             .filter(|value| *value != "{")
             .map(str::to_string);
         if let Some(value) = scalar_country {
-            reporter.error(format!(
+            reporter.emit("error", "focus", Site::symbol(path, "country"), format!(
                 "{}: focus_tree {tree_id} must use `country = {{ factor = 0 modifier = {{ add = 10 tag = <TAG> }} }}`; scalar `country = {value}` is not loadable",
                 path.display()
             ));
@@ -130,7 +135,7 @@ pub fn check_focus_tree_country_selectors(path: &Path, text: &str, reporter: &mu
 
         let countries = blocks_named(&tree, "country");
         if countries.len() != 1 {
-            reporter.error(format!(
+            reporter.emit("error", "focus", Site::symbol(path, &tree_id), format!(
                 "{}: focus_tree {tree_id} must use exactly one `country = {{ factor = 0 modifier = {{ add = 10 tag = <TAG> }} }}` selector",
                 path.display()
             ));
@@ -151,7 +156,7 @@ pub fn check_focus_tree_country_selectors(path: &Path, text: &str, reporter: &mu
             || add.as_deref() != Some("10")
             || !tag.as_deref().is_some_and(looks_like_tag)
         {
-            reporter.error(format!(
+            reporter.emit("error", "focus", Site::symbol(path, "country"), format!(
                 "{}: focus_tree {tree_id} has an invalid country selector; use exactly `country = {{ factor = 0 modifier = {{ add = 10 tag = <TAG> }} }}`",
                 path.display()
             ));
@@ -183,7 +188,7 @@ pub fn check_focus_tree_position_anchor(
         let relative_id = direct_assignment_value(&focus, "relative_position_id");
         if focus_id == *opening_id {
             if let Some(relative_id) = relative_id {
-                reporter.error(format!(
+                reporter.emit("error", "focus", Site::symbol(path, relative_id), format!(
                     "{}: focus_tree {tree_id} opening focus {opening_id} must use its own absolute x/y and must not set relative_position_id = {relative_id}",
                     path.display()
                 ));
@@ -192,11 +197,11 @@ pub fn check_focus_tree_position_anchor(
         }
         match relative_id {
             Some(relative_id) if relative_id == opening_id => {}
-            Some(relative_id) => reporter.error(format!(
+            Some(relative_id) => reporter.emit("error", "focus", Site::symbol(path, relative_id), format!(
                 "{}: focus_tree {tree_id} focus {focus_id} uses relative_position_id = {relative_id}; keep prerequisite links for progression, but anchor every later focus to opening focus {opening_id} and calculate x/y relative to that opening focus",
                 path.display()
             )),
-            None => reporter.error(format!(
+            None => reporter.emit("error", "focus", Site::symbol(path, &focus_id), format!(
                 "{}: focus_tree {tree_id} focus {focus_id} is missing relative_position_id; anchor every later focus to opening focus {opening_id}",
                 path.display()
             )),
@@ -212,10 +217,15 @@ pub fn check_required_focus_template_fields(
 ) {
     for key in ["icon", "x", "y", "cost", "completion_reward"] {
         if direct_assignment_value(block, key).is_none() {
-            reporter.error(format!(
-                "{}: focus {focus_id} is missing required template field `{key}`",
-                path.display()
-            ));
+            reporter.emit(
+                "error",
+                "focus",
+                Site::symbol(path, focus_id).explain("focus_field_required", "国策缺少必填字段"),
+                format!(
+                    "{}: focus {focus_id} is missing required template field `{key}`",
+                    path.display()
+                ),
+            );
         }
     }
     for key in [
@@ -227,10 +237,16 @@ pub fn check_required_focus_template_fields(
         "available_if_capitulated",
     ] {
         if direct_assignment_value(block, key).is_none() {
-            reporter.warn(format!(
-                "{}: focus {focus_id} is missing recommended generated-template field `{key}`",
-                path.display()
-            ));
+            reporter.emit(
+                "warning",
+                "focus",
+                Site::symbol(path, focus_id)
+                    .explain("validation_advisory", "国策缺少建议填写的字段"),
+                format!(
+                    "{}: focus {focus_id} is missing recommended generated-template field `{key}`",
+                    path.display()
+                ),
+            );
         }
     }
 }
@@ -256,7 +272,7 @@ pub fn check_event_fields(path: &Path, text: &str, reporter: &mut Reporter) {
                 continue;
             }
             if let Some(expected) = closest_critical_field(&key, CRITICAL_EVENT_FIELDS) {
-                reporter.error(format!(
+                reporter.emit("error", "event", Site::symbol(path, &key), format!(
                     "{}: event {event_id} uses unknown near-match field `{key}`; use the exact HOI4 field `{expected}`",
                     path.display()
                 ));

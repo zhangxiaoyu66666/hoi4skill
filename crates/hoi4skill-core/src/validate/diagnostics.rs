@@ -23,31 +23,14 @@ pub struct Diagnostic {
 }
 
 impl Diagnostic {
-    // Compatibility for emitters without source tokens. Capture metadata once
-    // on emission. Structured script checks provide the exact subject and span.
-    pub(super) fn legacy(level: &str, raw: &str) -> Self {
-        let category = validation_diagnostic_category(raw);
-        let class = validation_diagnostic_classification(level, category, raw);
-        let message = clean_validation_diagnostic_message(raw);
-        let path = raw
-            .split_once(": ")
-            .map(|(p, _)| p)
-            .filter(|p| p.contains(['.', '/', '\\']))
-            .map(str::to_owned);
-        let symbol = raw.split('\x60').nth(1).map(str::to_owned);
-        Self::new(level, category, class, path, None, symbol, message, raw)
-    }
-
-    fn new(
-        level: &str,
-        category: &str,
-        classification: &str,
-        path: Option<String>,
-        span: Option<SourceSpan>,
-        symbol: Option<String>,
-        message: String,
-        raw: &str,
-    ) -> Self {
+    pub(super) fn new(level: &str, category: &str, site: Site<'_>, raw: String) -> Self {
+        let classification = site
+            .class
+            .unwrap_or_else(|| validation_diagnostic_classification(level, category, &raw));
+        let path = site.path.map(|path| path.display().to_string());
+        let span = site.span;
+        let symbol = site.symbol.map(str::to_owned);
+        let message = clean_validation_diagnostic_message(&raw);
         let severity = if level == "error" && is_review(classification) {
             "warning"
         } else {
@@ -60,6 +43,8 @@ impl Diagnostic {
             "gfx" => "请检查图像引用",
             "localisation" => "请检查本地化",
             "country_tag" => "请检查国家代码",
+            "focus" => "请检查国策字段",
+            "event" => "请检查事件定义",
             "variable" => "请检查变量",
             "idea" => "请检查民族精神",
             "trait" => "请检查特质",
@@ -67,22 +52,29 @@ impl Diagnostic {
             _ => "请检查此处的定义",
         };
         let subject = validation_diagnostic_subject(&message);
-        let message_zh = format!("{kind}「{}」", symbol.as_deref().unwrap_or(&subject));
+        let (code, message_zh) = match site.detail {
+            Some((code, zh)) => (code, zh.to_owned()),
+            None => (
+                validation_diagnostic_code(classification, category),
+                format!("{kind}「{}」", symbol.as_deref().unwrap_or(&subject)),
+            ),
+        };
+        let raw_evidence = site.evidence.or(site.symbol).unwrap_or(&raw).to_owned();
         Self {
             severity: severity.into(),
             classification: classification.into(),
             category: category.into(),
-            code: validation_diagnostic_code(classification, category).into(),
+            code: code.into(),
             subject,
             message,
-            raw: raw.into(),
+            raw,
             path,
             span,
             line: span.map(|s| s.line),
             column: span.map(|s| s.column),
             symbol,
             message_zh,
-            raw_evidence: raw.into(),
+            raw_evidence,
             suggestions: Vec::new(),
         }
     }
@@ -97,9 +89,9 @@ fn is_review(classification: &str) -> bool {
 
 #[derive(Default, Debug, Clone, PartialEq, Eq)]
 pub struct Reporter {
-    pub diagnostics: Vec<Diagnostic>,
-    pub errors: Vec<String>,
-    pub warnings: Vec<String>,
+    pub(super) diagnostics: Vec<Diagnostic>,
+    pub errors: Messages,
+    pub warnings: Messages,
 }
 
 #[cfg(feature = "cli-workflows")]
@@ -125,164 +117,7 @@ pub fn downgrade_non_blocking_project_diagnostics(
 
 #[cfg(feature = "cli-workflows")]
 pub fn validation_diagnostic_json(severity: &str, raw: &str) -> String {
-    crate::json::report_json(&Diagnostic::legacy(severity, raw))
-}
-
-fn validation_diagnostic_category(message: &str) -> &'static str {
-    let value = message.to_ascii_lowercase();
-    if value.contains("brace") || value.contains("syntax") || value.contains("parse") {
-        "syntax"
-    } else if value.contains("country tag") || value.contains("country scope") {
-        "country_tag"
-    } else if value.contains("localisation key")
-        || value.contains("localization key")
-        || value.contains("localisation file")
-        || value.contains("localization file")
-        || value.contains("yaml")
-        || value.contains("utf-8 bom")
-    {
-        "localisation"
-    } else if value.contains("gfx") || value.contains("sprite") || value.contains("picture") {
-        "gfx"
-    } else if value.contains("dynamic modifier variable") || value.contains("variable") {
-        "variable"
-    } else if value.contains("idea") || value.contains("national spirit") {
-        "idea"
-    } else if value.contains("trait") {
-        "trait"
-    } else if value.contains("trigger") {
-        "trigger"
-    } else if value.contains("effect") {
-        "effect"
-    } else if value.contains("not present")
-        || value.contains("not defined")
-        || value.contains("unknown")
-        || value.contains("missing")
-    {
-        "reference"
-    } else {
-        "general"
-    }
-}
-
-fn validation_diagnostic_classification(
-    severity: &str,
-    category: &str,
-    message: &str,
-) -> &'static str {
-    let value = message.to_ascii_lowercase();
-    if value.contains("[parser_gap]") {
-        return "tooling_gap";
-    }
-    if value.contains("[confirmed_missing]") {
-        return "confirmed_missing";
-    }
-    let unresolved_reference = matches!(
-        category,
-        "localisation"
-            | "country_tag"
-            | "gfx"
-            | "variable"
-            | "idea"
-            | "trait"
-            | "effect"
-            | "trigger"
-            | "reference"
-    ) && (value.contains("not present")
-        || value.contains("not defined")
-        || value.contains("unknown")
-        || value.contains("missing")
-        || value.contains("unindexed")
-        || value.contains("requires a registered"));
-    if unresolved_reference {
-        "unresolved_reference"
-    } else if severity != "error" {
-        "advisory"
-    } else {
-        "confirmed_error"
-    }
-}
-
-fn clean_validation_diagnostic_message(message: &str) -> String {
-    message
-        .replacen("[confirmed_missing] ", "", 1)
-        .replacen("[parser_gap] ", "", 1)
-}
-
-fn validation_diagnostic_code(classification: &str, category: &str) -> &'static str {
-    if classification == "tooling_gap" {
-        return "checker_coverage_gap";
-    }
-    if classification == "advisory" {
-        return "validation_advisory";
-    }
-    if classification == "confirmed_error" && category == "syntax" {
-        return "syntax_invalid";
-    }
-    if matches!(classification, "confirmed_missing" | "unresolved_reference") {
-        return match category {
-            "localisation" => "localisation_reference_missing",
-            "country_tag" => "country_tag_missing",
-            "gfx" => "gfx_reference_missing",
-            "variable" => "variable_reference_missing",
-            "idea" => "idea_reference_missing",
-            "trait" => "trait_reference_missing",
-            "effect" => "effect_reference_missing",
-            "trigger" => "trigger_reference_missing",
-            _ => "definition_reference_missing",
-        };
-    }
-    "validation_error"
-}
-
-fn validation_diagnostic_subject(message: &str) -> String {
-    if let Some((_, rest)) = message.split_once('`') {
-        if let Some((subject, _)) = rest.split_once('`') {
-            if !subject.trim().is_empty() {
-                return subject.trim().to_string();
-            }
-        }
-    }
-    for prefix in [
-        "country tag ",
-        "localisation key ",
-        "localization key ",
-        "GFX key ",
-        "idea picture ",
-        "event picture ",
-        "dynamic modifier variable ",
-        "variable ",
-        "idea ",
-        "trait ",
-        "effect ",
-        "trigger ",
-        "ideology ",
-        "technology ",
-        "equipment type ",
-        "building type ",
-        "resource ",
-    ] {
-        let Some((_, rest)) = message.split_once(prefix) else {
-            continue;
-        };
-        let end = [
-            " is referenced",
-            " is not present",
-            " is not defined",
-            " requires ",
-            " uses ",
-            ": ",
-        ]
-        .iter()
-        .filter_map(|marker| rest.find(marker))
-        .min()
-        .unwrap_or(rest.len());
-        let subject = rest[..end].trim().trim_matches(['\'', '"']);
-        if !subject.is_empty() && !subject.contains('/') && !subject.contains('\\') {
-            return subject.to_string();
-        }
-    }
-    String::new()
+    crate::json::report_json(&text_diagnostic(severity, raw))
 }
 
 impl Reporter {
@@ -295,10 +130,35 @@ impl Reporter {
             .collect();
         let (warnings, errors) = self
             .errors
+            .0
             .drain(..)
             .partition::<Vec<_>, _>(|text| review.contains(text.as_str()));
-        self.warnings.extend(warnings);
-        self.errors = errors;
+        self.warnings.0.extend(warnings);
+        self.errors.0 = errors;
+    }
+
+    // The v1 summary remains one entry for a group of paths. Each path
+    // produces a separate diagnostic so the editor can select a real file.
+    pub(super) fn for_paths(
+        &mut self,
+        level: &str,
+        category: &str,
+        symbol: &str,
+        paths: &BTreeSet<PathBuf>,
+        raw: String,
+    ) {
+        let Some(first) = paths.first() else { return };
+        self.emit(level, category, Site::symbol(first, symbol), raw);
+        let first_idx = self.diagnostics.len() - 1;
+        for path in paths.iter().skip(1) {
+            let mut item = self.diagnostics[first_idx].clone();
+            item.path = Some(path.display().to_string());
+            self.diagnostics.push(item);
+        }
+    }
+
+    pub(super) fn emit(&mut self, level: &str, category: &str, site: Site<'_>, raw: String) {
+        self.record(level, Diagnostic::new(level, category, site, raw));
     }
 
     pub(super) fn syntax(
@@ -309,34 +169,36 @@ impl Reporter {
         evidence: &str,
         zh: &str,
     ) {
-        let mut issue = Diagnostic::new(
+        self.emit(
             "error",
             "syntax",
-            "confirmed_error",
-            Some(path.display().to_string()),
-            span,
-            None,
-            raw.to_string(),
-            raw,
+            Site {
+                span,
+                evidence: Some(evidence),
+                class: Some("confirmed_error"),
+                ..Site::file(path)
+            }
+            .explain("syntax_invalid", zh),
+            raw.into(),
         );
-        issue.message_zh = zh.into();
-        issue.raw_evidence = evidence.into();
-        self.record("error", issue);
     }
 
     fn record(&mut self, level: &str, issue: Diagnostic) {
         if level == "error" {
-            self.errors.push(issue.raw.clone())
+            self.errors.0.push(issue.raw.clone())
         } else {
-            self.warnings.push(issue.raw.clone())
+            self.warnings.0.push(issue.raw.clone())
         }
         self.diagnostics.push(issue);
     }
     pub fn error(&mut self, msg: String) {
-        self.record("error", Diagnostic::legacy("error", &msg))
+        self.record_text("error", msg)
     }
     pub fn warn(&mut self, msg: String) {
-        self.record("warning", Diagnostic::legacy("warning", &msg))
+        self.record_text("warning", msg)
+    }
+    fn record_text(&mut self, level: &str, msg: String) {
+        self.record(level, text_diagnostic(level, &msg))
     }
 
     pub(super) fn script(
@@ -354,21 +216,20 @@ impl Reporter {
         let mut issue = Diagnostic::new(
             level,
             category,
-            class,
-            Some(path.display().to_string()),
-            field.span,
-            Some(field.key.clone()),
-            raw.clone(),
-            &raw,
+            Site {
+                span: field.span,
+                class: Some(class),
+                ..Site::symbol(path, &field.key)
+            },
+            raw,
         );
         issue.message_zh = zh;
-        issue.raw_evidence = field.key.clone();
         issue.suggestions = suggestions;
         self.record(level, issue);
     }
     pub fn append(&mut self, other: Self) {
-        self.errors.extend(other.errors);
-        self.warnings.extend(other.warnings);
+        self.errors.0.extend(other.errors);
+        self.warnings.0.extend(other.warnings);
         self.diagnostics.extend(other.diagnostics);
     }
     pub fn deduplicate(&mut self) {
@@ -382,6 +243,7 @@ impl Reporter {
             seen.insert((
                 d.raw.clone(),
                 d.severity.clone(),
+                d.path.clone(),
                 d.span.map(|s| s.byte_start),
             ))
         });
@@ -402,6 +264,17 @@ impl Reporter {
         out
     }
     pub fn filtered(&self, errors: Vec<String>, warnings: Vec<String>) -> Self {
+        let valid = |requested: Vec<String>, view: &Messages| {
+            let known: BTreeSet<_> = view.iter().collect();
+            Messages(
+                requested
+                    .into_iter()
+                    .filter(|text| known.contains(text))
+                    .collect(),
+            )
+        };
+        let errors = valid(errors, &self.errors);
+        let warnings = valid(warnings, &self.warnings);
         let keep: BTreeSet<_> = errors.iter().chain(&warnings).collect();
         let diagnostics = self
             .diagnostics

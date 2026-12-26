@@ -35,7 +35,7 @@ pub fn check_request_scope_for_new_mod(root: &Path, request: &str, reporter: &mu
         for relative in paths {
             let path = root.join(relative);
             if path.exists() {
-                reporter.error(format!(
+                reporter.emit("error", "general", Site::file(&path), format!(
                     "{}: request-scope violation; `{relative}` exists but the literal new-mod request did not authorize `{system}`",
                     path.display()
                 ));
@@ -153,9 +153,19 @@ pub fn validate_mod_profiled(
     let scan_started = std::time::Instant::now();
 
     if !root.exists() {
-        reporter.error(format!("{}: path does not exist", root.display()));
+        reporter.emit(
+            "error",
+            "general",
+            Site::file(root),
+            format!("{}: path does not exist", root.display()),
+        );
     } else if !root.is_dir() {
-        reporter.error(format!("{}: path is not a directory", root.display()));
+        reporter.emit(
+            "error",
+            "general",
+            Site::file(root),
+            format!("{}: path is not a directory", root.display()),
+        );
     } else {
         let validates_game_root = purpose.is_project_check()
             && game_index.is_some_and(|index| {
@@ -268,6 +278,8 @@ fn finish_validation(
     let cross_reference_started = std::time::Instant::now();
 
     let ValidationScan {
+        textures: _,
+        sites,
         ids,
         namespaces,
         localisation_keys,
@@ -287,7 +299,7 @@ fn finish_validation(
     } = scan;
 
     if game_index.is_none() && !indexed_history_files.is_empty() {
-        reporter.error(format!(
+        reporter.emit("error", "general", Site::file(&indexed_history_files[0]), format!(
             "history files require indexed validation with --game-root before completion can be claimed: {}",
             indexed_history_files
                 .iter()
@@ -297,7 +309,7 @@ fn finish_validation(
         ));
     }
     if options.strict_code_index && game_index.is_none() {
-        reporter.error(
+        reporter.emit("error", "general", Site::default(),
             "strict code index validation requires --game-root, and --mod-path for every dependency mod; final output cannot be accepted without checking generated code against the local HOI4/dependency codebase"
                 .to_string(),
         );
@@ -340,6 +352,7 @@ fn finish_validation(
     if let Some(root) = disk_root {
         reporter.append(report_localisation_vfs_shadowing(root, game_index));
     }
+    reporter.locate_references(&sites);
     profile("cross_references", cross_reference_started.elapsed());
 
     if purpose.is_project_check() {
@@ -353,12 +366,17 @@ fn finish_validation(
 pub fn check_descriptor(root: &Path, reporter: &mut Reporter) {
     let path = root.join("descriptor.mod");
     if !path.exists() {
-        reporter.error(format!("{}: missing descriptor.mod", path.display()));
+        reporter.emit(
+            "error",
+            "general",
+            Site::file(&path),
+            format!("{}: missing descriptor.mod", path.display()),
+        );
         return;
     }
     match try_read_utf8_lossy(&path) {
         Ok(text) => check_descriptor_text(&path, &text, reporter),
-        Err(err) => reporter.error(err.to_string()),
+        Err(err) => reporter.emit("error", "general", Site::file(&path), err.to_string()),
     }
 }
 
@@ -368,7 +386,12 @@ fn check_descriptor_text(path: &Path, text: &str, reporter: &mut Reporter) {
             .lines()
             .any(|line| line.trim_start().starts_with(&format!("{key}=")))
         {
-            reporter.warn(format!("{}: missing {key}= metadata", path.display()));
+            reporter.emit(
+                "warning",
+                "general",
+                Site::symbol(path, key),
+                format!("{}: missing {key}= metadata", path.display()),
+            );
         }
     }
 }

@@ -147,13 +147,7 @@ fn gfx_audit_from(
             if checked.insert(key) {
                 let bytes = view.source.read_prefix(path, 128, cancel)?;
                 cancel.check()?;
-                let problem = match probe_gui_image_bytes(path, &bytes) {
-                    Ok(image) if image.width == 0 || image.height == 0 => {
-                        Some("zero-sized texture".into())
-                    }
-                    Ok(_) => None,
-                    Err(message) => Some(message.to_string()),
-                };
+                let problem = texture_header_problem(path, &bytes);
                 if let Some(message) = problem {
                     invalid_textures.push(GfxIssue {
                         classification: "invalid_header",

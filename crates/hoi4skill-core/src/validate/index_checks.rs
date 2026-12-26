@@ -17,6 +17,8 @@ pub(super) fn report_indexed_game_data_refs_checked(
         if !index.country_tags.contains(tag) && !is_dynamic_tag_ref(tag) {
             report_paths(
                 &mut reporter,
+                "country_tag",
+                tag,
                 true,
                 format!("country tag {tag} is referenced but not present in game index"),
                 paths,
@@ -179,6 +181,8 @@ pub(super) fn report_focus_refs_checked(
         if !known {
             report_paths(
                 &mut reporter,
+                "reference",
+                focus_id,
                 game_index.is_some(),
                 format!(
                     "focus id {focus_id} is referenced but not present in the indexed focus trees"

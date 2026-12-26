@@ -56,6 +56,7 @@ pub(super) fn check_ast(
         out,
     };
     ast.walk_fields(&mut |ancestors, field| {
+        check.event_reference(ancestors, field);
         if let Some(fields) = children(field) {
             check.block(ancestors, field, fields);
         }
@@ -64,6 +65,40 @@ pub(super) fn check_ast(
 }
 
 impl ScopeCheck<'_> {
+    fn event_reference(&mut self, ancestors: &[&str], field: &ClausewitzField) {
+        if !matches!(
+            field.key.as_str(),
+            "country_event" | "news_event" | "state_event"
+        ) || (ancestors.is_empty() && self.norm.contains("/events/"))
+        {
+            return;
+        }
+        let Some(index) = self.index else { return };
+        let value = field.value.field("id").unwrap_or(field);
+        let Some(id) = value.value.as_str() else {
+            return;
+        };
+        if event_id_namespace_number(id).is_none()
+            || index.event_ids.contains(id)
+            || (index.event_ids.is_empty() && !self.options.strict_code_index)
+        {
+            return;
+        }
+        let site = Site {
+            span: value.value_span,
+            ..Site::symbol(self.path, id)
+        };
+        self.out.emit(
+            "warning",
+            "reference",
+            site.explain("definition_reference_missing", "找不到此处调用的事件"),
+            format!(
+                "{}: event id {id} is referenced but not present in game index",
+                self.path.display()
+            ),
+        );
+    }
+
     fn block(&mut self, ancestors: &[&str], field: &ClausewitzField, fields: &[ClausewitzField]) {
         let name = field.key.as_str();
         if name == "focus" && self.norm.contains("/common/national_focus/") {

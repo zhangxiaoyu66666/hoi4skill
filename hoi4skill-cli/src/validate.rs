@@ -388,8 +388,8 @@ fn validation_report_from_args(
         .map(|path| read_validation_baseline(&path))
         .transpose()?;
     let changed_files = validation_changed_files(root, map)?;
-    let mut errors = reporter.errors.clone();
-    let mut warnings = reporter.warnings.clone();
+    let mut errors = reporter.errors.to_vec();
+    let mut warnings = reporter.warnings.to_vec();
 
     let mut baseline_errors = 0;
     let mut baseline_warnings = 0;

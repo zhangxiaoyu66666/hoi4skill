@@ -191,7 +191,11 @@ fn read_disk(path: &Path, cancel: &dyn CancelProbe) -> EngineResult<Arc<[u8]>> {
     read_disk_limited(path, u64::MAX, cancel)
 }
 
-fn read_disk_limited(path: &Path, limit: u64, cancel: &dyn CancelProbe) -> EngineResult<Arc<[u8]>> {
+pub(crate) fn read_disk_limited(
+    path: &Path,
+    limit: u64,
+    cancel: &dyn CancelProbe,
+) -> EngineResult<Arc<[u8]>> {
     let error = |e: std::io::Error| EngineError::Read {
         path: path.to_owned(),
         message: e.to_string(),

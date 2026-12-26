@@ -841,10 +841,19 @@ pub fn localisation_token_entry_json(entry: &LocalisationTokenEntry) -> String {
 pub fn extract_localisation_tokens(
     value: &str,
 ) -> (Vec<LocalisationToken>, Vec<LocalisationTokenIssue>) {
-    let chars = value.char_indices().collect::<Vec<_>>();
     let mut tokens = Vec::new();
     let mut issues = Vec::new();
-    let mut color_active = false;
+    visit_localisation_tokens(value, |_, t| tokens.push(t), |_, issue| issues.push(issue));
+    (tokens, issues)
+}
+
+pub(crate) fn visit_localisation_tokens(
+    value: &str,
+    mut tokens: impl FnMut(std::ops::Range<usize>, LocalisationToken),
+    mut issues: impl FnMut(std::ops::Range<usize>, LocalisationTokenIssue),
+) {
+    let chars = value.char_indices().collect::<Vec<_>>();
+    let mut color_active = None;
     let mut i = 0usize;
     while i < chars.len() {
         let (start, ch) = chars[i];
@@ -854,50 +863,68 @@ pub fn extract_localisation_tokens(
                     let end = end_idx + marker.len_utf8();
                     let text = value[start..end].to_string();
                     if marker == '!' {
-                        if !color_active {
-                            issues.push(LocalisationTokenIssue {
-                                kind: "orphan_color_reset".to_string(),
-                                message: format!(
-                                    "colour reset `{text}` has no preceding colour code"
-                                ),
-                            });
+                        if color_active.is_none() {
+                            issues(
+                                start..end,
+                                LocalisationTokenIssue {
+                                    kind: "orphan_color_reset".to_string(),
+                                    message: format!(
+                                        "colour reset `{text}` has no preceding colour code"
+                                    ),
+                                },
+                            );
                         } else {
-                            color_active = false;
+                            color_active = None;
                         }
-                        tokens.push(LocalisationToken {
-                            kind: "color_reset".to_string(),
-                            text,
-                        });
+                        tokens(
+                            start..end,
+                            LocalisationToken {
+                                kind: "color_reset".to_string(),
+                                text,
+                            },
+                        );
                     } else {
-                        color_active = true;
-                        tokens.push(LocalisationToken {
-                            kind: "color".to_string(),
-                            text,
-                        });
+                        color_active = Some(start..end);
+                        tokens(
+                            start..end,
+                            LocalisationToken {
+                                kind: "color".to_string(),
+                                text,
+                            },
+                        );
                     }
                     i += 2;
                 } else {
-                    issues.push(LocalisationTokenIssue {
-                        kind: "dangling_color_marker".to_string(),
-                        message: "dangling `§` at end of localisation value".to_string(),
-                    });
+                    issues(
+                        start..start + ch.len_utf8(),
+                        LocalisationTokenIssue {
+                            kind: "dangling_color_marker".to_string(),
+                            message: "dangling `§` at end of localisation value".to_string(),
+                        },
+                    );
                     i += 1;
                 }
             }
             '$' => {
                 if let Some(end_i) = find_next_char(&chars, i + 1, '$') {
                     let end = chars[end_i].0 + '$'.len_utf8();
-                    tokens.push(LocalisationToken {
-                        kind: "variable".to_string(),
-                        text: value[start..end].to_string(),
-                    });
+                    tokens(
+                        start..end,
+                        LocalisationToken {
+                            kind: "variable".to_string(),
+                            text: value[start..end].to_string(),
+                        },
+                    );
                     i = end_i + 1;
                 } else {
-                    issues.push(LocalisationTokenIssue {
-                        kind: "unclosed_variable".to_string(),
-                        message: "localisation variable starts with `$` but has no closing `$`"
-                            .to_string(),
-                    });
+                    issues(
+                        start..start + ch.len_utf8(),
+                        LocalisationTokenIssue {
+                            kind: "unclosed_variable".to_string(),
+                            message: "localisation variable starts with `$` but has no closing `$`"
+                                .to_string(),
+                        },
+                    );
                     i += 1;
                 }
             }
@@ -910,17 +937,23 @@ pub fn extract_localisation_tokens(
                     } else {
                         "scripted_loc"
                     };
-                    tokens.push(LocalisationToken {
-                        kind: kind.to_string(),
-                        text,
-                    });
+                    tokens(
+                        start..end,
+                        LocalisationToken {
+                            kind: kind.to_string(),
+                            text,
+                        },
+                    );
                     i = end_i + 1;
                 } else {
-                    issues.push(LocalisationTokenIssue {
-                        kind: "unclosed_scripted_loc".to_string(),
-                        message: "scripted localisation starts with `[` but has no closing `]`"
-                            .to_string(),
-                    });
+                    issues(
+                        start..start + ch.len_utf8(),
+                        LocalisationTokenIssue {
+                            kind: "unclosed_scripted_loc".to_string(),
+                            message: "scripted localisation starts with `[` but has no closing `]`"
+                                .to_string(),
+                        },
+                    );
                     i += 1;
                 }
             }
@@ -930,10 +963,13 @@ pub fn extract_localisation_tokens(
                     let text = value[start..end].to_string();
                     let body_start = start + '【'.len_utf8();
                     let name = value[body_start..chars[end_i].0].trim();
-                    tokens.push(LocalisationToken {
-                        kind: "author_placeholder".to_string(),
-                        text: text.clone(),
-                    });
+                    tokens(
+                        start..end,
+                        LocalisationToken {
+                            kind: "author_placeholder".to_string(),
+                            text: text.clone(),
+                        },
+                    );
                     let message = if let Some(replacement) =
                         author_localisation_placeholder_replacement(name)
                     {
@@ -945,17 +981,24 @@ pub fn extract_localisation_tokens(
                                 "authoring placeholder `{text}` has no built-in HOI4 mapping; replace it with a scripted localisation token like `[ROOT.GetLeader]` or provide an explicit mapping before final localisation"
                             )
                     };
-                    issues.push(LocalisationTokenIssue {
-                        kind: "unresolved_author_placeholder".to_string(),
-                        message,
-                    });
+                    issues(
+                        start..end,
+                        LocalisationTokenIssue {
+                            kind: "unresolved_author_placeholder".to_string(),
+                            message,
+                        },
+                    );
                     i = end_i + 1;
                 } else {
-                    issues.push(LocalisationTokenIssue {
-                        kind: "unclosed_author_placeholder".to_string(),
-                        message: "authoring placeholder starts with `【` but has no closing `】`"
-                            .to_string(),
-                    });
+                    issues(
+                        start..start + ch.len_utf8(),
+                        LocalisationTokenIssue {
+                            kind: "unclosed_author_placeholder".to_string(),
+                            message:
+                                "authoring placeholder starts with `【` but has no closing `】`"
+                                    .to_string(),
+                        },
+                    );
                     i += 1;
                 }
             }
@@ -969,10 +1012,13 @@ pub fn extract_localisation_tokens(
                     }
                 }
                 if end_i == i + 1 {
-                    issues.push(LocalisationTokenIssue {
-                        kind: "empty_icon".to_string(),
-                        message: "icon marker `£` has no icon name".to_string(),
-                    });
+                    issues(
+                        start..start + ch.len_utf8(),
+                        LocalisationTokenIssue {
+                            kind: "empty_icon".to_string(),
+                            message: "icon marker `£` has no icon name".to_string(),
+                        },
+                    );
                     i += 1;
                 } else {
                     let end = if let Some((idx, _)) = chars.get(end_i) {
@@ -980,10 +1026,13 @@ pub fn extract_localisation_tokens(
                     } else {
                         value.len()
                     };
-                    tokens.push(LocalisationToken {
-                        kind: "icon".to_string(),
-                        text: value[start..end].to_string(),
-                    });
+                    tokens(
+                        start..end,
+                        LocalisationToken {
+                            kind: "icon".to_string(),
+                            text: value[start..end].to_string(),
+                        },
+                    );
                     i = if chars.get(end_i).is_some_and(|(_, next)| *next == '£') {
                         end_i + 1
                     } else {
@@ -994,46 +1043,60 @@ pub fn extract_localisation_tokens(
             '\\' => {
                 if chars.get(i + 1).is_some_and(|(_, next)| *next == 'n') {
                     let end = chars[i + 1].0 + 'n'.len_utf8();
-                    tokens.push(LocalisationToken {
-                        kind: "newline".to_string(),
-                        text: value[start..end].to_string(),
-                    });
+                    tokens(
+                        start..end,
+                        LocalisationToken {
+                            kind: "newline".to_string(),
+                            text: value[start..end].to_string(),
+                        },
+                    );
                     i += 2;
                 } else {
                     i += 1;
                 }
             }
             '\n' => {
-                tokens.push(LocalisationToken {
-                    kind: "newline".to_string(),
-                    text: "\\n".to_string(),
-                });
+                tokens(
+                    start..start + ch.len_utf8(),
+                    LocalisationToken {
+                        kind: "newline".to_string(),
+                        text: "\\n".to_string(),
+                    },
+                );
                 i += 1;
             }
             '^' => {
-                tokens.push(LocalisationToken {
-                    kind: "control".to_string(),
-                    text: "^".to_string(),
-                });
+                tokens(
+                    start..start + ch.len_utf8(),
+                    LocalisationToken {
+                        kind: "control".to_string(),
+                        text: "^".to_string(),
+                    },
+                );
                 i += 1;
             }
             '%' => {
-                tokens.push(LocalisationToken {
-                    kind: "percent".to_string(),
-                    text: "%".to_string(),
-                });
+                tokens(
+                    start..start + ch.len_utf8(),
+                    LocalisationToken {
+                        kind: "percent".to_string(),
+                        text: "%".to_string(),
+                    },
+                );
                 i += 1;
             }
             _ => i += 1,
         }
     }
-    if color_active {
-        issues.push(LocalisationTokenIssue {
-            kind: "unclosed_color".to_string(),
-            message: "colour code is missing `§!`".to_string(),
-        });
+    if let Some(range) = color_active {
+        issues(
+            range,
+            LocalisationTokenIssue {
+                kind: "unclosed_color".to_string(),
+                message: "colour code is missing `§!`".to_string(),
+            },
+        );
     }
-    (tokens, issues)
 }
 
 #[cfg(feature = "cli-workflows")]

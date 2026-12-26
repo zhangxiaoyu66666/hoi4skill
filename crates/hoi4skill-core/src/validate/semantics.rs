@@ -154,7 +154,7 @@ pub fn check_dynamic_modifier_definition_block(
         }
         if index.modifiers.is_empty() {
             if options.strict_code_index && is_modifier_ref_candidate(&key) {
-                reporter.error(format!(
+                reporter.emit("error", "reference", Site::symbol(path, &key).explain("modifier_index_empty", "修正索引为空，无法核对修正项"), format!(
                     "{}: dynamic_modifier `{name}` uses modifier-like key `{key}`, but strict code index has no indexed modifiers; rebuild the index from `documentation/modifiers_documentation.md` or load the required game/dependency code before final output",
                     path.display()
                 ));
@@ -166,7 +166,7 @@ pub fn check_dynamic_modifier_definition_block(
             && !index.observed_modifiers.contains(&key.to_ascii_lowercase())
         {
             let related = related_code_symbols_text(index, &key, Some("modifier"));
-            reporter.error(format!(
+            reporter.emit("error", "reference", Site::symbol(path, &key).explain("definition_reference_missing", "动态修正使用了未收录的修正项"), format!(
                 "{}: dynamic_modifier `{name}` uses unknown modifier `{key}`; use a real modifier from `documentation/modifiers_documentation.md` or verified local code{}",
                 path.display(),
                 related
@@ -196,13 +196,18 @@ pub fn check_unresolved_generation_markers(
     if !options.strict_code_index {
         return;
     }
-    for (idx, line) in text.lines().enumerate() {
+    for row in source_lines(text) {
+        let line = row.text;
         let marker = unresolved_generation_marker(line);
         if let Some(marker) = marker {
-            reporter.error(format!(
+            let evidence = line
+                .find(marker)
+                .map(|i| &line[i..i + marker.len()])
+                .unwrap_or_else(|| line.trim());
+            reporter.emit("error", "general", Site::symbol(path, marker).at(row.span(evidence)).explain("generation_marker_unresolved", "生成标记尚未替换为游戏脚本"), format!(
                 "{}:{}: unresolved generated code marker `{marker}`; AI intent must be mapped to verified CLI output before final acceptance",
                 path.display(),
-                idx + 1
+                row.number
             ));
         }
     }

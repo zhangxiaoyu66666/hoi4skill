@@ -61,7 +61,7 @@ pub fn check_trigger_contexts(
                 "remove_ideas",
             ] {
                 if direct_assignment_value(&block, effect).is_some() {
-                    reporter.warn(format!(
+                    reporter.emit("warning", "trigger", Site::symbol(path, effect), format!(
                         "{}: effect-like command `{effect}` appears directly inside a trigger context",
                         path.display()
                     ));
@@ -151,7 +151,12 @@ pub(super) fn report_unverifiable_trigger_key_at(
             Vec::new(),
         );
     } else {
-        reporter.error(format!("{}: {detail}", path.display()));
+        reporter.emit(
+            "error",
+            "trigger",
+            Site::symbol(path, key),
+            format!("{}: {detail}", path.display()),
+        );
     }
 }
 
@@ -199,7 +204,12 @@ pub(super) fn report_unknown_trigger_key_at(
             Vec::new(),
         );
     } else {
-        reporter.error(format!("{}: {detail}", path.display()));
+        reporter.emit(
+            "error",
+            "trigger",
+            Site::symbol(path, key),
+            format!("{}: {detail}", path.display()),
+        );
     }
 }
 
@@ -325,15 +335,20 @@ pub fn check_suspicious_assignments(
         let trimmed = line.trim();
         if let Some(value) = assignment_value(trimmed, "add_core_of") {
             if value.parse::<i64>().is_ok() {
-                reporter.warn(format!(
+                reporter.emit(
+                    "warning",
+                    "country_tag",
+                    Site::symbol(path, value),
+                    format!(
                     "{}: add_core_of usually expects a country tag, got numeric value `{value}`",
                     path.display()
-                ));
+                ),
+                );
             }
         }
         if let Some(value) = assignment_value(trimmed, "add_core") {
             if looks_like_tag(value) {
-                reporter.warn(format!(
+                reporter.emit("warning", "country_tag", Site::symbol(path, value), format!(
                     "{}: add_core usually expects a state/province target, got tag-like value `{value}`; check add_core/add_core_of direction",
                     path.display()
                 ));
@@ -390,6 +405,14 @@ pub fn is_identifier_like(value: &str) -> bool {
 
 pub fn assignment_values_in_text(text: &str, key: &str) -> Vec<String> {
     let mut values = Vec::new();
+    visit_assignment_values(text, key, |v| values.push(v.to_owned()));
+    values
+}
+pub(super) fn visit_assignment_values<'a>(
+    text: &'a str,
+    key: &str,
+    mut visit: impl FnMut(&'a str),
+) {
     let mut rest = text;
     while let Some(idx) = rest.find(key) {
         let before_ok = idx == 0
@@ -406,13 +429,12 @@ pub fn assignment_values_in_text(text: &str, key: &str) -> Vec<String> {
             if let Some(value) = after_key.trim_start().strip_prefix('=') {
                 let parsed = read_assignment_value(value.trim_start());
                 if !parsed.is_empty() {
-                    values.push(parsed.to_string());
+                    visit(parsed);
                 }
             }
         }
         rest = after_key;
     }
-    values
 }
 
 pub fn assignment_value<'a>(line: &'a str, key: &str) -> Option<&'a str> {

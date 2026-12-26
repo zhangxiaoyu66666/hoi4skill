@@ -55,6 +55,8 @@ pub(super) fn report_unknown_index_refs_checked(
                 .unwrap_or_default();
             report_paths(
                 reporter,
+                ref_category(label),
+                key,
                 as_error,
                 format!("{label} {key} is referenced but not present in game index{related}"),
                 paths,
@@ -103,7 +105,7 @@ pub(super) fn report_unknown_index_refs_if_indexed_checked(
                 cancel.check()?;
                 report_paths(
                     reporter,
-                    true,
+                    ref_category(label), key, true,
                     format!(
                         "{label} {key} cannot be verified because the strict code index has no `{label}` entries; rebuild the index from the HOI4 game root and required dependency mods"
                     ),
@@ -157,7 +159,7 @@ pub(super) fn report_dynamic_modifiers_used_as_ideas_checked(
         if index.dynamic_modifiers.contains(idea) && !index.ideas.contains(idea) {
             report_paths(
                 reporter,
-                true,
+                "idea", idea, true,
                 format!(
                     "dynamic modifier {idea} is used as a national spirit/idea reference; dynamic modifiers must use add_dynamic_modifier/remove_dynamic_modifier/has_dynamic_modifier or the dynamic_modifier_scripted_effect_protocol, not add_ideas/remove_ideas/has_idea/swap_ideas"
                 ),
@@ -168,8 +170,19 @@ pub(super) fn report_dynamic_modifiers_used_as_ideas_checked(
     Ok(())
 }
 
-pub fn report_paths(
+fn ref_category(label: &str) -> &'static str {
+    match label {
+        "idea" => "idea",
+        "trait" => "trait",
+        "dynamic modifier variable" => "variable",
+        _ => "reference",
+    }
+}
+
+pub(super) fn report_paths(
     reporter: &mut Reporter,
+    category: &str,
+    symbol: &str,
     as_error: bool,
     message: String,
     paths: &BTreeSet<PathBuf>,
@@ -182,24 +195,31 @@ pub fn report_paths(
             .collect::<Vec<_>>()
             .join(", ")
     );
-    if as_error {
-        reporter.error(rendered);
-    } else {
-        reporter.warn(rendered);
-    }
+    reporter.for_paths(
+        if as_error { "error" } else { "warning" },
+        category,
+        symbol,
+        paths,
+        rendered,
+    );
 }
 
 pub fn warn_building_levels(refs: &[BuildingLevelRef], index: &GameIndex, reporter: &mut Reporter) {
     for reference in refs {
         if let Some(max_level) = index.building_max_levels.get(&reference.building) {
             if reference.level > *max_level {
-                reporter.warn(format!(
-                    "{}: building type {} level {} exceeds game max_level {}",
-                    reference.path.display(),
-                    reference.building,
-                    reference.level,
-                    max_level
-                ));
+                reporter.emit(
+                    "warning",
+                    "reference",
+                    Site::symbol(&reference.path, &reference.building),
+                    format!(
+                        "{}: building type {} level {} exceeds game max_level {}",
+                        reference.path.display(),
+                        reference.building,
+                        reference.level,
+                        max_level
+                    ),
+                );
             }
         }
     }
@@ -267,9 +287,12 @@ pub fn is_likely_modifier_assignment_key(key: &str) -> bool {
 }
 
 pub fn token_candidates(text: &str) -> Vec<&str> {
+    reference_tokens(text).collect()
+}
+
+pub(super) fn reference_tokens(text: &str) -> impl Iterator<Item = &str> {
     text.split(|c: char| !(c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | ':' | '-')))
         .filter(|token| !token.is_empty())
-        .collect()
 }
 
 pub fn is_known_vanilla_gfx(sprite: &str) -> bool {

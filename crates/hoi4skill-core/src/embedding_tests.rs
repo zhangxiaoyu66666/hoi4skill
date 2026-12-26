@@ -85,12 +85,9 @@ spriteTypes = {
             "icon = GFX_visible\nicon = GFX_unresolved\n",
         )
         .unwrap();
-    let mut header = vec![0u8; 128];
-    header[..4].copy_from_slice(b"DDS ");
-    header[4] = 124;
-    header[12] = 64;
-    header[16] = 64;
-    source.insert_bytes(Dlc, "gfx/Visible.dds", header).unwrap();
+    source
+        .insert_bytes(Dlc, "gfx/Visible.dds", dds::header())
+        .unwrap();
     let report = gfx_audit_overlay(&source, false, &[], &NeverCancel).unwrap();
     assert_eq!(report.sprites_total, 2);
     assert!(report.invalid_textures.is_empty() && report.unregistered_images.is_empty());

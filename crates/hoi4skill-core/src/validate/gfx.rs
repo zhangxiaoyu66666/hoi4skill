@@ -11,29 +11,22 @@ pub fn check_sprite_textures(
     let resolver = match ValidationTextureResolver::new(root, game_index) {
         Ok(resolver) => resolver,
         Err(error) => {
-            reporter.error(error.to_string());
+            reporter.emit("error", "gfx", Site::file(path), error.to_string());
             return;
         }
     };
-    check_sprite_textures_with_resolver(&resolver, path, text, reporter);
-}
-
-pub(super) fn check_sprite_textures_with_resolver(
-    resolver: &ValidationTextureResolver,
-    path: &Path,
-    text: &str,
-    reporter: &mut Reporter,
-) {
-    for block in textured_gfx_type_blocks(text) {
-        if let Some(texturefile) = gfx_texturefile_assignment(&block) {
-            if resolver.resolve_from(path, &texturefile).is_none() {
-                reporter.warn(format!(
-                    "{}: sprite texturefile not found in this mod or indexed roots: {}",
-                    path.display(),
-                    texturefile
-                ));
-            }
-        }
+    let mut textures = TextureUses::new();
+    check_sprite_textures_with_resolver(
+        &resolver,
+        path,
+        text,
+        &strip_comments(text.trim_start_matches('\u{feff}')),
+        &mut BTreeSet::new(),
+        &mut textures,
+        reporter,
+    );
+    if let Err(error) = check_headers(None, &NeverCancel, textures, reporter) {
+        reporter.emit("error", "gfx", Site::file(path), error.to_string());
     }
 }
 
@@ -77,7 +70,7 @@ impl ValidationTextureResolver {
         })
     }
 
-    fn resolve_from(&self, source: &Path, texturefile: &str) -> Option<PathBuf> {
+    pub(super) fn resolve_from(&self, source: &Path, texturefile: &str) -> Option<PathBuf> {
         if let Some(package_root) = self.package_root_for_source(source) {
             if let Some(resolved) = resolve_texture(&package_root, texturefile) {
                 return Some(resolved);
@@ -219,6 +212,10 @@ pub fn collect_country_tag_refs(
     collect_country_tag_refs_cleaned(path, &cleaned, refs);
 }
 
+pub(super) const COUNTRY_FIELDS: [&str; 5] =
+    ["tag", "original_tag", "owner", "controller", "add_core_of"];
+pub(super) const FOCUS_FIELDS: [&str; 2] = ["focus", "relative_position_id"];
+
 pub(super) fn collect_country_tag_refs_cleaned(
     path: &Path,
     cleaned: &str,
@@ -233,7 +230,7 @@ pub(super) fn collect_country_tag_refs_cleaned(
     {
         return;
     }
-    for key in ["tag", "original_tag", "owner", "controller", "add_core_of"] {
+    for key in COUNTRY_FIELDS {
         for value in assignment_values_in_text(cleaned, key) {
             if looks_like_tag(&value) {
                 refs.entry(value).or_default().insert(path.to_path_buf());
@@ -263,25 +260,26 @@ pub(super) fn collect_focus_refs_cleaned(
     if !norm.contains("/common/national_focus/") {
         return;
     }
-    for block in blocks_named(cleaned, "focus") {
+    let [focus_key, position_key] = FOCUS_FIELDS;
+    for block in blocks_named(cleaned, focus_key) {
         if let Some(id) = block_assignment(&block, "id") {
             local_ids.insert(id.clone());
         }
         for prerequisite in blocks_named(&block, "prerequisite") {
-            for value in assignment_values_in_text(&prerequisite, "focus") {
+            for value in assignment_values_in_text(&prerequisite, focus_key) {
                 if is_reference_identifier(&value) {
                     add_ref(refs, &value, path);
                 }
             }
         }
         for mutual in blocks_named(&block, "mutually_exclusive") {
-            for value in assignment_values_in_text(&mutual, "focus") {
+            for value in assignment_values_in_text(&mutual, focus_key) {
                 if is_reference_identifier(&value) {
                     add_ref(refs, &value, path);
                 }
             }
         }
-        if let Some(relative_id) = direct_assignment_value(&block, "relative_position_id") {
+        if let Some(relative_id) = direct_assignment_value(&block, position_key) {
             if is_reference_identifier(relative_id) {
                 add_ref(refs, relative_id, path);
             }

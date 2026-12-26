@@ -41,7 +41,7 @@ pub(super) fn report_localisation_vfs_shadowing(
         for lower in &lower_roots {
             let candidate = lower.join(rel);
             if candidate.is_file() {
-                reporter.warn(format!(
+                reporter.emit("warning", "localisation", Site::symbol(&file, &rel_norm), format!(
                     "{}: localisation file shares relative path `{rel_norm}` with lower layer `{}` and will overwrite the entire lower-layer file in Clausewitz VFS; rename to `<prefix>_<name>` for additive keys or move overrides under `replace/`",
                     file.display(),
                     lower.display()
@@ -63,27 +63,39 @@ pub(super) fn report_duplicate_ids_checked(
     for (id, paths) in ids {
         cancel.check()?;
         if paths.len() > 1 {
-            reporter.warn(format!(
-                "duplicate high-risk id {id}: {}",
-                paths
-                    .iter()
-                    .map(|path| path.display().to_string())
-                    .collect::<Vec<_>>()
-                    .join(", ")
-            ));
+            reporter.for_paths(
+                "warning",
+                "general",
+                id,
+                paths,
+                format!(
+                    "duplicate high-risk id {id}: {}",
+                    paths
+                        .iter()
+                        .map(|path| path.display().to_string())
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                ),
+            );
         }
     }
     for (namespace, paths) in namespaces {
         cancel.check()?;
         if paths.len() > 1 {
-            reporter.warn(format!(
-                "namespace {namespace} appears in multiple files: {}",
-                paths
-                    .iter()
-                    .map(|path| path.display().to_string())
-                    .collect::<Vec<_>>()
-                    .join(", ")
-            ));
+            reporter.for_paths(
+                "warning",
+                "event",
+                namespace,
+                paths,
+                format!(
+                    "namespace {namespace} appears in multiple files: {}",
+                    paths
+                        .iter()
+                        .map(|path| path.display().to_string())
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                ),
+            );
         }
     }
     Ok(reporter)
@@ -128,7 +140,7 @@ pub(super) fn report_localisation_refs_checked(
         {
             report_paths(
                 &mut reporter,
-                game_index.is_some() || options.strict_code_index,
+                "localisation", key, game_index.is_some() || options.strict_code_index,
                 format!(
                     "[confirmed_missing] localisation key {key} is referenced but not defined in this mod or indexed roots"
                 ),
@@ -143,7 +155,7 @@ pub(super) fn report_localisation_refs_checked(
         {
             for path in paths {
                 cancel.check()?;
-                reporter.warn(format!(
+                reporter.emit("warning", "localisation", Site::symbol(path, key), format!(
                     "{}: optional localisation key {key} is not defined; the object remains valid but its description will be missing",
                     path.display()
                 ));
@@ -207,7 +219,7 @@ pub(super) fn report_picture_refs_checked(
             };
             report_paths(
                 &mut reporter,
-                game_index.is_some() || options.strict_code_index,
+                "gfx", sprite, game_index.is_some() || options.strict_code_index,
                 format!(
                     "[{classification}] GFX key {sprite} is referenced but not defined in this mod or indexed roots"
                 ),
@@ -241,7 +253,7 @@ pub(super) fn report_picture_refs_checked(
         if !known {
             report_paths(
                 &mut reporter,
-                game_index.is_some() || options.strict_code_index,
+                "gfx", picture, game_index.is_some() || options.strict_code_index,
                 format!(
                     "idea picture {picture} requires a registered {raw_name} sprite in this mod or indexed roots"
                 ),
@@ -270,7 +282,7 @@ pub(super) fn report_picture_refs_checked(
                 .unwrap_or_default();
             report_paths(
                 &mut reporter,
-                game_index.is_some() || options.strict_code_index,
+                "gfx", picture, game_index.is_some() || options.strict_code_index,
                 format!(
                     "event picture {picture} requires a registered event picture sprite in this mod or indexed roots{related}"
                 ),

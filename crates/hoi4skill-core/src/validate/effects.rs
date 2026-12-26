@@ -80,21 +80,21 @@ pub(super) fn check_effect_contexts_for_purpose(
                     || block_assignment(&event_block, "picture").is_some()
                     || block_assignment(&event_block, "is_triggered_only").is_some()
                 {
-                    reporter.warn(format!(
+                    reporter.emit("warning", "effect", Site::symbol(path, "news_event"), format!(
                         "{}: news_event definition appears inside an effect context; trigger an existing event by id instead",
                         path.display()
                     ));
                 }
             }
             if !purpose.is_project_check() && !blocks_named(&block, "modifier").is_empty() {
-                reporter.warn(format!(
+                reporter.emit("warning", "effect", Site::symbol(path, "modifier"), format!(
                     "{}: modifier = {{ ... }} appears inside an effect context; modifiers belong in national spirits (`common/ideas`) or valid modifier fields. A focus completion_reward cannot apply long-term modifiers directly; create an idea and use add_ideas, then remove_ideas at the ending boundary if it is temporary",
                     path.display()
                 ));
             }
             for trigger in ["has_war", "has_completed_focus", "has_idea"] {
                 if direct_assignment_value(&block, trigger).is_some() {
-                    reporter.warn(format!(
+                    reporter.emit("warning", "effect", Site::symbol(path, trigger), format!(
                         "{}: trigger-like condition `{trigger}` appears directly inside an effect context",
                         path.display()
                     ));
@@ -105,7 +105,7 @@ pub(super) fn check_effect_contexts_for_purpose(
                 "add_extra_state_shared_building_slots",
             ] {
                 if direct_assignment_value(&block, state_effect).is_some() {
-                    reporter.warn(format!(
+                    reporter.emit("warning", "effect", Site::symbol(path, state_effect), format!(
                         "{}: state effect `{state_effect}` appears directly inside an effect context; enter a state scope first",
                         path.display()
                     ));
@@ -223,7 +223,12 @@ pub(super) fn report_unverifiable_effect_key_at(
             Vec::new(),
         );
     } else {
-        reporter.error(format!("{}: {detail}", path.display()));
+        reporter.emit(
+            "error",
+            "effect",
+            Site::symbol(path, key),
+            format!("{}: {detail}", path.display()),
+        );
     }
 }
 
@@ -287,7 +292,12 @@ pub(super) fn report_unknown_effect_key_at(
             Vec::new(),
         );
     } else {
-        reporter.error(format!("{}: {detail}", path.display()));
+        reporter.emit(
+            "error",
+            "effect",
+            Site::symbol(path, key),
+            format!("{}: {detail}", path.display()),
+        );
     }
 }
 

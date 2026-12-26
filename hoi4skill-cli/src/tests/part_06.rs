@@ -79,7 +79,7 @@ fn validator_accepts_sprite_textures_from_indexed_roots() {
     fs::create_dir_all(root.join("interface")).unwrap();
     fs::create_dir_all(dep.join("gfx/interface/goals")).unwrap();
     let path = root.join("interface").join("icons.gfx");
-    fs::write(dep.join("gfx/interface/goals/shared.dds"), "dds").unwrap();
+    fs::write(dep.join("gfx/interface/goals/shared.dds"), dds::header()).unwrap();
     let mut index = GameIndex::default();
     index.indexed_roots.push(dep.clone());
     let mut reporter = Reporter::default();
@@ -5448,7 +5448,7 @@ fn texture_validation_resolves_paths_relative_to_their_dlc_package() {
         .join("sample.dds");
     fs::create_dir_all(source.parent().unwrap()).unwrap();
     fs::create_dir_all(texture.parent().unwrap()).unwrap();
-    fs::write(&texture, "dds").unwrap();
+    fs::write(&texture, dds::header()).unwrap();
     let index = GameIndex {
         game_root: game.clone(),
         indexed_roots: vec![game.clone()],

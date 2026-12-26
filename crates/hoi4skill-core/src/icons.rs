@@ -372,6 +372,14 @@ pub fn probe_gui_image_asset(path: &Path) -> EngineResult<GuiImageProbe> {
 }
 
 /// Inspect a texture header. Only the first 128 bytes are needed.
+pub(crate) fn texture_header_problem(path: &Path, bytes: &[u8]) -> Option<String> {
+    match probe_gui_image_bytes(path, bytes) {
+        Ok(image) if image.width == 0 || image.height == 0 => Some("zero-sized texture".into()),
+        Ok(_) => None,
+        Err(message) => Some(message.to_string()),
+    }
+}
+
 pub fn probe_gui_image_bytes(path: &Path, bytes: &[u8]) -> EngineResult<GuiImageProbe> {
     if bytes.starts_with(&[0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a]) {
         return probe_png_image_header(bytes);
@@ -1664,6 +1672,7 @@ pub(crate) fn named_gfx_type_blocks_checked(
 /// Returns only named GFX blocks that directly own a texture.  Texture-file
 /// validation uses this function and therefore stays independent from the
 /// broader named-resource index.
+#[cfg(feature = "cli-workflows")]
 pub fn textured_gfx_type_blocks(text: &str) -> Vec<String> {
     named_gfx_type_blocks(text)
         .into_iter()

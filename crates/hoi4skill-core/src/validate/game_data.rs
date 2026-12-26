@@ -1,5 +1,13 @@
 use super::*;
 
+pub(super) const IDEA_FIELDS: [&str; 3] = ["add_ideas", "remove_ideas", "has_idea"];
+pub(super) const SWAP_FIELDS: [&str; 2] = ["remove_idea", "add_idea"];
+pub(super) const DYNAMIC_FIELDS: [&str; 3] = [
+    "add_dynamic_modifier",
+    "remove_dynamic_modifier",
+    "has_dynamic_modifier",
+];
+
 #[derive(Default)]
 pub struct GameDataRefs {
     pub buildings: BTreeMap<String, BTreeSet<PathBuf>>,
@@ -208,7 +216,7 @@ pub(super) fn collect_game_data_refs_cleaned(path: &Path, cleaned: &str, refs: &
             }
         }
     }
-    for key in ["add_ideas", "remove_ideas", "has_idea"] {
+    for key in IDEA_FIELDS {
         for idea in assignment_values_in_text(cleaned, key) {
             if idea != "{"
                 && !matches!(idea.as_str(), "yes" | "no")
@@ -219,7 +227,7 @@ pub(super) fn collect_game_data_refs_cleaned(path: &Path, cleaned: &str, refs: &
         }
     }
     for block in blocks_named(cleaned, "swap_ideas") {
-        for key in ["remove_idea", "add_idea"] {
+        for key in SWAP_FIELDS {
             if let Some(idea) = block_assignment(&block, key) {
                 if is_reference_identifier(&idea) {
                     add_ref(&mut refs.ideas, &idea, path);
@@ -227,11 +235,7 @@ pub(super) fn collect_game_data_refs_cleaned(path: &Path, cleaned: &str, refs: &
             }
         }
     }
-    for key in [
-        "add_dynamic_modifier",
-        "remove_dynamic_modifier",
-        "has_dynamic_modifier",
-    ] {
+    for key in DYNAMIC_FIELDS {
         for block in blocks_named(cleaned, key) {
             if let Some(dynamic_modifier) = block_assignment(&block, "modifier") {
                 if is_reference_identifier(&dynamic_modifier) {

@@ -121,7 +121,7 @@ fn four_layers_have_one_winner_and_inherited_references_resolve() {
         .unwrap();
     source.insert_text(ProjectMod,"events/virtual.txt","add_namespace = v\ncountry_event = { id = v.1 title = inherited immediate = { parent_effect = yes } }").unwrap();
     source
-        .insert_bytes(Game, "gfx/test.dds", vec![0u8; 8])
+        .insert_bytes(Game, "gfx/test.dds", dds::header())
         .unwrap();
     source.insert_text(ProjectMod,"interface/overlay.gfx","spriteTypes = { spriteType = { name = \"GFX_example\" texturefile = \"gfx/test.dds\" } }").unwrap();
     let current = index(&source);

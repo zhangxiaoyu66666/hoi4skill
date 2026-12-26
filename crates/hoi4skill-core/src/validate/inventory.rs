@@ -3,6 +3,8 @@ use rayon::prelude::*;
 
 #[derive(Default)]
 pub(super) struct ValidationScan {
+    pub textures: TextureUses,
+    pub sites: ReferenceSites,
     pub ids: BTreeMap<String, BTreeSet<PathBuf>>,
     pub namespaces: BTreeMap<String, BTreeSet<PathBuf>>,
     pub localisation_keys: BTreeSet<String>,
@@ -23,6 +25,10 @@ pub(super) struct ValidationScan {
 
 impl ValidationScan {
     pub(super) fn merge(&mut self, other: Self) {
+        for (path, uses) in other.textures {
+            self.textures.entry(path).or_default().extend(uses);
+        }
+        self.sites.extend(other.sites);
         merge_validation_ref_map(&mut self.ids, other.ids);
         merge_validation_ref_map(&mut self.namespaces, other.namespaces);
         self.localisation_keys.extend(other.localisation_keys);
@@ -134,6 +140,12 @@ pub(super) fn scan_inventory(
         view.cancel.check()?;
         scan.merge(partial);
     }
+    check_headers(
+        matches!(texture_resolver, ValidationTextureResolver::Overlay(_)).then_some(view.source),
+        view.cancel,
+        std::mem::take(&mut scan.textures),
+        &mut scan.reporter,
+    )?;
     profile("scan_merge", merge_started.elapsed());
     Ok(scan)
 }
@@ -160,8 +172,11 @@ fn scan_validation_file(
     }
     if matches!(ext.as_str(), "txt" | "mod" | "gfx" | "gui" | "asset") {
         let raw_text = String::from_utf8_lossy(bytes);
-        let text = raw_text.trim_start_matches('\u{feff}').to_owned();
-        let cleaned = strip_comments_checked(&text, cancel)?;
+        let text = raw_text.trim_start_matches('\u{feff}');
+        let mut local = ValidationScan::default();
+        let combined = scan; // Merge only after extracting offsets from this file.
+        let scan = &mut local;
+        let cleaned = strip_comments_checked(text, cancel)?;
         if file_bytes >= 512 * 1024 && rayon::current_num_threads() > 1 {
             scan_large_script_file(
                 cancel,
@@ -169,7 +184,7 @@ fn scan_validation_file(
                 &norm,
                 &ext,
                 &raw_text,
-                &text,
+                text,
                 &cleaned,
                 game_index,
                 texture_resolver,
@@ -177,68 +192,78 @@ fn scan_validation_file(
                 purpose,
                 scan,
             );
-            return cancel.check();
-        }
-        check_script_syntax_for_purpose(file, &raw_text, &cleaned, purpose, &mut scan.reporter);
-        cancel.check()?;
-        collect_ids_and_namespaces(
-            file,
-            &text,
-            &mut scan.ids,
-            &mut scan.namespaces,
-            &mut scan.reporter,
-        );
-        cancel.check()?;
-        collect_localisation_refs_for_purpose(
-            file,
-            &cleaned,
-            purpose,
-            &mut scan.localisation_refs,
-            &mut scan.optional_localisation_refs,
-            &mut scan.reporter,
-        );
-        if ext == "gfx" && norm.contains("/interface/") {
-            collect_sprite_names(&text, &mut scan.sprite_names);
-            scan.raw_gfx_names.extend(raw_gfx_name_assignments(&text));
-            check_sprite_textures_with_resolver(texture_resolver, file, &text, &mut scan.reporter);
         } else {
-            collect_gfx_refs_cleaned(file, &cleaned, &mut scan.gfx_refs);
+            check_script_syntax_for_purpose(file, &raw_text, &cleaned, purpose, &mut scan.reporter);
+            cancel.check()?;
+            collect_ids_and_namespaces(
+                file,
+                text,
+                &mut scan.ids,
+                &mut scan.namespaces,
+                &mut scan.reporter,
+            );
+            cancel.check()?;
+            collect_localisation_refs_for_purpose(
+                file,
+                &cleaned,
+                purpose,
+                &mut scan.localisation_refs,
+                &mut scan.optional_localisation_refs,
+                &mut scan.reporter,
+            );
+            if ext == "gfx" && norm.contains("/interface/") {
+                scan.raw_gfx_names.extend(raw_gfx_name_assignments(text));
+                check_sprite_textures_with_resolver(
+                    texture_resolver,
+                    file,
+                    &raw_text,
+                    &cleaned,
+                    &mut scan.sprite_names,
+                    &mut scan.textures,
+                    &mut scan.reporter,
+                );
+            } else {
+                collect_gfx_refs_cleaned(file, &cleaned, &mut scan.gfx_refs);
+            }
+            cancel.check()?;
+            collect_idea_picture_refs_cleaned(
+                file,
+                &cleaned,
+                &mut scan.idea_picture_refs,
+                &mut scan.reporter,
+            );
+            collect_event_picture_refs_cleaned(file, &cleaned, &mut scan.event_picture_refs);
+            collect_country_tag_refs_cleaned(file, &cleaned, &mut scan.tag_refs);
+            collect_focus_refs_cleaned(
+                file,
+                &cleaned,
+                &mut scan.focus_refs,
+                &mut scan.local_focus_ids,
+            );
+            cancel.check()?;
+            collect_game_data_refs_cleaned(file, &cleaned, &mut scan.game_data_refs);
+            cancel.check()?;
+            check_script_semantics_cleaned(
+                file,
+                &raw_text,
+                &cleaned,
+                game_index,
+                options,
+                purpose,
+                &mut scan.reporter,
+            );
+            cancel.check()?;
+            check_unresolved_generation_markers_for_purpose(
+                file,
+                &raw_text,
+                options,
+                purpose,
+                &mut scan.reporter,
+            );
         }
         cancel.check()?;
-        collect_idea_picture_refs_cleaned(
-            file,
-            &cleaned,
-            &mut scan.idea_picture_refs,
-            &mut scan.reporter,
-        );
-        collect_event_picture_refs_cleaned(file, &cleaned, &mut scan.event_picture_refs);
-        collect_country_tag_refs_cleaned(file, &cleaned, &mut scan.tag_refs);
-        collect_focus_refs_cleaned(
-            file,
-            &cleaned,
-            &mut scan.focus_refs,
-            &mut scan.local_focus_ids,
-        );
-        cancel.check()?;
-        collect_game_data_refs_cleaned(file, &cleaned, &mut scan.game_data_refs);
-        cancel.check()?;
-        check_script_semantics_cleaned(
-            file,
-            &raw_text,
-            &cleaned,
-            game_index,
-            options,
-            purpose,
-            &mut scan.reporter,
-        );
-        cancel.check()?;
-        check_unresolved_generation_markers_for_purpose(
-            file,
-            &text,
-            options,
-            purpose,
-            &mut scan.reporter,
-        );
+        local.capture_sites(file, &raw_text, &cleaned, game_index, cancel)?;
+        combined.merge(local);
     } else if matches!(ext.as_str(), "yml" | "yaml") {
         if norm.contains("/localisation/") {
             let raw_text = String::from_utf8_lossy(bytes);
@@ -310,6 +335,7 @@ fn scan_large_script_file(
         localisation_refs,
         optional_localisation_refs,
         sprite_names,
+        textures,
         raw_gfx_names,
         gfx_refs,
         idea_picture_refs,
@@ -354,12 +380,14 @@ fn scan_large_script_file(
                 return;
             }
             if ext == "gfx" && norm.contains("/interface/") {
-                collect_sprite_names(text, sprite_names);
                 raw_gfx_names.extend(raw_gfx_name_assignments(text));
                 check_sprite_textures_with_resolver(
                     texture_resolver,
                     file,
-                    text,
+                    raw_text,
+                    cleaned,
+                    sprite_names,
+                    textures,
                     &mut gfx_reporter,
                 );
             } else {
@@ -411,7 +439,7 @@ fn scan_large_script_file(
             }
             check_unresolved_generation_markers_for_purpose(
                 file,
-                text,
+                raw_text,
                 options,
                 purpose,
                 &mut marker_reporter,
