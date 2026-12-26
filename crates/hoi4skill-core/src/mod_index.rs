@@ -1041,7 +1041,8 @@ pub fn feature_context_markdown(
                 out.push_str(&format!(" owner=`{owner}`"));
             }
             if let Some(title) = &symbol.title {
-                out.push_str(&format!(" title={}", json_str(title)));
+                out.push_str(" title=");
+                out.push_str(&json::report_json(title));
             }
             out.push('\n');
         }

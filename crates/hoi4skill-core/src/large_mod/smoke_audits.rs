@@ -8689,12 +8689,9 @@ impl LargeModBlueprint {
     pub fn to_yaml(&self) -> String {
         let mut out = String::new();
         out.push_str("schema: \"hoi4skill.large_mod_blueprint.v1\"\n");
-        out.push_str(&format!("name: {}\n", json_str(&self.name)));
-        out.push_str(&format!("acronym: {}\n", json_str(&self.acronym)));
-        out.push_str(&format!(
-            "default_language: {}\n",
-            json_str(&self.default_language)
-        ));
+        push_yaml_scalar(&mut out, "name: ", &self.name);
+        push_yaml_scalar(&mut out, "acronym: ", &self.acronym);
+        push_yaml_scalar(&mut out, "default_language: ", &self.default_language);
         out.push_str("summary: |-\n");
         for line in self.summary.lines() {
             out.push_str("  ");
@@ -8971,19 +8968,27 @@ pub(super) fn unquote_yaml(value: &str) -> String {
     }
 }
 
-pub(super) fn push_item_list(out: &mut String, key: &str, items: &[BlueprintItem]) {
-    out.push_str(&format!("{key}:\n"));
+fn push_yaml_scalar(out: &mut String, prefix: &str, value: &str) {
+    out.push_str(prefix);
+    out.push_str(&yaml_string(value));
+    out.push('\n');
+}
+
+fn push_item_list(out: &mut String, key: &str, items: &[BlueprintItem]) {
+    out.push_str(key);
+    out.push_str(":\n");
     for item in items {
-        out.push_str(&format!("  - id: {}\n", json_str(&item.id)));
-        out.push_str(&format!("    name: {}\n", json_str(&item.name)));
-        out.push_str(&format!("    priority: {}\n", json_str(&item.priority)));
+        push_yaml_scalar(out, "  - id: ", &item.id);
+        push_yaml_scalar(out, "    name: ", &item.name);
+        push_yaml_scalar(out, "    priority: ", &item.priority);
     }
 }
 
-pub(super) fn push_string_list(out: &mut String, key: &str, values: &[String]) {
-    out.push_str(&format!("{key}:\n"));
+fn push_string_list(out: &mut String, key: &str, values: &[String]) {
+    out.push_str(key);
+    out.push_str(":\n");
     for value in values {
-        out.push_str(&format!("  - {}\n", json_str(value)));
+        push_yaml_scalar(out, "  - ", value);
     }
 }
 

@@ -851,7 +851,8 @@ pub fn yaml_key(key: &str) -> String {
 
 #[cfg(feature = "cli-workflows")]
 pub fn yaml_string(value: &str) -> String {
-    json_str(value)
+    // A JSON string is a double-quoted YAML scalar, including its escapes.
+    json::report_json(value)
 }
 
 #[cfg(feature = "cli-workflows")]

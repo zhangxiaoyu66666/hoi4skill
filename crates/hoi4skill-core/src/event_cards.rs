@@ -4547,16 +4547,6 @@ pub fn event_chain_edge_status<'a>(
 }
 
 #[cfg(feature = "cli-workflows")]
-pub fn optional_json_str(value: Option<&str>) -> String {
-    json_optional_str(value)
-}
-
-#[cfg(feature = "cli-workflows")]
-pub fn optional_i64_json(value: Option<i64>) -> String {
-    json_optional_i64(value)
-}
-
-#[cfg(feature = "cli-workflows")]
 pub fn event_cards_safety_suggestions(cards: &[Card]) -> Vec<Suggestion> {
     event_cards_safety_suggestions_with_chain(cards, None)
 }

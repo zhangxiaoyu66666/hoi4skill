@@ -123,13 +123,14 @@ fn workflow_subreports_preserve_v1_types_and_error_branches() {
 
 #[test]
 fn embedded_objects_cannot_inject_additional_fields() {
-    let fields = [
-        ("one".to_string(), r#"{"a":[true,null,"x\"y"]}"#.to_string()),
-        ("two".to_string(), r#"false, "extra": 1"#.to_string()),
-    ]
-    .into();
+    use hoi4skill_core::json::{embedded, report_json};
+
+    let fields = std::collections::BTreeMap::from([
+        ("one", embedded(r#"{"a":[true,null,"x\"y"]}"#)),
+        ("two", embedded(r#"false, "extra": 1"#)),
+    ]);
     assert_eq!(
-        decode(hoi4skill_core::json::json_raw_object(&fields)),
+        decode(report_json(&fields)),
         json!({"one":{"a":[true,null,"x\"y"]}, "two":r#"false, "extra": 1"#})
     );
 }
@@ -162,4 +163,101 @@ fn capability_arrays_and_rollback_entries_stay_structured() {
     assert_eq!(list[0]["id"], "rollback_001");
     assert_eq!(list[1]["target_file"], "a,b]c");
     assert!(hoi4skill_core::mod_transaction_rollback_record_json_array(&[]).is_empty());
+}
+
+#[test]
+fn yaml_scalars_and_blueprint_lists_keep_their_quoted_layout() {
+    use hoi4skill_core::{yaml_hoi4_value, yaml_key, yaml_string};
+
+    assert_eq!(
+        yaml_string("中\"\\\n\t\r\u{0001}"),
+        r#""中\"\\\n\t\r\u0001""#
+    );
+    assert_eq!(yaml_key("simple-key"), "simple-key");
+    assert_eq!(yaml_key("x: #1"), r##""x: #1""##);
+    assert_eq!(yaml_hoi4_value("yes"), "true");
+    assert_eq!(yaml_hoi4_value("no"), "false");
+    assert_eq!(yaml_hoi4_value("012"), "012");
+    let blueprint = LargeModBlueprint {
+        name: r#"示例 "A" E:\工程"#.into(),
+        acronym: "A:B".into(),
+        default_language: "simp_chinese".into(),
+        summary: "第一行\n第二行".into(),
+        countries: vec![BlueprintItem::new("no", "a: #1", "major")],
+        regions: vec![],
+        systems: vec![],
+        milestones: vec!["001".into(), r#"引号 "路径\""#.into()],
+        asset_needs: vec!["".into()],
+        localisation_languages: vec!["yes".into()],
+    };
+    let yaml = blueprint.to_yaml();
+    assert_eq!(
+        yaml,
+        r##"schema: "hoi4skill.large_mod_blueprint.v1"
+name: "示例 \"A\" E:\\工程"
+acronym: "A:B"
+default_language: "simp_chinese"
+summary: |-
+  第一行
+  第二行
+countries:
+  - id: "no"
+    name: "a: #1"
+    priority: "major"
+regions:
+systems:
+milestones:
+  - "001"
+  - "引号 \"路径\\\""
+asset_needs:
+  - ""
+localisation_languages:
+  - "yes"
+"##
+    );
+    let restored = parse_large_mod_blueprint(&yaml).unwrap();
+    assert_eq!(restored.name, blueprint.name);
+    assert_eq!(restored.countries[0].name, blueprint.countries[0].name);
+    assert_eq!(restored.milestones, blueprint.milestones);
+    assert_eq!(restored.to_yaml(), yaml);
+}
+
+#[test]
+fn feature_markdown_titles_stay_on_one_line_and_keep_json_escapes() {
+    use hoi4skill_core::{feature_context_markdown, FeatureContext, ModRootResolution, ModSymbol};
+
+    let root = ModRootResolution {
+        input: "fixture".into(),
+        root: "fixture".into(),
+        input_kind: "directory".into(),
+    };
+    let symbol = ModSymbol {
+        kind: "focus".into(),
+        id: "TST_demo".into(),
+        file: "demo.txt".into(),
+        owner: None,
+        parent: None,
+        title: Some("中文 \"标题\"\nE:\\路径\t#".into()),
+        extra: Default::default(),
+    };
+    let context = FeatureContext {
+        tag: None,
+        system: None,
+        symbols: vec![&symbol],
+        references: vec![],
+        files: vec![],
+        allowed_paths: vec![],
+        suggested_commands: vec![],
+    };
+    let markdown = feature_context_markdown(&root, &context);
+    let title = markdown
+        .lines()
+        .find_map(|s| s.split_once(" title="))
+        .unwrap()
+        .1;
+    assert_eq!(title, r##""中文 \"标题\"\nE:\\路径\t#""##);
+    assert_eq!(
+        serde_json::from_str::<String>(title).unwrap(),
+        symbol.title.unwrap()
+    );
 }
