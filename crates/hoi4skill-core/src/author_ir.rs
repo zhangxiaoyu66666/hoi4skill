@@ -811,8 +811,9 @@ pub fn validate_authoring_ir_in_memory(
     cancel: &dyn CancelProbe,
 ) -> EngineResult<Reporter> {
     cancel.check()?;
-    let mut report = Reporter::default();
-    validate_ir_schema(ir, &mut report.errors);
+    let mut errors = Vec::new();
+    let mut warnings = Vec::new();
+    validate_ir_schema(ir, &mut errors);
     let tag = sanitize_identifier_part(&ir.tag, "TAG").to_ascii_uppercase();
     validate_ir_content(
         Path::new("."),
@@ -822,10 +823,17 @@ pub fn validate_authoring_ir_in_memory(
         options,
         allow_new_tag,
         &BTreeSet::new(),
-        &mut report.errors,
-        &mut report.warnings,
+        &mut errors,
+        &mut warnings,
         cancel,
     )?;
+    let mut report = Reporter::default();
+    for msg in errors {
+        report.error(msg)
+    }
+    for msg in warnings {
+        report.warn(msg)
+    }
     Ok(report)
 }
 

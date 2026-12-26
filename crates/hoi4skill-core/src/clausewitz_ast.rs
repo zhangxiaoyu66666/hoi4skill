@@ -47,8 +47,64 @@ impl ClausewitzOp {
     }
 }
 
+/// Byte offsets are zero-based, half-open and include a possible UTF-8 BOM.
+/// Lines and Unicode scalar columns start at 1. The BOM has no display width.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct SourceSpan {
+    pub line: usize,
+    pub column: usize,
+    pub byte_start: usize,
+    pub byte_end: usize,
+}
+
+struct Locations<'a> {
+    text: &'a str,
+    lines: Vec<usize>,
+    extra: Vec<(usize, usize)>,
+}
+
+impl<'a> Locations<'a> {
+    fn new(text: &'a str) -> Self {
+        let bom = usize::from(text.starts_with('\u{feff}')) * 3;
+        let mut lines = vec![bom];
+        let mut extra = Vec::new();
+        let mut count = 0;
+        for (i, ch) in text.char_indices() {
+            if ch == '\n' {
+                lines.push(i + 1)
+            }
+            if ch.len_utf8() > 1 {
+                count += ch.len_utf8() - 1;
+                extra.push((i, count));
+            }
+        }
+        Self { text, lines, extra }
+    }
+    fn extra_before(&self, pos: usize) -> usize {
+        let end = self.extra.partition_point(|&(offset, _)| offset < pos);
+        self.extra[..end].last().map_or(0, |&(_, n)| n)
+    }
+    fn token(&self, token: &TextToken<'_>) -> Option<SourceSpan> {
+        let scalar = token.as_scalar()?;
+        let bytes = scalar.as_bytes();
+        let start = (bytes.as_ptr() as usize).checked_sub(self.text.as_ptr() as usize)?;
+        let end = start.checked_add(bytes.len())?;
+        self.text.get(start..end)?;
+        let line = self.lines.partition_point(|&p| p <= start);
+        let base = *self.lines.get(line.checked_sub(1)?)?;
+        Some(SourceSpan {
+            line,
+            column: 1 + start - base - (self.extra_before(start) - self.extra_before(base)),
+            byte_start: start,
+            byte_end: end,
+        })
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct ClausewitzField {
+    pub span: Option<SourceSpan>,
+    pub value_span: Option<SourceSpan>,
     pub key: String,
     pub op: ClausewitzOp,
     pub value: ClausewitzVal,
@@ -122,7 +178,18 @@ impl ClausewitzAst {
         let tape = TextTape::from_slice(text.as_bytes())
             .map_err(|err| format!("Clausewitz parse error: {err}"))?;
         let tokens = tape.tokens();
-        let (fields, items, _) = parse_object_range(tokens, 0, tokens.len());
+        let mut depth = 0usize;
+        for token in tokens {
+            match token {
+                TextToken::Object { .. } | TextToken::Array { .. } => depth += 1,
+                TextToken::End(_) => depth = depth.saturating_sub(1),
+                _ => (),
+            }
+            if depth > 128 {
+                return Err("Clausewitz nesting exceeds AST traversal limit".into());
+            }
+        }
+        let (fields, items, _) = parse_object_range(&Locations::new(text), tokens, 0, tokens.len());
         Ok(Self {
             utf8_bom: tape.utf8_bom(),
             fields,
@@ -200,7 +267,11 @@ fn scalar_text(token: &TextToken<'_>) -> Option<String> {
         .map(|s| String::from_utf8_lossy(s.as_bytes()).into_owned())
 }
 
-fn parse_value(tokens: &[TextToken<'_>], idx: usize) -> (ClausewitzVal, usize) {
+fn parse_value(
+    loc: &Locations<'_>,
+    tokens: &[TextToken<'_>],
+    idx: usize,
+) -> (ClausewitzVal, usize) {
     if idx >= tokens.len() {
         return (ClausewitzVal::Scalar(String::new()), idx);
     }
@@ -215,7 +286,7 @@ fn parse_value(tokens: &[TextToken<'_>], idx: usize) -> (ClausewitzVal, usize) {
         ),
         TextToken::Header(s) => {
             let header = String::from_utf8_lossy(s.as_bytes()).into_owned();
-            let (inner, next_idx) = parse_value(tokens, idx + 1);
+            let (inner, next_idx) = parse_value(loc, tokens, idx + 1);
             (
                 ClausewitzVal::HeaderBlock(header, Box::new(inner)),
                 next_idx,
@@ -223,7 +294,7 @@ fn parse_value(tokens: &[TextToken<'_>], idx: usize) -> (ClausewitzVal, usize) {
         }
         TextToken::Object { end, .. } => {
             let end_idx = (*end).min(tokens.len());
-            let (fields, items, _) = parse_object_range(tokens, idx + 1, end_idx);
+            let (fields, items, _) = parse_object_range(loc, tokens, idx + 1, end_idx);
             if fields.is_empty() && !items.is_empty() {
                 (ClausewitzVal::Array(items), end_idx + 1)
             } else {
@@ -232,7 +303,7 @@ fn parse_value(tokens: &[TextToken<'_>], idx: usize) -> (ClausewitzVal, usize) {
         }
         TextToken::Array { end, .. } => {
             let end_idx = (*end).min(tokens.len());
-            let (fields, items, _) = parse_object_range(tokens, idx + 1, end_idx);
+            let (fields, items, _) = parse_object_range(loc, tokens, idx + 1, end_idx);
             if !fields.is_empty() && items.is_empty() {
                 (ClausewitzVal::Object(fields), end_idx + 1)
             } else {
@@ -246,6 +317,7 @@ fn parse_value(tokens: &[TextToken<'_>], idx: usize) -> (ClausewitzVal, usize) {
 }
 
 fn parse_object_range(
+    loc: &Locations<'_>,
     tokens: &[TextToken<'_>],
     mut idx: usize,
     end: usize,
@@ -267,13 +339,13 @@ fn parse_object_range(
                 idx += 1;
             }
             TextToken::Object { .. } | TextToken::Array { .. } => {
-                let (val, next_idx) = parse_value(tokens, idx);
+                let (val, next_idx) = parse_value(loc, tokens, idx);
                 items.push(val);
                 idx = next_idx;
             }
             token if in_array_mode => {
                 if scalar_text(token).is_some() {
-                    let (val, next_idx) = parse_value(tokens, idx);
+                    let (val, next_idx) = parse_value(loc, tokens, idx);
                     items.push(val);
                     idx = next_idx;
                 } else {
@@ -293,8 +365,14 @@ fn parse_object_range(
                 match &tokens[idx + 1] {
                     TextToken::Operator(op) => {
                         let op = ClausewitzOp::from_jomini(*op);
-                        let (value, next_idx) = parse_value(tokens, idx + 2);
-                        fields.push(ClausewitzField { key, op, value });
+                        let (value, next_idx) = parse_value(loc, tokens, idx + 2);
+                        fields.push(ClausewitzField {
+                            key,
+                            op,
+                            value,
+                            span: loc.token(token),
+                            value_span: tokens.get(idx + 2).and_then(|t| loc.token(t)),
+                        });
                         idx = next_idx;
                     }
                     TextToken::End(_) | TextToken::MixedContainer => {
@@ -303,8 +381,10 @@ fn parse_object_range(
                     }
                     _ => {
                         // In jomini, `=` is implicit between key and value unless inside an array.
-                        let (value, next_idx) = parse_value(tokens, idx + 1);
+                        let (value, next_idx) = parse_value(loc, tokens, idx + 1);
                         fields.push(ClausewitzField {
+                            span: loc.token(token),
+                            value_span: loc.token(&tokens[idx + 1]),
                             key,
                             op: ClausewitzOp::Eq,
                             value,

@@ -1,0 +1,332 @@
+use super::*;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BuildingLevelRef {
+    pub building: String,
+    pub level: i64,
+    pub path: PathBuf,
+}
+
+pub fn add_ref(refs: &mut BTreeMap<String, BTreeSet<PathBuf>>, key: &str, path: &Path) {
+    refs.entry(key.to_string())
+        .or_default()
+        .insert(path.to_path_buf());
+}
+
+pub fn report_unknown_index_refs(
+    label: &str,
+    refs: &BTreeMap<String, BTreeSet<PathBuf>>,
+    known: &BTreeSet<String>,
+    reporter: &mut Reporter,
+    as_error: bool,
+    related_index: Option<(&GameIndex, &str)>,
+) {
+    report_unknown_index_refs_checked(
+        &NeverCancel,
+        label,
+        refs,
+        known,
+        reporter,
+        as_error,
+        related_index,
+    )
+    .expect("infallible probe");
+}
+
+pub(super) fn report_unknown_index_refs_checked(
+    cancel: &dyn CancelProbe,
+    label: &str,
+    refs: &BTreeMap<String, BTreeSet<PathBuf>>,
+    known: &BTreeSet<String>,
+    reporter: &mut Reporter,
+    as_error: bool,
+    related_index: Option<(&GameIndex, &str)>,
+) -> EngineResult<()> {
+    for (key, paths) in refs {
+        cancel.check()?;
+        if !known.contains(key)
+            && !known
+                .iter()
+                .any(|candidate| candidate.eq_ignore_ascii_case(key))
+        {
+            let related = related_index
+                .map(|(index, kind)| related_code_symbols_text(index, key, Some(kind)))
+                .unwrap_or_default();
+            report_paths(
+                reporter,
+                as_error,
+                format!("{label} {key} is referenced but not present in game index{related}"),
+                paths,
+            );
+        }
+    }
+    Ok(())
+}
+
+pub fn report_unknown_index_refs_if_indexed(
+    label: &str,
+    refs: &BTreeMap<String, BTreeSet<PathBuf>>,
+    known: &BTreeSet<String>,
+    reporter: &mut Reporter,
+    as_error: bool,
+    strict_code_index: bool,
+    related_index: Option<(&GameIndex, &str)>,
+) {
+    report_unknown_index_refs_if_indexed_checked(
+        &NeverCancel,
+        label,
+        refs,
+        known,
+        reporter,
+        as_error,
+        strict_code_index,
+        related_index,
+    )
+    .expect("infallible probe");
+}
+
+pub(super) fn report_unknown_index_refs_if_indexed_checked(
+    cancel: &dyn CancelProbe,
+    label: &str,
+    refs: &BTreeMap<String, BTreeSet<PathBuf>>,
+    known: &BTreeSet<String>,
+    reporter: &mut Reporter,
+    as_error: bool,
+    strict_code_index: bool,
+    related_index: Option<(&GameIndex, &str)>,
+) -> EngineResult<()> {
+    if known.is_empty() {
+        if strict_code_index && !refs.is_empty() {
+            for (key, paths) in refs {
+                cancel.check()?;
+                report_paths(
+                    reporter,
+                    true,
+                    format!(
+                        "{label} {key} cannot be verified because the strict code index has no `{label}` entries; rebuild the index from the HOI4 game root and required dependency mods"
+                    ),
+                    paths,
+                );
+            }
+        }
+        return Ok(());
+    }
+    report_unknown_index_refs_checked(
+        cancel,
+        label,
+        refs,
+        known,
+        reporter,
+        as_error,
+        related_index,
+    )?;
+    Ok(())
+}
+
+pub fn report_dynamic_modifiers_used_as_ideas(
+    refs: &BTreeMap<String, BTreeSet<PathBuf>>,
+    index: &GameIndex,
+    reporter: &mut Reporter,
+    strict_code_index: bool,
+) {
+    report_dynamic_modifiers_used_as_ideas_checked(
+        &NeverCancel,
+        refs,
+        index,
+        reporter,
+        strict_code_index,
+    )
+    .expect("infallible probe");
+}
+
+pub(super) fn report_dynamic_modifiers_used_as_ideas_checked(
+    cancel: &dyn CancelProbe,
+    refs: &BTreeMap<String, BTreeSet<PathBuf>>,
+    index: &GameIndex,
+    reporter: &mut Reporter,
+    strict_code_index: bool,
+) -> EngineResult<()> {
+    if !strict_code_index {
+        return Ok(());
+    }
+    for (idea, paths) in refs {
+        cancel.check()?;
+        if index.dynamic_modifiers.contains(idea) && !index.ideas.contains(idea) {
+            report_paths(
+                reporter,
+                true,
+                format!(
+                    "dynamic modifier {idea} is used as a national spirit/idea reference; dynamic modifiers must use add_dynamic_modifier/remove_dynamic_modifier/has_dynamic_modifier or the dynamic_modifier_scripted_effect_protocol, not add_ideas/remove_ideas/has_idea/swap_ideas"
+                ),
+                paths,
+            );
+        }
+    }
+    Ok(())
+}
+
+pub fn report_paths(
+    reporter: &mut Reporter,
+    as_error: bool,
+    message: String,
+    paths: &BTreeSet<PathBuf>,
+) {
+    let rendered = format!(
+        "{message}: {}",
+        paths
+            .iter()
+            .map(|p| p.display().to_string())
+            .collect::<Vec<_>>()
+            .join(", ")
+    );
+    if as_error {
+        reporter.error(rendered);
+    } else {
+        reporter.warn(rendered);
+    }
+}
+
+pub fn warn_building_levels(refs: &[BuildingLevelRef], index: &GameIndex, reporter: &mut Reporter) {
+    for reference in refs {
+        if let Some(max_level) = index.building_max_levels.get(&reference.building) {
+            if reference.level > *max_level {
+                reporter.warn(format!(
+                    "{}: building type {} level {} exceeds game max_level {}",
+                    reference.path.display(),
+                    reference.building,
+                    reference.level,
+                    max_level
+                ));
+            }
+        }
+    }
+}
+
+pub fn is_reference_identifier(value: &str) -> bool {
+    is_identifier_like(value) && !is_reserved_reference_value(value)
+}
+
+pub fn is_reserved_reference_value(value: &str) -> bool {
+    matches!(
+        value,
+        "yes"
+            | "no"
+            | "none"
+            | "all"
+            | "ROOT"
+            | "FROM"
+            | "PREV"
+            | "THIS"
+            | "TAG"
+            | "random"
+            | "owner"
+            | "controller"
+    ) || value.parse::<i64>().is_ok()
+}
+
+pub fn is_modifier_ref_candidate(key: &str) -> bool {
+    is_reference_identifier(key)
+        && !matches!(
+            key,
+            "add"
+                | "factor"
+                | "base"
+                | "tag"
+                | "limit"
+                | "modifier"
+                | "days"
+                | "value"
+                | "icon"
+                | "picture"
+                | "custom_modifier_tooltip"
+                | "allowed"
+                | "available"
+                | "visible"
+                | "ai_will_do"
+                | "target_trigger"
+                | "state_trigger"
+                | "target_root_trigger"
+                | "always"
+                | "has_war"
+                | "has_completed_focus"
+                | "has_idea"
+                | "has_government"
+                | "original_tag"
+                | "is_ai"
+                | "NOT"
+                | "OR"
+                | "AND"
+        )
+}
+
+pub fn is_likely_modifier_assignment_key(key: &str) -> bool {
+    key.ends_with("_factor") || key.ends_with("_modifier")
+}
+
+pub fn token_candidates(text: &str) -> Vec<&str> {
+    text.split(|c: char| !(c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | ':' | '-')))
+        .filter(|token| !token.is_empty())
+        .collect()
+}
+
+pub fn is_known_vanilla_gfx(sprite: &str) -> bool {
+    sprite.starts_with("GFX_goal_generic_")
+        || sprite.starts_with("GFX_report_event_")
+        || sprite.starts_with("GFX_decision_")
+        || sprite.starts_with("GFX_idea_")
+        || matches!(
+            sprite,
+            "GFX_goal_unknown"
+                | "GFX_report_event_generic"
+                | "GFX_decision_category_generic_political_reform"
+        )
+}
+
+pub fn is_known_sprite(
+    sprite: &str,
+    local_sprites: &BTreeSet<String>,
+    game_index: Option<&GameIndex>,
+) -> bool {
+    is_known_sprite_with_options(
+        sprite,
+        local_sprites,
+        game_index,
+        ValidationOptions::default(),
+    )
+}
+
+pub fn is_known_sprite_with_options(
+    sprite: &str,
+    local_sprites: &BTreeSet<String>,
+    game_index: Option<&GameIndex>,
+    options: ValidationOptions,
+) -> bool {
+    let sprite = gfx_sprite_base_name(sprite);
+    if options.strict_code_index {
+        return local_sprites.contains(sprite)
+            || game_index.is_some_and(|index| index.sprites.contains(sprite));
+    }
+    local_sprites.contains(sprite)
+        || game_index.is_some_and(|index| index.sprites.contains(sprite))
+        || is_known_vanilla_gfx(sprite)
+}
+
+pub fn gfx_sprite_base_name(sprite: &str) -> &str {
+    sprite
+        .rsplit_once(':')
+        .filter(|(_, frame)| !frame.is_empty() && frame.bytes().all(|byte| byte.is_ascii_digit()))
+        .map_or(sprite, |(base, _)| base)
+}
+
+pub fn is_known_localisation_key(
+    key: &str,
+    local_keys: &BTreeSet<String>,
+    game_index: Option<&GameIndex>,
+) -> bool {
+    local_keys.contains(key)
+        || game_index.is_some_and(|index| index.localisation_entries.contains_key(key))
+}
+
+pub fn is_dynamic_tag_ref(tag: &str) -> bool {
+    matches!(tag, "TAG" | "ROOT" | "FROM" | "PREV")
+}

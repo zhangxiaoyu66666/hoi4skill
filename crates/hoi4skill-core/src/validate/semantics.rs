@@ -1,0 +1,255 @@
+use super::*;
+
+pub fn check_script_semantics(
+    path: &Path,
+    text: &str,
+    game_index: Option<&GameIndex>,
+    reporter: &mut Reporter,
+) {
+    check_script_semantics_with_options(
+        path,
+        text,
+        game_index,
+        ValidationOptions::default(),
+        reporter,
+    )
+}
+
+pub fn check_script_semantics_with_options(
+    path: &Path,
+    text: &str,
+    game_index: Option<&GameIndex>,
+    options: ValidationOptions,
+    reporter: &mut Reporter,
+) {
+    let cleaned = strip_comments(text);
+    check_script_semantics_cleaned(
+        path,
+        text,
+        &cleaned,
+        game_index,
+        options,
+        ValidationPurpose::Authoring,
+        reporter,
+    );
+}
+
+pub(super) fn check_script_semantics_cleaned(
+    path: &Path,
+    text: &str,
+    cleaned: &str,
+    game_index: Option<&GameIndex>,
+    options: ValidationOptions,
+    purpose: ValidationPurpose,
+    reporter: &mut Reporter,
+) {
+    let norm = slash_path(path);
+    if !(norm.contains("/common/")
+        || norm.contains("/events/")
+        || norm.contains("/history/")
+        || norm.ends_with(".txt"))
+    {
+        return;
+    }
+    let structured =
+        super::ast_checks::check_ast(path, &norm, text, game_index, options, purpose, reporter);
+    if norm.contains("/common/national_focus/") {
+        check_focus_fields(path, cleaned, purpose, reporter, structured);
+    }
+    if !structured {
+        if norm.contains("/events/") {
+            check_event_fields(path, cleaned, reporter);
+        }
+        if !norm.contains("/common/game_rules/") {
+            check_effect_contexts_for_purpose(
+                path, cleaned, game_index, options, purpose, reporter,
+            );
+            check_trigger_contexts(path, cleaned, game_index, options, reporter);
+        }
+        check_scripted_helper_contexts(path, &norm, cleaned, game_index, options, reporter);
+    }
+    check_dynamic_modifier_definition_contexts(path, &norm, cleaned, game_index, options, reporter);
+    check_suspicious_assignments(path, cleaned, game_index, reporter);
+}
+
+pub fn check_scripted_helper_contexts(
+    path: &Path,
+    norm_path: &str,
+    text: &str,
+    game_index: Option<&GameIndex>,
+    options: ValidationOptions,
+    reporter: &mut Reporter,
+) {
+    if norm_path.contains("/common/scripted_effects/") {
+        for (name, block) in direct_child_blocks(text) {
+            check_unknown_effect_keys(
+                path,
+                &format!("scripted_effect `{name}`"),
+                &block,
+                game_index,
+                options,
+                reporter,
+            );
+        }
+    }
+    if norm_path.contains("/common/scripted_triggers/") {
+        for (name, block) in direct_child_blocks(text) {
+            check_unknown_trigger_keys(
+                path,
+                &format!("scripted_trigger `{name}`"),
+                &block,
+                game_index,
+                options,
+                reporter,
+            );
+        }
+    }
+}
+
+pub fn check_dynamic_modifier_definition_contexts(
+    path: &Path,
+    norm_path: &str,
+    text: &str,
+    game_index: Option<&GameIndex>,
+    options: ValidationOptions,
+    reporter: &mut Reporter,
+) {
+    if !norm_path.contains("/common/dynamic_modifiers/") {
+        return;
+    }
+    let Some(index) = game_index else {
+        return;
+    };
+    for (name, block) in direct_child_blocks(text) {
+        if name == "dynamic_modifiers" {
+            for (nested_name, nested_block) in direct_child_blocks(&block) {
+                check_dynamic_modifier_definition_block(
+                    path,
+                    &nested_name,
+                    &nested_block,
+                    index,
+                    options,
+                    reporter,
+                );
+            }
+        } else {
+            check_dynamic_modifier_definition_block(path, &name, &block, index, options, reporter);
+        }
+    }
+}
+
+pub fn check_dynamic_modifier_definition_block(
+    path: &Path,
+    name: &str,
+    block: &str,
+    index: &GameIndex,
+    options: ValidationOptions,
+    reporter: &mut Reporter,
+) {
+    for key in direct_assignment_keys(block) {
+        if is_dynamic_modifier_definition_meta_key(&key) {
+            continue;
+        }
+        if index.modifiers.is_empty() {
+            if options.strict_code_index && is_modifier_ref_candidate(&key) {
+                reporter.error(format!(
+                    "{}: dynamic_modifier `{name}` uses modifier-like key `{key}`, but strict code index has no indexed modifiers; rebuild the index from `documentation/modifiers_documentation.md` or load the required game/dependency code before final output",
+                    path.display()
+                ));
+            }
+        } else if is_modifier_ref_candidate(&key)
+            && !index.modifiers.contains(&key)
+            && !index.modifiers.contains(&key.to_ascii_lowercase())
+            && !index.observed_modifiers.contains(&key)
+            && !index.observed_modifiers.contains(&key.to_ascii_lowercase())
+        {
+            let related = related_code_symbols_text(index, &key, Some("modifier"));
+            reporter.error(format!(
+                "{}: dynamic_modifier `{name}` uses unknown modifier `{key}`; use a real modifier from `documentation/modifiers_documentation.md` or verified local code{}",
+                path.display(),
+                related
+            ));
+        }
+    }
+    for trigger_name in ["enable", "remove_trigger"] {
+        for trigger_block in blocks_named(block, trigger_name) {
+            check_unknown_trigger_keys_in_block(
+                path,
+                &format!("dynamic_modifier `{name}` {trigger_name}"),
+                &trigger_block,
+                index,
+                options,
+                reporter,
+            );
+        }
+    }
+}
+
+pub fn check_unresolved_generation_markers(
+    path: &Path,
+    text: &str,
+    options: ValidationOptions,
+    reporter: &mut Reporter,
+) {
+    if !options.strict_code_index {
+        return;
+    }
+    for (idx, line) in text.lines().enumerate() {
+        let marker = unresolved_generation_marker(line);
+        if let Some(marker) = marker {
+            reporter.error(format!(
+                "{}:{}: unresolved generated code marker `{marker}`; AI intent must be mapped to verified CLI output before final acceptance",
+                path.display(),
+                idx + 1
+            ));
+        }
+    }
+}
+
+pub fn check_unresolved_generation_markers_for_purpose(
+    path: &Path,
+    text: &str,
+    options: ValidationOptions,
+    purpose: ValidationPurpose,
+    reporter: &mut Reporter,
+) {
+    if purpose.is_project_check() {
+        return;
+    }
+    check_unresolved_generation_markers(path, text, options, reporter);
+}
+
+pub fn unresolved_generation_marker(line: &str) -> Option<&'static str> {
+    let trimmed = line.trim_start();
+    if line.contains("Needs Codex mapping before final code") {
+        Some("Needs Codex mapping before final code")
+    } else if line.contains("TODO raw HOI4 block") {
+        Some("TODO raw HOI4 block")
+    } else if line.contains("TODO unmapped line") {
+        Some("TODO unmapped line")
+    } else if line.contains("TODO: add effects from card text") {
+        Some("TODO: add effects from card text")
+    } else if line.contains("TODO: add idea modifiers from card effects") {
+        Some("TODO: add idea modifiers from card effects")
+    } else if line.contains("TODO: add scripted effect body") {
+        Some("TODO: add scripted effect body")
+    } else if line.contains("TODO: add scripted trigger body") {
+        Some("TODO: add scripted trigger body")
+    } else if line.contains("TODO: add state effects") {
+        Some("TODO: add state effects")
+    } else if line.contains("TODO: add option effects") {
+        Some("TODO: add option effects")
+    } else if trimmed.starts_with("# TODO:") || trimmed.starts_with("# TODO ") {
+        Some("TODO generated code marker")
+    } else if line.contains("<idea id for") {
+        Some("<idea id for ...>")
+    } else if line.contains("<event id for") {
+        Some("<event id for ...>")
+    } else if line.contains("<focus id for") {
+        Some("<focus id for ...>")
+    } else if line.contains("<number>") {
+        Some("<number>")
+    } else {
+        None
+    }
+}

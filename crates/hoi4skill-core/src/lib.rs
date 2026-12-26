@@ -109,6 +109,7 @@ pub mod validation {
         validate_mod, validate_overlay, validation_message_mentions_changed,
         validation_report_json, Reporter, ValidationOptions, ValidationPurpose, ValidationReport,
     };
+    pub use crate::validate::{Diagnostic, SourceSpan};
 }
 #[cfg(not(feature = "cli-workflows"))]
 pub use validation::*;

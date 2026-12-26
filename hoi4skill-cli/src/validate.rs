@@ -405,8 +405,9 @@ fn validation_report_from_args(
             .retain(|warning| validation_message_mentions_changed(root, warning, &changed_files));
     }
 
+    let mut effective_reporter = reporter.filtered(errors, warnings);
     if map.flags.contains("project-check") {
-        downgrade_non_blocking_project_diagnostics(&mut errors, &mut warnings);
+        effective_reporter.downgrade_non_blocking();
     }
 
     Ok(ValidationReport {
@@ -420,7 +421,7 @@ fn validation_report_from_args(
         baseline_warnings,
         changed_files,
         layered_scan: game_index.map(|index| index.layered_scan.clone()),
-        effective_reporter: Reporter { errors, warnings },
+        effective_reporter,
     })
 }
 

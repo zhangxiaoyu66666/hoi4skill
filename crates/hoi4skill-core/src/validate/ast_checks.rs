@@ -1,0 +1,337 @@
+//! Validate structured scopes in one traversal. Malformed scripts retain
+//! structural and best-effort checks through the existing text entry points.
+use super::*;
+use crate::clausewitz_ast::{ClausewitzAst, ClausewitzField, ClausewitzVal};
+
+struct ScopeCheck<'a> {
+    path: &'a Path,
+    norm: &'a str,
+    index: Option<&'a GameIndex>,
+    options: ValidationOptions,
+    purpose: ValidationPurpose,
+    out: &'a mut Reporter,
+}
+
+fn children(field: &ClausewitzField) -> Option<&[ClausewitzField]> {
+    match &field.value {
+        ClausewitzVal::Object(fields) => Some(fields),
+        ClausewitzVal::Array(items) if items.is_empty() => Some(&[]),
+        _ => None,
+    }
+}
+
+pub(super) fn check_ast(
+    path: &Path,
+    norm: &str,
+    text: &str,
+    index: Option<&GameIndex>,
+    options: ValidationOptions,
+    purpose: ValidationPurpose,
+    out: &mut Reporter,
+) -> bool {
+    let Ok(ast) = ClausewitzAst::parse(text) else {
+        return false;
+    };
+    let mut check = ScopeCheck {
+        path,
+        norm,
+        index,
+        options,
+        purpose,
+        out,
+    };
+    ast.walk_fields(&mut |ancestors, field| {
+        if let Some(fields) = children(field) {
+            check.block(ancestors, field, fields);
+        }
+    });
+    true
+}
+
+impl ScopeCheck<'_> {
+    fn block(&mut self, ancestors: &[&str], field: &ClausewitzField, fields: &[ClausewitzField]) {
+        let name = field.key.as_str();
+        if name == "focus" && self.norm.contains("/common/national_focus/") {
+            self.typos("focus", field, fields, CRITICAL_FOCUS_FIELDS);
+        }
+        if matches!(
+            name,
+            "country_event"
+                | "news_event"
+                | "state_event"
+                | "unit_leader_event"
+                | "operative_leader_event"
+        ) && self.norm.contains("/events/")
+            && fields.iter().any(|f| {
+                EVENT_DEFINITION_FIELDS.contains(&f.key.as_str())
+                    || (!matches!(f.key.as_str(), "id" | "days")
+                        && closest_critical_field(&f.key, &EVENT_DEFINITION_FIELDS).is_some())
+            })
+        {
+            self.typos("event", field, fields, CRITICAL_EVENT_FIELDS);
+        }
+        if ancestors.is_empty() {
+            if self.norm.contains("/common/scripted_effects/") {
+                self.keys(true, &format!("scripted_effect `{name}`"), fields);
+            }
+            if self.norm.contains("/common/scripted_triggers/") {
+                self.keys(false, &format!("scripted_trigger `{name}`"), fields);
+            }
+        }
+        if self.norm.contains("/common/game_rules/") {
+            return;
+        }
+        let effect = match name {
+            "option" if !self.norm.contains("/events/") => return,
+            "effect" if self.norm.contains("/common/aces/") => return,
+            "complete_effect" | "completion_reward" | "hidden_effect" | "effect_tooltip"
+            | "effect" | "effects" | "option" | "select_effect" => true,
+            "trigger"
+            | "triggers"
+            | "available"
+            | "visible"
+            | "allowed"
+            | "limit"
+            | "target_root_trigger"
+            | "target_trigger"
+            | "state_trigger" => false,
+            _ => return,
+        };
+        if matches!(name, "effects" | "triggers") && self.norm.contains("/common/scripted_guis/") {
+            for callback in fields {
+                if let Some(body) = children(callback) {
+                    let kind = if effect { "effect" } else { "trigger" };
+                    self.keys(
+                        effect,
+                        &format!("scripted_gui {kind} `{}`", callback.key),
+                        body,
+                    );
+                } else {
+                    self.keys(
+                        effect,
+                        &format!("scripted_gui {name}"),
+                        std::slice::from_ref(callback),
+                    );
+                }
+            }
+            return;
+        }
+        if effect {
+            self.nested_effects(fields);
+        }
+        for key in fields {
+            let k = key.key.as_str();
+            let (detail,zh,suggestion)=match (effect,k){
+                (true,"has_war"|"has_completed_focus"|"has_idea")=>(format!("trigger-like condition `{k}` appears directly inside an effect context"),format!("条件「{k}」不能直接用作效果"),"limit"),
+                (true,"add_building_construction"|"add_extra_state_shared_building_slots")=>(format!("state effect `{k}` appears directly inside an effect context; enter a state scope first"),format!("「{k}」需要先进入地区作用域"),"state scope"),
+                (false,"add_political_power"|"add_stability"|"add_war_support"|"set_country_flag"|"add_building_construction"|"add_ideas"|"remove_ideas")=>(format!("effect-like command `{k}` appears directly inside a trigger context"),format!("效果「{k}」不能直接用作条件"),"effect"),
+                _=>continue,
+            };
+            self.out.script(
+                "warning",
+                if effect { "effect" } else { "trigger" },
+                "advisory",
+                self.path,
+                key,
+                detail,
+                zh,
+                vec![suggestion.into()],
+            );
+        }
+        self.keys(effect, name, fields);
+    }
+    fn typos(
+        &mut self,
+        kind: &str,
+        block: &ClausewitzField,
+        fields: &[ClausewitzField],
+        expected: &[&str],
+    ) {
+        let id = block.value.field_str("id").unwrap_or("<unknown>");
+        for field in fields {
+            let key = &field.key;
+            if expected.iter().any(|k| k.eq_ignore_ascii_case(key)) {
+                continue;
+            }
+            let alias = if kind == "focus" {
+                focus_field_alias(key)
+            } else {
+                None
+            };
+            if let Some(correct) = alias.or_else(|| closest_critical_field(key, expected)) {
+                self.out.script("error","reference","unresolved_reference",self.path,field,
+                    format!("{kind} {id} uses unknown near-match field `{key}`; use the exact HOI4 field `{correct}`"),
+                    format!("「{id}」中的字段「{key}」应为「{correct}」"),vec![correct.into()]);
+            }
+        }
+    }
+
+    fn nested_effects(&mut self, fields: &[ClausewitzField]) {
+        for field in fields {
+            let Some(inner) = children(field) else {
+                continue;
+            };
+            if field.key == "news_event"
+                && inner.iter().any(|f| {
+                    matches!(
+                        f.key.as_str(),
+                        "title" | "desc" | "picture" | "is_triggered_only"
+                    )
+                })
+            {
+                self.out.script("warning","effect","advisory",self.path,field,"news_event definition appears inside an effect context; trigger an existing event by id instead".into(),"请通过 ID 触发已有新闻事件".into(),vec!["news_event = { id = ... }".into()]);
+            }
+            if field.key == "modifier" && !self.purpose.is_project_check() {
+                self.out.script("warning","effect","advisory",self.path,field,"modifier = { ... } appears inside an effect context; modifiers belong in national spirits (`common/ideas`) or valid modifier fields. A focus completion_reward cannot apply long-term modifiers directly; create an idea and use add_ideas, then remove_ideas at the ending boundary if it is temporary".into(),"请通过民族精神应用持续修正".into(),vec!["add_ideas".into()]);
+            }
+            self.nested_effects(inner);
+        }
+    }
+
+    fn keys(&mut self, effect: bool, context: &str, fields: &[ClausewitzField]) {
+        let Some(index) = self.index else { return };
+        for field in fields {
+            let key = &field.key;
+            if effect {
+                if index.effects.is_empty() {
+                    if self.options.strict_code_index {
+                        report_unverifiable_effect_key_at(
+                            self.path,
+                            context,
+                            key,
+                            self.out,
+                            Some(field),
+                        );
+                    }
+                } else {
+                    report_unknown_effect_key_at(
+                        self.path,
+                        context,
+                        key,
+                        index,
+                        self.out,
+                        Some(field),
+                    );
+                }
+            } else if index.triggers.is_empty() {
+                if self.options.strict_code_index {
+                    report_unverifiable_trigger_key_at(
+                        self.path,
+                        context,
+                        key,
+                        self.out,
+                        Some(field),
+                    );
+                }
+            } else {
+                report_unknown_trigger_key_at(
+                    self.path,
+                    context,
+                    key,
+                    index,
+                    self.out,
+                    Some(field),
+                );
+            }
+        }
+        for field in fields {
+            let Some(body) = children(field) else {
+                continue;
+            };
+            let key = &field.key;
+            let recurse = if effect {
+                if index.effects.is_empty() {
+                    self.options.strict_code_index
+                        && is_effect_scope_key_without_effect_docs(key, index)
+                } else {
+                    is_effect_scope_key(key, index) || is_effect_control_block(key)
+                }
+            } else {
+                is_trigger_child_context(key, index) || is_trigger_control_block(key)
+            };
+            if recurse {
+                self.keys(effect, context, body)
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn coordinates_use_original_utf8_with_bom_crlf_comments_and_quoted_values() {
+        let text="\u{feff}focus_tree = {\r\n# completion_rewrad = ignored\r\n  focus = { id = CHI_test desc = \"汉字 # { x }\" completion_rewrad = { } }\r\n}";
+        let ast = ClausewitzAst::parse(text).unwrap();
+        assert_eq!(ast.fields[0].span.unwrap().column, 1);
+        assert_eq!(ast.fields[0].span.unwrap().byte_start, 3);
+        let start = text.rfind("completion_rewrad").unwrap();
+        let mut hits = Vec::new();
+        ast.walk_fields(&mut |ancestors, f| {
+            if f.key == "completion_rewrad" {
+                assert_eq!(ancestors, ["focus_tree", "focus"]);
+                hits.push(f.span.unwrap());
+            }
+        });
+        assert_eq!(hits.len(), 1);
+        let span = hits[0];
+        assert_eq!(&text[span.byte_start..span.byte_end], "completion_rewrad");
+        assert_eq!(span.byte_start, start);
+        assert_eq!(span.line, 3);
+        assert_eq!(
+            span.column,
+            text[..start].rsplit('\n').next().unwrap().chars().count() + 1
+        );
+        let mut overlay = MemorySourceOverlay::new();
+        overlay
+            .insert_text(SourceLayer::ProjectMod, "common/national_focus/t.txt", text)
+            .unwrap();
+        let report = validate_overlay(
+            &overlay,
+            &GameIndex::default(),
+            ValidationOptions::default(),
+            ValidationPurpose::ProjectCheck,
+            &NeverCancel,
+        )
+        .unwrap();
+        let issue = report
+            .diagnostics
+            .iter()
+            .find(|d| d.symbol.as_deref() == Some("completion_rewrad"))
+            .unwrap();
+        assert_eq!(issue.span, Some(span));
+        assert_eq!(issue.suggestions, ["completion_reward"]);
+        assert!(issue.path.as_ref().unwrap().ends_with("t.txt"));
+        let json = serde_json::to_string(&issue).unwrap();
+        assert_eq!(&serde_json::from_str::<Diagnostic>(&json).unwrap(), issue);
+    }
+    #[test]
+    fn wrong_scope_and_repeated_unknown_keys_keep_locations_after_text_filtering() {
+        let mut index = GameIndex::default();
+        index.effects.insert("add_stability".into());
+        let mut out = Reporter::default();
+        check_script_semantics_with_options(Path::new("mod/events/demo.txt"),
+            "option = {\n name = \"# phantom_effect = yes\"\n add_building_construction = { type = arms_factory }\n wrong_effect = yes\n wrong_effect = no\n}\ntrigger = { add_stability = 1 }",
+            Some(&index),ValidationOptions::default(),&mut out);
+        out.deduplicate();
+        let lines = |name: &str| {
+            out.diagnostics
+                .iter()
+                .filter(|d| d.symbol.as_deref() == Some(name))
+                .map(|d| d.line.unwrap())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(lines("wrong_effect"), [4, 5]);
+        assert_eq!(lines("add_stability"), [7]);
+        assert!(lines("phantom_effect").is_empty());
+        assert!(out
+            .diagnostics
+            .iter()
+            .any(|d| d.line == Some(3) && d.suggestions == ["state scope"]));
+        out.errors.retain(|e| e.contains("wrong_effect"));
+        out.warnings.clear();
+        let filtered = out.effective_diagnostics();
+        assert_eq!(filtered.len(), 2);
+        assert_eq!(filtered[0].column, Some(2));
+    }
+}

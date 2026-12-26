@@ -122,6 +122,45 @@ pub fn json_string_array_field(text: &str, key: &str) -> Vec<String> {
     Vec::new()
 }
 
+// Keep v1 inline separators consumed by older workflow evidence readers.
+struct ReportFormatter;
+impl serde_json::ser::Formatter for ReportFormatter {
+    fn begin_object_key<W: std::io::Write + ?Sized>(
+        &mut self,
+        w: &mut W,
+        first: bool,
+    ) -> std::io::Result<()> {
+        if first {
+            Ok(())
+        } else {
+            w.write_all(b", ")
+        }
+    }
+    fn begin_object_value<W: std::io::Write + ?Sized>(&mut self, w: &mut W) -> std::io::Result<()> {
+        w.write_all(b": ")
+    }
+    fn begin_array_value<W: std::io::Write + ?Sized>(
+        &mut self,
+        w: &mut W,
+        first: bool,
+    ) -> std::io::Result<()> {
+        if first {
+            Ok(())
+        } else {
+            w.write_all(b", ")
+        }
+    }
+}
+
+pub(crate) fn report_json(value: &impl serde::Serialize) -> String {
+    let mut bytes = Vec::new();
+    let mut serializer = serde_json::Serializer::with_formatter(&mut bytes, ReportFormatter);
+    value
+        .serialize(&mut serializer)
+        .expect("report has string keys and a memory buffer");
+    String::from_utf8(bytes).expect("serde_json writes UTF-8")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
