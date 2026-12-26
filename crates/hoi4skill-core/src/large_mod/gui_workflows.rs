@@ -1,5 +1,13 @@
 use super::*;
 
+pub fn gui_runtime_session_plan_ready(require_session_plan: bool, session_text: &str) -> bool {
+    !require_session_plan
+        || (!session_text.is_empty()
+            && status_json_string_field(session_text, "schema").as_deref()
+                == Some("hoi4skill.gui_runtime_session_plan.v1")
+            && status_json_top_level_bool_field_has_value(session_text, "session_plan_ready", true))
+}
+
 pub(super) fn gui_request_apply_report_blockers(apply_report: &Path) -> Vec<String> {
     try_read_utf8_lossy(apply_report)
         .ok()
@@ -5111,15 +5119,7 @@ pub fn gui_runtime_state_probe_report_json(
     require_session_plan: bool,
 ) -> String {
     let session_text = read_optional_existing_report(runtime_session_plan).unwrap_or_default();
-    let session_plan_ready = !require_session_plan
-        || (!session_text.is_empty()
-            && status_json_string_field(&session_text, "schema").as_deref()
-                == Some("hoi4skill.gui_runtime_session_plan.v1")
-            && status_json_top_level_bool_field_has_value(
-                &session_text,
-                "session_plan_ready",
-                true,
-            ));
+    let session_plan_ready = gui_runtime_session_plan_ready(require_session_plan, &session_text);
     let before_log_text = before_log
         .map(read_utf8_lossy)
         .transpose()
@@ -5297,15 +5297,7 @@ pub fn gui_runtime_evidence_bundle_report_json(
     let click_probe_text = read_optional_existing_report(click_probe).unwrap_or_default();
     let state_probe_text = read_optional_existing_report(state_probe).unwrap_or_default();
     let style_match_text = read_optional_existing_report(runtime_style_match).unwrap_or_default();
-    let session_plan_ready = !require_session_plan
-        || (!session_text.is_empty()
-            && status_json_string_field(&session_text, "schema").as_deref()
-                == Some("hoi4skill.gui_runtime_session_plan.v1")
-            && status_json_top_level_bool_field_has_value(
-                &session_text,
-                "session_plan_ready",
-                true,
-            ));
+    let session_plan_ready = gui_runtime_session_plan_ready(require_session_plan, &session_text);
     let click_plan_ready = click_plan
         .map(|_| {
             status_json_string_field(&click_plan_text, "schema").as_deref()
@@ -7094,15 +7086,7 @@ pub fn gui_runtime_evidence_timeline_json(
                 "capture_plan_ready",
                 true,
             ));
-    let session_plan_ready = !require_session_plan
-        || (!session_text.is_empty()
-            && status_json_string_field(&session_text, "schema").as_deref()
-                == Some("hoi4skill.gui_runtime_session_plan.v1")
-            && status_json_top_level_bool_field_has_value(
-                &session_text,
-                "session_plan_ready",
-                true,
-            ));
+    let session_plan_ready = gui_runtime_session_plan_ready(require_session_plan, &session_text);
     let window_probe_required = require_capture_plan && !capture_text.is_empty();
     let window_probe_ready = !window_probe_required
         || (!window_probe_text.is_empty()

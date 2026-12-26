@@ -1,4 +1,5 @@
 use crate::*;
+mod reports;
 
 pub(crate) fn cmd_event_chain_graph(args: &[String]) -> Result<(), String> {
     let map = parse_args(args);
@@ -16,17 +17,21 @@ pub(crate) fn cmd_route_guide(args: &[String]) -> Result<(), String> {
     let start = require_value(&map, "start")?;
     let nodes = scan_event_nodes(&root)?;
     let steps = reachable_event_steps(&nodes, &start, parse_usize_option(&map, "max-steps", 40)?);
-    let json = format!(
-        "{{\n  \"schema\": {},\n  \"ok\": {},\n  \"status\": {},\n  \"mod_root\": {},\n  \"start\": {},\n  \"step_count\": {},\n  \"steps\": {},\n  \"rule\": {}\n}}\n",
-        json_str("hoi4skill.route_guide.v1"),
-        json_bool(!steps.is_empty()),
-        json_str(if steps.is_empty() { "start_not_found" } else { "route_ready" }),
-        json_str(&root.display().to_string()),
-        json_str(&start),
-        steps.len(),
-        json_array(&steps),
-        json_str("route guide is evidence from existing event references; do not invent missing event choices")
-    );
+    let json = json::report_json(&reports::RouteGuide {
+        schema: "hoi4skill.route_guide.v1",
+        ok: !steps.is_empty(),
+        status: if steps.is_empty() {
+            "start_not_found"
+        } else {
+            "route_ready"
+        },
+        mod_root: &root.to_string_lossy(),
+        start: &start,
+        step_count: steps.len(),
+        steps: &steps,
+        rule: "route guide is evidence from existing event references; do not \
+            invent missing event choices",
+    }) + "\n";
     write_or_print(&json, value(&map, "output"))?;
     if map.flags.contains("require-passed") && steps.is_empty() {
         return Err(format!(
@@ -72,23 +77,25 @@ pub(crate) fn cmd_transaction_route_plan(args: &[String]) -> Result<(), String> 
     } else {
         "blocked"
     };
-    let json = format!(
-        "{{\n  \"schema\": {},\n  \"ok\": {},\n  \"status\": {},\n  \"input\": {},\n  \"needs_route\": {},\n  \"systems\": {},\n  \"changed_files\": {},\n  \"dependency_graph\": {},\n  \"blockers\": {},\n  \"next_commands\": {},\n  \"rule\": {}\n}}\n",
-        json_str("hoi4skill.transaction_route_plan.v1"),
-        json_bool(ok),
-        json_str(status),
-        json_str(&input.display().to_string()),
-        json_bool(needs_route),
-        json_array(&systems.into_iter().collect::<Vec<_>>()),
-        json_array(&changed_files),
-        json_array(&dependency_graph),
-        json_array(&blockers),
-        json_array(&[
-            "After writers apply, run event-chain-graph and route-blocker-audit against the generated event ids.".to_string(),
-            "Do not treat transaction-route-plan as playable runtime evidence; it is pre-write route topology evidence only.".to_string(),
-        ]),
-        json_str("A transaction that touches focus/event/decision content must declare route dependencies before runtime-evidence-gate can proceed.")
-    );
+    let json = json::report_json(&reports::TransactionRoutePlan {
+        schema: "hoi4skill.transaction_route_plan.v1",
+        ok,
+        status,
+        input: &input.to_string_lossy(),
+        needs_route,
+        systems: &systems,
+        changed_files: &changed_files,
+        dependency_graph: &dependency_graph,
+        blockers: &blockers,
+        next_commands: &[
+            "After writers apply, run event-chain-graph and route-blocker-audit \
+            against the generated event ids.",
+            "Do not treat transaction-route-plan as playable runtime evidence; it \
+            is pre-write route topology evidence only.",
+        ],
+        rule: "A transaction that touches focus/event/decision content must declare \
+            route dependencies before runtime-evidence-gate can proceed.",
+    }) + "\n";
     write_or_print(&json, value(&map, "output"))?;
     if map.flags.contains("require-passed") && !ok {
         return Err(blockers.join("; "));
@@ -158,19 +165,24 @@ pub(crate) fn cmd_trigger_source_graph(args: &[String]) -> Result<(), String> {
         ));
     }
     let ok = blockers.is_empty();
-    let json = format!(
-        "{{\n  \"schema\": {},\n  \"ok\": {},\n  \"status\": {},\n  \"mod_root\": {},\n  \"target_event\": {},\n  \"target_exists\": {},\n  \"incoming_count\": {},\n  \"incoming_sources\": [{}],\n  \"blockers\": {},\n  \"rule\": {}\n}}\n",
-        json_str("hoi4skill.trigger_source_graph.v1"),
-        json_bool(ok),
-        json_str(if ok { "trigger_sources_ready" } else { "blocked" }),
-        json_str(&root.display().to_string()),
-        json_str(&target),
-        json_bool(target_exists),
-        incoming.len(),
-        render_event_source_refs(&incoming),
-        json_array(&blockers),
-        json_str("trigger sources come only from scanned event/focus/decision/on_action/scripted_effect calls; no route is invented when no evidence exists")
-    );
+    let json = json::report_json(&reports::TriggerSourceGraph {
+        schema: "hoi4skill.trigger_source_graph.v1",
+        ok,
+        status: if ok {
+            "trigger_sources_ready"
+        } else {
+            "blocked"
+        },
+        mod_root: &root.to_string_lossy(),
+        target_event: &target,
+        target_exists,
+        incoming_count: incoming.len(),
+        incoming_sources: &incoming,
+        blockers: &blockers,
+        rule: "trigger sources come only from scanned \
+            event/focus/decision/on_action/scripted_effect calls; no route is \
+            invented when no evidence exists",
+    }) + "\n";
     write_or_print(&json, value(&map, "output"))?;
     if map.flags.contains("require-passed") && !ok {
         return Err(blockers.join("; "));
@@ -182,18 +194,21 @@ pub(crate) fn cmd_on_action_graph(args: &[String]) -> Result<(), String> {
     let map = parse_args(args);
     let root = required_mod_root_for_route(&map)?;
     let sources = scan_on_action_sources(&root)?;
-    let rows = sources.iter().collect::<Vec<_>>();
-    let ok = !rows.is_empty();
-    let json = format!(
-        "{{\n  \"schema\": {},\n  \"ok\": {},\n  \"status\": {},\n  \"mod_root\": {},\n  \"on_action_count\": {},\n  \"on_actions\": [{}],\n  \"rule\": {}\n}}\n",
-        json_str("hoi4skill.on_action_graph.v1"),
-        json_bool(ok),
-        json_str(if ok { "on_action_graph_ready" } else { "no_on_actions_found" }),
-        json_str(&root.display().to_string()),
-        rows.len(),
-        render_event_source_refs(&rows),
-        json_str("on_action graph lists indexed on_action entry points and event calls found under common/on_actions")
-    );
+    let ok = !sources.is_empty();
+    let json = json::report_json(&reports::OnActionGraph {
+        schema: "hoi4skill.on_action_graph.v1",
+        ok,
+        status: if ok {
+            "on_action_graph_ready"
+        } else {
+            "no_on_actions_found"
+        },
+        mod_root: &root.to_string_lossy(),
+        on_action_count: sources.len(),
+        on_actions: &sources,
+        rule: "on_action graph lists indexed on_action entry points and event calls \
+            found under common/on_actions",
+    }) + "\n";
     write_or_print(&json, value(&map, "output"))?;
     if map.flags.contains("require-passed") && !ok {
         return Err("no on_actions found".to_string());
@@ -213,25 +228,28 @@ pub(crate) fn cmd_dead_event_audit(args: &[String]) -> Result<(), String> {
     let dead = nodes
         .iter()
         .filter(|node| !incoming_ids.contains(&node.id))
-        .map(|node| {
-            format!(
-                "{{\"id\": {}, \"file\": {}, \"outgoing_count\": {}}}",
-                json_str(&node.id),
-                json_str(&node.file),
-                node.outgoing.len()
-            )
+        .map(|node| reports::DeadEvent {
+            id: &node.id,
+            file: &node.file,
+            outgoing_count: node.outgoing.len(),
         })
         .collect::<Vec<_>>();
-    let json = format!(
-        "{{\n  \"schema\": {},\n  \"ok\": true,\n  \"status\": {},\n  \"mod_root\": {},\n  \"event_count\": {},\n  \"dead_event_count\": {},\n  \"dead_events\": [{}],\n  \"rule\": {}\n}}\n",
-        json_str("hoi4skill.dead_event_audit.v1"),
-        json_str(if dead.is_empty() { "no_dead_events_found" } else { "dead_events_reported" }),
-        json_str(&root.display().to_string()),
-        nodes.len(),
-        dead.len(),
-        dead.join(", "),
-        json_str("dead-event audit reports missing incoming evidence; later authoring must either add a trigger path or mark the event intentionally external")
-    );
+    let json = json::report_json(&reports::DeadEventAudit {
+        schema: "hoi4skill.dead_event_audit.v1",
+        ok: true,
+        status: if dead.is_empty() {
+            "no_dead_events_found"
+        } else {
+            "dead_events_reported"
+        },
+        mod_root: &root.to_string_lossy(),
+        event_count: nodes.len(),
+        dead_event_count: dead.len(),
+        dead_events: &dead,
+        rule: "dead-event audit reports missing incoming evidence; later authoring \
+            must either add a trigger path or mark the event intentionally \
+            external",
+    }) + "\n";
     write_or_print(&json, value(&map, "output"))
 }
 
@@ -274,19 +292,20 @@ pub(crate) fn cmd_route_blocker_audit(args: &[String]) -> Result<(), String> {
         blockers.push(format!("trigger `{trigger}` is not indexed"));
     }
     let ok = blockers.is_empty();
-    let json = format!(
-        "{{\n  \"schema\": {},\n  \"ok\": {},\n  \"status\": {},\n  \"mod_root\": {},\n  \"target_event\": {},\n  \"incoming_count\": {},\n  \"incoming_sources\": [{}],\n  \"unknown_triggers\": {},\n  \"blockers\": {},\n  \"rule\": {}\n}}\n",
-        json_str("hoi4skill.route_blocker_audit.v1"),
-        json_bool(ok),
-        json_str(if ok { "route_clear" } else { "blocked" }),
-        json_str(&root.display().to_string()),
-        json_str(&target),
-        incoming.len(),
-        render_event_source_refs(&incoming),
-        json_array(&unknown_triggers),
-        json_array(&blockers),
-        json_str("route blocker audit reports missing definitions, missing incoming routes, and unindexed trigger keys before AI explains or rewrites a chain")
-    );
+    let json = json::report_json(&reports::RouteBlockerAudit {
+        schema: "hoi4skill.route_blocker_audit.v1",
+        ok,
+        status: if ok { "route_clear" } else { "blocked" },
+        mod_root: &root.to_string_lossy(),
+        target_event: &target,
+        incoming_count: incoming.len(),
+        incoming_sources: &incoming,
+        unknown_triggers: &unknown_triggers,
+        blockers: &blockers,
+        rule: "route blocker audit reports missing definitions, missing incoming \
+            routes, and unindexed trigger keys before AI explains or rewrites a \
+            chain",
+    }) + "\n";
     write_or_print(&json, value(&map, "output"))?;
     if map.flags.contains("require-passed") && !ok {
         return Err(blockers.join("; "));
@@ -305,17 +324,20 @@ pub(crate) fn cmd_icon_generate_plan(args: &[String]) -> Result<(), String> {
     let texturefile = value(&map, "texturefile")
         .map(str::to_string)
         .unwrap_or_else(|| format!("gfx/interface/goals/{}.dds", slugify(&id, "icon")));
-    let json = format!(
-        "{{\n  \"schema\": {},\n  \"ok\": true,\n  \"status\": {},\n  \"id\": {},\n  \"kind\": {},\n  \"sprite\": {},\n  \"texturefile\": {},\n  \"prompt\": {},\n  \"next_commands\": {}\n}}\n",
-        json_str("hoi4skill.icon_generate_plan.v1"),
-        json_str("icon_plan_ready"),
-        json_str(&id),
-        json_str(kind),
-        json_str(&sprite),
-        json_str(&texturefile),
-        json_str(prompt),
-        json_array(&[format!("hoi4skill import-generated-icon --sprite {sprite} --texturefile {texturefile} --mod-root <mod> --execute")])
-    );
+    let json = json::report_json(&reports::IconGeneratePlan {
+        schema: "hoi4skill.icon_generate_plan.v1",
+        ok: true,
+        status: "icon_plan_ready",
+        id: &id,
+        kind,
+        sprite: &sprite,
+        texturefile: &texturefile,
+        prompt,
+        next_commands: &[format!(
+            "hoi4skill import-generated-icon --sprite {sprite} --texturefile \
+            {texturefile} --mod-root <mod> --execute"
+        )],
+    }) + "\n";
     write_or_print(&json, value(&map, "output"))
 }
 
@@ -337,16 +359,20 @@ pub(crate) fn cmd_import_generated_icon(args: &[String]) -> Result<(), String> {
         fs::write(&target, code).map_err(|e| format!("write {}: {e}", target.display()))?;
         artifacts.push(target.display().to_string());
     }
-    let json = format!(
-        "{{\n  \"schema\": {},\n  \"ok\": true,\n  \"status\": {},\n  \"sprite\": {},\n  \"texturefile\": {},\n  \"gfx_file\": {},\n  \"artifacts\": {},\n  \"rule\": {}\n}}\n",
-        json_str("hoi4skill.import_generated_icon.v1"),
-        json_str(if map.flags.contains("execute") { "icon_registered" } else { "plan_only" }),
-        json_str(&sprite),
-        json_str(&texturefile),
-        json_str(gfx_file),
-        json_array(&artifacts),
-        json_str("register the sprite before focus/idea/event code references it")
-    );
+    let json = json::report_json(&reports::ImportGeneratedIcon {
+        schema: "hoi4skill.import_generated_icon.v1",
+        ok: true,
+        status: if map.flags.contains("execute") {
+            "icon_registered"
+        } else {
+            "plan_only"
+        },
+        sprite: &sprite,
+        texturefile: &texturefile,
+        gfx_file,
+        artifacts: &artifacts,
+        rule: "register the sprite before focus/idea/event code references it",
+    }) + "\n";
     write_or_print(&json, value(&map, "output"))
 }
 

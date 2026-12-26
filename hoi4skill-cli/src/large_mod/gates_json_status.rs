@@ -1,4 +1,5 @@
 use super::*;
+mod reports;
 
 pub(super) fn work_package_run_json(
     blueprint: &LargeModBlueprint,
@@ -69,52 +70,60 @@ pub(super) fn work_package_run_json(
         &text_source,
     );
     let artifacts = work_package_run_artifacts(package, &root, output_dir);
-    let input_template_json = input_templates
-        .iter()
-        .map(WorkPackageRunInputTemplate::to_json)
-        .collect::<Vec<_>>();
     let stop_conditions = work_package_run_stop_conditions();
     let can_author = start_state.blocked_by.is_empty();
     let requires_game_root = !value(map, "game-root")
         .map(|value| !value.trim().is_empty())
         .unwrap_or(false);
 
-    Ok(format!(
-        "{{\n  \"schema\": \"hoi4skill.work_package_run.v1\",\n  \"mod\": {},\n  \"acronym\": {},\n  \"mod_root\": {},\n  \"blueprint\": {},\n  \"output_dir\": {},\n  \"request\": {},\n  \"game_root\": {},\n  \"mod_paths\": {},\n  \"style_mods\": {},\n  \"package\": {{\n    \"id\": {},\n    \"kind\": {},\n    \"title\": {},\n    \"token\": {},\n    \"tag\": {},\n    \"namespace\": {},\n    \"state\": {},\n    \"can_author\": {},\n    \"blocked_by\": {}\n  }},\n  \"authoring_pack\": {{\n    \"dir\": {},\n    \"start\": {},\n    \"plan\": {},\n    \"context\": {},\n    \"assets\": {},\n    \"manifest\": {}\n  }},\n  \"input_templates\": [{}],\n  \"content_lanes\": [{}],\n  \"ai_output_contract\": {},\n  \"evidence_commands\": {},\n  \"writer_commands\": {},\n  \"gate_commands\": {},\n  \"artifacts\": [{}],\n  \"safety\": {{\n    \"final_code_allowed\": false,\n    \"requires_game_root_before_final_code\": {},\n    \"requires_strict_code_index\": true,\n    \"requires_text_alignment\": true,\n    \"requires_boundary_gate\": true,\n    \"requires_release_gate\": true,\n    \"blocked_until_writer_outputs_exist\": true\n  }},\n  \"stop_conditions\": {}\n}}\n",
-        json_str(&blueprint.name),
-        json_str(&blueprint.acronym),
-        json_str(&root),
-        json_str(&blueprint_path.display().to_string()),
-        json_str(&output_dir.display().to_string()),
-        json_str(request),
-        json_str(&game_root),
-        json_array(&mod_paths),
-        json_array(&style_mods),
-        json_str(&package.id),
-        json_str(&package.kind),
-        json_str(&package.title),
-        json_str(&package_token),
-        json_optional_str(tag.as_deref()),
-        json_str(&namespace),
-        json_str(&start_state.state),
-        json_bool(can_author),
-        json_array(&start_state.blocked_by),
-        json_str(&authoring_dir.display().to_string()),
-        json_str(&authoring_dir.join("start.md").display().to_string()),
-        json_str(&authoring_dir.join("plan.json").display().to_string()),
-        json_str(&authoring_dir.join("context.md").display().to_string()),
-        json_str(&authoring_dir.join("assets.md").display().to_string()),
-        json_str(&authoring_dir.join("manifest.json").display().to_string()),
-        input_template_json.join(",\n    "),
-        lanes.join(",\n    "),
-        work_package_run_ai_output_contract_json(),
-        json_array(&evidence_commands),
-        json_array(&writer_commands),
-        json_array(&gate_commands),
-        artifacts.join(",\n    "),
-        json_bool(requires_game_root),
-        json_array(&stop_conditions),
-    ))
+    Ok(json::report_json(&reports::WorkPackageRun {
+        schema: "hoi4skill.work_package_run.v1",
+        r#mod: &blueprint.name,
+        acronym: &blueprint.acronym,
+        mod_root: &root,
+        blueprint: &blueprint_path.to_string_lossy(),
+        output_dir: &output_dir.to_string_lossy(),
+        request,
+        game_root: &game_root,
+        mod_paths: &mod_paths,
+        style_mods: &style_mods,
+        package: reports::WorkPackageRunPackage {
+            id: &package.id,
+            kind: &package.kind,
+            title: &package.title,
+            token: &package_token,
+            tag: tag.as_deref(),
+            namespace: &namespace,
+            state: &start_state.state,
+            can_author,
+            blocked_by: &start_state.blocked_by,
+        },
+        authoring_pack: reports::WorkPackageRunAuthoringPack {
+            dir: &authoring_dir.to_string_lossy(),
+            start: &authoring_dir.join("start.md").to_string_lossy(),
+            plan: &authoring_dir.join("plan.json").to_string_lossy(),
+            context: &authoring_dir.join("context.md").to_string_lossy(),
+            assets: &authoring_dir.join("assets.md").to_string_lossy(),
+            manifest: &authoring_dir.join("manifest.json").to_string_lossy(),
+        },
+        input_templates,
+        content_lanes: json::embedded_rows(&lanes),
+        ai_output_contract: json::embedded(&work_package_run_ai_output_contract_json()),
+        evidence_commands: &evidence_commands,
+        writer_commands: &writer_commands,
+        gate_commands: &gate_commands,
+        artifacts: json::embedded_rows(&artifacts),
+        safety: reports::WorkPackageRunSafety {
+            final_code_allowed: false,
+            requires_game_root_before_final_code: requires_game_root,
+            requires_strict_code_index: true,
+            requires_text_alignment: true,
+            requires_boundary_gate: true,
+            requires_release_gate: true,
+            blocked_until_writer_outputs_exist: true,
+        },
+        stop_conditions: &stop_conditions,
+    }) + "\n")
 }
 
 pub(super) fn execute_work_package_run(
@@ -1138,15 +1147,11 @@ pub(super) fn write_work_package_run_repair_bundle(
         ("execution_report", output_dir.join("execution_report.json")),
     ]
     .into_iter()
-    .map(|(name, path)| {
-        format!(
-            "{{\"name\": {}, \"path\": {}}}",
-            json_str(name),
-            json_str(&path.display().to_string())
-        )
+    .map(|(name, path)| reports::RepairArtifact {
+        name,
+        path: path.display().to_string(),
     })
-    .collect::<Vec<_>>()
-    .join(", ");
+    .collect::<Vec<_>>();
     let next_commands = vec![
         format!(
             "hoi4skill apply-work-package-repair --repair-bundle {} --input <ai_repair_inputs.md> --execute --game-root <HOI4 root>",
@@ -1163,16 +1168,19 @@ pub(super) fn write_work_package_run_repair_bundle(
             work_package_run_report_path(&mod_root.display().to_string(), "release_gate.json")
         ),
     ];
-    let bundle = format!(
-        "{{\n  \"schema\": \"hoi4skill.ai_repair_bundle.v1\",\n  \"status\": \"repair_prompt_ready\",\n  \"validation_ok\": false,\n  \"mod_root\": {},\n  \"game_root\": {},\n  \"output_dir\": {},\n  \"package\": {},\n  \"source\": \"run-work-package\",\n  \"retrieval_status\": {},\n  \"artifacts\": [{}],\n  \"next_commands\": {}\n}}\n",
-        json_str(&mod_root.display().to_string()),
-        json_optional_str(game_root),
-        json_str(&repair_dir.display().to_string()),
-        json_str(&package.id),
-        json_str(&retrieved_context.status),
-        artifacts,
-        json_array(&next_commands),
-    );
+    let bundle = json::report_json(&reports::AiRepairBundle {
+        schema: "hoi4skill.ai_repair_bundle.v1",
+        status: "repair_prompt_ready",
+        validation_ok: false,
+        mod_root: &mod_root.to_string_lossy(),
+        game_root,
+        output_dir: &repair_dir.to_string_lossy(),
+        package: &package.id,
+        source: "run-work-package",
+        retrieval_status: &retrieved_context.status,
+        artifacts: &artifacts,
+        next_commands: &next_commands,
+    }) + "\n";
     fs::write(&repair_bundle_path, bundle)
         .map_err(|e| format!("write {}: {e}", repair_bundle_path.display()))?;
     Ok(repair_bundle_path)
@@ -1362,236 +1370,23 @@ pub(crate) fn ai_output_insurance_queries(
     plan_ai_output_insurance_queries(package, source, value(map, "request"))
 }
 
-pub(super) fn collect_work_package_status_reports(
+pub(super) fn command_reports(
     mod_root: Option<&Path>,
     map: &ArgMap,
-) -> Result<Vec<PathBuf>, String> {
+    scope: LargeModReportScope,
+) -> EngineResult<Vec<PathBuf>> {
     let mut paths = Vec::new();
     for report in repeated_values(map, "report") {
         paths.push(normalize_path(report)?);
     }
     if let Some(root) = mod_root {
-        let hoi4skill_dir = root.join(".hoi4skill");
-        for name in [
-            "mod_index.json",
-            "ownership_map.json",
-            "dependency_graph.json",
-            "mod_dependencies.json",
-            "dependency_resolution.json",
-            "resolved_dependencies.json",
-            "mod_knowledge.json",
-            "knowledge_base.json",
-            "loc_audit.json",
-            "text_alignment.json",
-            "loc_sync.json",
-            "loc_token_check.json",
-            "localisation_token_check.json",
-            "translation_apply.json",
-            "ai_repair_context.json",
-            "validation_repair_context.json",
-            "repair_context.json",
-            "ai_context_contract.json",
-            "context_contract.json",
-            "placeholder_plan.json",
-            "author_placeholder_plan.json",
-            "gfx_register.json",
-            "gfx_registration.json",
-            "gfx_report.json",
-            "register_gfx_icons.json",
-            "intent.json",
-            "intent_compile.json",
-            "compile_intent.json",
-            "dynamic_modifier_change_plan.json",
-            "event_cards.json",
-            "feature_cards.json",
-            "focus_layout.json",
-            "gfx_audit.json",
-            "logic_audit.json",
-            "error_log_report.json",
-            "error_log.json",
-            "validation.json",
-            "runtime_evidence.json",
-            "runtime_evidence_gate.json",
-            "merge_gate.json",
-            "regression_gate.json",
-            "playtest_gate.json",
-            "capability_audit.json",
-            "content_audit.json",
-            "work_package_status.json",
-            "readiness.json",
-        ] {
-            let path = hoi4skill_dir.join(name);
-            if path.exists() {
-                paths.push(path);
-            }
+        let found = collect_large_mod_reports(root, scope)?;
+        if paths.is_empty() {
+            return Ok(found);
         }
-        let repair_bundle_report_names = [
-            "repair_bundle.json",
-            "ai_repair_context.json",
-            "validation_repair_context.json",
-            "repair_context.json",
-            "validation.json",
-            "logic_audit.json",
-            "loc_audit.json",
-            "gfx_audit.json",
-            "boundary.json",
-            "error_log_report.json",
-        ];
-        let repair_bundle_dir = hoi4skill_dir.join("repair_bundle");
-        for name in &repair_bundle_report_names {
-            let path = repair_bundle_dir.join(name);
-            if path.exists() {
-                paths.push(path);
-            }
-        }
-        if hoi4skill_dir.is_dir() {
-            for entry in fs::read_dir(&hoi4skill_dir)
-                .map_err(|e| format!("read {}: {e}", hoi4skill_dir.display()))?
-            {
-                let entry = entry.map_err(|e| format!("read {}: {e}", hoi4skill_dir.display()))?;
-                let path = entry.path();
-                let Some(name) = path.file_name().and_then(|name| name.to_str()) else {
-                    continue;
-                };
-                if path.is_dir() && name.starts_with("repair_bundle") {
-                    for report_name in &repair_bundle_report_names {
-                        let report_path = path.join(report_name);
-                        if report_path.exists() {
-                            paths.push(report_path);
-                        }
-                    }
-                }
-            }
-        }
+        paths.extend(found);
     }
-    paths.sort();
-    paths.dedup();
-    Ok(paths)
-}
-
-pub(super) fn collect_large_mod_release_gate_reports(
-    mod_root: Option<&Path>,
-    map: &ArgMap,
-) -> Result<Vec<PathBuf>, String> {
-    let mut paths = collect_work_package_status_reports(mod_root, map)?;
-    if let Some(root) = mod_root {
-        let hoi4skill_dir = root.join(".hoi4skill");
-        if hoi4skill_dir.is_dir() {
-            for entry in fs::read_dir(&hoi4skill_dir)
-                .map_err(|e| format!("read {}: {e}", hoi4skill_dir.display()))?
-            {
-                let entry = entry.map_err(|e| format!("read {}: {e}", hoi4skill_dir.display()))?;
-                let path = entry.path();
-                let Some(name) = path.file_name().and_then(|name| name.to_str()) else {
-                    continue;
-                };
-                if path.extension().and_then(|ext| ext.to_str()) == Some("json")
-                    && (name.starts_with("boundary_")
-                        || name.starts_with("status_")
-                        || name.starts_with("plan_")
-                        || name.starts_with("author_intent_")
-                        || name.starts_with("apply_focus_")
-                        || name.starts_with("apply_events_")
-                        || name.starts_with("apply_features_")
-                        || name.starts_with("compile_intent_")
-                        || name.starts_with("ingest_")
-                        || name.starts_with("dynamic_modifier_change_plan_")
-                        || name.starts_with("event_cards_")
-                        || name.starts_with("feature_cards_")
-                        || name.starts_with("focus_layout_")
-                        || name.starts_with("ai_output_insurance_")
-                        || name.starts_with("placeholder_plan_")
-                        || name.starts_with("author_placeholder_plan_")
-                        || name.starts_with("translation_apply_")
-                        || is_gfx_registration_report_name(name))
-                {
-                    paths.push(path);
-                }
-            }
-        }
-        paths.extend(collect_work_package_run_execution_reports(root)?);
-    }
-    paths.sort();
-    paths.dedup();
-    Ok(paths)
-}
-
-pub(super) fn collect_large_mod_playtest_reports(
-    mod_root: Option<&Path>,
-    map: &ArgMap,
-) -> Result<Vec<PathBuf>, String> {
-    let mut paths = Vec::new();
-    for report in repeated_values(map, "report") {
-        paths.push(normalize_path(report)?);
-    }
-    if let Some(root) = mod_root {
-        let hoi4skill_dir = root.join(".hoi4skill");
-        if hoi4skill_dir.is_dir() {
-            for entry in fs::read_dir(&hoi4skill_dir)
-                .map_err(|e| format!("read {}: {e}", hoi4skill_dir.display()))?
-            {
-                let entry = entry.map_err(|e| format!("read {}: {e}", hoi4skill_dir.display()))?;
-                let path = entry.path();
-                let Some(name) = path.file_name().and_then(|name| name.to_str()) else {
-                    continue;
-                };
-                if path.extension().and_then(|ext| ext.to_str()) == Some("json")
-                    && name.starts_with("playtest_")
-                {
-                    paths.push(path);
-                }
-            }
-        }
-    }
-    paths.sort();
-    paths.dedup();
-    Ok(paths)
-}
-
-pub(super) fn collect_large_mod_fix_queue_reports(
-    mod_root: Option<&Path>,
-    map: &ArgMap,
-) -> Result<Vec<PathBuf>, String> {
-    let mut paths = collect_large_mod_release_gate_reports(mod_root, map)?;
-    if let Some(root) = mod_root {
-        let hoi4skill_dir = root.join(".hoi4skill");
-        if hoi4skill_dir.is_dir() {
-            for entry in fs::read_dir(&hoi4skill_dir)
-                .map_err(|e| format!("read {}: {e}", hoi4skill_dir.display()))?
-            {
-                let entry = entry.map_err(|e| format!("read {}: {e}", hoi4skill_dir.display()))?;
-                let path = entry.path();
-                if path.extension().and_then(|ext| ext.to_str()) != Some("json") {
-                    continue;
-                }
-                let Some(name) = path.file_name().and_then(|name| name.to_str()) else {
-                    continue;
-                };
-                if name.starts_with("validation_")
-                    || name.starts_with("error_log_")
-                    || name.starts_with("playtest_")
-                    || name.starts_with("merge_gate_")
-                    || name.starts_with("review_")
-                    || matches!(
-                        name,
-                        "validation.json"
-                            | "error_log.json"
-                            | "error_log_report.json"
-                            | "loc_audit.json"
-                            | "loc_sync.json"
-                            | "gfx_audit.json"
-                            | "logic_audit.json"
-                            | "playtest_gate.json"
-                            | "merge_gate.json"
-                            | "release_gate.json"
-                    )
-                {
-                    paths.push(path);
-                }
-            }
-        }
-    }
-    paths.sort();
+    paths.sort_unstable();
     paths.dedup();
     Ok(paths)
 }
@@ -1701,28 +1496,28 @@ pub(super) fn work_package_playtest_report_json(
             "hoi4skill large-mod-release-brief --mod-root {root} --output .hoi4skill/release_brief.md"
         ),
     ];
-    format!(
-        "{{\n  \"schema\": \"hoi4skill.playtest_report.v1\",\n  \"ok\": {},\n  \"status\": {},\n  \"result\": {},\n  \"mod\": {},\n  \"acronym\": {},\n  \"mod_root\": {},\n  \"blueprint\": {},\n  \"package\": {},\n  \"kind\": {},\n  \"title\": {},\n  \"tester\": {},\n  \"summary\": {},\n  \"finding_count\": {},\n  \"findings\": {},\n  \"evidence\": {},\n  \"playtest_focus\": {},\n  \"validation_report\": {},\n  \"error_log_report\": {},\n  \"save_file\": {},\n  \"next_commands\": {},\n  \"stop_conditions\": {}\n}}\n",
-        json_bool(ok),
-        json_str(status),
-        json_str(result),
-        json_str(&blueprint.name),
-        json_str(&blueprint.acronym),
-        json_str(&root),
-        json_str(&blueprint_path.display().to_string()),
-        json_str(&package.id),
-        json_str(&package.kind),
-        json_str(&package.title),
-        json_optional_str(value(map, "tester")),
-        json_array(&summary),
-        findings.len(),
-        json_array(findings),
-        json_array(&evidence),
-        json_array(&focus),
-        json_optional_str(value(map, "validation-report")),
-        json_optional_str(value(map, "error-log-report")),
-        json_optional_str(value(map, "save")),
-        json_array(&next_commands),
-        json_array(&work_package_playtest_report_stop_conditions()),
-    )
+    json::report_json(&reports::PlaytestReport {
+        schema: "hoi4skill.playtest_report.v1",
+        ok,
+        status,
+        result,
+        r#mod: &blueprint.name,
+        acronym: &blueprint.acronym,
+        mod_root: &root,
+        blueprint: &blueprint_path.to_string_lossy(),
+        package: &package.id,
+        kind: &package.kind,
+        title: &package.title,
+        tester: value(map, "tester"),
+        summary: &summary,
+        finding_count: findings.len(),
+        findings,
+        evidence: &evidence,
+        playtest_focus: &focus,
+        validation_report: value(map, "validation-report"),
+        error_log_report: value(map, "error-log-report"),
+        save_file: value(map, "save"),
+        next_commands: &next_commands,
+        stop_conditions: &work_package_playtest_report_stop_conditions(),
+    }) + "\n"
 }

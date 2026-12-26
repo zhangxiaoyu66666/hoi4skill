@@ -2,6 +2,7 @@
 
 use crate::*;
 
+#[derive(serde::Serialize)]
 pub struct CodeTemplate {
     pub id: &'static str,
     pub kind: &'static str,
@@ -9,6 +10,7 @@ pub struct CodeTemplate {
     pub note: &'static str,
 }
 
+#[derive(serde::Serialize)]
 pub struct WriterCoverageRow {
     pub system: &'static str,
     pub command: &'static str,
@@ -79,13 +81,7 @@ pub fn writer_coverage_rows() -> Vec<WriterCoverageRow> {
 }
 
 pub fn writer_coverage_row_json(row: &WriterCoverageRow) -> String {
-    json::report_object! {
-        "system" => row.system,
-        "command" => row.command,
-        "status" => row.status,
-        "mutation" => row.mutation,
-        "final_gate" => row.final_gate,
-    }
+    json::report_json(row)
 }
 
 pub fn code_templates() -> Vec<CodeTemplate> {
@@ -462,20 +458,29 @@ fn mod_transaction_json_string_values(text: &str, key: &str) -> Vec<String> {
     values
 }
 
-pub fn mod_transaction_rollback_record_json_array(changed_files: &[String]) -> String {
-    let rows = changed_files
+#[derive(serde::Serialize)]
+pub struct RollbackRecord<'a> {
+    id: String,
+    target_file: &'a str,
+    strategy: &'static str,
+    required_before_write: bool,
+}
+
+pub fn mod_transaction_rollback_records(changed_files: &[String]) -> Vec<RollbackRecord<'_>> {
+    changed_files
         .iter()
         .enumerate()
-        .map(|(index, file)| {
-            json::record!({
-                "id": format!("rollback_{:03}", index + 1),
-                "target_file": file,
-                "strategy": "backup_or_vcs_restore",
-                "required_before_write": true,
-            })
+        .map(|(index, file)| RollbackRecord {
+            id: format!("rollback_{:03}", index + 1),
+            target_file: file,
+            strategy: "backup_or_vcs_restore",
+            required_before_write: true,
         })
-        .collect::<Vec<_>>();
-    json::report_entries(&rows, true)
+        .collect()
+}
+
+pub fn mod_transaction_rollback_record_json_array(changed_files: &[String]) -> String {
+    json::report_entries(&mod_transaction_rollback_records(changed_files), true)
 }
 
 pub fn mod_transaction_review_pack_contract_json() -> String {
@@ -626,18 +631,7 @@ pub fn render_content_registry_json(
 }
 
 pub fn render_code_templates(templates: &[CodeTemplate]) -> String {
-    let rows = templates
-        .iter()
-        .map(|template| {
-            json::record!({
-                "id": template.id,
-                "kind": template.kind,
-                "required_fields": template.required_fields,
-                "note": template.note,
-            })
-        })
-        .collect::<Vec<_>>();
-    json::report_entries(&rows, false)
+    json::report_entries(templates, false)
 }
 
 pub fn json_field(text: &str, field: &str) -> Option<String> {

@@ -89,17 +89,27 @@ fn runtime_release_phase_ready(phase: &str, reports: &[String]) -> bool {
     })
 }
 
-pub fn runtime_release_phase_status_json(required: &[String], reports: &[String]) -> String {
-    let rows = required
+#[derive(serde::Serialize)]
+pub struct RuntimePhaseStatus<'a> {
+    pub phase: &'a str,
+    pub ready: bool,
+}
+
+pub fn runtime_release_phase_status<'a>(
+    required: &'a [String],
+    reports: &[String],
+) -> Vec<RuntimePhaseStatus<'a>> {
+    required
         .iter()
-        .map(|phase| {
-            json::report_object! {
-                "phase" => phase,
-                "ready" => runtime_release_phase_ready(phase, reports),
-            }
+        .map(|phase| RuntimePhaseStatus {
+            phase,
+            ready: runtime_release_phase_ready(phase, reports),
         })
-        .collect::<Vec<_>>();
-    json::report_json(&json::embedded_rows(&rows))
+        .collect()
+}
+
+pub fn runtime_release_phase_status_json(required: &[String], reports: &[String]) -> String {
+    json::report_json(&runtime_release_phase_status(required, reports))
 }
 
 pub fn runtime_release_repair_commands() -> Vec<String> {

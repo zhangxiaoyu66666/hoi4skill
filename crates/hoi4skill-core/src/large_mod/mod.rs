@@ -12,7 +12,9 @@ pub mod gui_runtime_probes;
 pub mod gui_style_intent;
 pub mod gui_workflows;
 mod repair_queries;
+mod report_inventory;
 pub use repair_queries::*;
+pub use report_inventory::*;
 pub mod smoke_audits;
 pub mod work_package_ops;
 

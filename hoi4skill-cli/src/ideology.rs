@@ -1,4 +1,5 @@
 use crate::*;
+mod reports;
 
 pub(crate) fn cmd_ideology_intent_plan(args: &[String]) -> Result<(), String> {
     let map = parse_args(args);
@@ -39,28 +40,31 @@ pub(crate) fn cmd_ideology_intent_plan(args: &[String]) -> Result<(), String> {
         blockers.push("missing --game-root; parent ideology cannot be verified".to_string());
     }
     let ok = blockers.is_empty();
-    let json = format!(
-        "{{\n  \"schema\": {},\n  \"ok\": {},\n  \"status\": {},\n  \"text\": {},\n  \"parent_ideology\": {},\n  \"sub_ideology_id\": {},\n  \"display_name\": {},\n  \"indexed_roots\": {},\n  \"planned_files\": {},\n  \"operations\": {},\n  \"blockers\": {},\n  \"rule\": {}\n}}\n",
-        json_str("hoi4skill.ideology_intent_plan.v1"),
-        json_bool(ok),
-        json_str(if ok { "ideology_plan_ready" } else { "blocked" }),
-        json_str(&text),
-        json_str(&parent),
-        json_str(&id),
-        json_str(&title),
-        render_indexed_roots(index.as_ref()),
-        json_array(&[
-            "common/ideologies/generated_ideologies.txt".to_string(),
-            "localisation/simp_chinese/generated_ideologies_l_simp_chinese.yml".to_string(),
-        ]),
-        json_array(&[
+    let json = json::report_json(&reports::IdeologyIntentPlan {
+        schema: "hoi4skill.ideology_intent_plan.v1",
+        ok,
+        status: if ok { "ideology_plan_ready" } else { "blocked" },
+        text: &text,
+        parent_ideology: &parent,
+        sub_ideology_id: &id,
+        display_name: &title,
+        indexed_roots: IndexedRoots(index.as_ref()),
+        planned_files: &[
+            "common/ideologies/generated_ideologies.txt",
+            "localisation/simp_chinese/generated_ideologies_l_simp_chinese.yml",
+        ],
+        operations: &[
             format!("add `{id}` under `{parent}.types`"),
             format!("add localisation `{id}:0 \"{title}\"`"),
-            "do not create country tags, flags, or cosmetic tags unless the user also requested them".to_string(),
-        ]),
-        json_array(&blockers),
-        json_str("AI may name and explain the ideology; Rust must verify the parent ideology against game plus explicit parent-mod indexes and assemble final code")
-    );
+            "do not create country tags, flags, or cosmetic tags unless the user \
+            also requested them"
+                .to_string(),
+        ],
+        blockers: &blockers,
+        rule: "AI may name and explain the ideology; Rust must verify the parent \
+            ideology against game plus explicit parent-mod indexes and assemble \
+            final code",
+    }) + "\n";
     write_or_print(&json, value(&map, "output"))?;
     if map.flags.contains("require-passed") && !ok {
         return Err(blockers.join("; "));
@@ -91,7 +95,7 @@ pub(crate) fn cmd_ideology_batch_copy_plan(args: &[String]) -> Result<(), String
         .unwrap_or_else(|| {
             infer_source_ideology_after(&text, "国旗").unwrap_or_else(|| source_name.clone())
         });
-    let tags = index.country_tags.iter().cloned().collect::<Vec<_>>();
+    let tags = &index.country_tags;
     let mut blockers = Vec::new();
     if source_def.is_empty() {
         blockers.push(
@@ -126,39 +130,41 @@ pub(crate) fn cmd_ideology_batch_copy_plan(args: &[String]) -> Result<(), String
     let examples = tags
         .iter()
         .take(8)
-        .map(|tag| {
-            format!(
-                "{{\"tag\": {}, \"target_name_key\": {}, \"source_name_key\": {}, \"target_def_key\": {}, \"source_def_key\": {}, \"target_flag\": {}, \"source_flag\": {}}}",
-                json_str(tag),
-                json_str(&format!("{tag}_{new_ideology}")),
-                json_str(&format!("{tag}_{source_name}")),
-                json_str(&format!("{tag}_{new_ideology}_DEF")),
-                json_str(&format!("{tag}_{source_def}_DEF")),
-                json_str(&format!("gfx/flags/{}_{}.tga", tag, new_ideology)),
-                json_str(&format!("gfx/flags/{}_{}.tga", tag, source_flag))
-            )
+        .map(|tag| reports::IdeologyExample {
+            tag,
+            target_name_key: format!("{tag}_{new_ideology}"),
+            source_name_key: format!("{tag}_{source_name}"),
+            target_def_key: format!("{tag}_{new_ideology}_DEF"),
+            source_def_key: format!("{tag}_{source_def}_DEF"),
+            target_flag: format!("gfx/flags/{}_{}.tga", tag, new_ideology),
+            source_flag: format!("gfx/flags/{}_{}.tga", tag, source_flag),
         })
         .collect::<Vec<_>>();
-    let json = format!(
-        "{{\n  \"schema\": {},\n  \"ok\": {},\n  \"status\": {},\n  \"text\": {},\n  \"new_ideology\": {},\n  \"tag_count\": {},\n  \"source_def_ideology\": {},\n  \"source_name_ideology\": {},\n  \"source_flag_ideology\": {},\n  \"example_count\": {},\n  \"examples\": [{}],\n  \"planned_files\": {},\n  \"blockers\": {},\n  \"rule\": {}\n}}\n",
-        json_str("hoi4skill.ideology_batch_copy_plan.v1"),
-        json_bool(ok),
-        json_str(if ok { "batch_copy_plan_ready" } else { "blocked" }),
-        json_str(&text),
-        json_str(&new_ideology),
-        tags.len(),
-        json_str(&source_def),
-        json_str(&source_name),
-        json_str(&source_flag),
-        examples.len(),
-        examples.join(", "),
-        json_array(&[
-            "localisation/simp_chinese/generated_ideology_country_names_l_simp_chinese.yml".to_string(),
-            "gfx/flags/<TAG>_<new_ideology>.tga or generated flag aliases".to_string(),
-        ]),
-        json_array(&blockers),
-        json_str("batch copy plans must use indexed source ideologies and country tags; ask the user before copying flags when a source flag file is missing")
-    );
+    let json = json::report_json(&reports::IdeologyBatchCopyPlan {
+        schema: "hoi4skill.ideology_batch_copy_plan.v1",
+        ok,
+        status: if ok {
+            "batch_copy_plan_ready"
+        } else {
+            "blocked"
+        },
+        text: &text,
+        new_ideology: &new_ideology,
+        tag_count: tags.len(),
+        source_def_ideology: &source_def,
+        source_name_ideology: &source_name,
+        source_flag_ideology: &source_flag,
+        example_count: examples.len(),
+        examples: &examples,
+        planned_files: &[
+            "localisation/simp_chinese/generated_ideology_country_names_l_simp_chinese.yml",
+            "gfx/flags/<TAG>_<new_ideology>.tga or generated flag aliases",
+        ],
+        blockers: &blockers,
+        rule: "batch copy plans must use indexed source ideologies and country \
+            tags; ask the user before copying flags when a source flag file is \
+            missing",
+    }) + "\n";
     write_or_print(&json, value(&map, "output"))?;
     if map.flags.contains("require-passed") && !ok {
         return Err(blockers.join("; "));
@@ -195,24 +201,27 @@ pub(crate) fn cmd_politics_intent_plan(args: &[String]) -> Result<(), String> {
         ));
     }
     let ok = blockers.is_empty();
-    let json = format!(
-        "{{\n  \"schema\": {},\n  \"ok\": {},\n  \"status\": {},\n  \"text\": {},\n  \"tag\": {},\n  \"ruling_party\": {},\n  \"elections_allowed\": {},\n  \"indexed_roots\": {},\n  \"operations\": {},\n  \"blockers\": {},\n  \"rule\": {}\n}}\n",
-        json_str("hoi4skill.politics_intent_plan.v1"),
-        json_bool(ok),
-        json_str(if ok { "politics_plan_ready" } else { "blocked" }),
-        json_str(&text),
-        json_optional_str(tag.as_deref()),
-        json_str(&ruling_party),
-        json_optional_bool(election_allowed),
-        render_indexed_roots(Some(&index)),
-        json_array(&[
+    let json = json::report_json(&reports::PoliticsIntentPlan {
+        schema: "hoi4skill.politics_intent_plan.v1",
+        ok,
+        status: if ok { "politics_plan_ready" } else { "blocked" },
+        text: &text,
+        tag: tag.as_deref(),
+        ruling_party: &ruling_party,
+        elections_allowed: election_allowed,
+        indexed_roots: IndexedRoots(Some(&index)),
+        operations: &[
             format!("set_politics.ruling_party = {ruling_party}"),
             "apply only in country/tag scope".to_string(),
-            "ask before changing elections if the user did not specify election behavior".to_string(),
-        ]),
-        json_array(&blockers),
-        json_str("politics plans must use indexed ideologies and country tags; Rust writers assemble set_politics or set_ruling_party only after scope checks")
-    );
+            "ask before changing elections if the user did not specify election \
+            behavior"
+                .to_string(),
+        ],
+        blockers: &blockers,
+        rule: "politics plans must use indexed ideologies and country tags; Rust \
+            writers assemble set_politics or set_ruling_party only after scope \
+            checks",
+    }) + "\n";
     write_or_print(&json, value(&map, "output"))?;
     if map.flags.contains("require-passed") && !ok {
         return Err(blockers.join("; "));
@@ -255,23 +264,23 @@ pub(crate) fn cmd_party_popularity_plan(args: &[String]) -> Result<(), String> {
         blockers.push(format!("party popularity total {total} exceeds 100"));
     }
     let ok = blockers.is_empty();
-    let json = format!(
-        "{{\n  \"schema\": {},\n  \"ok\": {},\n  \"status\": {},\n  \"tag\": {},\n  \"ruling_party\": {},\n  \"popularity_total\": {},\n  \"popularities\": [{}],\n  \"operations\": {},\n  \"blockers\": {},\n  \"rule\": {}\n}}\n",
-        json_str("hoi4skill.party_popularity_plan.v1"),
-        json_bool(ok),
-        json_str(if ok { "party_plan_ready" } else { "blocked" }),
-        json_str(&tag),
-        json_str(&ruling_party),
-        total,
-        render_popularity_rows(&popularities),
-        json_array(&[
+    let json = json::report_json(&reports::PartyPopularityPlan {
+        schema: "hoi4skill.party_popularity_plan.v1",
+        ok,
+        status: if ok { "party_plan_ready" } else { "blocked" },
+        tag: &tag,
+        ruling_party: &ruling_party,
+        popularity_total: total,
+        popularities: popularity_rows(&popularities),
+        operations: &[
             format!("set_politics.ruling_party = {ruling_party}"),
             "set_popularities with indexed ideology keys".to_string(),
             "country/tag scope only".to_string(),
-        ]),
-        json_array(&blockers),
-        json_str("set_politics, set_popularities, add_popularity, and set_ruling_party are country/tag-scope operations")
-    );
+        ],
+        blockers: &blockers,
+        rule: "set_politics, set_popularities, add_popularity, and set_ruling_party \
+            are country/tag-scope operations",
+    }) + "\n";
     write_or_print(&json, value(&map, "output"))?;
     if map.flags.contains("require-passed") && !ok {
         return Err(blockers.join("; "));
@@ -286,15 +295,10 @@ pub(crate) fn cmd_cosmetic_tag_batch_plan(args: &[String]) -> Result<(), String>
     let source_name = value(&map, "source-name").unwrap_or("");
     let source_def = value(&map, "source-def").unwrap_or("");
     let source_flag = value(&map, "source-flag").unwrap_or(source_name);
-    let requested_tags = repeated_values(&map, "tag")
-        .into_iter()
-        .map(str::to_string)
-        .collect::<Vec<_>>();
-    let tags = if requested_tags.is_empty() {
-        index.country_tags.iter().cloned().collect::<Vec<_>>()
-    } else {
-        requested_tags
-    };
+    let mut tags = repeated_values(&map, "tag");
+    if tags.is_empty() {
+        tags.extend(index.country_tags.iter().map(String::as_str));
+    }
     let mut blockers = Vec::new();
     if source_name.is_empty() {
         blockers.push("missing --source-name; do not default to any official ideology".to_string());
@@ -310,7 +314,7 @@ pub(crate) fn cmd_cosmetic_tag_batch_plan(args: &[String]) -> Result<(), String>
             blockers.push(format!("source ideology `{ideology}` is not indexed"));
         }
     }
-    for tag in &tags {
+    for &tag in &tags {
         if !index.country_tags.contains(tag) {
             blockers.push(format!("country tag `{tag}` is not indexed"));
         }
@@ -324,42 +328,49 @@ pub(crate) fn cmd_cosmetic_tag_batch_plan(args: &[String]) -> Result<(), String>
         .take(8)
         .map(|tag| {
             let cosmetic = format!("{tag}_{new_ideology}");
-            format!(
-                "{{\"tag\": {}, \"cosmetic_tag\": {}, \"name_key\": {}, \"def_key\": {}, \"adj_key\": {}, \"source_name_key\": {}, \"source_def_key\": {}, \"source_flag\": {}}}",
-                json_str(tag),
-                json_str(&cosmetic),
-                json_str(&cosmetic),
-                json_str(&format!("{cosmetic}_DEF")),
-                json_str(&format!("{cosmetic}_ADJ")),
-                json_str(&format!("{tag}_{source_name}")),
-                json_str(&format!("{tag}_{source_def}_DEF")),
-                json_str(&format!("gfx/flags/{}_{}.tga", tag, source_flag))
-            )
+            reports::CosmeticExample {
+                tag,
+                cosmetic_tag: cosmetic.clone(),
+                def_key: format!("{cosmetic}_DEF"),
+                adj_key: format!("{cosmetic}_ADJ"),
+                name_key: cosmetic,
+                source_name_key: format!("{tag}_{source_name}"),
+                source_def_key: format!("{tag}_{source_def}_DEF"),
+                source_flag: format!("gfx/flags/{}_{}.tga", tag, source_flag),
+            }
         })
         .collect::<Vec<_>>();
-    let json = format!(
-        "{{\n  \"schema\": {},\n  \"ok\": {},\n  \"status\": {},\n  \"new_ideology\": {},\n  \"tag_count\": {},\n  \"source_name\": {},\n  \"source_def\": {},\n  \"source_flag\": {},\n  \"examples\": [{}],\n  \"planned_files\": {},\n  \"blockers\": {},\n  \"questions\": {},\n  \"rule\": {}\n}}\n",
-        json_str("hoi4skill.cosmetic_tag_batch_plan.v1"),
-        json_bool(ok),
-        json_str(if ok { "cosmetic_batch_plan_ready" } else { "blocked" }),
-        json_str(&new_ideology),
-        tags.len(),
-        json_str(source_name),
-        json_str(source_def),
-        json_str(source_flag),
-        examples.join(", "),
-        json_array(&[
-            "localisation/simp_chinese/generated_cosmetic_tags_l_simp_chinese.yml".to_string(),
-            "interface/generated_cosmetic_flags.gfx or flag copy manifest".to_string(),
-            "common/scripted_effects/generated_cosmetic_transitions.txt when transitions are requested".to_string(),
-        ]),
-        json_array(&blockers),
-        json_array(&[
-            "If a source flag file is missing, ask whether to generate a placeholder, copy another ideology flag, or skip that tag.".to_string(),
-            "If the target cosmetic tag already exists, ask whether to reuse, overwrite, or create a new suffix.".to_string(),
-        ]),
-        json_str("cosmetic tag batches copy indexed names/DEF/ADJ/flags by plan; final writes must validate localisation, flag assets, and set_cosmetic_tag usage")
-    );
+    let json = json::report_json(&reports::CosmeticTagBatchPlan {
+        schema: "hoi4skill.cosmetic_tag_batch_plan.v1",
+        ok,
+        status: if ok {
+            "cosmetic_batch_plan_ready"
+        } else {
+            "blocked"
+        },
+        new_ideology: &new_ideology,
+        tag_count: tags.len(),
+        source_name,
+        source_def,
+        source_flag,
+        examples: &examples,
+        planned_files: &[
+            "localisation/simp_chinese/generated_cosmetic_tags_l_simp_chinese.yml",
+            "interface/generated_cosmetic_flags.gfx or flag copy manifest",
+            "common/scripted_effects/generated_cosmetic_transitions.txt when \
+            transitions are requested",
+        ],
+        blockers: &blockers,
+        questions: &[
+            "If a source flag file is missing, ask whether to generate a \
+            placeholder, copy another ideology flag, or skip that tag.",
+            "If the target cosmetic tag already exists, ask whether to reuse, \
+            overwrite, or create a new suffix.",
+        ],
+        rule: "cosmetic tag batches copy indexed names/DEF/ADJ/flags by plan; final \
+            writes must validate localisation, flag assets, and set_cosmetic_tag \
+            usage",
+    }) + "\n";
     write_or_print(&json, value(&map, "output"))?;
     if map.flags.contains("require-passed") && !ok {
         return Err(blockers.join("; "));
@@ -427,29 +438,38 @@ pub(crate) fn cmd_cosmetic_transition_plan(args: &[String]) -> Result<(), String
         questions.push("which indexed character should be recruited or set as leader?".to_string());
     }
     let ok = blockers.is_empty();
-    let json = format!(
-        "{{\n  \"schema\": {},\n  \"ok\": {},\n  \"status\": {},\n  \"text\": {},\n  \"tag\": {},\n  \"cosmetic_tag\": {},\n  \"cosmetic_exists\": {},\n  \"ruling_party\": {},\n  \"leader_character\": {},\n  \"localisation_state\": [{}],\n  \"flag_state\": [{}],\n  \"planned_files\": {},\n  \"formation_transaction\": {},\n  \"blockers\": {},\n  \"questions\": {},\n  \"rule\": {}\n}}\n",
-        json_str("hoi4skill.cosmetic_transition_plan.v1"),
-        json_bool(ok),
-        json_str(if ok { "cosmetic_transition_plan_ready" } else { "blocked" }),
-        json_str(&text),
-        json_str(&tag),
-        json_str(&cosmetic),
-        json_bool(cosmetic_exists),
-        json_optional_str(ruling_party.as_deref()),
-        json_optional_str(leader.as_deref()),
-        render_key_state_rows(&loc_state),
-        render_path_state_rows(&flag_state),
-        json_array(&[
-            "localisation/simp_chinese/generated_cosmetic_tags_l_simp_chinese.yml".to_string(),
-            "gfx/flags/<cosmetic>.tga plus medium/small variants when needed".to_string(),
-            "common/scripted_effects/generated_cosmetic_transitions.txt".to_string(),
-        ]),
-        json_array(&formation_operations(&cosmetic, ruling_party.as_deref(), leader.as_deref())),
-        json_array(&blockers),
-        json_array(&questions),
-        json_str("cosmetic transitions must prove or create localisation and flag assets; set_cosmetic_tag stays in country/tag scope and formation order is explicit")
-    );
+    let json = json::report_json(&reports::CosmeticTransitionPlan {
+        schema: "hoi4skill.cosmetic_transition_plan.v1",
+        ok,
+        status: if ok {
+            "cosmetic_transition_plan_ready"
+        } else {
+            "blocked"
+        },
+        text: &text,
+        tag: &tag,
+        cosmetic_tag: &cosmetic,
+        cosmetic_exists,
+        ruling_party: ruling_party.as_deref(),
+        leader_character: leader.as_deref(),
+        localisation_state: key_state_rows(&loc_state),
+        flag_state: path_state_rows(&flag_state),
+        planned_files: &[
+            "localisation/simp_chinese/generated_cosmetic_tags_l_simp_chinese.yml",
+            "gfx/flags/<cosmetic>.tga plus medium/small variants when needed",
+            "common/scripted_effects/generated_cosmetic_transitions.txt",
+        ],
+        formation_transaction: &formation_operations(
+            &cosmetic,
+            ruling_party.as_deref(),
+            leader.as_deref(),
+        ),
+        blockers: &blockers,
+        questions: &questions,
+        rule: "cosmetic transitions must prove or create localisation and flag \
+            assets; set_cosmetic_tag stays in country/tag scope and formation \
+            order is explicit",
+    }) + "\n";
     write_or_print(&json, value(&map, "output"))?;
     if map.flags.contains("require-passed") && !ok {
         return Err(blockers.join("; "));
@@ -490,25 +510,31 @@ pub(crate) fn cmd_flag_copy_plan(args: &[String]) -> Result<(), String> {
         }
     }
     let ok = blockers.is_empty();
-    let json = format!(
-        "{{\n  \"schema\": {},\n  \"ok\": {},\n  \"status\": {},\n  \"tag\": {},\n  \"from_ideology\": {},\n  \"source_flag_id\": {},\n  \"target_flag_id\": {},\n  \"source_state\": [{}],\n  \"target_state\": [{}],\n  \"operations\": {},\n  \"blockers\": {},\n  \"questions\": {},\n  \"rule\": {}\n}}\n",
-        json_str("hoi4skill.flag_copy_plan.v1"),
-        json_bool(ok),
-        json_str(if ok { "flag_copy_plan_ready" } else { "blocked" }),
-        json_str(&tag),
-        json_str(&from_ideology),
-        json_str(&source_flag),
-        json_str(&target_flag),
-        render_path_state_rows(&source_state),
-        render_path_state_rows(&target_state),
-        json_array(&[
+    let json = json::report_json(&reports::FlagCopyPlan {
+        schema: "hoi4skill.flag_copy_plan.v1",
+        ok,
+        status: if ok {
+            "flag_copy_plan_ready"
+        } else {
+            "blocked"
+        },
+        tag: &tag,
+        from_ideology: &from_ideology,
+        source_flag_id: &source_flag,
+        target_flag_id: &target_flag,
+        source_state: path_state_rows(&source_state),
+        target_state: path_state_rows(&target_state),
+        operations: &[
             format!("copy normal/medium/small `{source_flag}` flag triplet to `{target_flag}`"),
-            "do not reference a cosmetic flag until all three variants are present or explicitly generated".to_string(),
-        ]),
-        json_array(&blockers),
-        json_array(&questions),
-        json_str("flag copy plans require indexed tags, indexed ideologies, and a complete source flag triplet")
-    );
+            "do not reference a cosmetic flag until all three variants are \
+            present or explicitly generated"
+                .to_string(),
+        ],
+        blockers: &blockers,
+        questions: &questions,
+        rule: "flag copy plans require indexed tags, indexed ideologies, and a \
+            complete source flag triplet",
+    }) + "\n";
     write_or_print(&json, value(&map, "output"))?;
     if map.flags.contains("require-passed") && !ok {
         return Err(blockers.join("; "));
@@ -538,24 +564,28 @@ pub(crate) fn cmd_country_name_batch_plan(args: &[String]) -> Result<(), String>
         }
     }
     let ok = blockers.is_empty();
-    let json = format!(
-        "{{\n  \"schema\": {},\n  \"ok\": {},\n  \"status\": {},\n  \"tag\": {},\n  \"cosmetic_tag\": {},\n  \"entries\": {},\n  \"existing_keys\": [{}],\n  \"planned_files\": {},\n  \"blockers\": {},\n  \"questions\": {},\n  \"rule\": {}\n}}\n",
-        json_str("hoi4skill.country_name_batch_plan.v1"),
-        json_bool(ok),
-        json_str(if ok { "country_name_plan_ready" } else { "blocked" }),
-        json_str(&tag),
-        json_str(&cosmetic),
-        json_raw_object(&BTreeMap::from([
-            (cosmetic.clone(), json_str(&name)),
-            (format!("{cosmetic}_DEF"), json_str(def)),
-            (format!("{cosmetic}_ADJ"), json_str(&adj)),
-        ])),
-        render_key_state_rows(&loc_state),
-        json_array(&["localisation/simp_chinese/generated_cosmetic_tags_l_simp_chinese.yml".to_string()]),
-        json_array(&blockers),
-        json_array(&questions),
-        json_str("country name plans register cosmetic, DEF, and ADJ keys together so localisation placeholders can resolve them later")
-    );
+    let json = json::report_json(&reports::CountryNameBatchPlan {
+        schema: "hoi4skill.country_name_batch_plan.v1",
+        ok,
+        status: if ok {
+            "country_name_plan_ready"
+        } else {
+            "blocked"
+        },
+        tag: &tag,
+        cosmetic_tag: &cosmetic,
+        entries: BTreeMap::from([
+            (cosmetic.clone(), name.as_str()),
+            (format!("{cosmetic}_DEF"), def),
+            (format!("{cosmetic}_ADJ"), adj.as_str()),
+        ]),
+        existing_keys: key_state_rows(&loc_state),
+        planned_files: &["localisation/simp_chinese/generated_cosmetic_tags_l_simp_chinese.yml"],
+        blockers: &blockers,
+        questions: &questions,
+        rule: "country name plans register cosmetic, DEF, and ADJ keys together so \
+            localisation placeholders can resolve them later",
+    }) + "\n";
     write_or_print(&json, value(&map, "output"))?;
     if map.flags.contains("require-passed") && !ok {
         return Err(blockers.join("; "));
@@ -612,30 +642,38 @@ pub(crate) fn cmd_formation_chain_plan(args: &[String]) -> Result<(), String> {
     }
     let ok = blockers.is_empty();
     let cosmetic_for_ops = cosmetic.as_deref().unwrap_or("<cosmetic>");
-    let json = format!(
-        "{{\n  \"schema\": {},\n  \"ok\": {},\n  \"status\": {},\n  \"text\": {},\n  \"tag\": {},\n  \"cosmetic_tag\": {},\n  \"ruling_party\": {},\n  \"leader_character\": {},\n  \"formation_transaction\": {},\n  \"trigger_links\": {},\n  \"blockers\": {},\n  \"questions\": {},\n  \"rule\": {}\n}}\n",
-        json_str("hoi4skill.formation_chain_plan.v1"),
-        json_bool(ok),
-        json_str(if ok { "formation_chain_plan_ready" } else { "blocked" }),
-        json_str(&text),
-        json_str(&tag),
-        json_optional_str(cosmetic.as_deref()),
-        json_optional_str(ruling_party.as_deref()),
-        json_optional_str(leader.as_deref()),
-        json_array(&formation_operations(
+    let json = json::report_json(&reports::FormationChainPlan {
+        schema: "hoi4skill.formation_chain_plan.v1",
+        ok,
+        status: if ok {
+            "formation_chain_plan_ready"
+        } else {
+            "blocked"
+        },
+        text: &text,
+        tag: &tag,
+        cosmetic_tag: cosmetic.as_deref(),
+        ruling_party: ruling_party.as_deref(),
+        leader_character: leader.as_deref(),
+        formation_transaction: &formation_operations(
             cosmetic_for_ops,
             ruling_party.as_deref(),
             leader.as_deref(),
-        )),
-        json_array(&[
-            "focus completion_reward or event option calls one generated scripted_effect".to_string(),
-            "generated scripted_effect applies set_cosmetic_tag before politics and character recruitment".to_string(),
-            "route graph must later prove which focus/event/decision triggers the formation".to_string(),
-        ]),
-        json_array(&blockers),
-        json_array(&questions),
-        json_str("formation chains are ordered transactions; AI may describe the route, but Rust validates effect symbols and trigger links before final code")
-    );
+        ),
+        trigger_links: &[
+            "focus completion_reward or event option calls one generated \
+            scripted_effect",
+            "generated scripted_effect applies set_cosmetic_tag before politics \
+            and character recruitment",
+            "route graph must later prove which focus/event/decision triggers the \
+            formation",
+        ],
+        blockers: &blockers,
+        questions: &questions,
+        rule: "formation chains are ordered transactions; AI may describe the \
+            route, but Rust validates effect symbols and trigger links before \
+            final code",
+    }) + "\n";
     write_or_print(&json, value(&map, "output"))?;
     if map.flags.contains("require-passed") && !ok {
         return Err(blockers.join("; "));

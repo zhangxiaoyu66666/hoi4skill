@@ -89,17 +89,24 @@ pub fn parse_popularity_pair(raw: &str) -> EngineResult<(String, i64)> {
     Ok((ideology.trim().to_string(), value))
 }
 
-pub fn render_popularity_rows(values: &[(String, i64)]) -> String {
-    let rows = values
+#[derive(serde::Serialize)]
+pub struct PopularityRow<'a> {
+    ideology: &'a str,
+    value: i64,
+}
+
+pub fn popularity_rows(values: &[(String, i64)]) -> Vec<PopularityRow<'_>> {
+    values
         .iter()
-        .map(|(ideology, value)| {
-            json::record!({
-                "ideology": ideology,
-                "value": value,
-            })
+        .map(|(ideology, value)| PopularityRow {
+            ideology,
+            value: *value,
         })
-        .collect::<Vec<_>>();
-    json::report_entries(&rows, false)
+        .collect()
+}
+
+pub fn render_popularity_rows(values: &[(String, i64)]) -> String {
+    json::report_entries(&popularity_rows(values), false)
 }
 
 pub fn cosmetic_localisation_state(index: &GameIndex, cosmetic: &str) -> Vec<(String, bool)> {
@@ -141,30 +148,45 @@ pub fn flag_triplet_state(game_root: &Path, flag_id: &str) -> Vec<(PathBuf, bool
     .collect()
 }
 
-pub fn render_key_state_rows(values: &[(String, bool)]) -> String {
-    let rows = values
+#[derive(serde::Serialize)]
+pub struct KeyStateRow<'a> {
+    key: &'a str,
+    exists: bool,
+}
+
+pub fn key_state_rows(values: &[(String, bool)]) -> Vec<KeyStateRow<'_>> {
+    values
         .iter()
-        .map(|(key, exists)| {
-            json::record!({
-                "key": key,
-                "exists": *exists,
-            })
+        .map(|(key, exists)| KeyStateRow {
+            key,
+            exists: *exists,
         })
-        .collect::<Vec<_>>();
-    json::report_entries(&rows, false)
+        .collect()
+}
+
+pub fn render_key_state_rows(values: &[(String, bool)]) -> String {
+    json::report_entries(&key_state_rows(values), false)
+}
+
+#[derive(serde::Serialize)]
+pub struct PathStateRow<'a> {
+    #[serde(serialize_with = "json::display_path")]
+    path: &'a Path,
+    exists: bool,
+}
+
+pub fn path_state_rows(values: &[(PathBuf, bool)]) -> Vec<PathStateRow<'_>> {
+    values
+        .iter()
+        .map(|(path, exists)| PathStateRow {
+            path,
+            exists: *exists,
+        })
+        .collect()
 }
 
 pub fn render_path_state_rows(values: &[(PathBuf, bool)]) -> String {
-    let rows = values
-        .iter()
-        .map(|(path, exists)| {
-            json::record!({
-                "path": path.to_string_lossy(),
-                "exists": *exists,
-            })
-        })
-        .collect::<Vec<_>>();
-    json::report_entries(&rows, false)
+    json::report_entries(&path_state_rows(values), false)
 }
 
 pub fn effect_available_or_unknown(index: &GameIndex, effect: &str) -> bool {
@@ -198,15 +220,17 @@ pub fn infer_unique_country_or_cosmetic_from_text(index: &GameIndex, text: &str)
     (matches.len() == 1).then(|| matches.into_iter().next().unwrap())
 }
 
+pub struct IndexedRoots<'a>(pub Option<&'a GameIndex>);
+
+impl serde::Serialize for IndexedRoots<'_> {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let paths = self
+            .0
+            .map_or(&[][..], |index| index.indexed_roots.as_slice());
+        serializer.collect_seq(paths.iter().map(|path| path.to_string_lossy()))
+    }
+}
+
 pub fn render_indexed_roots(index: Option<&GameIndex>) -> String {
-    index
-        .map(|index| {
-            let roots = index
-                .indexed_roots
-                .iter()
-                .map(|path| path.display().to_string())
-                .collect::<Vec<_>>();
-            json::report_json(&roots)
-        })
-        .unwrap_or_else(|| "[]".to_string())
+    json::report_json(&IndexedRoots(index))
 }

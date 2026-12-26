@@ -1299,16 +1299,7 @@ pub(super) fn author_work_packages_collect_source_inputs(
         .chain(repeated_values(map, "request-file"))
     {
         let path = normalize_path(input)?;
-        let extension = path
-            .extension()
-            .and_then(OsStr::to_str)
-            .unwrap_or("")
-            .to_ascii_lowercase();
-        if author_work_packages_supported_source_extension(&extension) {
-            sources.insert(path);
-        } else {
-            ignored.insert(path);
-        }
+        classify_work_package_source(path, &mut sources, &mut ignored);
     }
     for input_dir in repeated_values(map, "input-dir") {
         let dir = normalize_path(input_dir)?;
@@ -2096,7 +2087,7 @@ pub(crate) fn cmd_work_package_status(args: &[String]) -> Result<(), String> {
             ));
         }
     }
-    let reports = collect_work_package_status_reports(mod_root.as_deref(), &map)?;
+    let reports = command_reports(mod_root.as_deref(), &map, LargeModReportScope::Status)?;
     let json = work_package_status_json(
         &blueprint,
         &packages,
@@ -2201,7 +2192,7 @@ pub(crate) fn cmd_large_mod_release_gate(args: &[String]) -> Result<(), String> 
     let blueprint_path = large_mod_blueprint_path_from_args(&map, mod_root.as_deref())?;
     let blueprint = read_large_mod_blueprint(&blueprint_path)?;
     let packages = split_large_mod_work_packages(&blueprint);
-    let reports = collect_large_mod_release_gate_reports(mod_root.as_deref(), &map)?;
+    let reports = command_reports(mod_root.as_deref(), &map, LargeModReportScope::Release)?;
     let json = large_mod_release_gate_json(
         &blueprint,
         &packages,
@@ -2590,7 +2581,7 @@ pub(crate) fn cmd_large_mod_dashboard(args: &[String]) -> Result<(), String> {
     let blueprint_path = large_mod_blueprint_path_from_args(&map, mod_root.as_deref())?;
     let blueprint = read_large_mod_blueprint(&blueprint_path)?;
     let packages = split_large_mod_work_packages(&blueprint);
-    let reports = collect_large_mod_release_gate_reports(mod_root.as_deref(), &map)?;
+    let reports = command_reports(mod_root.as_deref(), &map, LargeModReportScope::Release)?;
     let markdown = large_mod_dashboard_markdown(
         &blueprint,
         &packages,
@@ -2759,7 +2750,7 @@ pub(crate) fn cmd_large_mod_next_actions(args: &[String]) -> Result<(), String> 
     let blueprint_path = large_mod_blueprint_path_from_args(&map, mod_root.as_deref())?;
     let blueprint = read_large_mod_blueprint(&blueprint_path)?;
     let packages = split_large_mod_work_packages(&blueprint);
-    let reports = collect_large_mod_release_gate_reports(mod_root.as_deref(), &map)?;
+    let reports = command_reports(mod_root.as_deref(), &map, LargeModReportScope::Release)?;
     let json = large_mod_next_actions_json(
         &blueprint,
         &packages,
@@ -2787,7 +2778,7 @@ pub(crate) fn cmd_large_mod_production_snapshot(args: &[String]) -> Result<(), S
     let blueprint_path = large_mod_blueprint_path_from_args(&map, mod_root.as_deref())?;
     let blueprint = read_large_mod_blueprint(&blueprint_path)?;
     let packages = split_large_mod_work_packages(&blueprint);
-    let reports = collect_large_mod_release_gate_reports(mod_root.as_deref(), &map)?;
+    let reports = command_reports(mod_root.as_deref(), &map, LargeModReportScope::Release)?;
     let snapshot = large_mod_production_snapshot_state(
         &blueprint,
         &packages,
@@ -2817,7 +2808,7 @@ pub(crate) fn cmd_large_mod_production_brief(args: &[String]) -> Result<(), Stri
     let blueprint_path = large_mod_blueprint_path_from_args(&map, mod_root.as_deref())?;
     let blueprint = read_large_mod_blueprint(&blueprint_path)?;
     let packages = split_large_mod_work_packages(&blueprint);
-    let reports = collect_large_mod_release_gate_reports(mod_root.as_deref(), &map)?;
+    let reports = command_reports(mod_root.as_deref(), &map, LargeModReportScope::Release)?;
     let snapshot = large_mod_production_snapshot_state(
         &blueprint,
         &packages,
@@ -4014,7 +4005,7 @@ pub(crate) fn cmd_large_mod_fix_queue(args: &[String]) -> Result<(), String> {
     let blueprint_path = large_mod_blueprint_path_from_args(&map, mod_root.as_deref())?;
     let blueprint = read_large_mod_blueprint(&blueprint_path)?;
     let packages = split_large_mod_work_packages(&blueprint);
-    let reports = collect_large_mod_fix_queue_reports(mod_root.as_deref(), &map)?;
+    let reports = command_reports(mod_root.as_deref(), &map, LargeModReportScope::FixQueue)?;
     let json = large_mod_fix_queue_json(
         &blueprint,
         &packages,
@@ -4035,7 +4026,7 @@ pub(crate) fn cmd_large_mod_regression_plan(args: &[String]) -> Result<(), Strin
     let blueprint_path = large_mod_blueprint_path_from_args(&map, mod_root.as_deref())?;
     let blueprint = read_large_mod_blueprint(&blueprint_path)?;
     let packages = split_large_mod_work_packages(&blueprint);
-    let reports = collect_large_mod_fix_queue_reports(mod_root.as_deref(), &map)?;
+    let reports = command_reports(mod_root.as_deref(), &map, LargeModReportScope::FixQueue)?;
     let json = large_mod_regression_plan_json(
         &blueprint,
         &packages,
@@ -4056,7 +4047,7 @@ pub(crate) fn cmd_large_mod_regression_gate(args: &[String]) -> Result<(), Strin
     let blueprint_path = large_mod_blueprint_path_from_args(&map, mod_root.as_deref())?;
     let blueprint = read_large_mod_blueprint(&blueprint_path)?;
     let packages = split_large_mod_work_packages(&blueprint);
-    let reports = collect_large_mod_fix_queue_reports(mod_root.as_deref(), &map)?;
+    let reports = command_reports(mod_root.as_deref(), &map, LargeModReportScope::FixQueue)?;
     let plan_path = if let Some(plan) = value(&map, "plan") {
         normalize_path(plan)?
     } else if let Some(root) = mod_root.as_deref() {
@@ -4085,7 +4076,7 @@ pub(crate) fn cmd_large_mod_regression_brief(args: &[String]) -> Result<(), Stri
     let blueprint_path = large_mod_blueprint_path_from_args(&map, mod_root.as_deref())?;
     let blueprint = read_large_mod_blueprint(&blueprint_path)?;
     let packages = split_large_mod_work_packages(&blueprint);
-    let reports = collect_large_mod_fix_queue_reports(mod_root.as_deref(), &map)?;
+    let reports = command_reports(mod_root.as_deref(), &map, LargeModReportScope::FixQueue)?;
     let plan_path = if let Some(plan) = value(&map, "plan") {
         normalize_path(plan)?
     } else if let Some(root) = mod_root.as_deref() {
@@ -4121,7 +4112,7 @@ pub(crate) fn cmd_large_mod_risk_register(args: &[String]) -> Result<(), String>
     let blueprint_path = large_mod_blueprint_path_from_args(&map, mod_root.as_deref())?;
     let blueprint = read_large_mod_blueprint(&blueprint_path)?;
     let packages = split_large_mod_work_packages(&blueprint);
-    let reports = collect_large_mod_release_gate_reports(mod_root.as_deref(), &map)?;
+    let reports = command_reports(mod_root.as_deref(), &map, LargeModReportScope::Release)?;
     let json = large_mod_risk_register_json(
         &blueprint,
         &packages,
@@ -4207,7 +4198,7 @@ pub(crate) fn cmd_large_mod_evidence_pack(args: &[String]) -> Result<(), String>
     let blueprint_path = large_mod_blueprint_path_from_args(&map, mod_root.as_deref())?;
     let blueprint = read_large_mod_blueprint(&blueprint_path)?;
     let packages = split_large_mod_work_packages(&blueprint);
-    let reports = collect_large_mod_release_gate_reports(mod_root.as_deref(), &map)?;
+    let reports = command_reports(mod_root.as_deref(), &map, LargeModReportScope::Release)?;
     let json = large_mod_evidence_pack_json(
         &blueprint,
         &packages,
@@ -4228,7 +4219,7 @@ pub(crate) fn cmd_large_mod_review_brief(args: &[String]) -> Result<(), String> 
     let blueprint_path = large_mod_blueprint_path_from_args(&map, mod_root.as_deref())?;
     let blueprint = read_large_mod_blueprint(&blueprint_path)?;
     let packages = split_large_mod_work_packages(&blueprint);
-    let reports = collect_large_mod_release_gate_reports(mod_root.as_deref(), &map)?;
+    let reports = command_reports(mod_root.as_deref(), &map, LargeModReportScope::Release)?;
     let markdown = large_mod_review_brief_markdown(
         &blueprint,
         &packages,
@@ -4249,7 +4240,7 @@ pub(crate) fn cmd_large_mod_release_bundle(args: &[String]) -> Result<(), String
     let blueprint_path = large_mod_blueprint_path_from_args(&map, mod_root.as_deref())?;
     let blueprint = read_large_mod_blueprint(&blueprint_path)?;
     let packages = split_large_mod_work_packages(&blueprint);
-    let reports = collect_large_mod_release_gate_reports(mod_root.as_deref(), &map)?;
+    let reports = command_reports(mod_root.as_deref(), &map, LargeModReportScope::Release)?;
     let json = large_mod_release_bundle_json(
         &blueprint,
         &packages,
@@ -4270,7 +4261,7 @@ pub(crate) fn cmd_large_mod_release_brief(args: &[String]) -> Result<(), String>
     let blueprint_path = large_mod_blueprint_path_from_args(&map, mod_root.as_deref())?;
     let blueprint = read_large_mod_blueprint(&blueprint_path)?;
     let packages = split_large_mod_work_packages(&blueprint);
-    let reports = collect_large_mod_release_gate_reports(mod_root.as_deref(), &map)?;
+    let reports = command_reports(mod_root.as_deref(), &map, LargeModReportScope::Release)?;
     let markdown = large_mod_release_brief_markdown(
         &blueprint,
         &packages,
@@ -4291,7 +4282,7 @@ pub(crate) fn cmd_large_mod_release_notes(args: &[String]) -> Result<(), String>
     let blueprint_path = large_mod_blueprint_path_from_args(&map, mod_root.as_deref())?;
     let blueprint = read_large_mod_blueprint(&blueprint_path)?;
     let packages = split_large_mod_work_packages(&blueprint);
-    let reports = collect_large_mod_playtest_reports(mod_root.as_deref(), &map)?;
+    let reports = command_reports(mod_root.as_deref(), &map, LargeModReportScope::Playtest)?;
     let markdown = large_mod_release_notes_markdown(
         &blueprint,
         &packages,
@@ -4327,7 +4318,7 @@ pub(crate) fn cmd_large_mod_playtest_gate(args: &[String]) -> Result<(), String>
     let blueprint_path = large_mod_blueprint_path_from_args(&map, mod_root.as_deref())?;
     let blueprint = read_large_mod_blueprint(&blueprint_path)?;
     let packages = split_large_mod_work_packages(&blueprint);
-    let reports = collect_large_mod_playtest_reports(mod_root.as_deref(), &map)?;
+    let reports = command_reports(mod_root.as_deref(), &map, LargeModReportScope::Playtest)?;
     let json = large_mod_playtest_gate_json(
         &blueprint,
         &packages,
@@ -4348,7 +4339,7 @@ pub(crate) fn cmd_large_mod_playtest_brief(args: &[String]) -> Result<(), String
     let blueprint_path = large_mod_blueprint_path_from_args(&map, mod_root.as_deref())?;
     let blueprint = read_large_mod_blueprint(&blueprint_path)?;
     let packages = split_large_mod_work_packages(&blueprint);
-    let reports = collect_large_mod_playtest_reports(mod_root.as_deref(), &map)?;
+    let reports = command_reports(mod_root.as_deref(), &map, LargeModReportScope::Playtest)?;
     let markdown = large_mod_playtest_brief_markdown(
         &blueprint,
         &packages,

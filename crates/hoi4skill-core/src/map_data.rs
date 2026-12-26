@@ -965,6 +965,7 @@ pub struct SupplyNetworkOperation {
     pub blocker: Option<String>,
 }
 
+#[derive(serde::Serialize)]
 pub struct NetworkFileEvidence {
     pub layer: String,
     pub relative_path: String,
@@ -1323,15 +1324,31 @@ pub fn scan_strategic_regions(roots: &[MapDataRoot]) -> EngineResult<Vec<Strateg
     Ok(out)
 }
 
-pub fn strategic_region_json(region: &StrategicRegionSummary) -> String {
-    json::report_object! {
-        "layer" => region.layer,
-        "file" => region.file,
-        "id" => region.id,
-        "name" => region.name.as_deref(),
-        "province_count" => region.provinces.len(),
-        "province_sample" => region.provinces.iter().take(20).copied().collect::<Vec<_>>(),
+#[derive(serde::Serialize)]
+pub struct RegionView<'a> {
+    layer: &'a str,
+    file: &'a str,
+    id: Option<i64>,
+    name: Option<&'a str>,
+    province_count: usize,
+    province_sample: &'a [i64],
+}
+
+impl<'a> From<&'a StrategicRegionSummary> for RegionView<'a> {
+    fn from(region: &'a StrategicRegionSummary) -> Self {
+        Self {
+            layer: &region.layer,
+            file: &region.file,
+            id: region.id,
+            name: region.name.as_deref(),
+            province_count: region.provinces.len(),
+            province_sample: json::page(&region.provinces, 20),
+        }
     }
+}
+
+pub fn strategic_region_json(region: &StrategicRegionSummary) -> String {
+    json::report_json(&RegionView::from(region))
 }
 
 pub fn strategic_region_duplicate_province_blockers(
@@ -1428,11 +1445,7 @@ pub fn supply_network_file_evidence(roots: &[MapDataRoot]) -> Vec<NetworkFileEvi
 }
 
 pub fn supply_network_file_json(file: &NetworkFileEvidence) -> String {
-    json::report_object! {
-        "layer" => file.layer,
-        "relative_path" => file.relative_path,
-        "exists" => file.exists,
-    }
+    json::report_json(file)
 }
 
 pub fn scan_existing_supply_nodes(roots: &[MapDataRoot]) -> EngineResult<BTreeSet<i64>> {

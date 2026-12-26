@@ -1,4 +1,5 @@
 use crate::*;
+mod reports;
 
 pub(crate) fn cmd_focus_ideation_plan(args: &[String]) -> Result<(), String> {
     let map = parse_args(args);
@@ -8,34 +9,25 @@ pub(crate) fn cmd_focus_ideation_plan(args: &[String]) -> Result<(), String> {
     let nodes = themes
         .iter()
         .enumerate()
-        .map(|(idx, title)| {
-            format!(
-                "{{\"id\": {}, \"title\": {}, \"x\": {}, \"y\": {}, \"prerequisite\": {}}}",
-                json_str(&format!("{}_{}", prefix, slugify(title, "focus"))),
-                json_str(title),
-                idx * 10,
-                idx / 3,
-                if idx == 0 {
-                    "null".to_string()
-                } else {
-                    json_str(&format!(
-                        "{}_{}",
-                        prefix,
-                        slugify(&themes[idx - 1], "focus")
-                    ))
-                }
-            )
+        .map(|(idx, title)| reports::FocusIdea {
+            id: format!("{}_{}", prefix, slugify(title, "focus")),
+            title,
+            x: idx * 10,
+            y: idx / 3,
+            prerequisite: (idx != 0)
+                .then(|| format!("{}_{}", prefix, slugify(&themes[idx - 1], "focus"))),
         })
         .collect::<Vec<_>>();
-    let json = format!(
-        "{{\n  \"schema\": {},\n  \"ok\": true,\n  \"status\": {},\n  \"text\": {},\n  \"node_count\": {},\n  \"nodes\": [{}],\n  \"rule\": {}\n}}\n",
-        json_str("hoi4skill.focus_ideation_plan.v1"),
-        json_str("focus_sketch_ready"),
-        json_str(&text),
-        nodes.len(),
-        nodes.join(", "),
-        json_str("this is a structured sketch for UI review; final focus code still needs registered IDs, localisation, effects, and validation")
-    );
+    let json = json::report_json(&reports::FocusIdeationPlan {
+        schema: "hoi4skill.focus_ideation_plan.v1",
+        ok: true,
+        status: "focus_sketch_ready",
+        text: &text,
+        node_count: nodes.len(),
+        nodes: &nodes,
+        rule: "this is a structured sketch for UI review; final focus code still \
+            needs registered IDs, localisation, effects, and validation",
+    }) + "\n";
     write_or_print(&json, value(&map, "output"))
 }
 
@@ -166,44 +158,49 @@ pub(crate) fn cmd_export_mod(args: &[String]) -> Result<(), String> {
             .map_err(|e| format!("write export manifest {}: {e}", manifest.display()))?;
     }
     let ok = blockers.is_empty();
-    let json = format!(
-        "{{\n  \"schema\": {},\n  \"ok\": {},\n  \"status\": {},\n  \"mod_root\": {},\n  \"output_dir\": {},\n  \"export_id\": {},\n  \"destination_root\": {},\n  \"launcher_descriptor\": {},\n  \"execute\": {},\n  \"overwrite\": {},\n  \"descriptor_exists\": {},\n  \"runtime_release_gate\": {},\n  \"runtime_release_ready\": {},\n  \"source_file_count\": {},\n  \"written_file_count\": {},\n  \"manifest\": {},\n  \"rollback_plan\": {},\n  \"backup_dir\": {},\n  \"blockers\": {},\n  \"next_commands\": {},\n  \"rule\": {}\n}}\n",
-        json_str("hoi4skill.export_mod.v1"),
-        json_bool(ok),
-        json_str(if ok && execute {
+    let json = json::report_json(&reports::ExportMod {
+        schema: "hoi4skill.export_mod.v1",
+        ok,
+        status: if ok && execute {
             "export_applied"
         } else if ok {
             "export_plan_ready"
         } else {
             "blocked"
-        }),
-        json_str(&root.display().to_string()),
-        json_str(&output_dir.display().to_string()),
-        json_str(&export_id),
-        json_str(&destination_root.display().to_string()),
-        json_str(&launcher_descriptor.display().to_string()),
-        json_bool(execute),
-        json_bool(overwrite),
-        json_bool(descriptor_text.is_some()),
-        json_optional_str(
-            runtime_release_gate
-                .as_ref()
-                .map(|path| path.display().to_string())
-                .as_deref(),
-        ),
-        json_bool(runtime_release_ready),
-        source_files.len(),
-        written_files.len(),
-        json_str(&manifest.display().to_string()),
-        json_str(&rollback.display().to_string()),
-        json_str(&backup_dir.display().to_string()),
-        json_array(&blockers),
-        json_array(&[
-            "hoi4skill runtime-release-gate --mod-root <mod> --game-root <HOI4 root> --validation validation.json --error-regression runtime_regression.json --runtime-evidence runtime_evidence_gate.json --require-p101-p108 --require-passed".to_string(),
-            "hoi4skill export-mod --mod-root <mod> --output-dir <Documents/Paradox Interactive/Hearts of Iron IV/mod> --runtime-release-gate runtime_release_gate.json --execute --output export_report.json".to_string(),
-        ]),
-        json_str("P110 export requires descriptor.mod plus P109 runtime-release-gate evidence before --execute writes the launcher descriptor, exported mod folder, manifest, and rollback plan.")
-    );
+        },
+        mod_root: &root.to_string_lossy(),
+        output_dir: &output_dir.to_string_lossy(),
+        export_id: &export_id,
+        destination_root: &destination_root.to_string_lossy(),
+        launcher_descriptor: &launcher_descriptor.to_string_lossy(),
+        execute,
+        overwrite,
+        descriptor_exists: descriptor_text.is_some(),
+        runtime_release_gate: runtime_release_gate
+            .as_ref()
+            .map(|path| path.to_string_lossy())
+            .as_deref(),
+        runtime_release_ready,
+        source_file_count: source_files.len(),
+        written_file_count: written_files.len(),
+        manifest: &manifest.to_string_lossy(),
+        rollback_plan: &rollback.to_string_lossy(),
+        backup_dir: &backup_dir.to_string_lossy(),
+        blockers: &blockers,
+        next_commands: &[
+            "hoi4skill runtime-release-gate --mod-root <mod> --game-root <HOI4 \
+            root> --validation validation.json --error-regression \
+            runtime_regression.json --runtime-evidence runtime_evidence_gate.json \
+            --require-p101-p108 --require-passed",
+            "hoi4skill export-mod --mod-root <mod> --output-dir \
+            <Documents/Paradox Interactive/Hearts of Iron IV/mod> \
+            --runtime-release-gate runtime_release_gate.json --execute --output \
+            export_report.json",
+        ],
+        rule: "P110 export requires descriptor.mod plus P109 runtime-release-gate \
+            evidence before --execute writes the launcher descriptor, exported \
+            mod folder, manifest, and rollback plan.",
+    }) + "\n";
     write_or_print(&json, value(&map, "output"))?;
     if map.flags.contains("require-passed") && !ok {
         return Err(blockers.join("; "));
@@ -272,21 +269,25 @@ pub(crate) fn cmd_state_batch_plan(args: &[String]) -> Result<(), String> {
         }
     }
     let ok = blockers.is_empty();
-    let json = format!(
-        "{{\n  \"schema\": {},\n  \"ok\": {},\n  \"status\": {},\n  \"indexed_validation\": {},\n  \"states\": {},\n  \"owner\": {},\n  \"controller\": {},\n  \"resources\": {},\n  \"population\": {},\n  \"victory_points\": {},\n  \"blockers\": {},\n  \"rule\": {}\n}}\n",
-        json_str("hoi4skill.state_batch_plan.v1"),
-        json_bool(ok),
-        json_str(if ok { "state_batch_plan_ready" } else { "blocked" }),
-        json_bool(index.is_some()),
-        json_array(&states),
-        json_optional_str(owner),
-        json_optional_str(controller),
-        json_array(&resources),
-        json_optional_str(population),
-        json_array(&victory_points),
-        json_array(&blockers),
-        json_str("state edits are scoped to history/states and must be validated against indexed state IDs before execution")
-    );
+    let json = json::report_json(&reports::StateBatchPlan {
+        schema: "hoi4skill.state_batch_plan.v1",
+        ok,
+        status: if ok {
+            "state_batch_plan_ready"
+        } else {
+            "blocked"
+        },
+        indexed_validation: index.is_some(),
+        states: &states,
+        owner,
+        controller,
+        resources: &resources,
+        population,
+        victory_points: &victory_points,
+        blockers: &blockers,
+        rule: "state edits are scoped to history/states and must be validated \
+            against indexed state IDs before execution",
+    }) + "\n";
     write_or_print(&json, value(&map, "output"))?;
     if map.flags.contains("require-passed") && !ok {
         return Err(blockers.join("; "));
@@ -299,15 +300,20 @@ pub(crate) fn cmd_state_batch_apply(args: &[String]) -> Result<(), String> {
     let input = normalize_path(&require_value(&map, "input")?)?;
     let plan = read_utf8_lossy(&input)?;
     let execute = map.flags.contains("execute");
-    let json = format!(
-        "{{\n  \"schema\": {},\n  \"ok\": true,\n  \"status\": {},\n  \"input\": {},\n  \"execute\": {},\n  \"plan_schema_detected\": {},\n  \"rule\": {}\n}}\n",
-        json_str("hoi4skill.state_batch_apply.v1"),
-        json_str(if execute { "apply_requested" } else { "plan_checked" }),
-        json_str(&input.display().to_string()),
-        json_bool(execute),
-        json_bool(plan.contains("hoi4skill.state_batch_plan.v1")),
-        json_str("P6 apply is a guarded entry point; final state file mutation should stay changed-file scoped and validated")
-    );
+    let json = json::report_json(&reports::StateBatchApply {
+        schema: "hoi4skill.state_batch_apply.v1",
+        ok: true,
+        status: if execute {
+            "apply_requested"
+        } else {
+            "plan_checked"
+        },
+        input: &input.to_string_lossy(),
+        execute,
+        plan_schema_detected: plan.contains("hoi4skill.state_batch_plan.v1"),
+        rule: "P6 apply is a guarded entry point; final state file mutation should \
+            stay changed-file scoped and validated",
+    }) + "\n";
     write_or_print(&json, value(&map, "output"))
 }
 
@@ -324,14 +330,14 @@ pub(crate) fn cmd_console_command_help(args: &[String]) -> Result<(), String> {
     } else {
         "help"
     };
-    let json = format!(
-        "{{\n  \"schema\": {},\n  \"ok\": true,\n  \"status\": {},\n  \"text\": {},\n  \"command\": {},\n  \"rule\": {}\n}}\n",
-        json_str("hoi4skill.console_command_help.v1"),
-        json_str("console_command_ready"),
-        json_str(&text),
-        json_str(command),
-        json_str("console suggestions are gameplay help, not mod code")
-    );
+    let json = json::report_json(&reports::ConsoleCommandHelp {
+        schema: "hoi4skill.console_command_help.v1",
+        ok: true,
+        status: "console_command_ready",
+        text: &text,
+        command,
+        rule: "console suggestions are gameplay help, not mod code",
+    }) + "\n";
     write_or_print(&json, value(&map, "output"))
 }
 
@@ -339,19 +345,20 @@ pub(crate) fn cmd_gameplay_guide(args: &[String]) -> Result<(), String> {
     let map = parse_args(args);
     let text = value(&map, "text").unwrap_or("requested route");
     let route = value(&map, "route").unwrap_or("default");
-    let json = format!(
-        "{{\n  \"schema\": {},\n  \"ok\": true,\n  \"status\": {},\n  \"route\": {},\n  \"text\": {},\n  \"steps\": {},\n  \"rule\": {}\n}}\n",
-        json_str("hoi4skill.gameplay_guide.v1"),
-        json_str("guide_plan_ready"),
-        json_str(route),
-        json_str(text),
-        json_array(&[
-            "read indexed focus/event route evidence".to_string(),
-            "list required choices and focus order".to_string(),
-            "include useful console commands only when the user asks for gameplay help".to_string(),
-        ]),
-        json_str("guide output must cite route evidence when available; do not invent hidden event IDs")
-    );
+    let json = json::report_json(&reports::GameplayGuide {
+        schema: "hoi4skill.gameplay_guide.v1",
+        ok: true,
+        status: "guide_plan_ready",
+        route,
+        text,
+        steps: &[
+            "read indexed focus/event route evidence",
+            "list required choices and focus order",
+            "include useful console commands only when the user asks for gameplay help",
+        ],
+        rule: "guide output must cite route evidence when available; do not invent \
+            hidden event IDs",
+    }) + "\n";
     write_or_print(&json, value(&map, "output"))
 }
 

@@ -68,18 +68,18 @@ pub fn json_string_entries(values: &BTreeMap<String, String>) -> String {
 // and escape any plain text returned by an external producer.
 #[derive(serde::Serialize)]
 #[serde(untagged)]
-pub(crate) enum ReportPart<'a> {
+pub enum ReportPart<'a> {
     Report(&'a serde_json::value::RawValue),
     Text(&'a str),
 }
 
-pub(crate) fn embedded(text: &str) -> ReportPart<'_> {
+pub fn embedded(text: &str) -> ReportPart<'_> {
     serde_json::from_str(text)
         .map(ReportPart::Report)
         .unwrap_or(ReportPart::Text(text))
 }
 
-pub(crate) fn embedded_rows<T: AsRef<str>>(rows: &[T]) -> Vec<ReportPart<'_>> {
+pub fn embedded_rows<T: AsRef<str>>(rows: &[T]) -> Vec<ReportPart<'_>> {
     rows.iter().map(|row| embedded(row.as_ref())).collect()
 }
 

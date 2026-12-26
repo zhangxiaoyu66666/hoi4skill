@@ -687,6 +687,23 @@ pub fn author_work_packages_supported_source_extension(extension: &str) -> bool 
         || matches!(extension, "docx" | "xlsx" | "xls" | "xlsm" | "xlsb" | "ods")
 }
 
+pub fn classify_work_package_source(
+    path: PathBuf,
+    sources: &mut BTreeSet<PathBuf>,
+    ignored: &mut BTreeSet<PathBuf>,
+) {
+    let extension = path
+        .extension()
+        .and_then(OsStr::to_str)
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    if author_work_packages_supported_source_extension(&extension) {
+        sources.insert(path);
+    } else {
+        ignored.insert(path);
+    }
+}
+
 pub fn author_work_packages_collect_source_dir(
     dir: &Path,
     sources: &mut BTreeSet<PathBuf>,
@@ -713,16 +730,7 @@ pub fn author_work_packages_collect_source_dir(
             author_work_packages_collect_source_dir(&path, sources, ignored)?;
             continue;
         }
-        let extension = path
-            .extension()
-            .and_then(OsStr::to_str)
-            .unwrap_or("")
-            .to_ascii_lowercase();
-        if author_work_packages_supported_source_extension(&extension) {
-            sources.insert(path);
-        } else {
-            ignored.insert(path);
-        }
+        classify_work_package_source(path, sources, ignored);
     }
     Ok(())
 }

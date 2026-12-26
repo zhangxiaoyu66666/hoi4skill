@@ -16,15 +16,7 @@ pub(super) fn gui_runtime_runner_report_json(
     execute: bool,
 ) -> Result<String, String> {
     let session_text = read_optional_existing_report(runtime_session_plan)?;
-    let session_plan_ready = !require_session_plan
-        || (!session_text.is_empty()
-            && status_json_string_field(&session_text, "schema").as_deref()
-                == Some("hoi4skill.gui_runtime_session_plan.v1")
-            && status_json_top_level_bool_field_has_value(
-                &session_text,
-                "session_plan_ready",
-                true,
-            ));
+    let session_plan_ready = gui_runtime_session_plan_ready(require_session_plan, &session_text);
     let launch_plan_text = if let Some(path) = runtime_launch_plan.filter(|path| path.is_file()) {
         read_utf8_lossy(path)?
     } else {
@@ -266,15 +258,7 @@ pub(super) fn gui_runtime_click_plan_report_json(
     execute: bool,
 ) -> Result<String, String> {
     let session_text = read_optional_existing_report(runtime_session_plan)?;
-    let session_plan_ready = !require_session_plan
-        || (!session_text.is_empty()
-            && status_json_string_field(&session_text, "schema").as_deref()
-                == Some("hoi4skill.gui_runtime_session_plan.v1")
-            && status_json_top_level_bool_field_has_value(
-                &session_text,
-                "session_plan_ready",
-                true,
-            ));
+    let session_plan_ready = gui_runtime_session_plan_ready(require_session_plan, &session_text);
     let layout_text = read_utf8_lossy(layout_probe)?;
     let layout_ready = status_json_string_field(&layout_text, "schema").as_deref()
         == Some("hoi4skill.gui_runtime_layout_probe.v1")

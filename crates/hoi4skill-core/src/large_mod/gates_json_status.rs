@@ -1995,46 +1995,6 @@ pub struct WorkPackageReportStatus {
     pub summary: Vec<String>,
 }
 
-pub fn collect_work_package_run_execution_reports(root: &Path) -> EngineResult<Vec<PathBuf>> {
-    let runs_dir = root.join(".hoi4skill").join("work_package_runs");
-    if !runs_dir.is_dir() {
-        return Ok(Vec::new());
-    }
-    let mut paths = Vec::new();
-    for entry in fs::read_dir(&runs_dir).map_err(|e| format!("read {}: {e}", runs_dir.display()))? {
-        let entry = entry.map_err(|e| format!("read {}: {e}", runs_dir.display()))?;
-        let path = entry.path();
-        if !path.is_dir() {
-            continue;
-        }
-        let report = path.join("execution_report.json");
-        if report.is_file() {
-            paths.push(report);
-        }
-        let ingest_report = path.join("ingest_report.json");
-        if ingest_report.is_file() {
-            paths.push(ingest_report);
-        }
-        let execution_dir = path.join("execution");
-        if execution_dir.is_dir() {
-            for name in [
-                "apply_focus_layout.json",
-                "apply_event_cards.json",
-                "apply_feature_cards.json",
-                "dynamic_modifier_change_plan.json",
-                "placeholder_plan.json",
-                "translation_apply.json",
-            ] {
-                let report_path = execution_dir.join(name);
-                if report_path.is_file() {
-                    paths.push(report_path);
-                }
-            }
-        }
-    }
-    Ok(paths)
-}
-
 pub fn work_package_status_json(
     blueprint: &LargeModBlueprint,
     packages: &[WorkPackage],

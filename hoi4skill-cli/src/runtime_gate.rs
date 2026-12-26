@@ -1,19 +1,21 @@
 use crate::*;
+mod reports;
 
 pub(crate) fn cmd_runtime_error_baseline(args: &[String]) -> Result<(), String> {
     let map = parse_args(args);
     let error_log = normalize_path(&require_value(&map, "error-log")?)?;
     let text = read_utf8_lossy(&error_log)?;
     let raw = runtime_error_baseline(&text);
-    let json = format!(
-        "{{\n  \"schema\": {},\n  \"ok\": true,\n  \"status\": {},\n  \"error_log\": {},\n  \"diagnostic_count\": {},\n  \"baseline_raw\": {},\n  \"rule\": {}\n}}\n",
-        json_str("hoi4skill.runtime_error_baseline.v1"),
-        json_str("baseline_ready"),
-        json_str(&error_log.display().to_string()),
-        raw.len(),
-        json_array(&raw),
-        json_str("baseline records existing diagnostics so regression checks can report only new runtime errors")
-    );
+    let json = json::report_json(&reports::RuntimeErrorBaseline {
+        schema: "hoi4skill.runtime_error_baseline.v1",
+        ok: true,
+        status: "baseline_ready",
+        error_log: &error_log.to_string_lossy(),
+        diagnostic_count: raw.len(),
+        baseline_raw: &raw,
+        rule: "baseline records existing diagnostics so regression checks can \
+            report only new runtime errors",
+    }) + "\n";
     write_or_print(&json, value(&map, "output"))
 }
 
@@ -28,23 +30,23 @@ pub(crate) fn cmd_runtime_error_regression(args: &[String]) -> Result<(), String
     let baseline_raw = json_string_array_field(&baseline_text, "baseline_raw");
     let diagnostics =
         runtime_error_regression(&text, &baseline_raw, mod_root.as_deref(), &changed_files);
-    let rows = diagnostics
-        .iter()
-        .map(error_log_diagnostic_json)
-        .collect::<Vec<_>>();
     let ok = diagnostics.is_empty();
-    let json = format!(
-        "{{\n  \"schema\": {},\n  \"ok\": {},\n  \"status\": {},\n  \"error_log\": {},\n  \"baseline\": {},\n  \"changed_files\": {},\n  \"new_diagnostic_count\": {},\n  \"new_diagnostics\": [{}],\n  \"rule\": {}\n}}\n",
-        json_str("hoi4skill.runtime_error_regression.v1"),
-        json_bool(ok),
-        json_str(if ok { "no_runtime_regression" } else { "runtime_regression_found" }),
-        json_str(&error_log.display().to_string()),
-        json_str(&baseline.display().to_string()),
-        json_array(&changed_files),
-        diagnostics.len(),
-        rows.join(", "),
-        json_str("runtime regression compares post-run error.log to baseline and optionally narrows diagnostics to changed files")
-    );
+    let json = json::report_json(&reports::RuntimeErrorRegression {
+        schema: "hoi4skill.runtime_error_regression.v1",
+        ok,
+        status: if ok {
+            "no_runtime_regression"
+        } else {
+            "runtime_regression_found"
+        },
+        error_log: &error_log.to_string_lossy(),
+        baseline: &baseline.to_string_lossy(),
+        changed_files: &changed_files,
+        new_diagnostic_count: diagnostics.len(),
+        new_diagnostics: &diagnostics,
+        rule: "runtime regression compares post-run error.log to baseline and \
+            optionally narrows diagnostics to changed files",
+    }) + "\n";
     write_or_print(&json, value(&map, "output"))?;
     if map.flags.contains("require-passed") && !ok {
         return Err(format!("{} new runtime diagnostics", diagnostics.len()));
@@ -57,26 +59,30 @@ pub(crate) fn cmd_playable_smoke_plan(args: &[String]) -> Result<(), String> {
     let mod_root = normalize_path(&require_value(&map, "mod-root")?)?;
     let game_root = normalize_path(&require_value(&map, "game-root")?)?;
     let package = require_value(&map, "package")?;
-    let json = format!(
-        "{{\n  \"schema\": {},\n  \"ok\": true,\n  \"status\": {},\n  \"mod_root\": {},\n  \"game_root\": {},\n  \"package\": {},\n  \"required_evidence\": {},\n  \"next_commands\": {},\n  \"rule\": {}\n}}\n",
-        json_str("hoi4skill.playable_smoke_plan.v1"),
-        json_str("playable_smoke_plan_ready"),
-        json_str(&mod_root.display().to_string()),
-        json_str(&game_root.display().to_string()),
-        json_str(&package),
-        json_array(&[
-            "validate --strict-code-index report".to_string(),
-            "runtime-error-baseline before launch".to_string(),
-            "runtime-error-regression after launch".to_string(),
-            "route-guide or package playtest report".to_string(),
-        ]),
-        json_array(&[
-            "hoi4skill validate <mod> --game-root <hoi4> --strict-code-index --output validation.json".to_string(),
-            "hoi4skill runtime-error-baseline --error-log <before error.log> --output baseline.json".to_string(),
-            "hoi4skill runtime-error-regression --error-log <after error.log> --baseline baseline.json --require-passed --output regression.json".to_string(),
-        ]),
-        json_str("playable smoke is a plan only; final acceptance requires validation, runtime regression, and route/playtest evidence")
-    );
+    let json = json::report_json(&reports::PlayableSmokePlan {
+        schema: "hoi4skill.playable_smoke_plan.v1",
+        ok: true,
+        status: "playable_smoke_plan_ready",
+        mod_root: &mod_root.to_string_lossy(),
+        game_root: &game_root.to_string_lossy(),
+        package: &package,
+        required_evidence: &[
+            "validate --strict-code-index report",
+            "runtime-error-baseline before launch",
+            "runtime-error-regression after launch",
+            "route-guide or package playtest report",
+        ],
+        next_commands: &[
+            "hoi4skill validate <mod> --game-root <hoi4> --strict-code-index \
+            --output validation.json",
+            "hoi4skill runtime-error-baseline --error-log <before error.log> \
+            --output baseline.json",
+            "hoi4skill runtime-error-regression --error-log <after error.log> \
+            --baseline baseline.json --require-passed --output regression.json",
+        ],
+        rule: "playable smoke is a plan only; final acceptance requires validation, \
+            runtime regression, and route/playtest evidence",
+    }) + "\n";
     write_or_print(&json, value(&map, "output"))
 }
 
@@ -104,17 +110,21 @@ pub(crate) fn cmd_playable_acceptance_gate(args: &[String]) -> Result<(), String
         blockers.push("route/playability evidence is missing or not passing".to_string());
     }
     let ok = blockers.is_empty();
-    let json = format!(
-        "{{\n  \"schema\": {},\n  \"ok\": {},\n  \"status\": {},\n  \"validation_ready\": {},\n  \"runtime_regression_ready\": {},\n  \"route_ready\": {},\n  \"blockers\": {},\n  \"rule\": {}\n}}\n",
-        json_str("hoi4skill.playable_acceptance_gate.v1"),
-        json_bool(ok),
-        json_str(if ok { "playable_acceptance_passed" } else { "blocked" }),
-        json_bool(validation),
-        json_bool(regression),
-        json_bool(route),
-        json_array(&blockers),
-        json_str("release/playable acceptance requires static validation plus runtime error regression plus route or playtest evidence")
-    );
+    let json = json::report_json(&reports::PlayableAcceptanceGate {
+        schema: "hoi4skill.playable_acceptance_gate.v1",
+        ok,
+        status: if ok {
+            "playable_acceptance_passed"
+        } else {
+            "blocked"
+        },
+        validation_ready: validation,
+        runtime_regression_ready: regression,
+        route_ready: route,
+        blockers: &blockers,
+        rule: "release/playable acceptance requires static validation plus runtime \
+            error regression plus route or playtest evidence",
+    }) + "\n";
     write_or_print(&json, value(&map, "output"))?;
     if map.flags.contains("require-passed") && !ok {
         return Err(blockers.join("; "));
@@ -210,29 +220,41 @@ pub(crate) fn cmd_runtime_evidence_gate(args: &[String]) -> Result<(), String> {
     } else {
         "blocked"
     };
-    let report = format!(
-        "{{\n  \"schema\": {},\n  \"ok\": {},\n  \"status\": {},\n  \"mod_root\": {},\n  \"game_root\": {},\n  \"transaction\": {},\n  \"changed_files\": {},\n  \"lanes\": {},\n  \"checks\": {{\"validation_ready\": {}, \"runtime_regression_ready\": {}, \"route_required\": {}, \"route_ready\": {}, \"route_prewrite_only\": {}, \"map_runtime_required\": {}, \"map_runtime_ready\": {}, \"gui_runtime_required\": {}, \"gui_runtime_ready\": {}}},\n  \"blockers\": {},\n  \"next_commands\": {},\n  \"rule\": {}\n}}\n",
-        json_str("hoi4skill.runtime_evidence_gate.v1"),
-        json_bool(ok),
-        json_str(status),
-        json_optional_str(mod_root.as_ref().map(|root| root.display().to_string()).as_deref()),
-        json_optional_str(game_root.as_ref().map(|root| root.display().to_string()).as_deref()),
-        json_optional_str(transaction.as_ref().map(|path| path.display().to_string()).as_deref()),
-        json_array(&changed_files),
-        json_array(&lanes),
-        json_bool(validation),
-        json_bool(regression),
-        json_bool(requires_route),
-        json_bool(route),
-        json_bool(route_prewrite_only),
-        json_bool(requires_map),
-        json_bool(map_runtime),
-        json_bool(requires_gui),
-        json_bool(gui_runtime),
-        json_array(&blockers),
-        json_array(&runtime_evidence_next_commands(requires_route, requires_map, requires_gui)),
-        json_str("Do not claim playable acceptance from prewrite_evidence_ready; transaction-route-plan is pre-write topology evidence and must be followed by real route/runtime checks after writers apply.")
-    );
+    let report = json::report_json(&reports::RuntimeEvidenceGate {
+        schema: "hoi4skill.runtime_evidence_gate.v1",
+        ok,
+        status,
+        mod_root: mod_root
+            .as_ref()
+            .map(|root| root.to_string_lossy())
+            .as_deref(),
+        game_root: game_root
+            .as_ref()
+            .map(|root| root.to_string_lossy())
+            .as_deref(),
+        transaction: transaction
+            .as_ref()
+            .map(|path| path.to_string_lossy())
+            .as_deref(),
+        changed_files: &changed_files,
+        lanes: &lanes,
+        checks: reports::RuntimeEvidenceGateChecks {
+            validation_ready: validation,
+            runtime_regression_ready: regression,
+            route_required: requires_route,
+            route_ready: route,
+            route_prewrite_only,
+            map_runtime_required: requires_map,
+            map_runtime_ready: map_runtime,
+            gui_runtime_required: requires_gui,
+            gui_runtime_ready: gui_runtime,
+        },
+        blockers: &blockers,
+        next_commands: &runtime_evidence_next_commands(requires_route, requires_map, requires_gui),
+        rule: "Do not claim playable acceptance from prewrite_evidence_ready; \
+            transaction-route-plan is pre-write topology evidence and must be \
+            followed by real route/runtime checks after writers apply.",
+    }) + "\n";
     write_or_print(&report, value(&map, "output"))?;
     if map.flags.contains("require-passed") && !ok {
         return Err(blockers.join("; "));
@@ -290,8 +312,12 @@ pub(crate) fn cmd_runtime_release_gate(args: &[String]) -> Result<(), String> {
             .collect::<Vec<_>>()
     };
     let phase_reports = runtime_release_phase_reports(&map)?;
-    let phase_status = runtime_release_phase_status_json(&required_phases, &phase_reports);
-    let missing_phases = runtime_release_missing_phases(&required_phases, &phase_reports);
+    let phase_status = runtime_release_phase_status(&required_phases, &phase_reports);
+    let missing_phases = phase_status
+        .iter()
+        .filter(|item| !item.ready)
+        .map(|item| item.phase)
+        .collect::<Vec<_>>();
     let mut blockers = Vec::new();
     if mod_root.is_none() {
         blockers.push("runtime-release-gate requires --mod-root".to_string());
@@ -324,32 +350,45 @@ pub(crate) fn cmd_runtime_release_gate(args: &[String]) -> Result<(), String> {
         blockers.push(format!("{phase} phase report is missing or not ready"));
     }
     let ok = blockers.is_empty();
-    let report = format!(
-        "{{\n  \"schema\": {},\n  \"ok\": {},\n  \"status\": {},\n  \"mod_root\": {},\n  \"game_root\": {},\n  \"checks\": {{\"validation_ready\": {}, \"runtime_error_regression_ready\": {}, \"runtime_evidence_ready\": {}, \"map_runtime_required\": {}, \"map_runtime_ready\": {}, \"gui_runtime_required\": {}, \"gui_runtime_ready\": {}, \"loc_audit_required\": {}, \"loc_audit_ready\": {}, \"gfx_audit_required\": {}, \"gfx_audit_ready\": {}}},\n  \"required_phases\": {},\n  \"phase_status\": {},\n  \"missing_phases\": {},\n  \"blocker_count\": {},\n  \"blockers\": {},\n  \"repair_context_commands\": {},\n  \"release_gate_rule\": {}\n}}\n",
-        json_str("hoi4skill.runtime_release_gate.v1"),
-        json_bool(ok),
-        json_str(if ok { "runtime_release_ready" } else { "blocked" }),
-        json_optional_str(mod_root.as_ref().map(|root| root.display().to_string()).as_deref()),
-        json_optional_str(game_root.as_ref().map(|root| root.display().to_string()).as_deref()),
-        json_bool(validation),
-        json_bool(regression),
-        json_bool(runtime_evidence),
-        json_bool(map.flags.contains("require-map-runtime")),
-        json_bool(map_runtime),
-        json_bool(map.flags.contains("require-gui-runtime")),
-        json_bool(gui_runtime),
-        json_bool(map.flags.contains("require-loc-audit")),
-        json_bool(loc_audit),
-        json_bool(map.flags.contains("require-gfx-audit")),
-        json_bool(gfx_audit),
-        json_array(&required_phases),
-        phase_status,
-        json_array(&missing_phases),
-        blockers.len(),
-        json_array(&blockers),
-        json_array(&runtime_release_repair_commands()),
-        json_str("Release is blocked unless strict validation, runtime error regression, runtime evidence, required lane runtime reports, and required P-stage reports all pass.")
-    );
+    let report = json::report_json(&reports::RuntimeReleaseGate {
+        schema: "hoi4skill.runtime_release_gate.v1",
+        ok,
+        status: if ok {
+            "runtime_release_ready"
+        } else {
+            "blocked"
+        },
+        mod_root: mod_root
+            .as_ref()
+            .map(|root| root.to_string_lossy())
+            .as_deref(),
+        game_root: game_root
+            .as_ref()
+            .map(|root| root.to_string_lossy())
+            .as_deref(),
+        checks: reports::RuntimeReleaseGateChecks {
+            validation_ready: validation,
+            runtime_error_regression_ready: regression,
+            runtime_evidence_ready: runtime_evidence,
+            map_runtime_required: map.flags.contains("require-map-runtime"),
+            map_runtime_ready: map_runtime,
+            gui_runtime_required: map.flags.contains("require-gui-runtime"),
+            gui_runtime_ready: gui_runtime,
+            loc_audit_required: map.flags.contains("require-loc-audit"),
+            loc_audit_ready: loc_audit,
+            gfx_audit_required: map.flags.contains("require-gfx-audit"),
+            gfx_audit_ready: gfx_audit,
+        },
+        required_phases: &required_phases,
+        phase_status: &phase_status,
+        missing_phases: &missing_phases,
+        blocker_count: blockers.len(),
+        blockers: &blockers,
+        repair_context_commands: &runtime_release_repair_commands(),
+        release_gate_rule: "Release is blocked unless strict validation, runtime error \
+            regression, runtime evidence, required lane runtime reports, and \
+            required P-stage reports all pass.",
+    }) + "\n";
     write_or_print(&report, value(&map, "output"))?;
     if map.flags.contains("require-passed") && !ok {
         return Err(blockers.join("; "));

@@ -1,4 +1,5 @@
 use crate::*;
+mod reports;
 
 pub(crate) fn cmd_unit_taxonomy_build(args: &[String]) -> Result<(), String> {
     let map = parse_args(args);
@@ -117,26 +118,32 @@ pub(crate) fn cmd_oob_template_resolve(args: &[String]) -> Result<(), String> {
             .push("OOB kind is ambiguous; choose land, air, or naval before writing".to_string());
     }
     let ok = blockers.is_empty();
-    let json = format!(
-        "{{\n  \"schema\": {},\n  \"ok\": {},\n  \"status\": {},\n  \"taxonomy\": {},\n  \"text\": {},\n  \"kind\": {},\n  \"matches\": {},\n  \"regiments\": {},\n  \"support\": {},\n  \"questions\": {},\n  \"blockers\": {},\n  \"next_commands\": {},\n  \"rules\": {}\n}}\n",
-        json_str("hoi4skill.oob_template_resolve.v1"),
-        json_bool(ok),
-        json_str(if ok { "oob_template_resolved" } else { "needs_user_confirmation" }),
-        json_str(&taxonomy_source),
-        json_str(&text),
-        json_str(&kind),
-        unit_entries_json(&matches),
-        division_specs_json(&regiments),
-        division_specs_json(&support),
-        json_array(&questions),
-        json_array(&blockers),
-        json_array(&oob_template_next_commands(&kind)),
-        json_array(&[
-            "unit aliases are read from indexed game/parent/target common/units and localisation evidence".to_string(),
-            "do not hard-code parent-mod unit names; unknown or ambiguous custom units require user classification".to_string(),
-            "air and naval OOB requests must use typed OOB plans, not land division-template writers".to_string(),
-        ])
-    );
+    let json = json::report_json(&reports::OobTemplateResolve {
+        schema: "hoi4skill.oob_template_resolve.v1",
+        ok,
+        status: if ok {
+            "oob_template_resolved"
+        } else {
+            "needs_user_confirmation"
+        },
+        taxonomy: &taxonomy_source,
+        text: &text,
+        kind: &kind,
+        matches: &matches,
+        regiments: &regiments,
+        support: &support,
+        questions: &questions,
+        blockers: &blockers,
+        next_commands: &oob_template_next_commands(&kind),
+        rules: &[
+            "unit aliases are read from indexed game/parent/target common/units \
+            and localisation evidence",
+            "do not hard-code parent-mod unit names; unknown or ambiguous custom \
+            units require user classification",
+            "air and naval OOB requests must use typed OOB plans, not land \
+            division-template writers",
+        ],
+    }) + "\n";
     write_or_print(&json, value(&map, "output"))?;
     if map.flags.contains("require-passed") && !ok {
         return Err(blockers.join("; "));
@@ -158,16 +165,17 @@ pub(crate) fn cmd_unit_taxonomy_audit(args: &[String]) -> Result<(), String> {
     }
     blockers.extend(unit_taxonomy_blockers(&entries));
     let ok = blockers.is_empty();
-    let json = format!(
-        "{{\n  \"schema\": {},\n  \"ok\": {},\n  \"status\": {},\n  \"taxonomy\": {},\n  \"unit_count\": {},\n  \"blockers\": {},\n  \"rule\": {}\n}}\n",
-        json_str("hoi4skill.unit_taxonomy_audit.v1"),
-        json_bool(ok),
-        json_str(if ok { "unit_taxonomy_ok" } else { "blocked" }),
-        json_str(&taxonomy_path.display().to_string()),
-        entries.len(),
-        json_array(&blockers),
-        json_str("unit taxonomy must be built from indexed game/parent/target unit definitions; unknown classes require user confirmation before OOB writing")
-    );
+    let json = json::report_json(&reports::UnitTaxonomyAudit {
+        schema: "hoi4skill.unit_taxonomy_audit.v1",
+        ok,
+        status: if ok { "unit_taxonomy_ok" } else { "blocked" },
+        taxonomy: &taxonomy_path.to_string_lossy(),
+        unit_count: entries.len(),
+        blockers: &blockers,
+        rule: "unit taxonomy must be built from indexed game/parent/target unit \
+            definitions; unknown classes require user confirmation before OOB \
+            writing",
+    }) + "\n";
     write_or_print(&json, value(&map, "output"))?;
     if map.flags.contains("require-passed") && !ok {
         return Err(blockers.join("; "));
@@ -274,15 +282,19 @@ pub(crate) fn cmd_division_template_audit(args: &[String]) -> Result<(), String>
         blockers.push("line battalion appears in support".to_string());
     }
     let ok = blockers.is_empty();
-    let json = format!(
-        "{{\n  \"schema\": {},\n  \"ok\": {},\n  \"status\": {},\n  \"input\": {},\n  \"blockers\": {},\n  \"rule\": {}\n}}\n",
-        json_str("hoi4skill.division_template_audit.v1"),
-        json_bool(ok),
-        json_str(if ok { "division_template_ok" } else { "blocked" }),
-        json_str(&input.display().to_string()),
-        json_array(&blockers),
-        json_str("regiments and support must remain separated before division_template code is assembled")
-    );
+    let json = json::report_json(&reports::DivisionTemplateAudit {
+        schema: "hoi4skill.division_template_audit.v1",
+        ok,
+        status: if ok {
+            "division_template_ok"
+        } else {
+            "blocked"
+        },
+        input: &input.to_string_lossy(),
+        blockers: &blockers,
+        rule: "regiments and support must remain separated before division_template \
+            code is assembled",
+    }) + "\n";
     write_or_print(&json, value(&map, "output"))?;
     if map.flags.contains("require-passed") && !ok {
         return Err(blockers.join("; "));
@@ -354,16 +366,20 @@ pub(crate) fn cmd_division_template_apply(args: &[String]) -> Result<(), String>
         }
     }
     let ok = blockers.is_empty();
-    let json = format!(
-        "{{\n  \"schema\": {},\n  \"ok\": {},\n  \"status\": {},\n  \"input\": {},\n  \"changed_files\": {},\n  \"blockers\": {},\n  \"rule\": {}\n}}\n",
-        json_str("hoi4skill.division_template_apply.v1"),
-        json_bool(ok),
-        json_str(if ok { "division_template_applied" } else { "blocked" }),
-        json_str(&input.display().to_string()),
-        json_array(&changed_files),
-        json_array(&blockers),
-        json_str("Rust writer assembles division_template only after taxonomy class separation and final-check gate")
-    );
+    let json = json::report_json(&reports::DivisionTemplateApply {
+        schema: "hoi4skill.division_template_apply.v1",
+        ok,
+        status: if ok {
+            "division_template_applied"
+        } else {
+            "blocked"
+        },
+        input: &input.to_string_lossy(),
+        changed_files: &changed_files,
+        blockers: &blockers,
+        rule: "Rust writer assembles division_template only after taxonomy class \
+            separation and final-check gate",
+    }) + "\n";
     write_or_print(&json, value(&map, "output"))?;
     if !ok {
         return Err(blockers.join("; "));
@@ -387,16 +403,19 @@ pub(crate) fn cmd_oob_kind_classify(args: &[String]) -> Result<(), String> {
         Vec::new()
     };
     let ok = blockers.is_empty();
-    let json = format!(
-        "{{\n  \"schema\": {},\n  \"ok\": {},\n  \"status\": {},\n  \"text\": {},\n  \"kind\": {},\n  \"blockers\": {},\n  \"rule\": {}\n}}\n",
-        json_str("hoi4skill.oob_kind_classify.v1"),
-        json_bool(ok),
-        json_str(if ok { "oob_kind_classified" } else { "needs_user_confirmation" }),
-        json_str(&text),
-        json_str(&kind),
-        json_array(&blockers),
-        json_str("air and naval OOB requests must not be routed to land division writers")
-    );
+    let json = json::report_json(&reports::OobKindClassify {
+        schema: "hoi4skill.oob_kind_classify.v1",
+        ok,
+        status: if ok {
+            "oob_kind_classified"
+        } else {
+            "needs_user_confirmation"
+        },
+        text: &text,
+        kind: &kind,
+        blockers: &blockers,
+        rule: "air and naval OOB requests must not be routed to land division writers",
+    }) + "\n";
     write_or_print(&json, value(&map, "output"))?;
     if map.flags.contains("require-passed") && !ok {
         return Err(blockers.join("; "));
@@ -448,16 +467,20 @@ pub(crate) fn cmd_oob_kind_apply(args: &[String]) -> Result<(), String> {
         changed_files.push(readme.display().to_string());
     }
     let ok = blockers.is_empty();
-    let json = format!(
-        "{{\n  \"schema\": {},\n  \"ok\": {},\n  \"status\": {},\n  \"input\": {},\n  \"changed_files\": {},\n  \"blockers\": {},\n  \"rule\": {}\n}}\n",
-        json_str("hoi4skill.oob_kind_apply.v1"),
-        json_bool(ok),
-        json_str(if ok { "oob_kind_apply_pack_written" } else { "blocked" }),
-        json_str(&input.display().to_string()),
-        json_array(&changed_files),
-        json_array(&blockers),
-        json_str("P26 apply writes a review pack only; do not paste air/naval OOB into land division files")
-    );
+    let json = json::report_json(&reports::OobKindApply {
+        schema: "hoi4skill.oob_kind_apply.v1",
+        ok,
+        status: if ok {
+            "oob_kind_apply_pack_written"
+        } else {
+            "blocked"
+        },
+        input: &input.to_string_lossy(),
+        changed_files: &changed_files,
+        blockers: &blockers,
+        rule: "P26 apply writes a review pack only; do not paste air/naval OOB into \
+            land division files",
+    }) + "\n";
     write_or_print(&json, value(&map, "output"))?;
     if !ok {
         return Err(blockers.join("; "));
@@ -614,20 +637,20 @@ pub(crate) fn cmd_parent_compat_release_gate(args: &[String]) -> Result<(), Stri
         reports.push(input.display().to_string());
     }
     let ok = blockers.is_empty();
-    let json = format!(
-        "{{\n  \"schema\": {},\n  \"ok\": {},\n  \"status\": {},\n  \"inputs\": {},\n  \"blockers\": {},\n  \"required_final_checks\": {},\n  \"rule\": {}\n}}\n",
-        json_str("hoi4skill.parent_compat_release_gate.v1"),
-        json_bool(ok),
-        json_str(if ok { "parent_compat_ready" } else { "blocked" }),
-        json_array(&reports),
-        json_array(&blockers),
-        json_array(&[
-            "validate --strict-code-index with every parent --mod-path".to_string(),
-            "runtime-error-regression after applying changed-only patch packs".to_string(),
-            "core-capability-audit --phase all --require-passed".to_string(),
-        ]),
-        json_str("parent compatibility release requires passing OOB and history smoke reports before generated patches can be considered release candidates")
-    );
+    let json = json::report_json(&reports::ParentCompatReleaseGate {
+        schema: "hoi4skill.parent_compat_release_gate.v1",
+        ok,
+        status: if ok { "parent_compat_ready" } else { "blocked" },
+        inputs: &reports,
+        blockers: &blockers,
+        required_final_checks: &[
+            "validate --strict-code-index with every parent --mod-path",
+            "runtime-error-regression after applying changed-only patch packs",
+            "core-capability-audit --phase all --require-passed",
+        ],
+        rule: "parent compatibility release requires passing OOB and history smoke \
+            reports before generated patches can be considered release candidates",
+    }) + "\n";
     write_or_print(&json, value(&map, "output"))?;
     if map.flags.contains("require-passed") && !ok {
         return Err(blockers.join("; "));
@@ -671,26 +694,30 @@ fn cmd_typed_oob_plan(args: &[String], kind: &str) -> Result<(), String> {
         blockers.push("amount must be positive".to_string());
     }
     let ok = blockers.is_empty();
-    let json = format!(
-        "{{\n  \"schema\": {},\n  \"ok\": {},\n  \"status\": {},\n  \"kind\": {},\n  \"tag\": {},\n  \"text\": {},\n  \"equipment\": {},\n  \"province\": {},\n  \"amount\": {},\n  \"required_building\": {},\n  \"operations\": {},\n  \"blockers\": {},\n  \"rules\": {}\n}}\n",
-        json_str("hoi4skill.typed_oob_plan.v1"),
-        json_bool(ok),
-        json_str(if ok { "typed_oob_plan_ready" } else { "blocked" }),
-        json_str(kind),
-        json_str(&tag),
-        json_str(text),
-        json_str(&equipment),
+    let json = json::report_json(&reports::TypedOobPlan {
+        schema: "hoi4skill.typed_oob_plan.v1",
+        ok,
+        status: if ok {
+            "typed_oob_plan_ready"
+        } else {
+            "blocked"
+        },
+        kind,
+        tag: &tag,
+        text,
+        equipment: &equipment,
         province,
         amount,
-        json_str(required_building),
-        json_array(&typed_oob_operations(kind, &tag, &equipment, province, amount)),
-        json_array(&blockers),
-        json_array(&[
-            "air OOB requests must use air-wing writers, not land division templates".to_string(),
-            "naval OOB requests must use fleet/task-force writers, not land division templates".to_string(),
-            "base province and equipment must be indexed before any writer runs".to_string(),
-        ])
-    );
+        required_building,
+        operations: &typed_oob_operations(kind, &tag, &equipment, province, amount),
+        blockers: &blockers,
+        rules: &[
+            "air OOB requests must use air-wing writers, not land division templates",
+            "naval OOB requests must use fleet/task-force writers, not land \
+            division templates",
+            "base province and equipment must be indexed before any writer runs",
+        ],
+    }) + "\n";
     write_or_print(&json, value(&map, "output"))?;
     if map.flags.contains("require-passed") && !ok {
         return Err(blockers.join("; "));

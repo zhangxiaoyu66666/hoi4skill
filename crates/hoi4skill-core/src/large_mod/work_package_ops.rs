@@ -4292,49 +4292,7 @@ pub fn large_mod_run_summary_json(
 }
 
 pub(super) fn collect_large_mod_run_summary_reports(mod_root: &Path) -> EngineResult<Vec<PathBuf>> {
-    let mut paths = Vec::new();
-    let hoi4skill_dir = mod_root.join(".hoi4skill");
-    if !hoi4skill_dir.is_dir() {
-        return Ok(paths);
-    }
-    for entry in fs::read_dir(&hoi4skill_dir)
-        .map_err(|e| format!("read {}: {e}", hoi4skill_dir.display()))?
-    {
-        let entry = entry.map_err(|e| format!("read {}: {e}", hoi4skill_dir.display()))?;
-        let path = entry.path();
-        let Some(name) = path.file_name().and_then(|name| name.to_str()) else {
-            continue;
-        };
-        if path.is_file()
-            && path.extension().and_then(|ext| ext.to_str()) == Some("json")
-            && (name.starts_with("run_queue")
-                || name == "playtest_gate.json"
-                || name == "release_gate.json"
-                || name == "fix_queue.json"
-                || name == "repair_cycle.json")
-        {
-            paths.push(path);
-        } else if path.is_dir() && name == "work_package_runs" {
-            for package_entry in
-                fs::read_dir(&path).map_err(|e| format!("read {}: {e}", path.display()))?
-            {
-                let package_entry =
-                    package_entry.map_err(|e| format!("read {}: {e}", path.display()))?;
-                let report = package_entry.path().join("execution_report.json");
-                if report.exists() {
-                    paths.push(report);
-                }
-            }
-        } else if path.is_dir() && name.starts_with("repair_bundle") {
-            let report = path.join("repair_bundle.json");
-            if report.exists() {
-                paths.push(report);
-            }
-        }
-    }
-    paths.sort();
-    paths.dedup();
-    Ok(paths)
+    collect_large_mod_reports(mod_root, LargeModReportScope::RunSummary)
 }
 
 pub fn large_mod_input_repair_queue_json(
@@ -6046,8 +6004,10 @@ pub(super) fn work_package_authoring_pack_stop_conditions() -> Vec<String> {
     ]
 }
 
+#[derive(serde::Serialize)]
 pub struct WorkPackageRunInputTemplate {
     pub kind: &'static str,
+    #[serde(serialize_with = "json::display_path")]
     pub path: PathBuf,
     pub required: bool,
     pub writer: &'static str,
@@ -6055,12 +6015,7 @@ pub struct WorkPackageRunInputTemplate {
 
 impl WorkPackageRunInputTemplate {
     pub fn to_json(&self) -> String {
-        json::report_object! {
-            "kind" => self.kind,
-            "path" => self.path.to_string_lossy(),
-            "required" => self.required,
-            "writer" => self.writer,
-        }
+        json::report_json(self)
     }
 }
 

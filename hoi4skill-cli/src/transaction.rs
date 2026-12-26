@@ -1,4 +1,5 @@
 use crate::*;
+mod reports;
 
 pub(crate) fn cmd_author_mod_intent(args: &[String]) -> Result<(), String> {
     let map = parse_args(args);
@@ -199,46 +200,69 @@ pub(crate) fn cmd_mod_transaction_plan(args: &[String]) -> Result<(), String> {
     }
     let changed_files = changed_files.into_iter().collect::<Vec<_>>();
     let dependency_edges = mod_transaction_dependency_edges(&changed_files);
-    let rollback_records = mod_transaction_rollback_record_json_array(&changed_files);
+    let rollback_records = mod_transaction_rollback_records(&changed_files);
     let ok = blockers.is_empty();
-    let report = format!(
-        "{{\n  \"schema\": {},\n  \"ok\": {},\n  \"status\": {},\n  \"transaction_stage\": {},\n  \"requires_atomic\": true,\n  \"mod_root\": {},\n  \"game_root\": {},\n  \"dependency_roots\": {},\n  \"intent_source\": {},\n  \"operation_count\": {},\n  \"operations\": [\n{}\n  ],\n  \"dependency_graph\": {},\n  \"changed_files\": {},\n  \"created_files\": [],\n  \"deleted_files\": [],\n  \"review_pack_contract\": {},\n  \"rollback_records\": [\n{}\n  ],\n  \"evidence\": {},\n  \"final_gates\": {},\n  \"blocking_count\": {},\n  \"blockers\": {},\n  \"questions\": {},\n  \"next_commands\": {},\n  \"rules\": {}\n}}\n",
-        json_str("hoi4skill.mod_transaction_plan.v1"),
-        json_bool(ok),
-        json_str(if ok { "mod_transaction_plan_ready" } else { "blocked" }),
-        json_str("plan"),
-        json_str(&mod_root.display().to_string()),
-        json_optional_str(game_root.as_ref().map(|root| root.display().to_string()).as_deref()),
-        json_array(
-            &dependency_roots
-                .iter()
-                .map(|root| root.display().to_string())
-                .collect::<Vec<_>>()
+    let report = json::report_json(&reports::ModTransactionPlan {
+        schema: "hoi4skill.mod_transaction_plan.v1",
+        ok,
+        status: if ok {
+            "mod_transaction_plan_ready"
+        } else {
+            "blocked"
+        },
+        transaction_stage: "plan",
+        requires_atomic: true,
+        mod_root: &mod_root.to_string_lossy(),
+        game_root: game_root
+            .as_ref()
+            .map(|root| root.to_string_lossy())
+            .as_deref(),
+        dependency_roots: &dependency_roots
+            .iter()
+            .map(|root| root.display().to_string())
+            .collect::<Vec<_>>(),
+        intent_source: &mod_transaction_intent_source(
+            input_path.as_deref(),
+            !text.trim().is_empty(),
+            !child_plans.is_empty(),
         ),
-        json_str(&mod_transaction_intent_source(input_path.as_deref(), !text.trim().is_empty(), !child_plans.is_empty())),
-        operation_json.len(),
-        operation_json.join(",\n"),
-        json_array(&dependency_edges),
-        json_array(&changed_files),
-        mod_transaction_review_pack_contract_json(),
+        operation_count: operation_json.len(),
+        operations: json::embedded_rows(&operation_json),
+        dependency_graph: &dependency_edges,
+        changed_files: &changed_files,
+        created_files: [],
+        deleted_files: [],
+        review_pack_contract: json::embedded(&mod_transaction_review_pack_contract_json()),
         rollback_records,
-        json_array(&mod_transaction_evidence(&mod_root, game_root.as_deref(), &dependency_roots, input_path.as_deref(), &child_plans)),
-        json_array(&[
-            "validate --strict-code-index".to_string(),
-            "check-text-alignment or validate --text-source when user-visible text is present".to_string(),
-            "runtime/map/gui release gate when changed files touch those systems".to_string(),
-            "writer-readiness-gate --execute --final-check --atomic".to_string(),
-        ]),
-        blockers.len(),
-        json_array(&blockers),
-        json_array(&questions),
-        json_array(&["hoi4skill mod-transaction-apply --input <transaction.json> --execute --final-check --atomic --require-passed".to_string()]),
-        json_array(&[
-            "AI may provide structured intent or child plans only; raw Clausewitz engine code cannot bypass Rust writers".to_string(),
-            "every operation must include source evidence and changed_files ownership".to_string(),
-            "P71 transaction bus owns dependencies, rollback records, and atomic apply gates before any writer mutates files".to_string(),
-        ])
-    );
+        evidence: &mod_transaction_evidence(
+            &mod_root,
+            game_root.as_deref(),
+            &dependency_roots,
+            input_path.as_deref(),
+            &child_plans,
+        ),
+        final_gates: &[
+            "validate --strict-code-index",
+            "check-text-alignment or validate --text-source when user-visible \
+            text is present",
+            "runtime/map/gui release gate when changed files touch those systems",
+            "writer-readiness-gate --execute --final-check --atomic",
+        ],
+        blocking_count: blockers.len(),
+        blockers: &blockers,
+        questions: &questions,
+        next_commands: &[
+            "hoi4skill mod-transaction-apply --input <transaction.json> --execute \
+            --final-check --atomic --require-passed",
+        ],
+        rules: &[
+            "AI may provide structured intent or child plans only; raw Clausewitz \
+            engine code cannot bypass Rust writers",
+            "every operation must include source evidence and changed_files ownership",
+            "P71 transaction bus owns dependencies, rollback records, and atomic \
+            apply gates before any writer mutates files",
+        ],
+    }) + "\n";
     write_or_print(&report, value(&map, "output"))?;
     if map.flags.contains("require-passed") && !ok {
         return Err(blockers.join("; "));
@@ -273,7 +297,7 @@ pub(crate) fn cmd_mod_transaction_apply(args: &[String]) -> Result<(), String> {
     fs::create_dir_all(&output_dir).map_err(|e| format!("create {}: {e}", output_dir.display()))?;
     let changed_files = mod_transaction_json_string_array(&plan, "changed_files");
     let dependency_edges = mod_transaction_dependency_edges(&changed_files);
-    let rollback_records = mod_transaction_rollback_record_json_array(&changed_files);
+    let rollback_records = mod_transaction_rollback_records(&changed_files);
     let changed_path = output_dir.join("changed_files.txt");
     fs::write(&changed_path, changed_files.join("\n"))
         .map_err(|e| format!("write {}: {e}", changed_path.display()))?;
@@ -284,30 +308,41 @@ pub(crate) fn cmd_mod_transaction_apply(args: &[String]) -> Result<(), String> {
     )
     .map_err(|e| format!("write {}: {e}", rollback_path.display()))?;
     let ok = blockers.is_empty();
-    let report = format!(
-        "{{\n  \"schema\": {},\n  \"ok\": {},\n  \"status\": {},\n  \"transaction_stage\": {},\n  \"input\": {},\n  \"execute\": {},\n  \"final_check\": {},\n  \"atomic\": {},\n  \"output_dir\": {},\n  \"dependency_graph\": {},\n  \"changed_files\": {},\n  \"created_files\": [],\n  \"deleted_files\": [],\n  \"changed_files_report\": {},\n  \"rollback_plan\": {},\n  \"review_pack\": {},\n  \"rollback_records\": [\n{}\n  ],\n  \"blocking_count\": {},\n  \"blockers\": {},\n  \"rules\": {}\n}}\n",
-        json_str("hoi4skill.mod_transaction_apply.v1"),
-        json_bool(ok),
-        json_str(if ok { "mod_transaction_review_pack_ready" } else { "blocked" }),
-        json_str("apply_preflight"),
-        json_str(&input.display().to_string()),
-        json_bool(map.flags.contains("execute")),
-        json_bool(map.flags.contains("final-check")),
-        json_bool(map.flags.contains("atomic")),
-        json_str(&output_dir.display().to_string()),
-        json_array(&dependency_edges),
-        json_array(&changed_files),
-        json_str(&changed_path.display().to_string()),
-        json_str(&rollback_path.display().to_string()),
-        mod_transaction_review_pack_json(&output_dir, &changed_path, &rollback_path),
+    let report = json::report_json(&reports::ModTransactionApply {
+        schema: "hoi4skill.mod_transaction_apply.v1",
+        ok,
+        status: if ok {
+            "mod_transaction_review_pack_ready"
+        } else {
+            "blocked"
+        },
+        transaction_stage: "apply_preflight",
+        input: &input.to_string_lossy(),
+        execute: map.flags.contains("execute"),
+        final_check: map.flags.contains("final-check"),
+        atomic: map.flags.contains("atomic"),
+        output_dir: &output_dir.to_string_lossy(),
+        dependency_graph: &dependency_edges,
+        changed_files: &changed_files,
+        created_files: [],
+        deleted_files: [],
+        changed_files_report: &changed_path.to_string_lossy(),
+        rollback_plan: &rollback_path.to_string_lossy(),
+        review_pack: json::embedded(&mod_transaction_review_pack_json(
+            &output_dir,
+            &changed_path,
+            &rollback_path,
+        )),
         rollback_records,
-        blockers.len(),
-        json_array(&blockers),
-        json_array(&[
-            "P71 apply emits a review/rollback pack and requires execute/final-check/atomic before downstream writers mutate files".to_string(),
-            "final release still requires strict validation, text alignment, runtime, GUI, map, and asset gates as applicable".to_string(),
-        ])
-    );
+        blocking_count: blockers.len(),
+        blockers: &blockers,
+        rules: &[
+            "P71 apply emits a review/rollback pack and requires \
+            execute/final-check/atomic before downstream writers mutate files",
+            "final release still requires strict validation, text alignment, \
+            runtime, GUI, map, and asset gates as applicable",
+        ],
+    }) + "\n";
     write_or_print(&report, value(&map, "output"))?;
     if map.flags.contains("require-passed") && !ok {
         return Err(blockers.join("; "));
@@ -332,26 +367,32 @@ pub(crate) fn cmd_writer_coverage_audit(args: &[String]) -> Result<(), String> {
         ));
     }
     let ok = blockers.is_empty();
-    let report = format!(
-        "{{\n  \"schema\": {},\n  \"ok\": {},\n  \"status\": {},\n  \"mod_root\": {},\n  \"writer_count\": {},\n  \"writers\": [{}],\n  \"direct_writer_missing\": {},\n  \"blocking_count\": {},\n  \"blockers\": {},\n  \"rules\": {}\n}}\n",
-        json_str("hoi4skill.writer_coverage_audit.v1"),
-        json_bool(ok),
-        json_str(if ok { "writer_coverage_report_ready" } else { "blocked" }),
-        json_optional_str(mod_root.as_ref().map(|root| root.display().to_string()).as_deref()),
-        rows.len(),
-        rows.iter()
-            .map(writer_coverage_row_json)
-            .collect::<Vec<_>>()
-            .join(", "),
-        json_array(&direct_missing),
-        blockers.len(),
-        json_array(&blockers),
-        json_array(&[
-            "P52 is complete only when high-frequency systems have direct writers or an explicit review-pack-only policy".to_string(),
-            "direct writers must still run through mod-transaction-apply --execute --final-check --atomic".to_string(),
-            "review-pack writers are safe but do not count as final direct mutation coverage".to_string(),
-        ])
-    );
+    let report = json::report_json(&reports::WriterCoverageAudit {
+        schema: "hoi4skill.writer_coverage_audit.v1",
+        ok,
+        status: if ok {
+            "writer_coverage_report_ready"
+        } else {
+            "blocked"
+        },
+        mod_root: mod_root
+            .as_ref()
+            .map(|root| root.to_string_lossy())
+            .as_deref(),
+        writer_count: rows.len(),
+        writers: &rows,
+        direct_writer_missing: &direct_missing,
+        blocking_count: blockers.len(),
+        blockers: &blockers,
+        rules: &[
+            "P52 is complete only when high-frequency systems have direct writers \
+            or an explicit review-pack-only policy",
+            "direct writers must still run through mod-transaction-apply \
+            --execute --final-check --atomic",
+            "review-pack writers are safe but do not count as final direct \
+            mutation coverage",
+        ],
+    }) + "\n";
     write_or_print(&report, value(&map, "output"))?;
     if map.flags.contains("require-passed") && !ok {
         return Err(blockers.join("; "));
@@ -366,16 +407,20 @@ pub(crate) fn cmd_code_template_recommend(args: &[String]) -> Result<(), String>
         .into_iter()
         .filter(|template| kind == "all" || template.kind == kind)
         .collect::<Vec<_>>();
-    let json = format!(
-        "{{\n  \"schema\": {},\n  \"ok\": {},\n  \"status\": {},\n  \"kind\": {},\n  \"template_count\": {},\n  \"templates\": [{}],\n  \"rule\": {}\n}}\n",
-        json_str("hoi4skill.code_template_recommend.v1"),
-        json_bool(!templates.is_empty()),
-        json_str(if templates.is_empty() { "no_template" } else { "templates_ready" }),
-        json_str(kind),
-        templates.len(),
-        render_code_templates(&templates),
-        json_str("AI may choose among these template IDs; Rust assembly still validates symbols and scope before final code")
-    );
+    let json = json::report_json(&reports::CodeTemplateRecommend {
+        schema: "hoi4skill.code_template_recommend.v1",
+        ok: !templates.is_empty(),
+        status: if templates.is_empty() {
+            "no_template"
+        } else {
+            "templates_ready"
+        },
+        kind,
+        template_count: templates.len(),
+        templates: &templates,
+        rule: "AI may choose among these template IDs; Rust assembly still \
+            validates symbols and scope before final code",
+    }) + "\n";
     write_or_print(&json, value(&map, "output"))
 }
 
@@ -408,19 +453,18 @@ pub(crate) fn cmd_assemble_code(args: &[String]) -> Result<(), String> {
     } else {
         String::new()
     };
-    let json = format!(
-        "{{\n  \"schema\": {},\n  \"ok\": {},\n  \"status\": {},\n  \"kind\": {},\n  \"id\": {},\n  \"template\": {},\n  \"modifier\": {},\n  \"scope_class\": {},\n  \"blockers\": {},\n  \"code\": {}\n}}\n",
-        json_str("hoi4skill.assemble_code.v1"),
-        json_bool(ok),
-        json_str(if ok { "assembled" } else { "blocked" }),
-        json_str(&kind),
-        json_str(&id),
-        json_str("national_spirit_modifier"),
-        json_str(&modifier),
-        json_str(scope),
-        json_array(&blockers),
-        json_str(&code)
-    );
+    let json = json::report_json(&reports::AssembleCode {
+        schema: "hoi4skill.assemble_code.v1",
+        ok,
+        status: if ok { "assembled" } else { "blocked" },
+        kind: &kind,
+        id: &id,
+        template: "national_spirit_modifier",
+        modifier: &modifier,
+        scope_class: scope,
+        blockers: &blockers,
+        code: &code,
+    }) + "\n";
     write_or_print(&json, value(&map, "output"))?;
     if map.flags.contains("require-passed") && !ok {
         return Err(blockers.join("; "));

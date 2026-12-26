@@ -118,7 +118,7 @@ pub(crate) use record;
 // These public CLI helpers return just the entries. Their callers own the
 // array brackets. Nested arrays still use the normal v1 formatter.
 #[cfg(feature = "cli-workflows")]
-pub(crate) fn report_entries(rows: &[Record], newline: bool) -> String {
+pub(crate) fn report_entries<T: serde::Serialize>(rows: &[T], newline: bool) -> String {
     let format = ReportFormatter {
         entry_separator: Some(if newline { b",\n" } else { b", " }),
         ..Default::default()
@@ -147,7 +147,7 @@ pub(crate) fn multiline_rows<T: serde::Serialize>(rows: &[T]) -> Record {
     }))
 }
 
-pub(crate) fn report_json<T: serde::Serialize + ?Sized>(value: &T) -> String {
+pub fn report_json<T: serde::Serialize + ?Sized>(value: &T) -> String {
     encode_report(|serializer| value.serialize(serializer))
 }
 

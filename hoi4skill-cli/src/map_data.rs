@@ -1,4 +1,5 @@
 use crate::*;
+mod reports;
 
 pub(crate) fn cmd_map_data_audit(args: &[String]) -> Result<(), String> {
     let map = parse_args(args);
@@ -206,30 +207,31 @@ pub(crate) fn cmd_state_transaction_apply(args: &[String]) -> Result<(), String>
         }
     }
     let ok = blockers.is_empty();
-    let manifest = format!(
-        "{{\n  \"schema\": \"hoi4skill.state_transaction_apply.v1\",\n  \"ok\": {},\n  \"status\": {},\n  \"input\": {},\n  \"execute\": {},\n  \"final_check\": {},\n  \"write_overrides\": {},\n  \"output_dir\": {},\n  \"changed_files\": {},\n  \"written_files\": {},\n  \"backup_files\": {},\n  \"changed_files_report\": {},\n  \"rollback_plan\": {},\n  \"blocking_count\": {},\n  \"blockers\": {},\n  \"rule\": {}\n}}\n",
-        json_bool(ok),
-        json_str(if ok && map.flags.contains("write-overrides") {
+    let manifest = json::report_json(&reports::StateTransactionApply {
+        schema: "hoi4skill.state_transaction_apply.v1",
+        ok,
+        status: if ok && map.flags.contains("write-overrides") {
             "state_transaction_overrides_written"
         } else if ok {
             "state_transaction_review_pack_ready"
         } else {
             "blocked"
-        }),
-        json_str(&input.display().to_string()),
-        json_bool(map.flags.contains("execute")),
-        json_bool(map.flags.contains("final-check")),
-        json_bool(map.flags.contains("write-overrides")),
-        json_str(&output_dir.display().to_string()),
-        json_array(&changed_files),
-        json_array(&written_files),
-        json_array(&backup_files),
-        json_str(&changed_path.display().to_string()),
-        json_str(&rollback_path.display().to_string()),
-        blockers.len(),
-        json_array(&blockers),
-        json_str("P43 apply emits a review pack and rollback manifest; final release still requires validate/runtime/map release gates")
-    );
+        },
+        input: &input.to_string_lossy(),
+        execute: map.flags.contains("execute"),
+        final_check: map.flags.contains("final-check"),
+        write_overrides: map.flags.contains("write-overrides"),
+        output_dir: &output_dir.to_string_lossy(),
+        changed_files: &changed_files,
+        written_files: &written_files,
+        backup_files: &backup_files,
+        changed_files_report: &changed_path.to_string_lossy(),
+        rollback_plan: &rollback_path.to_string_lossy(),
+        blocking_count: blockers.len(),
+        blockers: &blockers,
+        rule: "P43 apply emits a review pack and rollback manifest; final release \
+            still requires validate/runtime/map release gates",
+    }) + "\n";
     write_or_print(&manifest, value(&map, "output"))?;
     if map.flags.contains("require-passed") && !ok {
         return Err(blockers.join("; "));
@@ -316,30 +318,31 @@ pub(crate) fn cmd_supply_network_apply(args: &[String]) -> Result<(), String> {
         }
     }
     let ok = blockers.is_empty();
-    let manifest = format!(
-        "{{\n  \"schema\": \"hoi4skill.supply_network_apply.v1\",\n  \"ok\": {},\n  \"status\": {},\n  \"input\": {},\n  \"execute\": {},\n  \"final_check\": {},\n  \"write_overrides\": {},\n  \"output_dir\": {},\n  \"changed_files\": {},\n  \"written_files\": {},\n  \"backup_files\": {},\n  \"changed_files_report\": {},\n  \"rollback_plan\": {},\n  \"blocking_count\": {},\n  \"blockers\": {},\n  \"rule\": {}\n}}\n",
-        json_bool(ok),
-        json_str(if ok && map.flags.contains("write-overrides") {
+    let manifest = json::report_json(&reports::SupplyNetworkApply {
+        schema: "hoi4skill.supply_network_apply.v1",
+        ok,
+        status: if ok && map.flags.contains("write-overrides") {
             "supply_network_overrides_written"
         } else if ok {
             "supply_network_review_pack_ready"
         } else {
             "blocked"
-        }),
-        json_str(&input.display().to_string()),
-        json_bool(map.flags.contains("execute")),
-        json_bool(map.flags.contains("final-check")),
-        json_bool(map.flags.contains("write-overrides")),
-        json_str(&output_dir.display().to_string()),
-        json_array(&changed_files),
-        json_array(&written_files),
-        json_array(&backup_files),
-        json_str(&changed_path.display().to_string()),
-        json_str(&rollback_path.display().to_string()),
-        blockers.len(),
-        json_array(&blockers),
-        json_str("P45 apply emits a review pack only; final release still requires validate/runtime/map release gates")
-    );
+        },
+        input: &input.to_string_lossy(),
+        execute: map.flags.contains("execute"),
+        final_check: map.flags.contains("final-check"),
+        write_overrides: map.flags.contains("write-overrides"),
+        output_dir: &output_dir.to_string_lossy(),
+        changed_files: &changed_files,
+        written_files: &written_files,
+        backup_files: &backup_files,
+        changed_files_report: &changed_path.to_string_lossy(),
+        rollback_plan: &rollback_path.to_string_lossy(),
+        blocking_count: blockers.len(),
+        blockers: &blockers,
+        rule: "P45 apply emits a review pack only; final release still requires \
+            validate/runtime/map release gates",
+    }) + "\n";
     write_or_print(&manifest, value(&map, "output"))?;
     if map.flags.contains("require-passed") && !ok {
         return Err(blockers.join("; "));
@@ -413,19 +416,25 @@ pub(crate) fn cmd_map_topology_gate(args: &[String]) -> Result<(), String> {
         );
     }
     let ok = blockers.is_empty();
-    let report = format!(
-        "{{\n  \"schema\": \"hoi4skill.map_topology_gate.v1\",\n  \"ok\": {},\n  \"status\": {},\n  \"input\": {},\n  \"manual_confirmation\": {},\n  \"blocking_count\": {},\n  \"blockers\": {},\n  \"rules\": {}\n}}\n",
-        json_bool(ok),
-        json_str(if ok { "map_topology_gate_ready" } else { "blocked" }),
-        json_str(&input.display().to_string()),
-        json_bool(map.flags.contains("manual-confirmed")),
-        blockers.len(),
-        json_array(&blockers),
-        json_array(&[
-            "high-risk topology plans are release candidates only after manual confirmation".to_string(),
-            "bitmap, definition, adjacency, state, strategic-region, railway, supply, OOB, and weather references must be reviewed before release".to_string(),
-        ])
-    );
+    let report = json::report_json(&reports::MapTopologyGate {
+        schema: "hoi4skill.map_topology_gate.v1",
+        ok,
+        status: if ok {
+            "map_topology_gate_ready"
+        } else {
+            "blocked"
+        },
+        input: &input.to_string_lossy(),
+        manual_confirmation: map.flags.contains("manual-confirmed"),
+        blocking_count: blockers.len(),
+        blockers: &blockers,
+        rules: &[
+            "high-risk topology plans are release candidates only after manual \
+            confirmation",
+            "bitmap, definition, adjacency, state, strategic-region, railway, \
+            supply, OOB, and weather references must be reviewed before release",
+        ],
+    }) + "\n";
     write_or_print(&report, value(&map, "output"))?;
     if map.flags.contains("require-passed") && !ok {
         return Err(blockers.join("; "));
@@ -497,12 +506,11 @@ pub(crate) fn cmd_map_transaction_gate(args: &[String]) -> Result<(), String> {
             blockers.push(format!("map report `{}` is not ok", report.display()));
         }
         schemas.insert(schema.clone());
-        rows.push(format!(
-            "{{\"path\": {}, \"schema\": {}, \"ok\": {}}}",
-            json_str(&report.display().to_string()),
-            json_str(&schema),
-            json_bool(ok)
-        ));
+        rows.push(reports::GateInput {
+            path: report.to_string_lossy(),
+            schema,
+            ok,
+        });
     }
     for required in [
         "hoi4skill.map_data_audit.v1",
@@ -535,27 +543,34 @@ pub(crate) fn cmd_map_transaction_gate(args: &[String]) -> Result<(), String> {
         blockers.push("map-transaction-gate requires at least one province/state/supply/strategic/topology report".to_string());
     }
     let ok = blockers.is_empty();
-    let report = format!(
-        "{{\n  \"schema\": {},\n  \"ok\": {},\n  \"status\": {},\n  \"report_count\": {},\n  \"reports\": [{}],\n  \"schemas\": {},\n  \"risk_lanes\": {},\n  \"blocking_count\": {},\n  \"blockers\": {},\n  \"next_commands\": {},\n  \"rules\": {}\n}}\n",
-        json_str("hoi4skill.map_transaction_gate.v1"),
-        json_bool(ok),
-        json_str(if ok { "map_transaction_ready" } else { "blocked" }),
-        reports.len(),
-        rows.join(", "),
-        json_array(&schemas.iter().cloned().collect::<Vec<_>>()),
-        json_array(&map_transaction_risk_lanes(&schemas)),
-        blockers.len(),
-        json_array(&blockers),
-        json_array(&[
-            "hoi4skill map-runtime-gate --report <runtime logs> --require-passed".to_string(),
-            "hoi4skill map-release-gate --mod-root <mod> --report <reports...> --require-passed".to_string(),
-        ]),
-        json_array(&[
-            "state/province/VP/resource/building edits require indexed low-risk state evidence".to_string(),
-            "supply and strategic-region edits require endpoint/province ownership evidence".to_string(),
-            "topology reports are never sufficient without map-topology-gate manual confirmation".to_string(),
-        ])
-    );
+    let report = json::report_json(&reports::MapTransactionGate {
+        schema: "hoi4skill.map_transaction_gate.v1",
+        ok,
+        status: if ok {
+            "map_transaction_ready"
+        } else {
+            "blocked"
+        },
+        report_count: reports.len(),
+        reports: &rows,
+        schemas: &schemas,
+        risk_lanes: &map_transaction_risk_lanes(&schemas),
+        blocking_count: blockers.len(),
+        blockers: &blockers,
+        next_commands: &[
+            "hoi4skill map-runtime-gate --report <runtime logs> --require-passed",
+            "hoi4skill map-release-gate --mod-root <mod> --report <reports...> \
+            --require-passed",
+        ],
+        rules: &[
+            "state/province/VP/resource/building edits require indexed low-risk \
+            state evidence",
+            "supply and strategic-region edits require endpoint/province \
+            ownership evidence",
+            "topology reports are never sufficient without map-topology-gate \
+            manual confirmation",
+        ],
+    }) + "\n";
     write_or_print(&report, value(&map, "output"))?;
     if map.flags.contains("require-passed") && !ok {
         return Err(blockers.join("; "));
@@ -837,35 +852,45 @@ fn map_topology_plan_json(
             .push("map-topology-plan is review-only; direct apply is not supported".to_string());
     }
     let ok = blockers.is_empty();
-    Ok(format!(
-        "{{\n  \"schema\": \"hoi4skill.map_topology_plan.v1\",\n  \"ok\": {},\n  \"status\": {},\n  \"risk\": \"high\",\n  \"review_only\": {},\n  \"mod_root\": {},\n  \"game_root\": {},\n  \"new_province\": {},\n  \"delete_province\": {},\n  \"rgb\": {},\n  \"state_id\": {},\n  \"required_files\": [{}],\n  \"delete_references\": {},\n  \"adjacency_requests\": {},\n  \"changed_files\": {},\n  \"blocking_count\": {},\n  \"blockers\": {},\n  \"questions\": {},\n  \"next_commands\": {},\n  \"rules\": {}\n}}\n",
-        json_bool(ok),
-        json_str(if ok { "map_topology_review_pack_ready" } else { "blocked" }),
-        json_bool(map.flags.contains("review-only")),
-        json_str(&mod_root.display().to_string()),
-        json_optional_str(game_root.map(|root| root.display().to_string()).as_deref()),
-        json_optional_i64(new_province),
-        json_optional_i64(delete_province),
-        json_optional_str(rgb.map(rgb_string).as_deref()),
-        json_optional_i64(state_id),
-        required_files
-            .iter()
-            .map(supply_network_file_json)
-            .collect::<Vec<_>>()
-            .join(", "),
-        json_array(&delete_references),
-        json_array(&repeated_values(map, "adjacency").into_iter().map(str::to_string).collect::<Vec<_>>()),
-        json_array(&map_topology_changed_files(new_province, delete_province, !repeated_values(map, "adjacency").is_empty())),
-        blockers.len(),
-        json_array(&blockers),
-        json_array(&questions),
-        json_array(&["hoi4skill map-topology-gate --input <plan> --manual-confirmed --require-passed".to_string()]),
-        json_array(&[
-            "new province requires unique RGB, definition row, province pixel evidence, and state assignment".to_string(),
-            "adjacency endpoints, through province, and deleted province references must be indexed local evidence".to_string(),
-            "topology plans never apply bitmap or CSV edits directly from AI output".to_string(),
-        ])
-    ))
+    Ok(json::report_json(&reports::MapTopologyPlan {
+        schema: "hoi4skill.map_topology_plan.v1",
+        ok,
+        status: if ok {
+            "map_topology_review_pack_ready"
+        } else {
+            "blocked"
+        },
+        risk: "high",
+        review_only: map.flags.contains("review-only"),
+        mod_root: &mod_root.to_string_lossy(),
+        game_root: game_root.map(|root| root.to_string_lossy()).as_deref(),
+        new_province,
+        delete_province,
+        rgb: rgb.map(rgb_string).as_deref(),
+        state_id,
+        required_files: &required_files,
+        delete_references: &delete_references,
+        adjacency_requests: repeated_values(map, "adjacency"),
+        changed_files: &map_topology_changed_files(
+            new_province,
+            delete_province,
+            !repeated_values(map, "adjacency").is_empty(),
+        ),
+        blocking_count: blockers.len(),
+        blockers: &blockers,
+        questions: &questions,
+        next_commands: &[
+            "hoi4skill map-topology-gate --input <plan> --manual-confirmed \
+            --require-passed",
+        ],
+        rules: &[
+            "new province requires unique RGB, definition row, province pixel \
+            evidence, and state assignment",
+            "adjacency endpoints, through province, and deleted province \
+            references must be indexed local evidence",
+            "topology plans never apply bitmap or CSV edits directly from AI output",
+        ],
+    }) + "\n")
 }
 
 fn map_runtime_gate_json(map: &ArgMap) -> Result<String, String> {
@@ -904,25 +929,31 @@ fn map_runtime_gate_json(map: &ArgMap) -> Result<String, String> {
         ));
     }
     let ok = blockers.is_empty();
-    Ok(format!(
-        "{{\n  \"schema\": \"hoi4skill.map_runtime_gate.v1\",\n  \"ok\": {},\n  \"status\": {},\n  \"log_count\": {},\n  \"new_error_count\": {},\n  \"new_errors\": {},\n  \"blocking_count\": {},\n  \"blockers\": {},\n  \"manual_smoke_checklist\": {},\n  \"rules\": {}\n}}\n",
-        json_bool(ok),
-        json_str(if ok { "map_runtime_gate_ready" } else { "blocked" }),
-        log_paths.len(),
-        findings.len(),
-        json_array(&findings),
-        blockers.len(),
-        json_array(&blockers),
-        json_array(&[
-            "launch HOI4 with the target mod and parent mod enabled".to_string(),
-            "open the affected state/region and verify map mode, supply map mode, and air map mode".to_string(),
-            "compare error.log/map.log/setup.log against the saved baseline".to_string(),
-        ]),
-        json_array(&[
-            "new province/state/adjacency/strategic-region/supply runtime errors block release".to_string(),
-            "baseline log lines are reported separately by the caller and do not block".to_string(),
-        ])
-    ))
+    Ok(json::report_json(&reports::MapRuntimeGate {
+        schema: "hoi4skill.map_runtime_gate.v1",
+        ok,
+        status: if ok {
+            "map_runtime_gate_ready"
+        } else {
+            "blocked"
+        },
+        log_count: log_paths.len(),
+        new_error_count: findings.len(),
+        new_errors: &findings,
+        blocking_count: blockers.len(),
+        blockers: &blockers,
+        manual_smoke_checklist: &[
+            "launch HOI4 with the target mod and parent mod enabled",
+            "open the affected state/region and verify map mode, supply map mode, \
+            and air map mode",
+            "compare error.log/map.log/setup.log against the saved baseline",
+        ],
+        rules: &[
+            "new province/state/adjacency/strategic-region/supply runtime errors \
+            block release",
+            "baseline log lines are reported separately by the caller and do not block",
+        ],
+    }) + "\n")
 }
 
 fn strategic_region_plan_json(
@@ -976,31 +1007,34 @@ fn strategic_region_plan_json(
         questions.push("Specify --region-id with --province, --move-province <province=region>, --name, or --weather-position <province>.".to_string());
     }
     let ok = blockers.is_empty();
-    Ok(format!(
-        "{{\n  \"schema\": \"hoi4skill.strategic_region_plan.v1\",\n  \"ok\": {},\n  \"status\": {},\n  \"mod_root\": {},\n  \"game_root\": {},\n  \"region_count\": {},\n  \"regions\": [{}],\n  \"operations\": [{}],\n  \"blocking_count\": {},\n  \"blockers\": {},\n  \"questions\": {},\n  \"changed_files\": {},\n  \"rules\": {}\n}}\n",
-        json_bool(ok),
-        json_str(if ok { "strategic_region_plan_ready" } else { "blocked" }),
-        json_str(&mod_root.display().to_string()),
-        json_optional_str(game_root.map(|root| root.display().to_string()).as_deref()),
-        regions.len(),
-        regions
-            .iter()
-            .take(40)
-            .map(strategic_region_json)
-            .collect::<Vec<_>>()
-            .join(", "),
-        operations.join(", "),
-        blockers.len(),
-        json_array(&blockers),
-        json_array(&questions),
-        json_array(&strategic_region_changed_files(&regions, map)),
-        json_array(&[
-            "a province cannot belong to two strategic regions in the effective local evidence set".to_string(),
-            "region id and name changes must reference an indexed existing strategic region".to_string(),
-            "weather or air-region requests must list affected province ids and remain review-only until runtime gates pass".to_string(),
-            "missing parent-mod strategicregions evidence blocks submod edits based on stale templates".to_string(),
-        ])
-    ))
+    Ok(json::report_json(&reports::StrategicRegionPlan {
+        schema: "hoi4skill.strategic_region_plan.v1",
+        ok,
+        status: if ok {
+            "strategic_region_plan_ready"
+        } else {
+            "blocked"
+        },
+        mod_root: &mod_root.to_string_lossy(),
+        game_root: game_root.map(|root| root.to_string_lossy()).as_deref(),
+        region_count: regions.len(),
+        regions: regions.iter().take(40).map(RegionView::from).collect(),
+        operations: json::embedded_rows(&operations),
+        blocking_count: blockers.len(),
+        blockers: &blockers,
+        questions: &questions,
+        changed_files: &strategic_region_changed_files(&regions, map),
+        rules: &[
+            "a province cannot belong to two strategic regions in the effective \
+            local evidence set",
+            "region id and name changes must reference an indexed existing \
+            strategic region",
+            "weather or air-region requests must list affected province ids and \
+            remain review-only until runtime gates pass",
+            "missing parent-mod strategicregions evidence blocks submod edits \
+            based on stale templates",
+        ],
+    }) + "\n")
 }
 
 fn strategic_region_operations(
@@ -1157,34 +1191,34 @@ fn supply_network_plan_json(
     blockers.extend(operations.iter().filter_map(|op| op.blocker.clone()));
     let changed_files = supply_network_changed_files(&operations);
     let ok = blockers.is_empty();
-    Ok(format!(
-        "{{\n  \"schema\": \"hoi4skill.supply_network_plan.v1\",\n  \"ok\": {},\n  \"status\": {},\n  \"mod_root\": {},\n  \"game_root\": {},\n  \"state_id\": {},\n  \"network_files\": [{}],\n  \"operation_count\": {},\n  \"operations\": [\n{}\n  ],\n  \"changed_files\": {},\n  \"blocking_count\": {},\n  \"blockers\": {},\n  \"questions\": {},\n  \"next_commands\": {},\n  \"rules\": {}\n}}\n",
-        json_bool(ok),
-        json_str(if ok { "supply_network_plan_ready" } else { "blocked" }),
-        json_str(&mod_root.display().to_string()),
-        json_optional_str(game_root.map(|root| root.display().to_string()).as_deref()),
-        json_optional_i64(state_id),
-        network_files
-            .iter()
-            .map(supply_network_file_json)
-            .collect::<Vec<_>>()
-            .join(", "),
-        operations.len(),
-        operations
-            .iter()
-            .map(supply_network_operation_json)
-            .collect::<Vec<_>>()
-            .join(",\n"),
-        json_array(&changed_files),
-        blockers.len(),
-        json_array(&blockers),
-        json_array(&questions),
-        json_array(&["hoi4skill supply-network-apply --input <plan> --execute --final-check --require-passed".to_string()]),
-        json_array(&[
-            "railway endpoints and supply node provinces must be indexed local province ids".to_string(),
-            "supply node province must not already exist in target, parent, or game supply_nodes.txt".to_string(),
-            "naval base province must belong to the selected state when --state-id is supplied".to_string(),
-            "network files are review-pack only until runtime/map release gates pass".to_string(),
-        ])
-    ))
+    Ok(json::report_json(&reports::SupplyNetworkPlan {
+        schema: "hoi4skill.supply_network_plan.v1",
+        ok,
+        status: if ok {
+            "supply_network_plan_ready"
+        } else {
+            "blocked"
+        },
+        mod_root: &mod_root.to_string_lossy(),
+        game_root: game_root.map(|root| root.to_string_lossy()).as_deref(),
+        state_id,
+        network_files: &network_files,
+        operation_count: operations.len(),
+        operations: &operations,
+        changed_files: &changed_files,
+        blocking_count: blockers.len(),
+        blockers: &blockers,
+        questions: &questions,
+        next_commands: &["hoi4skill supply-network-apply --input <plan> --execute \
+            --final-check --require-passed"],
+        rules: &[
+            "railway endpoints and supply node provinces must be indexed local \
+            province ids",
+            "supply node province must not already exist in target, parent, or \
+            game supply_nodes.txt",
+            "naval base province must belong to the selected state when \
+            --state-id is supplied",
+            "network files are review-pack only until runtime/map release gates pass",
+        ],
+    }) + "\n")
 }

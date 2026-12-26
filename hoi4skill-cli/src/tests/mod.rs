@@ -10,6 +10,7 @@ mod part_03;
 mod part_04;
 mod part_05;
 mod part_06;
+mod report_contracts;
 
 #[allow(unused_imports)]
 pub(super) use part_01::*;
