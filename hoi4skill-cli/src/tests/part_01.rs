@@ -169,63 +169,212 @@ fn large_mod_production_gate_splits_semiauto_and_release_readiness() {
     for (name, text) in vec![
         (
             "capability_audit.json".to_string(),
-            format!("{{\n  \"schema\": \"hoi4skill.large_mod_capability_audit.v1\",\n  \"status\": \"production_ready\",\n  \"toolchain_ready\": true,\n  \"production_ready\": true,\n  \"mod_root\": {},\n  \"blueprint\": {},\n  \"blocking_count\": 0,\n  \"selected_package_count\": 4,\n  \"toolchain_ready_count\": 4,\n  \"production_ready_count\": 4,\n  \"required_content_lanes\": [\"national_focus\", \"event_chain\", \"decisions\", \"national_spirits\", \"dynamic_modifiers\", \"localisation\"]\n}}\n", json_str(&mod_root_s), json_str(&blueprint_s)),
+            fixture_report(serde_json::json!({
+                "schema": "hoi4skill.large_mod_capability_audit.v1",
+                "status": "production_ready",
+                "toolchain_ready": true,
+                "production_ready": true,
+                "mod_root": mod_root_s,
+                "blueprint": blueprint_s,
+                "blocking_count": 0,
+                "selected_package_count": 4,
+                "toolchain_ready_count": 4,
+                "production_ready_count": 4,
+                "required_content_lanes": [
+                    "national_focus",
+                    "event_chain",
+                    "decisions",
+                    "national_spirits",
+                    "dynamic_modifiers",
+                    "localisation"
+                ]
+            })),
         ),
         (
             "content_audit.json".to_string(),
-            format!("{{\n  \"schema\": \"hoi4skill.large_mod_content_audit.v1\",\n  \"status\": \"content_ready\",\n  \"content_ready\": true,\n  \"mod_root\": {},\n  \"blueprint\": {},\n  \"blocking_count\": 0,\n  \"selected_package_count\": 4,\n  \"content_ready_count\": 4,\n  \"required_content_families\": [\"national_focus\", \"event_chain\", \"decisions\", \"national_spirits\", \"dynamic_modifiers\", \"localisation\"]\n}}\n", json_str(&mod_root_s), json_str(&blueprint_s)),
+            fixture_report(serde_json::json!({
+                "schema": "hoi4skill.large_mod_content_audit.v1",
+                "status": "content_ready",
+                "content_ready": true,
+                "mod_root": mod_root_s,
+                "blueprint": blueprint_s,
+                "blocking_count": 0,
+                "selected_package_count": 4,
+                "content_ready_count": 4,
+                "required_content_families": [
+                    "national_focus",
+                    "event_chain",
+                    "decisions",
+                    "national_spirits",
+                    "dynamic_modifiers",
+                    "localisation"
+                ]
+            })),
         ),
         (
             "batch_acceptance.json".to_string(),
-            format!("{{\n  \"schema\": \"hoi4skill.large_mod_batch_acceptance.v1\",\n  \"accepted\": true,\n  \"mod_root\": {},\n  \"blueprint\": {},\n  \"selected_package_count\": 2,\n  \"accepted_count\": 2,\n  \"content_ready_count\": 2,\n  \"execution_ok_count\": 2\n}}\n", json_str(&mod_root_s), json_str(&blueprint_s)),
+            fixture_report(serde_json::json!({
+                "schema": "hoi4skill.large_mod_batch_acceptance.v1",
+                "accepted": true,
+                "mod_root": mod_root_s,
+                "blueprint": blueprint_s,
+                "selected_package_count": 2,
+                "accepted_count": 2,
+                "content_ready_count": 2,
+                "execution_ok_count": 2
+            })),
         ),
         (
             "validation.json".to_string(),
-            format!("{{\n  \"schema\": \"hoi4skill.validation_report.v1\",\n  \"ok\": true,\n  \"status\": \"ok\",\n  \"mod_root\": {},\n  \"game_root\": \"C:/Games/Hearts of Iron IV\",\n  \"dependency_mods\": [],\n  \"strict_code_index\": true,\n  \"effective_errors\": 0,\n  \"effective_warnings\": 0,\n  \"errors\": [],\n  \"warnings\": []\n}}\n", json_str(&mod_root_s)),
+            fixture_report(serde_json::json!({
+                "schema": "hoi4skill.validation_report.v1",
+                "ok": true,
+                "status": "ok",
+                "mod_root": mod_root_s,
+                "game_root": "C:/Games/Hearts of Iron IV",
+                "dependency_mods": [],
+                "strict_code_index": true,
+                "effective_errors": 0,
+                "effective_warnings": 0,
+                "errors": [],
+                "warnings": []
+            })),
         ),
         (
             "ai_context_contract.json".to_string(),
-            format!("{{\n  \"schema\": \"hoi4skill.ai_context_contract.v1\",\n  \"mod_root\": {},\n  \"tag\": \"RUS\",\n  \"prefix\": \"rus_demo\",\n  \"write_gate_status\": \"READY_FOR_NARROW_WRITE\",\n  \"strict_code_index\": true,\n  \"final_code_allowed_by_context\": true,\n  \"required_next_action\": \"write_only_inside_allowed_edit_surface_then_validate\",\n  \"allowed_edit_surface\": [\"events/\", \"common/\"],\n  \"verification_steps\": [\"run final strict-code-index validation after writing\"],\n  \"unknown_facts\": [],\n  \"blocked_until_verified\": []\n}}\n", json_str(&mod_root_s)),
+            fixture_report(serde_json::json!({
+                "schema": "hoi4skill.ai_context_contract.v1",
+                "mod_root": mod_root_s,
+                "tag": "RUS",
+                "prefix": "rus_demo",
+                "write_gate_status": "READY_FOR_NARROW_WRITE",
+                "strict_code_index": true,
+                "final_code_allowed_by_context": true,
+                "required_next_action": "write_only_inside_allowed_edit_surface_then_validate",
+                "allowed_edit_surface": ["events/", "common/"],
+                "verification_steps": [
+                    "run final strict-code-index validation after writing"
+                ],
+                "unknown_facts": [],
+                "blocked_until_verified": []
+            })),
         ),
         (
             "ownership_map.json".to_string(),
-            format!("{{\n  \"schema\": \"hoi4skill.large_mod_ownership_map.v1\",\n  \"mod_root\": {},\n  \"blueprint\": {},\n  \"package_count\": 4,\n  \"path_count\": 12,\n  \"shared_path_count\": 2\n}}\n", json_str(&mod_root_s), json_str(&blueprint_s)),
+            fixture_report(serde_json::json!({
+                "schema": "hoi4skill.large_mod_ownership_map.v1",
+                "mod_root": mod_root_s,
+                "blueprint": blueprint_s,
+                "package_count": 4,
+                "path_count": 12,
+                "shared_path_count": 2
+            })),
         ),
         (
             "dependency_graph.json".to_string(),
-            format!("{{\n  \"schema\": \"hoi4skill.large_mod_dependency_graph.v1\",\n  \"mod_root\": {},\n  \"blueprint\": {},\n  \"package_count\": 4,\n  \"edge_count\": 3,\n  \"cycle_count\": 0\n}}\n", json_str(&mod_root_s), json_str(&blueprint_s)),
+            fixture_report(serde_json::json!({
+                "schema": "hoi4skill.large_mod_dependency_graph.v1",
+                "mod_root": mod_root_s,
+                "blueprint": blueprint_s,
+                "package_count": 4,
+                "edge_count": 3,
+                "cycle_count": 0
+            })),
         ),
         (
             "text_alignment.json".to_string(),
-            format!("{{\n  \"schema\": \"hoi4skill.text_alignment.v1\",\n  \"mod_root\": {},\n  \"ok\": true,\n  \"expected_count\": 1,\n  \"matched_count\": 1,\n  \"missing_count\": 0,\n  \"expected\": [{{\"text\": \"测试用户文案\", \"source\": \"request.txt\", \"matched\": true, \"matches\": [\"localisation/simp_chinese/test_l_simp_chinese.yml\"]}}],\n  \"missing\": []\n}}\n", json_str(&mod_root_s)),
+            fixture_report(serde_json::json!({
+                "schema": "hoi4skill.text_alignment.v1",
+                "mod_root": mod_root_s,
+                "ok": true,
+                "expected_count": 1,
+                "matched_count": 1,
+                "missing_count": 0,
+                "expected": [
+                    {
+                        "text": "测试用户文案",
+                        "source": "request.txt",
+                        "matched": true,
+                        "matches": ["localisation/simp_chinese/test_l_simp_chinese.yml"]
+                    }
+                ],
+                "missing": []
+            })),
         ),
         (
             "loc_audit.json".to_string(),
-            format!("{{\n  \"schema\": \"hoi4skill.loc_audit.v1\",\n  \"mod_root\": {},\n  \"missing_count\": 0,\n  \"orphan_count\": 0,\n  \"duplicate_count\": 0,\n  \"token_issue_count\": 0\n}}\n", json_str(&mod_root_s)),
+            fixture_report(serde_json::json!({
+                "schema": "hoi4skill.loc_audit.v1",
+                "mod_root": mod_root_s,
+                "missing_count": 0,
+                "orphan_count": 0,
+                "duplicate_count": 0,
+                "token_issue_count": 0
+            })),
         ),
         (
             "gfx_audit.json".to_string(),
-            format!("{{\n  \"schema\": \"hoi4skill.gfx_audit.v1\",\n  \"mod_root\": {},\n  \"missing_sprites_count\": 0,\n  \"missing_textures_count\": 0,\n  \"orphan_sprites_count\": 0,\n  \"unregistered_images_count\": 0\n}}\n", json_str(&mod_root_s)),
+            fixture_report(serde_json::json!({
+                "schema": "hoi4skill.gfx_audit.v1",
+                "mod_root": mod_root_s,
+                "missing_sprites_count": 0,
+                "missing_textures_count": 0,
+                "orphan_sprites_count": 0,
+                "unregistered_images_count": 0
+            })),
         ),
         (
             "logic_audit.json".to_string(),
-            format!("{{\n  \"schema\": \"hoi4skill.logic_audit.v1\",\n  \"mod_root\": {},\n  \"issue_count\": 0\n}}\n", json_str(&mod_root_s)),
+            fixture_report(serde_json::json!({
+                "schema": "hoi4skill.logic_audit.v1",
+                "mod_root": mod_root_s,
+                "issue_count": 0
+            })),
         ),
         (
             "readiness.json".to_string(),
-            format!("{{\n  \"schema\": \"hoi4skill.work_package_readiness.v1\",\n  \"mod_root\": {},\n  \"blueprint\": {},\n  \"package_count\": 4,\n  \"ready_count\": 4,\n  \"blocked_count\": 0,\n  \"missing_package_count\": 0\n}}\n", json_str(&mod_root_s), json_str(&blueprint_s)),
+            fixture_report(serde_json::json!({
+                "schema": "hoi4skill.work_package_readiness.v1",
+                "mod_root": mod_root_s,
+                "blueprint": blueprint_s,
+                "package_count": 4,
+                "ready_count": 4,
+                "blocked_count": 0,
+                "missing_package_count": 0
+            })),
         ),
         (
             "input_repair_queue.json".to_string(),
-            format!("{{\n  \"schema\": \"hoi4skill.large_mod_input_repair_queue.v1\",\n  \"status\": \"ok\",\n  \"mod_root\": {},\n  \"blueprint\": {},\n  \"blocking_count\": 0,\n  \"needs_context_evidence_count\": 0\n}}\n", json_str(&mod_root_s), json_str(&blueprint_s)),
+            fixture_report(serde_json::json!({
+                "schema": "hoi4skill.large_mod_input_repair_queue.v1",
+                "status": "ok",
+                "mod_root": mod_root_s,
+                "blueprint": blueprint_s,
+                "blocking_count": 0,
+                "needs_context_evidence_count": 0
+            })),
         ),
         (
             "playtest_gate.json".to_string(),
-            format!("{{\n  \"schema\": \"hoi4skill.large_mod_playtest_gate.v1\",\n  \"playtest_complete\": true,\n  \"mod_root\": {},\n  \"blueprint\": {},\n  \"missing_report_count\": 0,\n  \"needs_review_count\": 0,\n  \"blocked_package_count\": 0\n}}\n", json_str(&mod_root_s), json_str(&blueprint_s)),
+            fixture_report(serde_json::json!({
+                "schema": "hoi4skill.large_mod_playtest_gate.v1",
+                "playtest_complete": true,
+                "mod_root": mod_root_s,
+                "blueprint": blueprint_s,
+                "missing_report_count": 0,
+                "needs_review_count": 0,
+                "blocked_package_count": 0
+            })),
         ),
         (
             "release_gate.json".to_string(),
-            format!("{{\n  \"schema\": \"hoi4skill.large_mod_release_gate.v1\",\n  \"releasable\": true,\n  \"mod_root\": {},\n  \"blueprint\": {},\n  \"blocking_count\": 0\n}}\n", json_str(&mod_root_s), json_str(&blueprint_s)),
+            fixture_report(serde_json::json!({
+                "schema": "hoi4skill.large_mod_release_gate.v1",
+                "releasable": true,
+                "mod_root": mod_root_s,
+                "blueprint": blueprint_s,
+                "blocking_count": 0
+            })),
         ),
     ] {
         fs::write(mod_root.join(".hoi4skill").join(name), text).unwrap();
@@ -291,7 +440,16 @@ fn large_mod_production_gate_splits_semiauto_and_release_readiness() {
 
     fs::write(
         mod_root.join(".hoi4skill").join("batch_acceptance.json"),
-        format!("{{\n  \"schema\": \"hoi4skill.large_mod_batch_acceptance.v1\",\n  \"accepted\": true,\n  \"mod_root\": {},\n  \"blueprint\": {},\n  \"selected_package_count\": 1,\n  \"accepted_count\": 1,\n  \"content_ready_count\": 1,\n  \"execution_ok_count\": 1\n}}\n", json_str(&mod_root_s), json_str(&blueprint_s)),
+        fixture_report(serde_json::json!({
+            "schema": "hoi4skill.large_mod_batch_acceptance.v1",
+            "accepted": true,
+            "mod_root": mod_root_s,
+            "blueprint": blueprint_s,
+            "selected_package_count": 1,
+            "accepted_count": 1,
+            "content_ready_count": 1,
+            "execution_ok_count": 1
+        })),
     )
     .unwrap();
     let undercovered_output = root.join("production_gate_undercovered.json");
@@ -311,7 +469,16 @@ fn large_mod_production_gate_splits_semiauto_and_release_readiness() {
 
     fs::write(
         mod_root.join(".hoi4skill").join("batch_acceptance.json"),
-        format!("{{\n  \"schema\": \"hoi4skill.large_mod_batch_acceptance.v1\",\n  \"accepted\": true,\n  \"mod_root\": {},\n  \"blueprint\": \"M:/old/blueprint.yml\",\n  \"selected_package_count\": 2,\n  \"accepted_count\": 2,\n  \"content_ready_count\": 2,\n  \"execution_ok_count\": 2\n}}\n", json_str(&mod_root_s)),
+        fixture_report(serde_json::json!({
+            "schema": "hoi4skill.large_mod_batch_acceptance.v1",
+            "accepted": true,
+            "mod_root": mod_root_s,
+            "blueprint": "M:/old/blueprint.yml",
+            "selected_package_count": 2,
+            "accepted_count": 2,
+            "content_ready_count": 2,
+            "execution_ok_count": 2
+        })),
     )
     .unwrap();
     let stale_scope_output = root.join("production_gate_stale_scope.json");
@@ -331,7 +498,16 @@ fn large_mod_production_gate_splits_semiauto_and_release_readiness() {
 
     fs::write(
         mod_root.join(".hoi4skill").join("batch_acceptance.json"),
-        format!("{{\n  \"schema\": \"hoi4skill.large_mod_batch_acceptance.v1\",\n  \"accepted\": true,\n  \"mod_root\": {},\n  \"blueprint\": {},\n  \"selected_package_count\": 2,\n  \"accepted_count\": 2,\n  \"content_ready_count\": 2,\n  \"execution_ok_count\": 2\n}}\n", json_str(&mod_root_s), json_str(&blueprint_s)),
+        fixture_report(serde_json::json!({
+            "schema": "hoi4skill.large_mod_batch_acceptance.v1",
+            "accepted": true,
+            "mod_root": mod_root_s,
+            "blueprint": blueprint_s,
+            "selected_package_count": 2,
+            "accepted_count": 2,
+            "content_ready_count": 2,
+            "execution_ok_count": 2
+        })),
     )
     .unwrap();
 
@@ -394,10 +570,18 @@ fn large_mod_production_gate_splits_semiauto_and_release_readiness() {
     .unwrap();
 
     fs::write(
-        mod_root
-            .join(".hoi4skill")
-            .join("ai_context_contract.json"),
-        format!("{{\n  \"schema\": \"hoi4skill.ai_context_contract.v1\",\n  \"mod_root\": {},\n  \"write_gate_status\": \"BLOCKED\",\n  \"strict_code_index\": true,\n  \"final_code_allowed_by_context\": false,\n  \"allowed_edit_surface\": [],\n  \"verification_steps\": [],\n  \"unknown_facts\": [\"missing dependency root\"],\n  \"blocked_until_verified\": [\"missing dependency root\"]\n}}\n", json_str(&mod_root_s)),
+        mod_root.join(".hoi4skill").join("ai_context_contract.json"),
+        fixture_report(serde_json::json!({
+            "schema": "hoi4skill.ai_context_contract.v1",
+            "mod_root": mod_root_s,
+            "write_gate_status": "BLOCKED",
+            "strict_code_index": true,
+            "final_code_allowed_by_context": false,
+            "allowed_edit_surface": [],
+            "verification_steps": [],
+            "unknown_facts": ["missing dependency root"],
+            "blocked_until_verified": ["missing dependency root"]
+        })),
     )
     .unwrap();
     let bad_context_output = root.join("production_gate_bad_context.json");
@@ -416,16 +600,36 @@ fn large_mod_production_gate_splits_semiauto_and_release_readiness() {
     assert!(bad_context.contains("prepare-edit-context"));
 
     fs::write(
-        mod_root
-            .join(".hoi4skill")
-            .join("ai_context_contract.json"),
-        format!("{{\n  \"schema\": \"hoi4skill.ai_context_contract.v1\",\n  \"mod_root\": {},\n  \"tag\": \"RUS\",\n  \"prefix\": \"rus_demo\",\n  \"write_gate_status\": \"READY_FOR_NARROW_WRITE\",\n  \"strict_code_index\": true,\n  \"final_code_allowed_by_context\": true,\n  \"required_next_action\": \"write_only_inside_allowed_edit_surface_then_validate\",\n  \"allowed_edit_surface\": [\"events/\", \"common/\"],\n  \"verification_steps\": [\"run final strict-code-index validation after writing\"],\n  \"unknown_facts\": [],\n  \"blocked_until_verified\": []\n}}\n", json_str(&mod_root_s)),
+        mod_root.join(".hoi4skill").join("ai_context_contract.json"),
+        fixture_report(serde_json::json!({
+            "schema": "hoi4skill.ai_context_contract.v1",
+            "mod_root": mod_root_s,
+            "tag": "RUS",
+            "prefix": "rus_demo",
+            "write_gate_status": "READY_FOR_NARROW_WRITE",
+            "strict_code_index": true,
+            "final_code_allowed_by_context": true,
+            "required_next_action": "write_only_inside_allowed_edit_surface_then_validate",
+            "allowed_edit_surface": ["events/", "common/"],
+            "verification_steps": [
+                "run final strict-code-index validation after writing"
+            ],
+            "unknown_facts": [],
+            "blocked_until_verified": []
+        })),
     )
     .unwrap();
 
     fs::write(
         mod_root.join(".hoi4skill").join("ownership_map.json"),
-        format!("{{\n  \"schema\": \"hoi4skill.large_mod_ownership_map.v1\",\n  \"mod_root\": {},\n  \"blueprint\": {},\n  \"package_count\": 1,\n  \"path_count\": 3,\n  \"shared_path_count\": 0\n}}\n", json_str(&mod_root_s), json_str(&blueprint_s)),
+        fixture_report(serde_json::json!({
+            "schema": "hoi4skill.large_mod_ownership_map.v1",
+            "mod_root": mod_root_s,
+            "blueprint": blueprint_s,
+            "package_count": 1,
+            "path_count": 3,
+            "shared_path_count": 0
+        })),
     )
     .unwrap();
     let undercovered_ownership_output = root.join("production_gate_undercovered_ownership.json");
@@ -444,13 +648,27 @@ fn large_mod_production_gate_splits_semiauto_and_release_readiness() {
 
     fs::write(
         mod_root.join(".hoi4skill").join("ownership_map.json"),
-        format!("{{\n  \"schema\": \"hoi4skill.large_mod_ownership_map.v1\",\n  \"mod_root\": {},\n  \"blueprint\": {},\n  \"package_count\": 4,\n  \"path_count\": 12,\n  \"shared_path_count\": 2\n}}\n", json_str(&mod_root_s), json_str(&blueprint_s)),
+        fixture_report(serde_json::json!({
+            "schema": "hoi4skill.large_mod_ownership_map.v1",
+            "mod_root": mod_root_s,
+            "blueprint": blueprint_s,
+            "package_count": 4,
+            "path_count": 12,
+            "shared_path_count": 2
+        })),
     )
     .unwrap();
 
     fs::write(
         mod_root.join(".hoi4skill").join("dependency_graph.json"),
-        format!("{{\n  \"schema\": \"hoi4skill.large_mod_dependency_graph.v1\",\n  \"mod_root\": {},\n  \"blueprint\": {},\n  \"package_count\": 4,\n  \"edge_count\": 4,\n  \"cycle_count\": 1\n}}\n", json_str(&mod_root_s), json_str(&blueprint_s)),
+        fixture_report(serde_json::json!({
+            "schema": "hoi4skill.large_mod_dependency_graph.v1",
+            "mod_root": mod_root_s,
+            "blueprint": blueprint_s,
+            "package_count": 4,
+            "edge_count": 4,
+            "cycle_count": 1
+        })),
     )
     .unwrap();
     let bad_dependency_output = root.join("production_gate_bad_dependency.json");
@@ -470,13 +688,36 @@ fn large_mod_production_gate_splits_semiauto_and_release_readiness() {
 
     fs::write(
         mod_root.join(".hoi4skill").join("dependency_graph.json"),
-        format!("{{\n  \"schema\": \"hoi4skill.large_mod_dependency_graph.v1\",\n  \"mod_root\": {},\n  \"blueprint\": {},\n  \"package_count\": 4,\n  \"edge_count\": 3,\n  \"cycle_count\": 0\n}}\n", json_str(&mod_root_s), json_str(&blueprint_s)),
+        fixture_report(serde_json::json!({
+            "schema": "hoi4skill.large_mod_dependency_graph.v1",
+            "mod_root": mod_root_s,
+            "blueprint": blueprint_s,
+            "package_count": 4,
+            "edge_count": 3,
+            "cycle_count": 0
+        })),
     )
     .unwrap();
 
     fs::write(
         mod_root.join(".hoi4skill").join("text_alignment.json"),
-        format!("{{\n  \"schema\": \"hoi4skill.text_alignment.v1\",\n  \"mod_root\": {},\n  \"ok\": false,\n  \"expected_count\": 1,\n  \"matched_count\": 0,\n  \"missing_count\": 1,\n  \"expected\": [{{\"text\": \"测试用户文案\", \"source\": \"request.txt\", \"matched\": false, \"matches\": []}}],\n  \"missing\": [\"测试用户文案\"]\n}}\n", json_str(&mod_root_s)),
+        fixture_report(serde_json::json!({
+            "schema": "hoi4skill.text_alignment.v1",
+            "mod_root": mod_root_s,
+            "ok": false,
+            "expected_count": 1,
+            "matched_count": 0,
+            "missing_count": 1,
+            "expected": [
+                {
+                    "text": "测试用户文案",
+                    "source": "request.txt",
+                    "matched": false,
+                    "matches": []
+                }
+            ],
+            "missing": ["测试用户文案"]
+        })),
     )
     .unwrap();
     let missing_text_output = root.join("production_gate_missing_text.json");
@@ -496,13 +737,36 @@ fn large_mod_production_gate_splits_semiauto_and_release_readiness() {
 
     fs::write(
         mod_root.join(".hoi4skill").join("text_alignment.json"),
-        format!("{{\n  \"schema\": \"hoi4skill.text_alignment.v1\",\n  \"mod_root\": {},\n  \"ok\": true,\n  \"expected_count\": 1,\n  \"matched_count\": 1,\n  \"missing_count\": 0,\n  \"expected\": [{{\"text\": \"测试用户文案\", \"source\": \"request.txt\", \"matched\": true, \"matches\": [\"localisation/simp_chinese/test_l_simp_chinese.yml\"]}}],\n  \"missing\": []\n}}\n", json_str(&mod_root_s)),
+        fixture_report(serde_json::json!({
+            "schema": "hoi4skill.text_alignment.v1",
+            "mod_root": mod_root_s,
+            "ok": true,
+            "expected_count": 1,
+            "matched_count": 1,
+            "missing_count": 0,
+            "expected": [
+                {
+                    "text": "测试用户文案",
+                    "source": "request.txt",
+                    "matched": true,
+                    "matches": ["localisation/simp_chinese/test_l_simp_chinese.yml"]
+                }
+            ],
+            "missing": []
+        })),
     )
     .unwrap();
 
     fs::write(
         mod_root.join(".hoi4skill").join("loc_audit.json"),
-        format!("{{\n  \"schema\": \"hoi4skill.loc_audit.v1\",\n  \"mod_root\": {},\n  \"missing_count\": 0,\n  \"orphan_count\": 0,\n  \"duplicate_count\": 0,\n  \"token_issue_count\": 1\n}}\n", json_str(&mod_root_s)),
+        fixture_report(serde_json::json!({
+            "schema": "hoi4skill.loc_audit.v1",
+            "mod_root": mod_root_s,
+            "missing_count": 0,
+            "orphan_count": 0,
+            "duplicate_count": 0,
+            "token_issue_count": 1
+        })),
     )
     .unwrap();
     let bad_loc_output = root.join("production_gate_bad_loc.json");
@@ -522,7 +786,14 @@ fn large_mod_production_gate_splits_semiauto_and_release_readiness() {
 
     fs::write(
         mod_root.join(".hoi4skill").join("loc_audit.json"),
-        format!("{{\n  \"schema\": \"hoi4skill.loc_audit.v1\",\n  \"mod_root\": {},\n  \"missing_count\": 0,\n  \"orphan_count\": 0,\n  \"duplicate_count\": 0,\n  \"token_issue_count\": 0\n}}\n", json_str(&mod_root_s)),
+        fixture_report(serde_json::json!({
+            "schema": "hoi4skill.loc_audit.v1",
+            "mod_root": mod_root_s,
+            "missing_count": 0,
+            "orphan_count": 0,
+            "duplicate_count": 0,
+            "token_issue_count": 0
+        })),
     )
     .unwrap();
 
@@ -586,7 +857,14 @@ fn large_mod_production_gate_splits_semiauto_and_release_readiness() {
 
     fs::write(
         mod_root.join(".hoi4skill").join("gfx_audit.json"),
-        format!("{{\n  \"schema\": \"hoi4skill.gfx_audit.v1\",\n  \"mod_root\": {},\n  \"missing_sprites_count\": 1,\n  \"missing_textures_count\": 0,\n  \"orphan_sprites_count\": 0,\n  \"unregistered_images_count\": 0\n}}\n", json_str(&mod_root_s)),
+        fixture_report(serde_json::json!({
+            "schema": "hoi4skill.gfx_audit.v1",
+            "mod_root": mod_root_s,
+            "missing_sprites_count": 1,
+            "missing_textures_count": 0,
+            "orphan_sprites_count": 0,
+            "unregistered_images_count": 0
+        })),
     )
     .unwrap();
     let bad_gfx_output = root.join("production_gate_bad_gfx.json");
@@ -606,13 +884,24 @@ fn large_mod_production_gate_splits_semiauto_and_release_readiness() {
 
     fs::write(
         mod_root.join(".hoi4skill").join("gfx_audit.json"),
-        format!("{{\n  \"schema\": \"hoi4skill.gfx_audit.v1\",\n  \"mod_root\": {},\n  \"missing_sprites_count\": 0,\n  \"missing_textures_count\": 0,\n  \"orphan_sprites_count\": 0,\n  \"unregistered_images_count\": 0\n}}\n", json_str(&mod_root_s)),
+        fixture_report(serde_json::json!({
+            "schema": "hoi4skill.gfx_audit.v1",
+            "mod_root": mod_root_s,
+            "missing_sprites_count": 0,
+            "missing_textures_count": 0,
+            "orphan_sprites_count": 0,
+            "unregistered_images_count": 0
+        })),
     )
     .unwrap();
 
     fs::write(
         mod_root.join(".hoi4skill").join("logic_audit.json"),
-        format!("{{\n  \"schema\": \"hoi4skill.logic_audit.v1\",\n  \"mod_root\": {},\n  \"issue_count\": 1\n}}\n", json_str(&mod_root_s)),
+        fixture_report(serde_json::json!({
+            "schema": "hoi4skill.logic_audit.v1",
+            "mod_root": mod_root_s,
+            "issue_count": 1
+        })),
     )
     .unwrap();
     let bad_logic_output = root.join("production_gate_bad_logic.json");
@@ -632,7 +921,11 @@ fn large_mod_production_gate_splits_semiauto_and_release_readiness() {
 
     fs::write(
         mod_root.join(".hoi4skill").join("logic_audit.json"),
-        format!("{{\n  \"schema\": \"hoi4skill.logic_audit.v1\",\n  \"mod_root\": {},\n  \"issue_count\": 0\n}}\n", json_str(&mod_root_s)),
+        fixture_report(serde_json::json!({
+            "schema": "hoi4skill.logic_audit.v1",
+            "mod_root": mod_root_s,
+            "issue_count": 0
+        })),
     )
     .unwrap();
 
@@ -642,7 +935,13 @@ fn large_mod_production_gate_splits_semiauto_and_release_readiness() {
     fs::create_dir_all(&repair_bundle_dir).unwrap();
     fs::write(
         repair_bundle_dir.join("repair_bundle.json"),
-        format!("{{\n  \"schema\": \"hoi4skill.ai_repair_bundle.v1\",\n  \"status\": \"repair_prompt_ready\",\n  \"mod_root\": {},\n  \"package\": \"country_rus\",\n  \"retrieval_status\": \"ok\"\n}}\n", json_str(&mod_root_s)),
+        fixture_report(serde_json::json!({
+            "schema": "hoi4skill.ai_repair_bundle.v1",
+            "status": "repair_prompt_ready",
+            "mod_root": mod_root_s,
+            "package": "country_rus",
+            "retrieval_status": "ok"
+        })),
     )
     .unwrap();
     let unapplied_repair_output = root.join("production_gate_unapplied_repair.json");
@@ -662,13 +961,32 @@ fn large_mod_production_gate_splits_semiauto_and_release_readiness() {
 
     fs::write(
         mod_root.join(".hoi4skill").join("repair_queue_apply.json"),
-        format!("{{\n  \"schema\": \"hoi4skill.large_mod_repair_queue_apply.v1\",\n  \"status\": \"applied\",\n  \"mod_root\": {},\n  \"blueprint\": {},\n  \"selected_package_count\": 1,\n  \"applied_count\": 1,\n  \"failed_rerun_count\": 0,\n  \"missing_input_count\": 0,\n  \"missing_repair_bundle_count\": 0,\n  \"context_blocked_count\": 0,\n  \"error_count\": 0\n}}\n", json_str(&mod_root_s), json_str(&blueprint_s)),
+        fixture_report(serde_json::json!({
+            "schema": "hoi4skill.large_mod_repair_queue_apply.v1",
+            "status": "applied",
+            "mod_root": mod_root_s,
+            "blueprint": blueprint_s,
+            "selected_package_count": 1,
+            "applied_count": 1,
+            "failed_rerun_count": 0,
+            "missing_input_count": 0,
+            "missing_repair_bundle_count": 0,
+            "context_blocked_count": 0,
+            "error_count": 0
+        })),
     )
     .unwrap();
 
     fs::write(
         mod_root.join(".hoi4skill").join("input_repair_queue.json"),
-        format!("{{\n  \"schema\": \"hoi4skill.large_mod_input_repair_queue.v1\",\n  \"status\": \"needs_context_evidence\",\n  \"mod_root\": {},\n  \"blueprint\": {},\n  \"blocking_count\": 1,\n  \"needs_context_evidence_count\": 1\n}}\n", json_str(&mod_root_s), json_str(&blueprint_s)),
+        fixture_report(serde_json::json!({
+            "schema": "hoi4skill.large_mod_input_repair_queue.v1",
+            "status": "needs_context_evidence",
+            "mod_root": mod_root_s,
+            "blueprint": blueprint_s,
+            "blocking_count": 1,
+            "needs_context_evidence_count": 1
+        })),
     )
     .unwrap();
     let blocked_output = root.join("production_gate_blocked.json");

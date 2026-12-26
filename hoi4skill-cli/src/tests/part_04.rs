@@ -4493,10 +4493,13 @@ fn production_author_report_changed_paths_reads_batch_entries() {
     let part = parts_dir.join("focus.json");
     fs::write(
         &part,
-        format!(
-            "{{\n  \"schema\": \"hoi4skill.focus_intent_apply.v1\",\n  \"changed_files\": [\"{}\", \"localisation/simp_chinese/CHI_l_simp_chinese.yml\"]\n}}\n",
-            absolute_changed.display().to_string().replace('\\', "\\\\")
-        ),
+        fixture_report(serde_json::json!({
+            "schema": "hoi4skill.focus_intent_apply.v1",
+            "changed_files": [
+                absolute_changed.to_string_lossy(),
+                "localisation/simp_chinese/CHI_l_simp_chinese.yml"
+            ]
+        })),
     )
     .unwrap();
     fs::write(
@@ -4525,10 +4528,15 @@ fn production_author_report_changed_paths_ignores_recursive_report_links() {
     fs::create_dir_all(&mod_root).unwrap();
     fs::write(
         &report,
-        format!(
-            "{{\n  \"schema\": \"hoi4skill.author_intent_workflow_author_batch.v1\",\n  \"changed_files\": [\"events/chi_events.txt\"],\n  \"entries\": [{{\"report\": {}}}]\n}}\n",
-            json_str(&report.display().to_string())
-        ),
+        fixture_report(serde_json::json!({
+            "schema": "hoi4skill.author_intent_workflow_author_batch.v1",
+            "changed_files": ["events/chi_events.txt"],
+            "entries": [
+                {
+                    "report": report.to_string_lossy()
+                }
+            ]
+        })),
     )
     .unwrap();
 
@@ -5133,26 +5141,35 @@ fn large_mod_apply_repair_queue_batches_ai_input_repairs_safely() {
     fs::create_dir_all(&repair_inputs).unwrap();
     fs::write(
         rus_repair_dir.join("repair_bundle.json"),
-        format!(
-            "{{\n  \"schema\": \"hoi4skill.ai_repair_bundle.v1\",\n  \"status\": \"repair_prompt_ready\",\n  \"mod_root\": {},\n  \"package\": \"country_rus\",\n  \"retrieval_status\": \"ok\"\n}}\n",
-            json_str(&mod_root.display().to_string())
-        ),
+        fixture_report(serde_json::json!({
+            "schema": "hoi4skill.ai_repair_bundle.v1",
+            "status": "repair_prompt_ready",
+            "mod_root": mod_root.to_string_lossy(),
+            "package": "country_rus",
+            "retrieval_status": "ok"
+        })),
     )
     .unwrap();
     fs::write(
         ger_repair_dir.join("repair_bundle.json"),
-        format!(
-            "{{\n  \"schema\": \"hoi4skill.ai_repair_bundle.v1\",\n  \"status\": \"repair_prompt_ready\",\n  \"mod_root\": {},\n  \"package\": \"country_ger\",\n  \"retrieval_status\": \"no_matches\"\n}}\n",
-            json_str(&mod_root.display().to_string())
-        ),
+        fixture_report(serde_json::json!({
+            "schema": "hoi4skill.ai_repair_bundle.v1",
+            "status": "repair_prompt_ready",
+            "mod_root": mod_root.to_string_lossy(),
+            "package": "country_ger",
+            "retrieval_status": "no_matches"
+        })),
     )
     .unwrap();
     fs::write(
         fra_repair_dir.join("repair_bundle.json"),
-        format!(
-            "{{\n  \"schema\": \"hoi4skill.ai_repair_bundle.v1\",\n  \"status\": \"repair_prompt_ready\",\n  \"mod_root\": {},\n  \"package\": \"country_fra\",\n  \"retrieval_status\": \"ok\"\n}}\n",
-            json_str(&mod_root.display().to_string())
-        ),
+        fixture_report(serde_json::json!({
+            "schema": "hoi4skill.ai_repair_bundle.v1",
+            "status": "repair_prompt_ready",
+            "mod_root": mod_root.to_string_lossy(),
+            "package": "country_fra",
+            "retrieval_status": "ok"
+        })),
     )
     .unwrap();
     fs::write(

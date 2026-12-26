@@ -12,6 +12,10 @@ mod part_05;
 mod part_06;
 mod report_contracts;
 
+fn fixture_report(value: serde_json::Value) -> String {
+    json::report_json(&value) + "\n"
+}
+
 #[allow(unused_imports)]
 pub(super) use part_01::*;
 #[allow(unused_imports)]

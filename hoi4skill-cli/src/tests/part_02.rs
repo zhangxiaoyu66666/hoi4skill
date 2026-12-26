@@ -2966,10 +2966,15 @@ fn large_mod_input_repair_queue_blocks_contextless_ai_repairs() {
     fs::create_dir_all(&run_inputs).unwrap();
     fs::write(
         repair_dir.join("repair_bundle.json"),
-        format!(
-            "{{\n  \"schema\": \"hoi4skill.ai_repair_bundle.v1\",\n  \"status\": \"repair_prompt_ready\",\n  \"validation_ok\": false,\n  \"mod_root\": {},\n  \"package\": \"country_rus\",\n  \"retrieval_status\": \"no_matches\",\n  \"artifacts\": []\n}}\n",
-            json_str(&mod_root.display().to_string())
-        ),
+        fixture_report(serde_json::json!({
+            "schema": "hoi4skill.ai_repair_bundle.v1",
+            "status": "repair_prompt_ready",
+            "validation_ok": false,
+            "mod_root": mod_root.to_string_lossy(),
+            "package": "country_rus",
+            "retrieval_status": "no_matches",
+            "artifacts": []
+        })),
     )
     .unwrap();
     fs::write(
@@ -7507,10 +7512,20 @@ fn large_mod_build_acceptance_blocks_raw_table_leak_when_requested() {
     .unwrap();
     fs::write(
         &sources,
-        format!(
-            "{{\n  \"schema\": \"hoi4skill.author_work_package_sources.v1\",\n  \"status\": \"ok\",\n  \"request_file\": {},\n  \"source_count\": 1,\n  \"sources\": [{{\"path\": \"request.csv\", \"kind\": \"table_text\", \"packages\": [\"country_chi\"], \"lanes\": [\"event\"]}}]\n}}\n",
-            json_str(&request.display().to_string())
-        ),
+        fixture_report(serde_json::json!({
+            "schema": "hoi4skill.author_work_package_sources.v1",
+            "status": "ok",
+            "request_file": request.to_string_lossy(),
+            "source_count": 1,
+            "sources": [
+                {
+                    "path": "request.csv",
+                    "kind": "table_text",
+                    "packages": ["country_chi"],
+                    "lanes": ["event"]
+                }
+            ]
+        })),
     )
     .unwrap();
     fs::write(
@@ -7575,10 +7590,27 @@ fn large_mod_build_acceptance_requires_strict_validation_and_text_alignment() {
     .unwrap();
     fs::write(
         &sources,
-        format!(
-            "{{\n  \"schema\": \"hoi4skill.author_work_package_sources.v1\",\n  \"status\": \"ok\",\n  \"request_file\": {},\n  \"source_count\": 1,\n  \"sources\": [{{\"path\": \"request.txt\", \"kind\": \"plain_text\", \"packages\": [\"country_chi\"], \"lanes\": [\"focus\", \"event\", \"decision\", \"national_spirit\", \"dynamic_modifier\", \"localisation\"]}}]\n}}\n",
-            json_str(&request.display().to_string())
-        ),
+        fixture_report(serde_json::json!({
+            "schema": "hoi4skill.author_work_package_sources.v1",
+            "status": "ok",
+            "request_file": request.to_string_lossy(),
+            "source_count": 1,
+            "sources": [
+                {
+                    "path": "request.txt",
+                    "kind": "plain_text",
+                    "packages": ["country_chi"],
+                    "lanes": [
+                        "focus",
+                        "event",
+                        "decision",
+                        "national_spirit",
+                        "dynamic_modifier",
+                        "localisation"
+                    ]
+                }
+            ]
+        })),
     )
     .unwrap();
     fs::write(
@@ -7750,10 +7782,40 @@ fn large_mod_build_acceptance_requires_large_mod_input_modes() {
 
     fs::write(
         &sources,
-        format!(
-            "{{\n  \"schema\": \"hoi4skill.author_work_package_sources.v1\",\n  \"status\": \"ok\",\n  \"request_file\": {},\n  \"source_count\": 2,\n  \"sources\": [\n    {{\"path\": \"request.docx\", \"kind\": \"docx_word\", \"packages\": [\"country_chi\"], \"lanes\": [\"focus\", \"event\", \"decision\", \"national_spirit\", \"dynamic_modifier\", \"localisation\"]}},\n    {{\"path\": \"request.txt\", \"kind\": \"plain_text\", \"packages\": [\"country_chi\"], \"lanes\": [\"focus\", \"event\", \"decision\", \"national_spirit\", \"dynamic_modifier\", \"localisation\"]}}\n  ]\n}}\n",
-            json_str(&request.display().to_string())
-        ),
+        fixture_report(serde_json::json!({
+            "schema": "hoi4skill.author_work_package_sources.v1",
+            "status": "ok",
+            "request_file": request.to_string_lossy(),
+            "source_count": 2,
+            "sources": [
+                {
+                    "path": "request.docx",
+                    "kind": "docx_word",
+                    "packages": ["country_chi"],
+                    "lanes": [
+                        "focus",
+                        "event",
+                        "decision",
+                        "national_spirit",
+                        "dynamic_modifier",
+                        "localisation"
+                    ]
+                },
+                {
+                    "path": "request.txt",
+                    "kind": "plain_text",
+                    "packages": ["country_chi"],
+                    "lanes": [
+                        "focus",
+                        "event",
+                        "decision",
+                        "national_spirit",
+                        "dynamic_modifier",
+                        "localisation"
+                    ]
+                }
+            ]
+        })),
     )
     .unwrap();
     let err = cmd_large_mod_build_acceptance(&[
@@ -7790,10 +7852,46 @@ fn large_mod_build_acceptance_requires_large_mod_input_modes() {
 
     fs::write(
         &sources,
-        format!(
-            "{{\n  \"schema\": \"hoi4skill.author_work_package_sources.v1\",\n  \"status\": \"ok\",\n  \"request_file\": {},\n  \"source_count\": 3,\n  \"sources\": [\n    {{\"path\": \"request.docx\", \"kind\": \"docx_word\", \"packages\": [\"country_chi\"], \"lanes\": [\"focus\", \"event\", \"decision\", \"national_spirit\", \"dynamic_modifier\", \"localisation\"]}},\n    {{\"path\": \"request.xlsx\", \"kind\": \"xlsx_excel\", \"packages\": [\"country_chi\"], \"lanes\": [\"event\", \"decision\"]}},\n    {{\"path\": \"request.txt\", \"kind\": \"plain_text\", \"packages\": [\"country_chi\"], \"lanes\": [\"focus\", \"event\", \"decision\", \"national_spirit\", \"dynamic_modifier\", \"localisation\"]}}\n  ]\n}}\n",
-            json_str(&request.display().to_string())
-        ),
+        fixture_report(serde_json::json!({
+            "schema": "hoi4skill.author_work_package_sources.v1",
+            "status": "ok",
+            "request_file": request.to_string_lossy(),
+            "source_count": 3,
+            "sources": [
+                {
+                    "path": "request.docx",
+                    "kind": "docx_word",
+                    "packages": ["country_chi"],
+                    "lanes": [
+                        "focus",
+                        "event",
+                        "decision",
+                        "national_spirit",
+                        "dynamic_modifier",
+                        "localisation"
+                    ]
+                },
+                {
+                    "path": "request.xlsx",
+                    "kind": "xlsx_excel",
+                    "packages": ["country_chi"],
+                    "lanes": ["event", "decision"]
+                },
+                {
+                    "path": "request.txt",
+                    "kind": "plain_text",
+                    "packages": ["country_chi"],
+                    "lanes": [
+                        "focus",
+                        "event",
+                        "decision",
+                        "national_spirit",
+                        "dynamic_modifier",
+                        "localisation"
+                    ]
+                }
+            ]
+        })),
     )
     .unwrap();
     cmd_large_mod_build_acceptance(&[

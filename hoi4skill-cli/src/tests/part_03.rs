@@ -3367,11 +3367,12 @@ fn gui_runtime_automation_pack_accepts_evidence_input_file() {
     .unwrap();
     fs::write(
         &evidence_input,
-        format!(
-            "{{\n  \"schema\": \"hoi4skill.gui_runtime_evidence_input.v1\",\n  \"baseline\": {},\n  \"screenshot\": {},\n  \"click_evidence\": \"test_button clicked from evidence file\"\n}}\n",
-            json_str(&runtime_dir.join("before.log").display().to_string()),
-            json_str(&runtime_dir.join("screen.png").display().to_string()),
-        ),
+        fixture_report(serde_json::json!({
+            "schema": "hoi4skill.gui_runtime_evidence_input.v1",
+            "baseline": runtime_dir.join("before.log").to_string_lossy(),
+            "screenshot": runtime_dir.join("screen.png").to_string_lossy(),
+            "click_evidence": "test_button clicked from evidence file"
+        })),
     )
     .unwrap();
 
@@ -4067,10 +4068,11 @@ fn gui_one_shot_required_sidecar_audit_rejects_weak_ai_context_sidecars() {
             "gui_ai_context_contract.json" => "{\n  \"schema\": \"hoi4skill.gui_ai_context_contract.v1\",\n  \"status\": \"final_gui_written_after_checks\",\n  \"ok\": true,\n  \"final_clausewitz_write_allowed\": true,\n  \"allowed_ai_output\": [\"raw gui ok\"],\n  \"forbidden_ai_output\": []\n}\n".to_string(),
             "gui_related_code_context.json" => "{\n  \"schema\": \"hoi4skill.gui_related_code_context.v1\",\n  \"status\": \"no_blocking_related_code_queries\",\n  \"query_count\": 0,\n  \"related_code\": []\n}\n".to_string(),
             "gui_repair_context.json" => "{\n  \"schema\": \"hoi4skill.gui_repair_loop.v1\",\n  \"status\": \"no_repair_needed\",\n  \"repair_context_ready\": true,\n  \"final_clausewitz_write_allowed\": false\n}\n".to_string(),
-            _ => format!(
-                "{{\n  \"schema\": {},\n  \"status\": \"ok\",\n  \"ok\": true\n}}\n",
-                json_str(schema)
-            ),
+            _ => fixture_report(serde_json::json!({
+                "schema": schema,
+                "status": "ok",
+                "ok": true
+            })),
         };
         fs::write(&path, text).unwrap();
     }
@@ -4118,11 +4120,28 @@ fn gui_objective_audit_accepts_complete_gui_gfx_and_script_bundle() {
     .unwrap();
     fs::write(
         &goal,
-        format!(
-            "{{\n  \"schema\": \"hoi4skill.gui_goal_gate.v1\",\n  \"generated_ready\": true,\n  \"runtime_open_plan\": {},\n  \"runtime_evidence_contract\": {},\n  \"checks\": {{\"style_reuse_ready\": true, \"resource_resolution_ready\": true, \"text_alignment_ready\": true, \"apply_final_check_ok\": true, \"apply_output_audit_ok\": true, \"unknown_blockers_ready\": true, \"no_guessed_code_saved_when_blocked\": true, \"runtime_contract_written\": true}},\n  \"changed_files\": [\"interface/test_window.gui\", \"interface/test_window.gfx\", \"common/scripted_guis/test_window.txt\", \"common/scripted_effects/test_window.txt\"]\n}}\n",
-            json_str(&runtime_open_plan.display().to_string()),
-            json_str(&runtime_contract.display().to_string())
-        ),
+        fixture_report(serde_json::json!({
+            "schema": "hoi4skill.gui_goal_gate.v1",
+            "generated_ready": true,
+            "runtime_open_plan": runtime_open_plan.to_string_lossy(),
+            "runtime_evidence_contract": runtime_contract.to_string_lossy(),
+            "checks": {
+                "style_reuse_ready": true,
+                "resource_resolution_ready": true,
+                "text_alignment_ready": true,
+                "apply_final_check_ok": true,
+                "apply_output_audit_ok": true,
+                "unknown_blockers_ready": true,
+                "no_guessed_code_saved_when_blocked": true,
+                "runtime_contract_written": true
+            },
+            "changed_files": [
+                "interface/test_window.gui",
+                "interface/test_window.gfx",
+                "common/scripted_guis/test_window.txt",
+                "common/scripted_effects/test_window.txt"
+            ]
+        })),
     )
     .unwrap();
     fs::write(
@@ -4158,12 +4177,20 @@ fn gui_objective_audit_accepts_complete_gui_gfx_and_script_bundle() {
     .unwrap();
     fs::write(
         workflow_dir.join("apply_gui_intent.json"),
-        format!(
-            "{{\n  \"output_audit_ok\": true,\n  \"final_check\": {{\"gui_output_ok\": true, \"text_alignment_ok\": true, \"text_alignment_missing_count\": 0, \"strict_validation_ok\": true, \"artifacts\": [{}, {}, {}]}}\n}}\n",
-            json_str(&final_gfx_audit.display().to_string()),
-            json_str(&final_text_alignment.display().to_string()),
-            json_str(&final_strict_validation.display().to_string())
-        ),
+        fixture_report(serde_json::json!({
+            "output_audit_ok": true,
+            "final_check": {
+                "gui_output_ok": true,
+                "text_alignment_ok": true,
+                "text_alignment_missing_count": 0,
+                "strict_validation_ok": true,
+                "artifacts": [
+                    final_gfx_audit.to_string_lossy(),
+                    final_text_alignment.to_string_lossy(),
+                    final_strict_validation.to_string_lossy()
+                ]
+            }
+        })),
     )
     .unwrap();
     let output = root.join("audit.json");
@@ -4188,7 +4215,7 @@ fn gui_objective_audit_accepts_complete_gui_gfx_and_script_bundle() {
     assert!(report.contains("\"gfx_audit_ready\": true"));
     assert!(report.contains("\"gfx_audit_report_available\": true"));
     assert!(report.contains("\"gfx_audit_problem_count\": 0"));
-    assert!(report.contains(&json_str(&final_gfx_audit.display().to_string())));
+    assert!(report.contains(&json::report_json(&final_gfx_audit.to_string_lossy())));
     assert!(report.contains("\"related_code_context_ready\": true"));
     assert!(report.contains("\"related_code_context_query_count\": 0"));
     assert!(report.contains("\"repair_context_ready\": true"));
@@ -4199,10 +4226,12 @@ fn gui_objective_audit_accepts_complete_gui_gfx_and_script_bundle() {
     assert!(report.contains("\"text_alignment_ready\": true"));
     assert!(report.contains("\"text_alignment_report_available\": true"));
     assert!(report.contains("\"text_alignment_missing_count\": 0"));
-    assert!(report.contains(&json_str(&final_text_alignment.display().to_string())));
+    assert!(report.contains(&json::report_json(&final_text_alignment.to_string_lossy())));
     assert!(report.contains("\"strict_code_index_ready\": true"));
     assert!(report.contains("\"strict_validation_report_available\": true"));
-    assert!(report.contains(&json_str(&final_strict_validation.display().to_string())));
+    assert!(report.contains(&json::report_json(
+        &final_strict_validation.to_string_lossy()
+    )));
     assert!(report.contains("\"runtime_open_plan_ready\": true"));
     assert!(report.contains("\"runtime_mount_index_ready\": true"));
     assert!(report.contains("\"runtime_open_trigger_ready\": true"));
@@ -4213,8 +4242,8 @@ fn gui_objective_audit_accepts_complete_gui_gfx_and_script_bundle() {
     assert!(report.contains("\"playable_ready\": false"));
     assert!(report.contains("\"playability_gate_report_available\": false"));
     assert!(report.contains("\"runtime_manifest_report_available\": false"));
-    assert!(report.contains(&json_str(&runtime_open_plan.display().to_string())));
-    assert!(report.contains(&json_str(&runtime_contract.display().to_string())));
+    assert!(report.contains(&json::report_json(&runtime_open_plan.to_string_lossy())));
+    assert!(report.contains(&json::report_json(&runtime_contract.to_string_lossy())));
     assert!(report.contains("\"script_file_ready\": true"));
     assert!(report.contains("\"completion_percent\": 100"));
 
@@ -4609,11 +4638,28 @@ fn gui_objective_audit_rejects_generated_gui_without_runtime_open_path_and_contr
     .unwrap();
     fs::write(
         workflow_dir.join("gui_goal_gate.json"),
-        format!(
-            "{{\n  \"schema\": \"hoi4skill.gui_goal_gate.v1\",\n  \"generated_ready\": true,\n  \"runtime_open_plan\": {},\n  \"runtime_evidence_contract\": {},\n  \"checks\": {{\"style_reuse_ready\": true, \"resource_resolution_ready\": true, \"text_alignment_ready\": true, \"apply_final_check_ok\": true, \"apply_output_audit_ok\": true, \"unknown_blockers_ready\": true, \"no_guessed_code_saved_when_blocked\": true, \"runtime_contract_written\": true}},\n  \"changed_files\": [\"interface/test_window.gui\", \"interface/test_window.gfx\", \"common/scripted_guis/test_window.txt\", \"common/scripted_effects/test_window.txt\"]\n}}\n",
-            json_str(&runtime_open_plan.display().to_string()),
-            json_str(&runtime_contract.display().to_string())
-        ),
+        fixture_report(serde_json::json!({
+            "schema": "hoi4skill.gui_goal_gate.v1",
+            "generated_ready": true,
+            "runtime_open_plan": runtime_open_plan.to_string_lossy(),
+            "runtime_evidence_contract": runtime_contract.to_string_lossy(),
+            "checks": {
+                "style_reuse_ready": true,
+                "resource_resolution_ready": true,
+                "text_alignment_ready": true,
+                "apply_final_check_ok": true,
+                "apply_output_audit_ok": true,
+                "unknown_blockers_ready": true,
+                "no_guessed_code_saved_when_blocked": true,
+                "runtime_contract_written": true
+            },
+            "changed_files": [
+                "interface/test_window.gui",
+                "interface/test_window.gfx",
+                "common/scripted_guis/test_window.txt",
+                "common/scripted_effects/test_window.txt"
+            ]
+        })),
     )
     .unwrap();
     fs::write(
@@ -5195,10 +5241,14 @@ fn gui_error_regression_filters_baseline_gui_errors() {
     fs::write(&error_log, line).unwrap();
     fs::write(
         &baseline,
-        format!(
-            "{{\"schema\":\"hoi4skill.error_log_report.v1\",\"diagnostics\":[{{\"raw\": {}}}]}}",
-            json_str(line.trim())
-        ),
+        json::report_json(&serde_json::json!({
+            "schema": "hoi4skill.error_log_report.v1",
+            "diagnostics": [
+                {
+                    "raw": line.trim()
+                }
+            ]
+        })),
     )
     .unwrap();
 
@@ -6319,11 +6369,13 @@ fn gui_runtime_click_plan_inherits_target_and_evidence_from_session_plan() {
     .unwrap();
     fs::write(
         &session_plan,
-        format!(
-            "{{\n  \"schema\": \"hoi4skill.gui_runtime_session_plan.v1\",\n  \"session_plan_ready\": true,\n  \"click_target\": \"refresh_button\",\n  \"error_log\": {},\n  \"screenshot\": {}\n}}\n",
-            json_str(&after_log.display().to_string()),
-            json_str(&after_screenshot.display().to_string()),
-        ),
+        fixture_report(serde_json::json!({
+            "schema": "hoi4skill.gui_runtime_session_plan.v1",
+            "session_plan_ready": true,
+            "click_target": "refresh_button",
+            "error_log": after_log.to_string_lossy(),
+            "screenshot": after_screenshot.to_string_lossy()
+        })),
     )
     .unwrap();
 
@@ -6530,11 +6582,14 @@ fn gui_runtime_state_probe_inherits_target_logs_and_tokens_from_session_plan() {
     .unwrap();
     fs::write(
         &session_plan,
-        format!(
-            "{{\n  \"schema\": \"hoi4skill.gui_runtime_session_plan.v1\",\n  \"session_plan_ready\": true,\n  \"click_target\": \"refresh_button\",\n  \"baseline\": {},\n  \"error_log\": {},\n  \"expected_runtime_tokens\": [\"changed_state_token\"]\n}}\n",
-            json_str(&before_log.display().to_string()),
-            json_str(&after_log.display().to_string()),
-        ),
+        fixture_report(serde_json::json!({
+            "schema": "hoi4skill.gui_runtime_session_plan.v1",
+            "session_plan_ready": true,
+            "click_target": "refresh_button",
+            "baseline": before_log.to_string_lossy(),
+            "error_log": after_log.to_string_lossy(),
+            "expected_runtime_tokens": ["changed_state_token"]
+        })),
     )
     .unwrap();
 
@@ -6600,11 +6655,16 @@ fn gui_runtime_evidence_bundle_requires_machine_change_and_accepts_state_probe()
     .unwrap();
     fs::write(
         &state_probe,
-        format!(
-            "{{\n  \"schema\": \"hoi4skill.gui_runtime_state_probe.v1\",\n  \"state_probe_ready\": true,\n  \"target_widget\": \"refresh_button\",\n  \"before_log\": {},\n  \"after_log\": {},\n  \"machine_change_observed\": true,\n  \"after_log_gui_error_free\": true,\n  \"expected_tokens\": [\"changed_state_token\"]\n}}\n",
-            json_str(&before_log.display().to_string()),
-            json_str(&after_log.display().to_string()),
-        ),
+        fixture_report(serde_json::json!({
+            "schema": "hoi4skill.gui_runtime_state_probe.v1",
+            "state_probe_ready": true,
+            "target_widget": "refresh_button",
+            "before_log": before_log.to_string_lossy(),
+            "after_log": after_log.to_string_lossy(),
+            "machine_change_observed": true,
+            "after_log_gui_error_free": true,
+            "expected_tokens": ["changed_state_token"]
+        })),
     )
     .unwrap();
     cmd_gui_runtime_evidence_bundle(&[
@@ -9432,13 +9492,15 @@ fn gui_runtime_runner_inherits_targets_from_session_plan() {
     .unwrap();
     fs::write(
         &session_plan,
-        format!(
-            "{{\n  \"schema\": \"hoi4skill.gui_runtime_session_plan.v1\",\n  \"session_plan_ready\": true,\n  \"apply_report\": {},\n  \"runtime_launch_plan\": {},\n  \"baseline\": {},\n  \"screenshot\": {},\n  \"window_name\": \"test_gui_window\"\n}}\n",
-            json_str(&apply_report.display().to_string()),
-            json_str(&launch_plan.display().to_string()),
-            json_str(&baseline.display().to_string()),
-            json_str(&screenshot.display().to_string()),
-        ),
+        fixture_report(serde_json::json!({
+            "schema": "hoi4skill.gui_runtime_session_plan.v1",
+            "session_plan_ready": true,
+            "apply_report": apply_report.to_string_lossy(),
+            "runtime_launch_plan": launch_plan.to_string_lossy(),
+            "baseline": baseline.to_string_lossy(),
+            "screenshot": screenshot.to_string_lossy(),
+            "window_name": "test_gui_window"
+        })),
     )
     .unwrap();
 

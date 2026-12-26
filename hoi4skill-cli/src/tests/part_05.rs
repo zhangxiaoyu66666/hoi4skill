@@ -3350,14 +3350,21 @@ fn repair_failed_output_packages_validation_report_for_ai_retry() {
     fs::create_dir_all(&dep_root).unwrap();
     let input = root.join("validation.json");
     let output = root.join("failed_output.md");
-    let mod_json = mod_root.display().to_string().replace('\\', "\\\\");
-    let game_json = game_root.display().to_string().replace('\\', "\\\\");
-    let dep_json = dep_root.display().to_string().replace('\\', "\\\\");
     fs::write(
         &input,
-        format!(
-            "{{\n  \"schema\": \"hoi4skill.validation_report.v1\",\n  \"mod_root\": \"{mod_json}\",\n  \"game_root\": \"{game_json}\",\n  \"dependency_mods\": [\"{dep_json}\"],\n  \"changed_files\": [\"events/bad.txt\"],\n  \"errors\": [\"M:\\\\mod\\\\events\\\\bad.txt: unknown effect `add_politicalpower`; related indexed code: effects/effect `add_political_power`\"],\n  \"warnings\": [\"M:\\\\mod\\\\localisation\\\\bad.yml: missing localisation key `tst.1.d`\"]\n}}\n"
-        ),
+        fixture_report(serde_json::json!({
+            "schema": "hoi4skill.validation_report.v1",
+            "mod_root": mod_root.to_string_lossy(),
+            "game_root": game_root.to_string_lossy(),
+            "dependency_mods": [dep_root.to_string_lossy()],
+            "changed_files": ["events/bad.txt"],
+            "errors": [
+                "M:\\mod\\events\\bad.txt: unknown effect `add_politicalpower`; related indexed code: effects/effect `add_political_power`"
+            ],
+            "warnings": [
+                "M:\\mod\\localisation\\bad.yml: missing localisation key `tst.1.d`"
+            ]
+        })),
     )
     .unwrap();
 
@@ -3402,14 +3409,18 @@ fn repair_failed_output_recovers_validation_report_roots_before_auto_mod_paths()
     fs::create_dir_all(&dep_root).unwrap();
     let input = root.join("validation.json");
     let output = root.join("failed_output.md");
-    let mod_json = mod_root.display().to_string().replace('\\', "\\\\");
-    let game_json = game_root.display().to_string().replace('\\', "\\\\");
-    let dep_json = dep_root.display().to_string().replace('\\', "\\\\");
     fs::write(
         &input,
-        format!(
-            "{{\n  \"schema\": \"hoi4skill.validation_report.v1\",\n  \"mod_root\": \"{mod_json}\",\n  \"game_root\": \"{game_json}\",\n  \"dependency_mods\": [\"{dep_json}\"],\n  \"errors\": [\"M:\\\\mod\\\\events\\\\bad.txt: unknown effect `add_politicalpower`\"],\n  \"warnings\": []\n}}\n"
-        ),
+        fixture_report(serde_json::json!({
+            "schema": "hoi4skill.validation_report.v1",
+            "mod_root": mod_root.to_string_lossy(),
+            "game_root": game_root.to_string_lossy(),
+            "dependency_mods": [dep_root.to_string_lossy()],
+            "errors": [
+                "M:\\mod\\events\\bad.txt: unknown effect `add_politicalpower`"
+            ],
+            "warnings": []
+        })),
     )
     .unwrap();
 
@@ -3488,12 +3499,23 @@ fn repair_failed_output_recovers_error_log_report_mod_root() {
     fs::create_dir_all(&mod_root).unwrap();
     let input = root.join("error_log_report.json");
     let output = root.join("failed_output.md");
-    let mod_json = mod_root.display().to_string().replace('\\', "\\\\");
     fs::write(
         &input,
-        format!(
-            "{{\n  \"schema\": \"hoi4skill.error_log_report.v1\",\n  \"mod_root\": \"{mod_json}\",\n  \"changed_files\": [\"events/bad.txt\"],\n  \"diagnostics\": [{{\"severity\": \"error\", \"category\": \"script_command\", \"resolved_file\": \"events/bad.txt\", \"line\": 42, \"suggestion\": \"Check effect spelling.\", \"raw\": \"Unknown effect-type: add_bad\"}}]\n}}\n"
-        ),
+        fixture_report(serde_json::json!({
+            "schema": "hoi4skill.error_log_report.v1",
+            "mod_root": mod_root.to_string_lossy(),
+            "changed_files": ["events/bad.txt"],
+            "diagnostics": [
+                {
+                    "severity": "error",
+                    "category": "script_command",
+                    "resolved_file": "events/bad.txt",
+                    "line": 42,
+                    "suggestion": "Check effect spelling.",
+                    "raw": "Unknown effect-type: add_bad"
+                }
+            ]
+        })),
     )
     .unwrap();
 
