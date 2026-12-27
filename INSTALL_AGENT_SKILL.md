@@ -2,15 +2,11 @@
 
 `hoi4-mod-maker` is packaged as a standard `SKILL.md` Agent Skill. The release zip also includes the Windows `hoi4skill.exe` binary under the skill folder so agents can use the Rust backend without rebuilding first.
 
-Version 0.3 focuses on large HOI4 mod workflows: local game/mod/dependency indexing, one-sentence and document-driven authoring, strict code-index validation, semantic repair context for bad AI output, focus/event/decision/national-spirit/dynamic-modifier/history/OOB/map/GUI planning, asset registration, runtime gates, and export manifests.
+Version 0.40.0 adds structured authoring with `schema` and `apply-ir`, custom modifier definitions, and more precise validation reports. See the [changelog](CHANGELOG.md) for the changes since v0.30.7.
 
 ## Download
 
-Download the latest `hoi4skill-agent-skill-v*.zip` from:
-
-```text
-https://github.com/zhangxiaoyu66666/hoi4skill/releases
-```
+Download `hoi4skill-agent-skill-v*.zip` from [GitHub Releases](https://github.com/zhangxiaoyu66666/hoi4skill/releases/latest) for the complete Windows x64 installation. The standalone `hoi4skill-windows-x64.exe` is for CLI users. Installing the skill from the source tree requires a separate CLI build.
 
 ## Codex
 
@@ -75,17 +71,16 @@ The release zip contains one canonical skill folder:
 hoi4-mod-maker/
 ```
 
-Copy that one folder into exactly one skill location supported by your agent. Do not install the same skill simultaneously under `.opencode/skills`, `.agents/skills`, `.claude/skills`, or versioned backup folders: agents may discover multiple `name: hoi4-mod-maker` entries and load a stale copy nondeterministically.
-
-Before upgrading, remove or move the previous `hoi4-mod-maker` directory out of every skill-discovery root, then install the new canonical folder once. Backups must live outside skill-discovery directories.
+Keep one copy visible to each agent. Before upgrading, move its old `hoi4-mod-maker` folder outside the directories scanned by that agent. Install the new folder with its matching executable, then restart the agent. The first index lookup rebuilds older on-disk caches automatically.
 
 After installing or upgrading, run the bundled self-check:
 
 ```text
-hoi4-mod-maker/bin/windows-x64/hoi4skill.exe doctor-skill-install --fix
+hoi4-mod-maker/bin/windows-x64/hoi4skill.exe --version
+hoi4-mod-maker/bin/windows-x64/hoi4skill.exe doctor
 ```
 
-The command keeps the skill directory containing the running executable and automatically deletes other verified `hoi4-mod-maker` copies from Codex, Claude Code, OpenCode, and generic Agent Skill discovery roots. It refuses cleanup if it cannot identify the copy to keep.
+The default check is read-only. Review the reported paths before using `doctor --fix` to delete duplicates within the same tool. Other tools' installations and source checkouts are protected by default.
 
 ## CLI Backend
 

@@ -8,13 +8,13 @@
 
 `Diagnostic` 保留 `raw`、`message`、`subject`、`classification` 和原有展示级别。旧版消费者可继续筛选 `errors` 与 `warnings`。报告会保留同一旧消息在不同位置的诊断。是否阻断仍应看 `ok` 和有效错误数组。行列包含 UTF-8 BOM 偏移的处理规则见[仓库说明](../README.md)。不带源 token 的诊断与无法解析的脚本仍可使用旧检查，位置不可靠时不填充范围。
 
-## 依赖固定方案草稿
+## 固定发布版本
 
-先给通过验收的提交创建并发布不可移动的标签。下面的 `core-v0.30.7-wave2` 仅为拟用名。切换前验证远程标签确实指向该提交。发布依赖可写在宿主后端的 Cargo.toml。
+核心库、CLI 和 Skill 共用发布标签。宿主后端可在 `Cargo.toml` 中固定到 `v0.40.0`，并在更新锁文件时核对远程标签指向的提交。
 
 ```toml
 [dependencies]
-hoi4skill-core = { git = "https://github.com/zhangxiaoyu66666/hoi4skill.git", tag = "core-v0.30.7-wave2", version = "=0.30.7", default-features = false, features = ["excel"] }
+hoi4skill-core = { git = "https://github.com/zhangxiaoyu66666/hoi4skill.git", tag = "v0.40.0", version = "=0.40.0", default-features = false, features = ["excel"] }
 ```
 
 本地开发时，给宿主根目录的 Cargo 配置提供以下覆盖。路径按开发者机器填写。可使用未跟踪的 `.cargo/hoi4skill-local.toml` 并显式传给 `--config`，避免把绝对路径写进共享配置。Git 依赖需要按同一个源 URL 指定覆盖。现有 `[patch.crates-io]` 对 Git 来源无效。从宿主根目录传入 `--manifest-path` 时应考虑 Cargo 从调用目录向上查找配置的规则。见 [Cargo 依赖覆盖](https://doc.rust-lang.org/cargo/reference/overriding-dependencies.html) 和 [Cargo 配置层次](https://doc.rust-lang.org/cargo/reference/config.html#hierarchical-structure)。

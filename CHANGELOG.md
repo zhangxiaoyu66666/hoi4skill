@@ -3,6 +3,39 @@
 本项目遵循语义化版本。除特别说明外，所有版本均为非官方 HOI4 MOD 工具版本，
 不包含或分发 Paradox Interactive 的游戏资产。
 
+## 0.40.0 - 2026-12-27
+
+从 [v0.30.7 升级到 v0.40.0](https://github.com/zhangxiaoyu66666/hoi4skill/compare/v0.30.7...v0.40.0) 后，可以先看 AI 计划改动哪些文件，再决定是否写入。制作子 MOD 时，也可以直接查询父 MOD 定义的修正，核对数值格式和适用范围。
+
+### Skill 与命令行
+
+- 主指令 `SKILL.md` 从 361 行精简到 60 行。参考文档从 18 篇增至 20 篇，新增结构化创作字段说明和大型 MOD 发布检查指南，按任务读取。
+- 安装自检改用只读的 `hoi4skill doctor`。只有显式指定 `--fix` 才会清理重复安装，默认保留其他工具的副本和源码仓库。
+- `--help` 集中展示 12 个常用入口，包括 `query`、`context`、`focus`、`loc`、`gfx` 和 `repair`。旧命令仍可直接调用，完整列表见 `--help-all`。
+
+### 先预览，再写入
+
+- `hoi4skill schema` 提供 `hoi4skill.authoring_ir.v1` 字段和示例。`apply-ir --dry-run` 在内存中检查候选内容，通过 `preview_diff` 展示文件差异。正式提交补丁时会核对原文，写入失败时尝试回滚。
+- 同一份 JSON 可描述国策、民族精神、决议、事件、动态修正、`on_actions`、脚本本地化和外交好感度修正。文本和 Excel 国策布局支持从互斥分支汇合时生成“满足其一”的前置条件。
+- 子 MOD 可按现有语言目录生成带前缀的本地化文件。校验会提示同名文件遮蔽下层内容的风险。图标工具支持 TGA 预览和 `gfx register --rename` 重命名映射。
+
+### 自定义修正
+
+- 按原版、依赖 MOD 和目标 MOD 的有效层级读取 `common/modifier_definitions`。`query --symbol <id>` 返回颜色语义、数值类型、精度、后缀、分类和可用的本地化名称。`code-catalog` 与 `prepare-edit-context` 提供限量摘要。
+- 在 `modifier_definitions` 中声明修正后，可在同一份 JSON 的民族精神和动态修正中直接引用。编译器生成定义文件及带 UTF-8 BOM 的本地化文本。修正定义本身不会产生游戏效果。
+- 修复 `common/modifiers` 顶层直接声明的静态修正漏扫，保留包装块写法和 `replace_path` 覆盖规则。
+- 仅限 `state` 或 `states` 的修正直接用于国家级民族精神时，报告会给出中文说明和源码行列。缺少分类、含 `all` 或分类无法可靠解析时，跳过这项冲突检查。
+
+### 嵌入与性能
+
+- Rust 工作区拆分为 `hoi4skill-core` 和 `hoi4skill-cli`。宿主可通过六个公开模块接入磁盘与内存草稿、取消、索引、校验、审计和创作。v1 报告保留原字段，能定位的诊断额外返回源码范围。
+- `validate_snapshot` 复用快照与资源清单，`validate_overlay_targets` 只检查指定项目文件。两者都可直接读取分层索引。删除或重命名跨文件引用的定义后，仍需全量校验。
+- 在 2,371 个虚拟文件的[开发期基准](https://github.com/zhangxiaoyu66666/hoi4skill/blob/v0.40.0/docs/overlay-performance.md)中，单文件索引更新中位数从 120.887 ms 降至 16.047 ms，快照估算堆占用从 91.899 MiB 降至 11.798 MiB。优化后更新并首次校验该文件共 16.888 ms。基准比较本轮优化前后的核心库，未计入桌面界面时间。显式导出平铺索引后，快照估算占用为 57.894 MiB。
+
+### 升级
+
+下载 `hoi4skill-agent-skill-v0.40.0.zip`，替换原有的 `hoi4-mod-maker` 文件夹，重启客户端后运行随包的 `hoi4skill.exe --version` 和 `hoi4skill.exe doctor`。只使用命令行时可下载 `hoi4skill-windows-x64.exe`。二进制索引缓存格式从上次发布的 21 升至 23，首次使用时会自动重建。
+
 ## 0.30.7 - 2026-08-20
 
 ### 检查模型与误报修复

@@ -1,6 +1,6 @@
 ---
 name: hoi4-mod-maker
-description: Build, extend, and validate Hearts of Iron IV mod files from natural-language requests, workbooks, or Typed JSON Authoring IR (focuses, ideas, events, decisions, dynamic modifiers, GFX, localisation, countries, states).
+description: Build, extend, and validate Hearts of Iron IV mod files from natural-language requests, workbooks, or Typed JSON Authoring IR (focuses, ideas, events, decisions, custom modifier definitions, dynamic modifiers, GFX, localisation, countries, states).
 ---
 
 # HOI4 Mod Maker
@@ -23,7 +23,7 @@ Use bundled `bin/windows-x64/hoi4skill.exe` (or `cargo build --release` in `hoi4
 
 ### A. Typed JSON Authoring IR (Recommended)
 1. Schema: `hoi4skill schema` -> `hoi4skill.authoring_ir.v1` spec & example.
-   The [IR field reference](references/authoring-ir.md) covers dynamic modifiers with initializers, additive on-action hooks, scripted localisation, and opinion modifiers. Inspect the patch with `--dry-run` before writing.
+   The [IR field reference](references/authoring-ir.md) covers custom modifier definitions, dynamic modifiers with initializers, additive on-action hooks, scripted localisation, and opinion modifiers. Check existing modifier types and categories with `hoi4skill query --symbol <id> --game-root "<HOI4>" [--mod-path "<dep>"]`. Inspect the patch with `--dry-run` before writing.
 2. Lookup: `hoi4skill query --game-root "<HOI4>" [--mod-path "<dep>"] --system focus --query "<meaning>"`
 3. Compile & validate: `hoi4skill apply-ir --input ir.json --mod-root "<mod>" --game-root "<HOI4>" [--mod-path "<dep>"] --strict-code-index --output ir_report.json`
 

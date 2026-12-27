@@ -2,6 +2,8 @@
 
 **hoi4skill** 是一个中文优先的 **Hearts of Iron IV（钢铁雄心 IV）MOD 辅助创作工具**。
 
+[下载 v0.40.0](https://github.com/zhangxiaoyu66666/hoi4skill/releases/tag/v0.40.0) · [更新日志](CHANGELOG.md) · [安装与升级](INSTALL_AGENT_SKILL.md)
+
 它的目标很直接：让用户用中文、Word、Excel、Markdown 或一句话描述 MOD 想法，由 AI 负责规划与解释，由 Rust CLI 读取本机游戏 / 目标 MOD / 父 MOD 证据，组装 HOI4 文件并在发布前做严格校验。AI 不直接手写未经验证的游戏代码，所有 effect、trigger、modifier、sprite、tag、technology、scope/container 等引用都必须来自本机索引；查不到就报错并生成修复上下文。
 
 > 本项目为非官方 MOD 工具，不隶属于 Paradox Interactive，不包含、不分发任何 Hearts of Iron IV 游戏资产。
@@ -66,7 +68,7 @@ hoi4skill-cli/target/release/hoi4skill.exe
 
 ```text
 hoi4skill-cli/target/release/hoi4skill.exe --help
-hoi4skill-cli/target/release/hoi4skill.exe doctor-skill-install --fix
+hoi4skill-cli/target/release/hoi4skill.exe doctor
 hoi4skill-cli/target/release/hoi4skill.exe clausewitz-reference --game-root "C:\path\Hearts of Iron IV"
 hoi4skill-cli/target/release/hoi4skill.exe build-clausewitz-library --game-root "C:\path\Hearts of Iron IV"
 hoi4skill-cli/target/release/hoi4skill.exe query-clausewitz-library --system focus --query "socialist workers revolution"
