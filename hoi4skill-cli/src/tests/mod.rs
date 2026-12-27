@@ -5,6 +5,7 @@ mod command_errors;
 #[path = "../../../crates/hoi4skill-core/tests/support/dds.rs"]
 mod dds;
 mod modern_optimizations;
+mod modifier_definitions;
 mod part_01;
 mod part_02;
 mod part_03;

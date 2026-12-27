@@ -7,7 +7,8 @@ pub fn authoring_ir_schema_json() -> String {
         "rules": {
             "focus_prerequisites": "Vec<Vec<String>>: outer array = AND, inner array = OR (renders `prerequisite = { focus = A focus = B }`).",
             "idea_picture": "Provide `GFX_idea_<name>` or `<name>`; validated against indexed `GFX_idea_*` sprites and emitted as bare `picture = <name>`.",
-            "dynamic_modifiers":"Supply a unique helper and one variable with a finite initial value per indexed modifier. Call the helper to initialize and attach it.",
+            "modifier_definitions":"Optional. Declare a unique id and localized name before using the key in ideas or dynamic_modifiers. Optional color_type (good, neutral, bad), value_type (number, percentage, percentage_in_hundred, yes_no), non-negative precision, postfix (none, days, hours, daily) and ordered categories. Omit categories for unrestricted use.",
+            "dynamic_modifiers":"Supply a unique helper and one variable with a finite initial value per indexed or locally declared modifier. Call the helper to initialize and attach it.",
             "on_actions":"One hook and event per entry. Reference a declared event or an effective indexed event. Existing files must match exactly.",
             "scripted_localisation":"Provide a name and ordered texts with unique keys and optional trigger statements. Use a final unconditional text for fallback.",
             "opinion_modifiers":"Provide an id, localized name and value. Reference the id from add_opinion_modifier with target and modifier.",
@@ -57,6 +58,7 @@ pub fn authoring_ir_schema_json() -> String {
                     }
                 ]
             },
+            "modifier_definitions":[{"id":"sov_demo_coordination","name":"工业统筹度","color_type":"good","value_type":"percentage","precision":1,"postfix":"none","categories":["country"]}],
             "dynamic_modifiers":[{"id":"sov_demo_growth","name":"工业增长","scripted_effect":"sov_demo_init_growth","entries":[{"modifier":"production_speed_buildings_factor","variable":"sov_demo_rate","initial":0.05}]}],
             "events":[{"namespace":"sov_demo","id":"sov_demo.1","title":"工业会议","description":"代表团抵达。","options":[{"name":"开始会议"}]}],
             "on_actions":[{"hook":"on_startup","event":"sov_demo.1"}],
@@ -70,7 +72,8 @@ pub fn authoring_ir_schema_json() -> String {
                     "picture": "generic_production_bonus",
                     "removal_cost": -1,
                     "modifier": {
-                        "production_speed_buildings_factor": 0.05
+                        "production_speed_buildings_factor": 0.05,
+                        "sov_demo_coordination": 0.1
                     }
                 }
             ]

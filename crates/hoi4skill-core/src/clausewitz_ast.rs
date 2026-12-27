@@ -593,6 +593,18 @@ impl<'a> Field<'a> {
         }
         self.doc.scalar(self.value)
     }
+    /// Bare list elements are values, not key/value pairs. Reject nested or
+    /// mixed lists rather than interpreting their keys as additional values.
+    pub(crate) fn scalar_list(self) -> Option<impl Iterator<Item = &'a str>> {
+        let TextToken::Array { end, .. } = self.doc.tape.tokens().get(self.value)? else {
+            return None;
+        };
+        let items = self.value + 1..*end;
+        if !items.clone().all(|at| self.doc.scalar(at).is_some()) {
+            return None;
+        }
+        Some(items.filter_map(move |at| self.doc.scalar(at)))
+    }
     pub(crate) fn children(self) -> Option<Fields<'a>> {
         let value = self.value;
         match self.doc.tape.tokens().get(value)? {

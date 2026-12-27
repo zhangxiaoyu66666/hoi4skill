@@ -80,6 +80,11 @@ pub(super) fn walk<'t>(
         if let Some(field) = fields.next() {
             visit(&ancestors, field)?;
             check.event_reference(&ancestors, field);
+            if matches!(ancestors.as_slice(), ["ideas", "country", _, "modifier"])
+                && norm.contains("/common/ideas/")
+            {
+                check.country_idea_modifier(field);
+            }
             if let Some(child) = field.children() {
                 check.block(&ancestors, field, child);
                 ancestors.push(field.key);
@@ -94,6 +99,38 @@ pub(super) fn walk<'t>(
 }
 
 impl ScopeCheck<'_> {
+    fn country_idea_modifier(&mut self, field: Field<'_>) {
+        if field.op != ClausewitzOp::Eq || field.scalar().is_none() {
+            return;
+        }
+        let key = field.key;
+        let Some(definition) = self
+            .index
+            .and_then(|i| i.modifier_definition(key))
+            .filter(|d| d.state_only())
+        else {
+            return;
+        };
+        let categories = definition.categories.join(", ");
+        let zh = format!(
+            "自定义修正「{key}」仅允许用于地区（{categories}），不能直接用于国家级民族精神。"
+        );
+        let site = Site {
+            span: field.span(),
+            class: Some("confirmed_error"),
+            ..Site::symbol(self.path, key)
+        };
+        self.out.emit(
+            "error",
+            "modifier",
+            site.explain("modifier_scope_mismatch", &zh),
+            format!(
+                "{}: state-only modifier {key} ({categories}) cannot be used in a country idea",
+                self.path.display()
+            ),
+        );
+    }
+
     fn event_reference(&mut self, ancestors: &[&str], field: Field<'_>) {
         if !matches!(field.key, "country_event" | "news_event" | "state_event")
             || (ancestors.is_empty() && self.norm.contains("/events/"))

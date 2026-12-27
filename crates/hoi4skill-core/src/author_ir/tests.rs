@@ -112,6 +112,146 @@ fn common_systems_compile_validate_and_reapply() {
 }
 
 #[test]
+fn modifier_definitions_compile_before_ideas_and_dynamic_entries() {
+    let (mut source, _, mut ir) = fixture();
+    assert!(ir.modifier_definitions.is_empty());
+    source
+        .insert_text(
+            SourceLayer::Game,
+            "interface/ideas.gfx",
+            "spriteTypes = {\n spriteType = {\n name = \"GFX_idea_test\"\n }\n}",
+        )
+        .unwrap();
+    let snap = IndexSnapshot::build(&source, GameIndexProfile::Full, &NeverCancel).unwrap();
+    ir.modifier_definitions = serde_json::from_str(
+        r#"[{
+        "id":"coordination","name":"统筹度","color_type":"good","value_type":"percentage",
+        "precision":1,"postfix":"none","categories":["country","army","country"]
+    }]"#,
+    )
+    .unwrap();
+    ir.ideas = serde_json::from_str(
+        r#"[{
+        "id":"demo_idea","name":"统筹","description":"工业统筹","picture":"test",
+        "modifier":{"coordination":0.1}
+    }]"#,
+    )
+    .unwrap();
+    ir.dynamic_modifiers[0].entries[0].modifier = "coordination".into();
+    let preflight =
+        validate_authoring_ir_in_memory(&ir, &snap.index(), STRICT, true, &NeverCancel).unwrap();
+    assert!(preflight.errors.is_empty(), "{:?}", preflight.errors);
+    let patch = plan_authoring_ir(
+        &source,
+        &ir,
+        Some(&snap.index()),
+        STRICT,
+        true,
+        &NeverCancel,
+    )
+    .unwrap();
+    let diff = patch.unified_diff().unwrap();
+    assert!(diff.contains("common/modifier_definitions/demo_modifier_definitions.txt"));
+    assert_eq!(diff.matches("category = country").count(), 1);
+    assert!(diff.contains("coordination = 0.1") && diff.contains("coordination = growth_rate"));
+    let preview = patch
+        .preview(
+            &source,
+            &snap,
+            STRICT,
+            ValidationPurpose::ProjectCheck,
+            &NeverCancel,
+        )
+        .unwrap();
+    assert!(
+        preview.report.errors.is_empty(),
+        "{:?}",
+        preview.report.errors
+    );
+    let index = preview.snapshot.index();
+    let definition = &index.modifier_definitions["coordination"];
+    assert_eq!(definition.categories, ["country", "army"]);
+    assert_eq!(definition.precision, Some(1));
+    assert_eq!(definition.color_type.as_deref(), Some("good"));
+    assert_eq!(definition.value_type.as_deref(), Some("percentage"));
+    assert_eq!(definition.postfix.as_deref(), Some("none"));
+    assert_eq!(index.localisation_entries["coordination"], "统筹度");
+    let loc = patch
+        .changed_paths()
+        .unwrap()
+        .into_iter()
+        .find(|p| p.extension().is_some_and(|e| e == "yml"))
+        .unwrap();
+    assert!(preview
+        .overlay
+        .read(&loc, &NeverCancel)
+        .unwrap()
+        .starts_with(b"\xef\xbb\xbf"));
+    assert!(!snap.index().modifiers.contains("coordination"));
+    assert!(plan_authoring_ir(
+        &preview.overlay,
+        &ir,
+        Some(&index),
+        STRICT,
+        true,
+        &NeverCancel
+    )
+    .unwrap()
+    .edits
+    .is_empty());
+
+    ir.modifier_definitions[0].categories = vec!["state".into()];
+    let invalid =
+        validate_authoring_ir_in_memory(&ir, &snap.index(), STRICT, true, &NeverCancel).unwrap();
+    assert!(invalid
+        .errors
+        .iter()
+        .any(|e| e.contains("coordination") && e.contains("state")));
+}
+
+#[test]
+fn invalid_modifier_definitions_cannot_reach_a_patch() {
+    let (source, snap, mut ir) = fixture();
+    ir.modifier_definitions = serde_json::from_str(
+        r#"[
+        {"id":"bad key","name":"无效"},
+        {"id":"bad_meta","name":"名称","color_type":"typo","value_type":"unknown",
+         "precision":-1,"postfix":"x }","categories":["country\nbad = yes"]},
+        {"id":"bad_meta","name":"重复"},
+        {"id":"blank","name":" "}
+    ]"#,
+    )
+    .unwrap();
+    let report =
+        validate_authoring_ir_in_memory(&ir, &snap.index(), STRICT, true, &NeverCancel).unwrap();
+    for reason in [
+        "bad key",
+        "color_type",
+        "value_type",
+        "precision",
+        "postfix",
+        "category",
+        "duplicate",
+        "blank",
+    ] {
+        assert!(
+            report.errors.iter().any(|e| e.contains(reason)),
+            "{reason}: {:?}",
+            report.errors
+        );
+    }
+    assert!(plan_authoring_ir(
+        &source,
+        &ir,
+        Some(&snap.index()),
+        STRICT,
+        true,
+        &NeverCancel
+    )
+    .is_err());
+}
+
+#[test]
 fn strict_checks_reject_unknown_references_and_duplicate_bindings() {
     let (_, snap, mut ir) = fixture();
     ir.on_actions[0].event = "base.2".into();

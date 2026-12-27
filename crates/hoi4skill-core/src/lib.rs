@@ -109,7 +109,7 @@ pub mod engine {
     };
     pub use crate::focus_layout::plan_focus_layout;
     pub use crate::focus_layout::{parse_focus_layout_with_rewards, FocusLayout};
-    pub use crate::game_index::{GameIndex, GameIndexProfile};
+    pub use crate::game_index::{GameIndex, GameIndexProfile, ModifierDefinition};
     pub use crate::import_ir::import_mod_ir_overlay;
     pub use crate::io_util::{extract_docx_document_text, read_utf8_lossy, try_read_utf8_lossy};
     pub use crate::knowledge::{
@@ -156,7 +156,8 @@ pub mod ir {
     pub use crate::author_ir::{
         apply_authoring_ir_to_mod, authoring_ir_schema_json, validate_authoring_ir_in_memory,
         AuthoringIr, AuthoringIrApplyReport, ClausewitzStmt, DynamicEntryIr, DynamicModifierIr,
-        LocalisedTextIr, OnActionIr, OpinionModifierIr, ScriptedLocalisationIr,
+        LocalisedTextIr, ModifierDefinitionIr, OnActionIr, OpinionModifierIr,
+        ScriptedLocalisationIr,
     };
 }
 #[cfg(not(feature = "cli-workflows"))]

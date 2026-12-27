@@ -201,7 +201,13 @@ fn validate_ir_content(
         }
         for key in idea.modifier.keys() {
             cancel.check()?;
-            check_ir_modifier_key(&idea.id, key, index, options, errors);
+            check_ir_modifier_key(&idea.id, key, &script, options, errors);
+            if let Some(definition) = script.definition(key).filter(|d| d.state_only()) {
+                errors.push(format!(
+                    "idea `{}`: modifier `{key}` only permits {} and cannot be used in a country idea",
+                    idea.id, definition.categories.join(", ")
+                ));
+            }
         }
         for tm in &idea.targeted_modifier {
             cancel.check()?;
@@ -213,7 +219,7 @@ fn validate_ir_content(
             }
             for key in tm.modifiers.keys() {
                 cancel.check()?;
-                check_ir_modifier_key(&idea.id, key, index, options, errors);
+                check_ir_modifier_key(&idea.id, key, &script, options, errors);
             }
         }
         check_ir_stmts_trigger(
@@ -280,7 +286,7 @@ fn validate_ir_content(
             cancel.check()?;
             for key in dec.modifier.keys() {
                 cancel.check()?;
-                check_ir_modifier_key(&dec.id, key, index, options, errors);
+                check_ir_modifier_key(&dec.id, key, &script, options, errors);
             }
             check_ir_stmts_trigger(
                 &virtual_path,

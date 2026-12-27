@@ -51,6 +51,8 @@ pub struct AuthoringIr {
     pub scripted_effects: Vec<ScriptedBlockIr>,
     #[serde(default)]
     pub scripted_triggers: Vec<ScriptedBlockIr>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub modifier_definitions: Vec<ModifierDefinitionIr>,
     #[serde(default)]
     pub dynamic_modifiers: Vec<DynamicModifierIr>,
     #[serde(default)]

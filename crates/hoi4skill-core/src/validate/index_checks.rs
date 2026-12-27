@@ -238,6 +238,7 @@ pub fn clone_game_index_for_validation(index: &GameIndex) -> GameIndex {
         triggers: index.triggers.clone(),
         documented_dynamic_variables: index.documented_dynamic_variables.clone(),
         modifiers: index.modifiers.clone(),
+        modifier_definitions: index.modifier_definitions.clone(),
         ideas: index.ideas.clone(),
         opinion_modifiers: index.opinion_modifiers.clone(),
         event_ids: index.event_ids.clone(),

@@ -582,6 +582,7 @@ fn author_ir_schema_end_to_end_and_strict_validation() {
         }],
         scripted_effects: vec![],
         scripted_triggers: vec![],
+        modifier_definitions: vec![],
         dynamic_modifiers: vec![],
         on_actions: vec![],
         scripted_localisation: vec![],

@@ -1060,6 +1060,20 @@ pub fn render_indexed_resource_summary(index: &GameIndex, limit: usize) -> Strin
         index.modifiers.len(),
         sample_btree_strings(&index.modifiers, limit)
     ));
+    if !index.modifier_definitions.is_empty() {
+        let definitions = &index.modifier_definitions;
+        let sample = definitions
+            .keys()
+            .take(limit)
+            .map(String::as_str)
+            .collect::<Vec<_>>();
+        out.push_str(&format!(
+            "- modifier_definitions ({} total, {} shown) {}\n",
+            definitions.len(),
+            sample.len(),
+            sample.join(", ")
+        ));
+    }
     out
 }
 

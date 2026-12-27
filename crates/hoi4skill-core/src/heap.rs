@@ -36,6 +36,14 @@ impl Heap for GameIndex {
         self.estimated_heap_bytes()
     }
 }
+impl Heap for ModifierDefinition {
+    fn heap(&self) -> usize {
+        self.color_type.as_ref().map_or(0, Heap::heap)
+            + self.value_type.as_ref().map_or(0, Heap::heap)
+            + self.postfix.as_ref().map_or(0, Heap::heap)
+            + self.categories.heap()
+    }
+}
 impl Heap for i64 {
     fn heap(&self) -> usize {
         0
@@ -140,6 +148,7 @@ impl GameIndex {
             triggers,
             documented_dynamic_variables,
             modifiers,
+            modifier_definitions,
             observed_modifiers,
             ideas,
             idea_names,

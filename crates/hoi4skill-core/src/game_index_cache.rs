@@ -8,7 +8,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
-const GAME_INDEX_CACHE_SCHEMA: u32 = 22;
+const GAME_INDEX_CACHE_SCHEMA: u32 = 23;
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub struct GameIndexFileStamp {
@@ -250,6 +250,11 @@ pub fn merge_game_index(target: &mut GameIndex, source: &GameIndex) {
         .documented_dynamic_variables
         .extend(source.documented_dynamic_variables.iter().cloned());
     target.modifiers.extend(source.modifiers.iter().cloned());
+    for (key, definition) in &source.modifier_definitions {
+        target
+            .modifier_definitions
+            .insert(key.clone(), definition.clone());
+    }
     target
         .observed_modifiers
         .extend(source.observed_modifiers.iter().cloned());

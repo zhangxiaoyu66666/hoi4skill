@@ -169,6 +169,26 @@ impl<T: Ord + Clone> Merge for BTreeSet<T> {
         Ok(())
     }
 }
+impl Merge for BTreeMap<String, ModifierDefinition> {
+    fn copy_from_part(&mut self, other: &Self, cancel: &dyn CancelProbe) -> EngineResult<()> {
+        for (key, value) in other {
+            cancel.check()?;
+            self.insert(key.clone(), value.clone());
+        }
+        Ok(())
+    }
+    fn absorb(&mut self, other: Self, cancel: &dyn CancelProbe) -> EngineResult<()> {
+        if self.is_empty() {
+            *self = other;
+            return Ok(());
+        }
+        for (key, value) in other {
+            cancel.check()?;
+            self.insert(key, value);
+        }
+        Ok(())
+    }
+}
 impl Merge for BTreeMap<String, i64> {
     fn absorb(&mut self, other: Self, cancel: &dyn CancelProbe) -> EngineResult<()> {
         for (key, value) in other {
@@ -210,6 +230,7 @@ columns! {
     technology_categories:Names,sub_units:Names,wargoal_types:Names,effects:Names,
     documented_effect_parameters:Names,triggers:Names,documented_dynamic_variables:Names,
     modifiers:Names,observed_modifiers:Names,ideas:Names,event_ids:Names,
+    modifier_definitions:BTreeMap<String,ModifierDefinition>,
     opinion_modifiers:Names,dynamic_modifiers:Names,dynamic_modifier_variables:Names,
     localisation_entry_aliases:Aliases,
 }

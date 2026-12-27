@@ -2,6 +2,18 @@ use super::*;
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
+pub struct ModifierDefinitionIr {
+    pub id: String,
+    pub name: String,
+    pub color_type: Option<String>,
+    pub value_type: Option<String>,
+    pub precision: Option<i32>,
+    pub postfix: Option<String>,
+    pub categories: Vec<String>,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
 pub struct DynamicModifierIr {
     pub id: String,
     pub name: String,

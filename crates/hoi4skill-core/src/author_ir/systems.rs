@@ -1,5 +1,7 @@
 use super::*;
 
+mod definitions;
+
 #[derive(Default)]
 pub(super) struct SystemPlan {
     pub(super) local_sprites: BTreeSet<String>,
@@ -7,6 +9,7 @@ pub(super) struct SystemPlan {
     events: BTreeSet<String>,
     opinions: BTreeSet<String>,
     dynamics: BTreeSet<String>,
+    definitions: BTreeMap<String, ModifierDefinition>,
     files: BTreeMap<String, String>,
     names: BTreeMap<String, String>,
 }
@@ -17,6 +20,13 @@ pub(super) struct ScriptContext<'a> {
 }
 
 impl ScriptContext<'_> {
+    pub(super) fn definition(&self, key: &str) -> Option<&ModifierDefinition> {
+        self.plan
+            .definitions
+            .get(key)
+            .or_else(|| self.index.modifier_definitions.get(key))
+    }
+
     pub(super) fn dynamic(&self, id: &str) -> bool {
         self.plan.dynamics.contains(id) || self.index.dynamic_modifiers.contains(id)
     }
@@ -70,6 +80,13 @@ impl SystemPlan {
         index: Option<&GameIndex>,
     ) -> EngineResult<Self> {
         let mut plan = Self::default();
+        if (draft.is_disk() || index.is_none())
+            && (!ir.ideas.is_empty()
+                || !ir.dynamic_modifiers.is_empty()
+                || !ir.decisions.is_empty())
+        {
+            plan.read_project_definitions(draft, root)?;
+        }
         if ir.on_actions.iter().any(|a| {
             !ir.events.iter().any(|e| e.id == a.event)
                 && !index.is_some_and(|i| i.event_ids.contains(&a.event))
@@ -149,6 +166,7 @@ impl SystemPlan {
         cancel: &dyn CancelProbe,
     ) -> EngineResult<()> {
         let prefix = sanitize_identifier_part(&ir.prefix, "mod");
+        self.compile_definitions(ir, &prefix, index, options, errors, cancel)?;
         self.events.extend(ir.events.iter().map(|e| e.id.clone()));
         self.effects
             .extend(ir.scripted_effects.iter().map(|e| e.id.clone()));
@@ -185,7 +203,13 @@ impl SystemPlan {
                     ));
                 }
                 if let Some(index) = index {
-                    check_ir_modifier_key(id, key, index, options, errors);
+                    check_ir_modifier_key(
+                        id,
+                        key,
+                        &ScriptContext { index, plan: self },
+                        options,
+                        errors,
+                    );
                 }
                 init.push_str(&format!(
                     "    set_variable = {{ {variable} = {} }}\n",

@@ -84,11 +84,14 @@ impl serde_json::ser::Formatter for ReportFormatter {
 // Emit one v1 object in declaration order. Some CLI consumers read fields in
 // order. Serialize borrowed data directly, without cloning a whole Value tree.
 macro_rules! report_object {
-    ($($key:expr => $value:expr),* $(,)?) => {{
+    ($($key:expr => $value:expr),* $(,)? $(; $name:expr => $optional:expr)?) => {{
         $crate::json::encode_report(|serializer| {
             use serde::ser::SerializeMap as _;
             let mut object = serde::Serializer::serialize_map(serializer, None)?;
             $(object.serialize_entry(&$key, &$value)?;)*
+            $(if let Some(value) = $optional {
+                object.serialize_entry(&$name, &value)?;
+            })?
             object.end()
         })
     }};

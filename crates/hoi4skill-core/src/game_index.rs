@@ -4,6 +4,18 @@ use crate::*;
 use rayon::prelude::*;
 use std::sync::{Arc, Mutex};
 
+mod modifier_definitions;
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+pub struct ModifierDefinition {
+    pub color_type: Option<String>,
+    pub value_type: Option<String>,
+    pub precision: Option<i32>,
+    pub postfix: Option<String>,
+    pub categories: Vec<String>,
+}
+
 #[derive(Default, Clone, serde::Serialize, serde::Deserialize)]
 pub struct GameIndex {
     pub game_root: PathBuf,
@@ -42,6 +54,8 @@ pub struct GameIndex {
     pub triggers: BTreeSet<String>,
     pub documented_dynamic_variables: BTreeSet<String>,
     pub modifiers: BTreeSet<String>,
+    #[serde(default)]
+    pub modifier_definitions: BTreeMap<String, ModifierDefinition>,
     pub observed_modifiers: BTreeSet<String>,
     pub ideas: BTreeSet<String>,
     pub idea_names: BTreeMap<String, BTreeSet<String>>,
@@ -608,18 +622,12 @@ pub(crate) fn collect_index_content(
         );
         collect_dynamic_modifier_variables(&text, &mut index.dynamic_modifier_variables);
     } else if ext == "txt" && norm.contains("/common/modifier_definitions/") {
-        let text = read()?;
-        collect_modifier_definition_ids(&text, &mut index.modifiers);
+        modifier_definitions::collect(index, &read()?, cancel)?;
     } else if ext == "txt" && norm.contains("/common/special_projects/specialization/") {
         let text = read()?;
         collect_specialization_derived_modifiers(&text, &mut index.modifiers);
     } else if ext == "txt" && is_modifier_definition_path(&norm) {
-        let text = read()?;
-        collect_direct_entries_in_wrappers(
-            &text,
-            &mut index.modifiers,
-            &["modifiers", "static_modifiers", "dynamic_modifiers"],
-        );
+        modifier_definitions::collect_static(&mut index.modifiers, &read()?, cancel)?;
     } else if ext == "md" && norm.ends_with("/documentation/modifiers_documentation.md") {
         let text = read()?;
         collect_markdown_heading_identifiers(&text, &mut index.modifiers);
@@ -761,7 +769,33 @@ pub fn collect_game_index_files_for_layer(
     layer_index: usize,
     profile: GameIndexProfile,
 ) -> EngineResult<Vec<PathBuf>> {
-    let indexed_directories = index_directories(profile);
+    let mut files = collect_index_directories(plan, layer_index, index_directories(profile))?;
+    let root = &plan.layers()[layer_index].root;
+    if profile != GameIndexProfile::ClausewitzReference {
+        if let Some(definition) = plan.visible_file(layer_index, "map/definition.csv") {
+            files.push(definition);
+        }
+    }
+    if layer_index == 0 {
+        let intrinsic_ideas = root.join("common").join("ideas");
+        if intrinsic_ideas.is_dir() {
+            files.extend(collect_files(&intrinsic_ideas)?.into_iter().filter(|path| {
+                path.extension()
+                    .and_then(OsStr::to_str)
+                    .is_some_and(|ext| ext.eq_ignore_ascii_case("txt"))
+            }));
+        }
+    }
+    files.sort_unstable();
+    files.dedup();
+    Ok(files)
+}
+
+fn collect_index_directories(
+    plan: &LayeredSourcePlan,
+    layer_index: usize,
+    indexed_directories: &[&str],
+) -> EngineResult<Vec<PathBuf>> {
     let root = &plan.layers()[layer_index].root;
     let mut files = Vec::new();
     for relative in indexed_directories {
@@ -802,24 +836,77 @@ pub fn collect_game_index_files_for_layer(
             }
         }
     }
-    if profile != GameIndexProfile::ClausewitzReference {
-        if let Some(definition) = plan.visible_file(layer_index, "map/definition.csv") {
-            files.push(definition);
-        }
-    }
-    if layer_index == 0 {
-        let intrinsic_ideas = root.join("common").join("ideas");
-        if intrinsic_ideas.is_dir() {
-            files.extend(collect_files(&intrinsic_ideas)?.into_iter().filter(|path| {
-                path.extension()
-                    .and_then(OsStr::to_str)
-                    .is_some_and(|ext| ext.eq_ignore_ascii_case("txt"))
-            }));
-        }
-    }
-    files.sort_unstable();
-    files.dedup();
     Ok(files)
+}
+
+/// The code catalog intentionally omits the full localisation database. Resolve
+/// only a requested definition, respecting the same layer and DLC visibility.
+#[cfg(feature = "cli-workflows")]
+pub fn load_modifier_display_name(
+    index: &mut GameIndex,
+    symbol: &str,
+    requested_kind: Option<&str>,
+) -> EngineResult<()> {
+    let key = symbol.trim().trim_matches('"').trim_matches('\'');
+    if !index.modifier_definitions.contains_key(key)
+        || !code_symbol_kind_allowed(requested_kind, "modifiers", "modifier")
+        || index.localisation_entries.contains_key(key)
+    {
+        return Ok(());
+    }
+    let alternative = format!("MODIFIER_{}", key.to_ascii_uppercase());
+    let plan = LayeredSourcePlan::from_roots(&index.indexed_roots)?;
+    // Keep mod priority first. Within a layer prefer the same two languages
+    // as the authoring workflow, then fall back to any available translation.
+    let language_rank = |path: &Path| {
+        let stem = path.file_stem().and_then(OsStr::to_str).unwrap_or_default();
+        let folder = path
+            .parent()
+            .and_then(Path::file_name)
+            .and_then(OsStr::to_str);
+        if stem.ends_with("_l_simp_chinese") || folder == Some("simp_chinese") {
+            2
+        } else if stem.ends_with("_l_english") || folder == Some("english") {
+            1
+        } else {
+            0
+        }
+    };
+    for layer in (0..plan.layers().len()).rev() {
+        let mut files = collect_index_directories(&plan, layer, &["localisation"])?;
+        files.sort_unstable_by(|a, b| {
+            language_rank(a)
+                .cmp(&language_rank(b))
+                .then_with(|| a.cmp(b))
+        });
+        for file in files.into_iter().rev() {
+            let Some(ext) = file.extension().and_then(OsStr::to_str) else {
+                continue;
+            };
+            if !ext.eq_ignore_ascii_case("yml") && !ext.eq_ignore_ascii_case("yaml") {
+                continue;
+            }
+            // A missing optional translation must not turn a valid symbol into a failed query.
+            let Ok(text) = try_read_utf8_lossy(&file) else {
+                continue;
+            };
+            if !text.contains(key) && !text.contains(&alternative) {
+                continue;
+            }
+            for line in text.lines().rev() {
+                let Some((id, value)) = crate::localisation_value::quoted_entry(line) else {
+                    continue;
+                };
+                if (id == key || id == alternative) && !value.decoded.trim().is_empty() {
+                    index
+                        .localisation_entries
+                        .insert(id.to_owned(), value.decoded.into_owned());
+                    return Ok(());
+                }
+            }
+        }
+    }
+    Ok(())
 }
 
 #[cfg(any(test, feature = "cli-workflows"))]
@@ -2100,7 +2187,8 @@ pub fn game_index_json(index: &GameIndex) -> String {
             "idea_names": index.idea_names.len(),
             "dynamic_modifiers": index.dynamic_modifiers.len(),
             "dynamic_modifier_variables": index.dynamic_modifier_variables.len(),
-        }),
+        });
+        "modifier_definitions" => (!index.modifier_definitions.is_empty()).then_some(&index.modifier_definitions)
     })
 }
 
@@ -2116,7 +2204,7 @@ pub fn code_catalog_json(index: &GameIndex, max_items: usize) -> String {
         .iter()
         .map(|path| path.display().to_string())
         .collect::<Vec<_>>();
-    let categories = [
+    let mut categories = vec![
         code_catalog_category(
             "effects",
             "script_command",
@@ -2293,6 +2381,17 @@ pub fn code_catalog_json(index: &GameIndex, max_items: usize) -> String {
             max_items,
         ),
     ];
+    if !index.modifier_definitions.is_empty() {
+        let definitions = &index.modifier_definitions;
+        categories.push(CatalogCategory {
+            id: "modifier_definitions",
+            kind: "modifier",
+            description: "Custom modifier keys. Query a symbol for its display format and declared categories.",
+            count: definitions.len(),
+            truncated: definitions.len() > max_items,
+            items: definitions.keys().take(max_items).cloned().collect(),
+        });
+    }
     let rules = vec![
         "Treat missing category entries as unknown; do not invent Clausewitz keys or resource IDs.",
         "LLM output should state intent or structured cards; Rust writers assemble final Clausewitz code.",
@@ -2394,6 +2493,33 @@ pub fn check_code_symbol_json(
     requested_kind: Option<&str>,
 ) -> (String, bool) {
     let matches = code_symbol_matches(index, symbol, requested_kind);
+    #[derive(serde::Serialize)]
+    struct DefinitionView<'a> {
+        #[serde(flatten)]
+        definition: &'a ModifierDefinition,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        display_name: Option<&'a str>,
+    }
+    let definition = matches
+        .iter()
+        .filter(|m| m.kind == "modifier")
+        .find_map(|m| {
+            let definition = index.modifier_definitions.get(&m.symbol)?;
+            let display_name = index
+                .localisation_entries
+                .get(&m.symbol)
+                .or_else(|| {
+                    index
+                        .localisation_entries
+                        .get(&format!("MODIFIER_{}", m.symbol.to_ascii_uppercase()))
+                })
+                .map(String::as_str)
+                .filter(|name| !name.is_empty());
+            Some(DefinitionView {
+                definition,
+                display_name,
+            })
+        });
     let ok = !matches.is_empty();
     let semantic_candidates = if ok {
         Vec::new()
@@ -2432,7 +2558,8 @@ pub fn check_code_symbol_json(
             "matches" => matches,
             "semantic_candidates" => semantic_candidates,
             "message" => message,
-            "anti_hallucination_rule" => "If ok is false, fail generation instead of inventing syntax or resources.",
+            "anti_hallucination_rule" => "If ok is false, fail generation instead of inventing syntax or resources.";
+            "modifier_definition" => definition
         }),
         ok,
     )

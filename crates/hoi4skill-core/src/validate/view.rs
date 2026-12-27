@@ -96,6 +96,14 @@ impl<'a> ValidationIndex<'a> {
             || self.frozen.is_some_and(|loc| loc.get(key).is_some())
             || (self.project.is_none() && self.base.localisation_entries.contains_key(key))
     }
+    pub(super) fn modifier_definition(
+        &self,
+        key: &str,
+    ) -> Option<&'a crate::game_index::ModifierDefinition> {
+        self.project
+            .and_then(|p| p.modifier_definitions.get(key))
+            .or_else(|| self.base.modifier_definitions.get(key))
+    }
     pub(super) fn building_max_level(&self, key: &str) -> Option<&'a i64> {
         self.project
             .and_then(|p| p.building_max_levels.get(key))

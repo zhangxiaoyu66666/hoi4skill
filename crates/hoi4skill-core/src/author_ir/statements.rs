@@ -3,13 +3,14 @@ use super::*;
 pub(super) fn check_ir_modifier_key(
     context: &str,
     key: &str,
-    index: &GameIndex,
+    script: &ScriptContext<'_>,
     options: ValidationOptions,
     errors: &mut Vec<String>,
 ) {
-    if !options.strict_code_index {
+    if !options.strict_code_index || script.definition(key).is_some() {
         return;
     }
+    let index = script.index;
     let lower = key.to_ascii_lowercase();
     if index.modifiers.is_empty() && index.observed_modifiers.is_empty() {
         errors.push(format!(
